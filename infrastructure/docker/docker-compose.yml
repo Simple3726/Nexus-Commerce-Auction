@@ -1,0 +1,25 @@
+# Môi trường local: docker compose -f infrastructure/docker/docker-compose.yml up -d
+# Supabase thật dùng cho dev/staging/prod; local dùng Postgres thường (mỗi service 1 DB riêng).
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: nexus, POSTGRES_PASSWORD: nexus }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data, ./init-databases.sql:/docker-entrypoint-initdb.d/init.sql]
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: nexus, MINIO_ROOT_PASSWORD: nexus-secret }
+    ports: ["9000:9000", "9001:9001"]
+  prometheus:
+    image: prom/prometheus
+    volumes: [../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml]
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana
+    ports: ["3001:3000"]
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info: { title: Auction Service API, version: 1.0.0 }
+paths:
+  /api/v1/auctions/{auctionId}/bids:
+    post:
+      summary: Place bid (UC-AUC-02)
+      parameters:
+        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [amount], properties: { amount: { type: number } } } } }
+      responses: { "201": { description: Created }, "409": { description: Concurrent bid / not active }, "422": { description: Bid too low } }

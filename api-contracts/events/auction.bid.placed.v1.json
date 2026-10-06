@@ -1,0 +1,2 @@
+{ "type": "auction.bid.placed", "version": 1,
+  "payload": { "auctionId": "uuid", "bidderId": "uuid", "previousBidderId": "uuid|null", "amount": "decimal", "occurredAt": "iso8601" } }
