@@ -60,6 +60,50 @@ export const authApi = {
   },
 
   /**
+   * Request password recovery instructions for email.
+   * @param {Object} payload - { email }
+   */
+  forgotPassword({ email }) {
+    return request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  /**
+   * Reset user password with token from recovery email.
+   * @param {Object} payload - { token, newPassword }
+   */
+  resetPassword({ token, newPassword }) {
+    return request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword }),
+    })
+  },
+
+  /**
+   * Verify email address with 6-digit verification code.
+   * @param {Object} payload - { email, code }
+   */
+  verifyEmail({ email, code }) {
+    return request('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    })
+  },
+
+  /**
+   * Resend 6-digit verification code to email.
+   * @param {Object} payload - { email }
+   */
+  resendVerificationCode({ email }) {
+    return request('/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  /**
    * Get current authenticated user profile.
    */
   getCurrentUser() {

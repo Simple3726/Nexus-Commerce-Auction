@@ -1,0 +1,159 @@
+import { useState } from 'react'
+import ForgotPasswordForm from '../../components/auth/ForgotPasswordForm'
+import Icon from '../../components/common/Icon'
+
+function ForgotPasswordPage() {
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState(null)
+  const [errorMessage, setErrorMessage] = useState(null)
+
+  const handlePasswordRecovery = ({ email }) => {
+    setIsSubmitting(true)
+    setErrorMessage(null)
+    setSuccessMessage(null)
+
+    // Save pending email and navigate to /verify-email
+    setTimeout(() => {
+      setIsSubmitting(false)
+      sessionStorage.setItem('pending_verification_email', email)
+      window.location.href = `/verify-email?email=${encodeURIComponent(email)}`
+    }, 700)
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col justify-between bg-surface font-sans text-on-surface">
+      {/* Header */}
+      <header className="w-full bg-surface/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-12">
+          <a
+            href="/marketplace"
+            className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface"
+          >
+            <Icon name="arrow_back" className="size-[18px]" />
+            <span>Back to Store</span>
+          </a>
+
+          <a href="/marketplace" className="flex items-center gap-2">
+            <span className="text-base font-bold tracking-widest text-on-surface uppercase">
+              NEXUS
+            </span>
+            <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs tracking-wider text-on-surface uppercase">
+              Auctions
+            </span>
+          </a>
+
+          <div className="flex w-24 justify-end">
+            <Icon name="lock" className="size-5 text-secondary" />
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex w-full flex-1 items-center justify-center bg-surface px-6 py-8">
+        <div className="w-full max-w-5xl">
+          <div className="relative w-full">
+            {/* Subtle decorative ambient orbs */}
+            <div className="pointer-events-none absolute -top-12 -left-8 size-72 rounded-full bg-secondary-fixed/30 blur-3xl" />
+            <div className="pointer-events-none absolute -right-8 -bottom-10 size-80 rounded-full bg-surface-container-high/40 blur-3xl" />
+
+            {/* Dual-Column Auth Card */}
+            <div className="relative grid w-full grid-cols-1 overflow-hidden rounded-3xl bg-white shadow-[0_20px_50px_rgba(0,0,0,0.06)] lg:grid-cols-12">
+              {/* Left Panel: Context, Security & Brand Assurances */}
+              <div className="relative flex flex-col justify-between overflow-hidden border-b border-line bg-surface-container-low p-6 lg:col-span-4 lg:border-r lg:border-b-0 lg:p-8">
+                {/* Subtle Vector Aura Graphic */}
+                <svg
+                  className="pointer-events-none absolute -top-16 -right-16 size-48 text-surface-container opacity-50"
+                  fill="currentColor"
+                  viewBox="0 0 200 200"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="100"
+                    cy="100"
+                    fill="none"
+                    r="80"
+                    stroke="currentColor"
+                    strokeDasharray="6 6"
+                    strokeWidth="1.5"
+                  />
+                  <circle
+                    cx="100"
+                    cy="100"
+                    fill="none"
+                    r="50"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <circle
+                    cx="100"
+                    cy="100"
+                    fill="currentColor"
+                    fillOpacity="0.1"
+                    r="20"
+                  />
+                </svg>
+
+                <div className="relative z-10 my-auto flex flex-1 flex-col justify-center">
+                  <h2 className="text-[20px] leading-snug font-bold tracking-tight text-on-surface">
+                    Account Recovery
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
+                    Enter the email address associated with your NEXUS account to receive secure password reset instructions.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right Panel: Password Recovery Form */}
+              <div className="p-8 lg:col-span-8 lg:p-12">
+                <ForgotPasswordForm
+                  onSubmit={handlePasswordRecovery}
+                  isSubmitting={isSubmitting}
+                  success={successMessage}
+                  error={errorMessage}
+                />
+              </div>
+            </div>
+
+            {/* Trust Badges Below Card */}
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-on-surface-variant">
+              <div className="flex items-center gap-2">
+                <Icon name="enhanced_encryption" className="size-4 text-on-surface" />
+                <span>Protected by NEXUS Escrow &amp; 256-bit AES Protocol</span>
+              </div>
+              <span className="hidden size-1 rounded-full bg-surface-container-highest sm:inline-block" />
+              <div className="flex items-center gap-2">
+                <Icon name="gavel" className="size-4 text-on-surface" />
+                <span>Empirical Live Auction Audit</span>
+              </div>
+              <span className="hidden size-1 rounded-full bg-surface-container-highest sm:inline-block" />
+              <div className="flex items-center gap-2">
+                <Icon name="lock_clock" className="size-4 text-on-surface" />
+                <span>Two-Factor Authentication (2FA) Ready</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="w-full bg-surface-container-low py-6 shadow-[0_-1px_8px_rgba(0,0,0,0.02)]">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-on-surface-variant sm:flex-row lg:px-12">
+          <p>© {new Date().getFullYear()} NEXUS Live Auctions Inc. All rights reserved.</p>
+          <nav className="flex items-center gap-6">
+            <a href="/terms" className="transition-colors hover:text-on-surface">
+              Terms of Service
+            </a>
+            <a href="/privacy" className="transition-colors hover:text-on-surface">
+              Privacy Policy
+            </a>
+            <a href="/help" className="transition-colors hover:text-on-surface">
+              Help Center
+            </a>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  )
+}
+
+export default ForgotPasswordPage
