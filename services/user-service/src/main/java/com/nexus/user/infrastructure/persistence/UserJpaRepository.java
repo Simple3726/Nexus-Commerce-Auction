@@ -12,5 +12,5 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, UUID> {
 
     boolean existsByEmail(String email);
 
-    // TODO: add query methods
+    Optional<UserJpaEntity> findByEmailOrPhone(String email, String phone);
 }

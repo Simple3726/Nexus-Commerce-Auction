@@ -1,4 +1,7 @@
--- Flyway migration V1: tạo bảng users
+﻿CREATE SCHEMA IF NOT EXISTS user_svc;
+SET search_path TO user_svc;
+
+-- Flyway migration V1: táº¡o báº£ng users
 -- user-service | nexus-ecommerce-auction
 
 CREATE TABLE IF NOT EXISTS users (
@@ -24,5 +27,6 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
 CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
 
-COMMENT ON TABLE  users                IS 'Tài khoản người dùng Nexus';
-COMMENT ON COLUMN users.reputation_score IS 'Điểm uy tín 0-100, tăng sau giao dịch thành công';
+COMMENT ON TABLE  users                IS 'TÃ i khoáº£n ngÆ°á»i dÃ¹ng Nexus';
+COMMENT ON COLUMN users.reputation_score IS 'Äiá»ƒm uy tÃ­n 0-100, tÄƒng sau giao dá»‹ch thÃ nh cÃ´ng';
+

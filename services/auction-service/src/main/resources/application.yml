@@ -6,14 +6,21 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=auction_svc}
+    username: ${AUCTION_DB_USER:auction_app.project_ref}
+    password: ${AUCTION_DB_PASSWORD:password}
   jpa:
     hibernate.ddl-auto: validate   # schema do Flyway quản lý
     open-in-view: false
   flyway:
     enabled: true
+    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
+    user: ${AUCTION_DB_USER:auction_app.project_ref}
+    password: ${AUCTION_DB_PASSWORD:password}
+    schemas: auction_svc
+    default-schema: auction_svc
+    table: flyway_schema_history
+    locations: classpath:db/migration
   data:
     redis:
       host: ${REDIS_HOST:localhost}

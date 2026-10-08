@@ -16,13 +16,11 @@
   <modules>
     <module>nexus-common</module>
     <module>auction-service</module>
-    <!-- Bật dần khi service được tạo từ template:
     <module>user-service</module>
     <module>catalog-service</module>
     <module>commerce-service</module>
     <module>fulfillment-service</module>
     <module>notification-service</module>
-    -->
   </modules>
   <properties>
     <java.version>21</java.version>
