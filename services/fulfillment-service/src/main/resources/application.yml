@@ -1,9 +1,11 @@
-server:
+﻿server:
   port: 8086
 
 spring:
   application:
     name: fulfillment-service
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: ${FULFILLMENT_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=fulfillment_svc}
     username: ${FULFILLMENT_DB_USER:fulfillment_app.project_ref}
@@ -20,3 +22,5 @@ spring:
     default-schema: fulfillment_svc
     table: flyway_schema_history
     locations: classpath:db/migration
+
+

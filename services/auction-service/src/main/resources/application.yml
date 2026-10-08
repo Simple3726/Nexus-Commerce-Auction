@@ -1,8 +1,10 @@
-server:
+﻿server:
   port: 8084
 spring:
   application:
     name: auction-service
+  config:
+    import: optional:file:.env[.properties]
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
@@ -10,7 +12,7 @@ spring:
     username: ${AUCTION_DB_USER:auction_app.project_ref}
     password: ${AUCTION_DB_PASSWORD:password}
   jpa:
-    hibernate.ddl-auto: validate   # schema do Flyway quản lý
+    hibernate.ddl-auto: validate   # schema do Flyway quáº£n lÃ½
     open-in-view: false
   flyway:
     enabled: true
@@ -40,3 +42,5 @@ nexus:
   worker:
     outbox-relay-ms: 1000
     settlement-ms: 5000
+
+

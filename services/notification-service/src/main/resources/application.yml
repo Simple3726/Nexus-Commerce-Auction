@@ -1,9 +1,11 @@
-server:
+﻿server:
   port: 8085
 
 spring:
   application:
     name: notification-service
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: ${NOTIFICATION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=notification_svc}
     username: ${NOTIFICATION_DB_USER:notification_app.project_ref}
@@ -20,3 +22,5 @@ spring:
     default-schema: notification_svc
     table: flyway_schema_history
     locations: classpath:db/migration
+
+
