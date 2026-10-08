@@ -1,4 +1,3 @@
-﻿CREATE SCHEMA IF NOT EXISTS user_svc;
 SET search_path TO user_svc;
 
 -- Flyway migration V1: táº¡o báº£ng users

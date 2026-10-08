@@ -1,6 +1,8 @@
 spring:
   application:
     name: user-service
+  config:
+    import: optional:file:.env[.properties]
 
   datasource:
     url: ${USER_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=user_svc}
@@ -56,4 +58,3 @@ springdoc:
 logging:
   level:
     com.nexus.user: DEBUG
-

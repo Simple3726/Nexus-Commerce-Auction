@@ -1,4 +1,4 @@
-﻿CREATE SCHEMA IF NOT EXISTS auction_svc;
+﻿
 SET search_path TO auction_svc;
 
 -- =====================================================================
@@ -123,4 +123,5 @@ create table inbox_event (
   constraint ck_inbox_status check (status in ('RECEIVED','PROCESSED','FAILED'))
 );
 create index ix_inbox_unprocessed on inbox_event (received_at) where status <> 'PROCESSED';
+
 
