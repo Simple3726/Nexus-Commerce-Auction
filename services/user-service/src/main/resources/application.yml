@@ -1,11 +1,13 @@
 spring:
   application:
     name: user-service
+  config:
+    import: optional:file:.env[.properties]
 
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    url: ${USER_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=user_svc}
+    username: ${USER_DB_USER:user_app.project_ref}
+    password: ${USER_DB_PASSWORD:password}
 
   jpa:
     hibernate:
@@ -17,6 +19,12 @@ spring:
 
   flyway:
     enabled: true
+    url: ${USER_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
+    user: ${USER_DB_USER:user_app.project_ref}
+    password: ${USER_DB_PASSWORD:password}
+    schemas: user_svc
+    default-schema: user_svc
+    table: flyway_schema_history
     locations: classpath:db/migration
 
   data:

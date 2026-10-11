@@ -1,0 +1,26 @@
+﻿server:
+  port: 8082
+
+spring:
+  application:
+    name: catalog-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${CATALOG_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=catalog_svc}
+    username: ${CATALOG_DB_USER:catalog_app.project_ref}
+    password: ${CATALOG_DB_PASSWORD:password}
+  jpa:
+    hibernate.ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    url: ${CATALOG_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
+    user: ${CATALOG_DB_USER:catalog_app.project_ref}
+    password: ${CATALOG_DB_PASSWORD:password}
+    schemas: catalog_svc
+    default-schema: catalog_svc
+    table: flyway_schema_history
+    locations: classpath:db/migration
+
+

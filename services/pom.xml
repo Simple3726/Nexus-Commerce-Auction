@@ -16,17 +16,17 @@
   <modules>
     <module>nexus-common</module>
     <module>auction-service</module>
-    <!-- Bật dần khi service được tạo từ template:
     <module>user-service</module>
     <module>catalog-service</module>
     <module>commerce-service</module>
     <module>fulfillment-service</module>
     <module>notification-service</module>
-    -->
   </modules>
   <properties>
     <java.version>21</java.version>
     <springdoc.version>2.6.0</springdoc.version>
+    <!-- Fix Asia/Saigon JDBC error on Windows: set JVM timezone to UTC at runtime -->
+    <spring-boot.run.jvmArguments>-Duser.timezone=UTC</spring-boot.run.jvmArguments>
   </properties>
   <dependencyManagement>
     <dependencies>

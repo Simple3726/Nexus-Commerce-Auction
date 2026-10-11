@@ -1,0 +1,26 @@
+﻿server:
+  port: 8086
+
+spring:
+  application:
+    name: fulfillment-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${FULFILLMENT_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=fulfillment_svc}
+    username: ${FULFILLMENT_DB_USER:fulfillment_app.project_ref}
+    password: ${FULFILLMENT_DB_PASSWORD:password}
+  jpa:
+    hibernate.ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    url: ${FULFILLMENT_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
+    user: ${FULFILLMENT_DB_USER:fulfillment_app.project_ref}
+    password: ${FULFILLMENT_DB_PASSWORD:password}
+    schemas: fulfillment_svc
+    default-schema: fulfillment_svc
+    table: flyway_schema_history
+    locations: classpath:db/migration
+
+

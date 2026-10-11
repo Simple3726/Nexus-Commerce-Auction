@@ -1,0 +1,41 @@
+# Postgres + Redis local cho dev, dùng đúng script khởi tạo như Supabase.
+# Chạy:  docker compose -f infra/docker-compose.local.yml up -d
+# Mật khẩu role local là local_<service>_pw (file db-init/00_local_override.sql, chỉ dùng cho dev).
+services:
+  postgres:
+    image: postgres:16
+    container_name: nexus-postgres
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGTZ: Asia/Ho_Chi_Minh
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - nexus-pgdata:/var/lib/postgresql/data
+      # chỉ mount script 00 (script 01 là để chạy tay / Supabase)
+      - ./db-init/00_local_override.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: nexus-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - nexus-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nexus-pgdata:
+  nexus-redisdata:
