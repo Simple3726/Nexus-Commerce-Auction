@@ -262,6 +262,9 @@ Minimum throughput: Catalog ≥ 1,000 req/s, Commerce ≥ 500 req/s, Bidding ≥
 **1. Branches**
 - `dev` = release/stable only
 - `develop` = integration branch
+- **Branch Naming Prefix (Leader rule):** Bắt buộc thêm tiền tố `BE-` hoặc `FE-` ở phía trước tên branch:
+  - Format: `BE-<ServiceName>-<FeatureName>` hoặc `FE-<ServiceName>-<FeatureName>`
+  - Ví dụ: `BE-User_Service-Login`, `FE-User_Service-Login`, `BE-Auction_Service-Bidding`
 - `feature/*` = new feature
 - `fix/*` = normal bug fix
 - `hotfix/*` = urgent production/release fix
