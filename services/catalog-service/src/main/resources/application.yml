@@ -8,9 +8,9 @@ spring:
     import:
       - optional:file:.env[.properties]
   datasource:
-    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog_db}?options=-c%20TimeZone=UTC}
-    username: ${DB_USERNAME:catalog}
-    password: ${DB_PASSWORD:catalogservice123}
+    url: ${CATALOG_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog_db}?options=-c%20TimeZone=UTC}}
+    username: ${CATALOG_DB_USER:${DB_USERNAME:catalog}}
+    password: ${CATALOG_DB_PASSWORD:${DB_PASSWORD:catalogservice123}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:

@@ -3,6 +3,9 @@
 -- Catalog database initial schema
 -- =====================================================================
 
+CREATE SCHEMA IF NOT EXISTS catalog_svc;
+SET search_path TO catalog_svc, public;
+
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- 1. Categories
