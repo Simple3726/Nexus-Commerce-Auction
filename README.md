@@ -98,7 +98,6 @@ USER_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:6543/post
 Script khởi tạo Supabase: `infra/db-init/01_supabase_setup.sql` (chạy tay một lần trong SQL Editor với quyền `postgres`).
 
 ---
-
 ## Test API
 
 Sau khi service chạy, truy cập Swagger UI:
@@ -260,4 +259,3 @@ npm run build          # Kiểm tra biên dịch / build bundle
 
 - GitLab repo: https://git.fsoft-academy.edu.vn/hcm26_cpl_java_12_nhom1/nexus-ecommerce-auction
 - API Contracts: `api-contracts/`
-
