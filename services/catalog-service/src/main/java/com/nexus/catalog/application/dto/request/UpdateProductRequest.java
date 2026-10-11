@@ -1,15 +1,16 @@
 package com.nexus.catalog.application.dto.request;
 
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductStatus;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.util.UUID;
 
 public record UpdateProductRequest(
     UUID categoryId,
 
-    @NotBlank(message = "Product name cannot be blank")
+    @Pattern(regexp = ".*\\S.*", message = "Product name cannot be blank")
     String name,
 
     String description,
@@ -21,5 +22,7 @@ public record UpdateProductRequest(
 
     String currency,
 
-    Boolean isAuctionEnabled
+    Boolean isAuctionEnabled,
+
+    ProductStatus status
 ) {}

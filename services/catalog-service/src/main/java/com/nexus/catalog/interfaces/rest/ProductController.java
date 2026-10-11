@@ -2,7 +2,6 @@ package com.nexus.catalog.interfaces.rest;
 
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
-import com.nexus.catalog.application.dto.request.UpdateProductStatusRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
 import com.nexus.catalog.application.service.ProductService;
@@ -54,21 +53,12 @@ public class ProductController {
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
-    @PutMapping("/{id}")
-    @Operation(summary = "Update product", description = "Update product details")
+    @PatchMapping("/{id}")
+    @Operation(summary = "Partially update product", description = "Update product details and/or status")
     public ApiResponse<ProductResponse> updateProduct(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateProductRequest request) {
         ProductResponse response = productService.updateProduct(id, request);
-        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
-    }
-
-    @PatchMapping("/{id}/status")
-    @Operation(summary = "Update product status", description = "Change product status (DRAFT, ACTIVE, INACTIVE)")
-    public ApiResponse<ProductResponse> updateProductStatus(
-            @PathVariable UUID id,
-            @Valid @RequestBody UpdateProductStatusRequest request) {
-        ProductResponse response = productService.updateProductStatus(id, request);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 

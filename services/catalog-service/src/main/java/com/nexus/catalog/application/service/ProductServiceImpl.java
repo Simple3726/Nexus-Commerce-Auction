@@ -2,7 +2,6 @@ package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
-import com.nexus.catalog.application.dto.request.UpdateProductStatusRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
@@ -203,7 +202,9 @@ public class ProductServiceImpl implements ProductService {
         if (request.categoryId() != null) {
             entity.setCategoryId(request.categoryId());
         }
-        entity.setName(request.name());
+        if (request.name() != null) {
+            entity.setName(request.name());
+        }
         if (request.description() != null) {
             entity.setDescription(request.description());
         }
@@ -219,21 +220,12 @@ public class ProductServiceImpl implements ProductService {
         if (request.isAuctionEnabled() != null) {
             entity.setAuctionEnabled(request.isAuctionEnabled());
         }
+        if (request.status() != null) {
+            entity.setStatus(request.status());
+        }
 
         ProductJpaEntity updated = productRepository.save(entity);
         log.info("Product updated successfully with ID: {}", updated.getId());
-        return ProductResponse.fromEntity(updated);
-    }
-
-    @Override
-    @Transactional
-    public ProductResponse updateProductStatus(UUID id, UpdateProductStatusRequest request) {
-        log.info("Updating product status with ID: {} to {}", id, request.status());
-        ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-
-        entity.setStatus(request.status());
-        ProductJpaEntity updated = productRepository.save(entity);
         return ProductResponse.fromEntity(updated);
     }
 
