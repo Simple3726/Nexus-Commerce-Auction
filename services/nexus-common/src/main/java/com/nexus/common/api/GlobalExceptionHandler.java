@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -29,6 +30,12 @@ public class GlobalExceptionHandler {
                 .map(f -> f.getField() + ": " + f.getDefaultMessage()).toList();
         return ResponseEntity.badRequest()
                 .body(ApiResponse.fail("COMMON_VALIDATION", "Dữ liệu không hợp lệ", details, MDC.get(TraceIdFilter.MDC_KEY)));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> typeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail("COMMON_VALIDATION", "Invalid parameter: " + ex.getName(), null, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
     @ExceptionHandler(Exception.class)

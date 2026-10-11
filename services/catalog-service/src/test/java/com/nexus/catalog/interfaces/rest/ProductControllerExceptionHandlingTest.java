@@ -1,0 +1,78 @@
+package com.nexus.catalog.interfaces.rest;
+
+import com.nexus.catalog.application.service.ProductService;
+import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.common.api.GlobalExceptionHandler;
+import com.nexus.common.exception.BusinessException;
+import com.nexus.common.logging.TraceIdFilter;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = ProductController.class, excludeAutoConfiguration = SecurityAutoConfiguration.class)
+@Import({GlobalExceptionHandler.class, TraceIdFilter.class})
+class ProductControllerExceptionHandlingTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private ProductService productService;
+
+    @Test
+    void invalidUuidReturnsValidationError() throws Exception {
+        String traceId = "invalid-uuid-trace";
+
+        mockMvc.perform(get("/api/v1/products/abc123").header(TraceIdFilter.HEADER, traceId))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string(TraceIdFilter.HEADER, traceId))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"))
+                .andExpect(jsonPath("$.error.message").value("Invalid parameter: id"))
+                .andExpect(jsonPath("$.traceId").value(traceId))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void missingProductKeepsBusinessExceptionResponse() throws Exception {
+        UUID productId = UUID.randomUUID();
+        when(productService.getProductById(productId))
+                .thenThrow(new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/products/{id}", productId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("CAT_PRODUCT_NOT_FOUND"));
+    }
+
+    @Test
+    void invalidRequestBodyKeepsValidationResponse() throws Exception {
+        mockMvc.perform(post("/api/v1/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    void unexpectedExceptionKeepsInternalErrorResponse() throws Exception {
+        UUID productId = UUID.randomUUID();
+        when(productService.getProductById(productId)).thenThrow(new RuntimeException("unexpected"));
+
+        mockMvc.perform(get("/api/v1/products/{id}", productId))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("COMMON_INTERNAL"));
+    }
+}
