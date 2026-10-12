@@ -24,6 +24,14 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public boolean existsByPhone(String phone) {
+        // Delegate thẳng xuống Spring Data JPA.
+        // Trướng hợp phone == null: bản ghi NULL được phép trùng (SQL NULL != NULL).
+        // Chỉ gọi method này khi request.phone() != null ở tầng service.
+        return jpaRepository.existsByPhone(phone);
+    }
+
+    @Override
     public Optional<User> findById(UUID id) {
         return jpaRepository.findById(id).map(this::toDomain);
     }

@@ -12,6 +12,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -183,9 +184,9 @@ public class SecurityConfig {
                 .anyRequest().authenticated()   // Các endpoint còn lại cần JWT
             )
 
-            // Kích hoạt JWT Resource Server – dùng JwtDecoder bean để xác thực token
+            // Kích hoạt JWT Resource Server – tự động lấy JwtDecoder bean trong ApplicationContext
             .oauth2ResourceServer(oauth2 ->
-                oauth2.jwt(jwt -> jwt.decoder(null))); // decoder được inject tự động từ bean
+                oauth2.jwt(Customizer.withDefaults()));
 
         return http.build();
     }
