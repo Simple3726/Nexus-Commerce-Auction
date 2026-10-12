@@ -1,26 +1,49 @@
-﻿server:
-  port: 8082
+server:
+  port: ${SERVER_PORT:8082}
 
 spring:
   application:
     name: catalog-service
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
   datasource:
-    url: ${CATALOG_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=catalog_svc}
-    username: ${CATALOG_DB_USER:catalog_app.project_ref}
-    password: ${CATALOG_DB_PASSWORD:password}
+    url: ${CATALOG_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog_db}?options=-c%20TimeZone=UTC}}
+    username: ${CATALOG_DB_USER:${DB_USERNAME:catalog}}
+    password: ${CATALOG_DB_PASSWORD:${DB_PASSWORD:catalogservice123}}
+    driver-class-name: org.postgresql.Driver
   jpa:
-    hibernate.ddl-auto: validate
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
     open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
-    url: ${CATALOG_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
-    user: ${CATALOG_DB_USER:catalog_app.project_ref}
-    password: ${CATALOG_DB_PASSWORD:password}
-    schemas: catalog_svc
-    default-schema: catalog_svc
-    table: flyway_schema_history
     locations: classpath:db/migration
+    baseline-on-migrate: true
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"
+  level:
+    com.nexus.catalog: DEBUG
