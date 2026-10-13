@@ -1,0 +1,249 @@
+name: nexus-e2e
+
+networks:
+  nexus-net:
+    driver: bridge
+
+services:
+  # =========================================================================
+  # INFRASTRUCTURE DEPENDENCIES (Shared Postgres with 6 schemas + Redis 7)
+  # =========================================================================
+  nexus-postgres:
+    image: postgres:16
+    container_name: nexus-e2e-postgres
+    networks:
+      - nexus-net
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGTZ: Asia/Ho_Chi_Minh
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - ./infra/db-init/00_local_override.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+      start_period: 3s
+
+  nexus-redis:
+    image: redis:7-alpine
+    container_name: nexus-e2e-redis
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+
+  # =========================================================================
+  # MICROSERVICES (Built from source code with isolated schemas)
+  # =========================================================================
+  user-service:
+    build:
+      context: ./services
+      dockerfile: ./user-service/Dockerfile
+    container_name: nexus-e2e-user
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      USER_DB_HOST: nexus-postgres
+      USER_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=user_svc
+      USER_DB_USER: user_app
+      USER_DB_PASSWORD: local_user_pw
+      REDIS_HOST: nexus-redis
+      REDIS_PORT: 6379
+    ports:
+      - "18081:8081"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+      nexus-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  catalog-service:
+    build:
+      context: ./services
+      dockerfile: ./catalog-service/Dockerfile
+    container_name: nexus-e2e-catalog
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      CATALOG_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=catalog_svc
+      CATALOG_DB_USER: catalog_app
+      CATALOG_DB_PASSWORD: local_catalog_pw
+    ports:
+      - "18082:8082"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  auction-service:
+    build:
+      context: ./services
+      dockerfile: ./auction-service/Dockerfile
+    container_name: nexus-e2e-auction
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      AUCTION_DB_USER: auction_app
+      AUCTION_DB_PASSWORD: local_auction_pw
+      REDIS_HOST: nexus-redis
+      REDIS_PORT: 6379
+      JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
+    ports:
+      - "18084:8084"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+      nexus-redis:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  commerce-service:
+    build:
+      context: ./services
+      dockerfile: ./commerce-service/Dockerfile
+    container_name: nexus-e2e-commerce
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      COMMERCE_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=commerce_svc
+      COMMERCE_DB_USER: commerce_app
+      COMMERCE_DB_PASSWORD: local_commerce_pw
+    ports:
+      - "18083:8083"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  fulfillment-service:
+    build:
+      context: ./services
+      dockerfile: ./fulfillment-service/Dockerfile
+    container_name: nexus-e2e-fulfillment
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      FULFILLMENT_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=fulfillment_svc
+      FULFILLMENT_DB_USER: fulfillment_app
+      FULFILLMENT_DB_PASSWORD: local_fulfillment_pw
+    ports:
+      - "18086:8086"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  notification-service:
+    build:
+      context: ./services
+      dockerfile: ./notification-service/Dockerfile
+    container_name: nexus-e2e-notification
+    networks:
+      - nexus-net
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      DB_HOST: nexus-postgres
+      NOTIFICATION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=notification_svc
+      NOTIFICATION_DB_USER: notification_app
+      NOTIFICATION_DB_PASSWORD: local_notification_pw
+    ports:
+      - "18085:8085"
+    depends_on:
+      nexus-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+      start_period: 20s
+
+  # =========================================================================
+  # E2E TEST RUNNERS
+  # =========================================================================
+  e2e-catalog:
+    image: curlimages/curl:8.12.1
+    networks:
+      - nexus-net
+    volumes:
+      - ./integration-test:/tests:ro
+    entrypoint: ["/bin/sh", "/tests/catalog.sh"]
+
+  e2e-user-auth:
+    image: curlimages/curl:8.12.1
+    networks:
+      - nexus-net
+    volumes:
+      - ./integration-test:/tests:ro
+    entrypoint: ["/bin/sh", "/tests/user-auth.sh"]
+
+  e2e-auction-bidding:
+    image: curlimages/curl:8.12.1
+    networks:
+      - nexus-net
+    volumes:
+      - ./integration-test:/tests:ro
+    entrypoint: ["/bin/sh", "/tests/auction-bidding.sh"]
+
+  e2e-full-system:
+    image: curlimages/curl:8.12.1
+    networks:
+      - nexus-net
+    volumes:
+      - ./integration-test:/tests:ro
+    entrypoint: ["/bin/sh", "/tests/full-system.sh"]
