@@ -5,9 +5,9 @@ spring:
     import: optional:file:.env[.properties]
 
   datasource:
-    url: ${USER_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=user_svc}
-    username: ${USER_DB_USER:user_app.project_ref}
-    password: ${USER_DB_PASSWORD:password}
+    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
+    username: ${USER_DB_USER:user_app}
+    password: ${USER_DB_PASSWORD:local_user_pw}
 
   jpa:
     hibernate:
@@ -19,9 +19,9 @@ spring:
 
   flyway:
     enabled: true
-    url: ${USER_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
-    user: ${USER_DB_USER:user_app.project_ref}
-    password: ${USER_DB_PASSWORD:password}
+    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
+    user: ${USER_DB_USER:user_app}
+    password: ${USER_DB_PASSWORD:local_user_pw}
     schemas: user_svc
     default-schema: user_svc
     table: flyway_schema_history

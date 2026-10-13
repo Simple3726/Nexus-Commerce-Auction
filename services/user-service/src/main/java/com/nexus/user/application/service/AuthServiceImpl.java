@@ -260,8 +260,11 @@ public class AuthServiceImpl implements AuthService {
      * increment() là atomic trong Redis → không bị race condition dù nhiều request đồng thời.
      */
     private void incrementFailCount(String failKey) {
-        redisTemplate.opsForValue().increment(failKey);     // atomic +1
+        Long newCount = redisTemplate.opsForValue().increment(failKey);     // atomic +1
         redisTemplate.expire(failKey, LOCKOUT_DURATION);    // reset TTL 15 phút
+        if (newCount != null && newCount >= MAX_LOGIN_ATTEMPTS) {
+            throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+        }
     }
 }
 

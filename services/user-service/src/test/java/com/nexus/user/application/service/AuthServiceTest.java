@@ -1,0 +1,310 @@
+package com.nexus.user.application.service;
+
+import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.LoginRequest;
+import com.nexus.user.application.dto.RegisterRequest;
+import com.nexus.user.application.dto.RegisterResponse;
+import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.JwtIssuer;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.model.User;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock private UserRepository userRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private JwtIssuer jwtIssuer;
+    @Mock private DomainEventPublisher eventPublisher;
+    @Mock private StringRedisTemplate redisTemplate;
+    @Mock private ValueOperations<String, String> valueOperations;
+
+    private AuthServiceImpl authService;
+
+    @BeforeEach
+    void setUp() {
+        authService = new AuthServiceImpl(
+                userRepository,
+                passwordEncoder,
+                jwtIssuer,
+                eventPublisher,
+                redisTemplate
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 1. REGISTER FLOW TESTS
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Register Flow Tests")
+    class RegisterTests {
+
+        private RegisterRequest validRequest;
+
+        @BeforeEach
+        void init() {
+            validRequest = new RegisterRequest(
+                    "Nguyễn Văn A",
+                    "vana@example.com",
+                    "0901234567",
+                    "Password@123",
+                    null
+            );
+        }
+
+        @Test
+        @DisplayName("Đăng ký thành công: mã hóa mật khẩu, gán BUYER, lưu DB và bắn Outbox event")
+        void register_Success() {
+            when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
+            when(userRepository.existsByPhone("0901234567")).thenReturn(false);
+            when(passwordEncoder.encode("Password@123")).thenReturn("hashedPassword123");
+
+            UUID userId = UUID.randomUUID();
+            User savedUser = User.builder()
+                    .id(userId)
+                    .fullName("Nguyễn Văn A")
+                    .email("vana@example.com")
+                    .phone("0901234567")
+                    .passwordHash("hashedPassword123")
+                    .role("BUYER")
+                    .active(true)
+                    .createdAt(Instant.now())
+                    .updatedAt(Instant.now())
+                    .build();
+
+            when(userRepository.save(any(User.class))).thenReturn(savedUser);
+
+            RegisterResponse response = authService.register(validRequest);
+
+            assertNotNull(response);
+            assertEquals(userId.toString(), response.userId());
+            assertEquals("vana@example.com", response.email());
+            assertEquals("BUYER", response.role());
+
+            // Verify Outbox Event đã được bắn đúng convention
+            verify(eventPublisher, times(1)).publish(
+                    eq("USER"),
+                    eq(userId.toString()),
+                    eq("user.registered.v1"),
+                    any()
+            );
+        }
+
+        @Test
+        @DisplayName("Đăng ký thất bại khi email đã tồn tại: ném lỗi USR_EMAIL_ALREADY_EXISTS")
+        void register_DuplicateEmail_ThrowsConflict() {
+            when(userRepository.existsByEmail("vana@example.com")).thenReturn(true);
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.register(validRequest));
+
+            assertEquals(UserErrorCode.USR_EMAIL_ALREADY_EXISTS.code(), ex.getErrorCode().code());
+            verify(userRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Đăng ký thất bại khi số điện thoại đã tồn tại: ném lỗi USR_PHONE_ALREADY_EXISTS")
+        void register_DuplicatePhone_ThrowsConflict() {
+            when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
+            when(userRepository.existsByPhone("0901234567")).thenReturn(true);
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.register(validRequest));
+
+            assertEquals(UserErrorCode.USR_PHONE_ALREADY_EXISTS.code(), ex.getErrorCode().code());
+            verify(userRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 2. LOGIN FLOW & BRUTE-FORCE TESTS
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Login Flow & Brute-Force Tests")
+    class LoginTests {
+
+        private User activeUser;
+
+        @BeforeEach
+        void init() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            activeUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .fullName("Nguyễn Văn A")
+                    .email("user@example.com")
+                    .phone("0901234567")
+                    .passwordHash("hashedPassword123")
+                    .role("BUYER")
+                    .active(true)
+                    .createdAt(Instant.now())
+                    .updatedAt(Instant.now())
+                    .build();
+        }
+
+        @Test
+        @DisplayName("Đăng nhập thành công bằng email: trả về token và xóa redis attempts")
+        void login_Success_WithEmail() {
+            LoginRequest req = new LoginRequest("user@example.com", "Password@123");
+            TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
+
+            when(valueOperations.get("login:fail:user@example.com")).thenReturn(null);
+            when(userRepository.findByEmailOrPhone("user@example.com")).thenReturn(Optional.of(activeUser));
+            when(passwordEncoder.matches("Password@123", "hashedPassword123")).thenReturn(true);
+            when(jwtIssuer.issue(activeUser)).thenReturn(tokenResponse);
+
+            TokenResponse res = authService.login(req);
+
+            assertNotNull(res);
+            assertEquals("access.token.jwt", res.accessToken());
+            assertEquals("refresh-token-uuid", res.refreshToken());
+            assertEquals(3600, res.expiresIn());
+            verify(redisTemplate).delete("login:fail:user@example.com");
+        }
+
+        @Test
+        @DisplayName("Đăng nhập thành công bằng số điện thoại")
+        void login_Success_WithPhone() {
+            LoginRequest req = new LoginRequest("0901234567", "Password@123");
+            TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
+
+            when(valueOperations.get("login:fail:0901234567")).thenReturn(null);
+            when(userRepository.findByEmailOrPhone("0901234567")).thenReturn(Optional.of(activeUser));
+            when(passwordEncoder.matches("Password@123", "hashedPassword123")).thenReturn(true);
+            when(jwtIssuer.issue(activeUser)).thenReturn(tokenResponse);
+
+            TokenResponse res = authService.login(req);
+
+            assertNotNull(res);
+            assertEquals("access.token.jwt", res.accessToken());
+            verify(redisTemplate).delete("login:fail:0901234567");
+        }
+
+        @Test
+        @DisplayName("Đăng nhập thất bại do sai mật khẩu (lần 1-4): tăng attempt đếm lỗi trên Redis")
+        void login_WrongPassword_IncrementsAttempts() {
+            LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
+            when(valueOperations.get("login:fail:user@example.com")).thenReturn("1");
+            when(userRepository.findByEmailOrPhone("user@example.com")).thenReturn(Optional.of(activeUser));
+            when(passwordEncoder.matches("WrongPassword", "hashedPassword123")).thenReturn(false);
+            when(valueOperations.increment("login:fail:user@example.com")).thenReturn(2L);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_INVALID_CREDENTIALS.code(), ex.getErrorCode().code());
+            verify(valueOperations).increment("login:fail:user@example.com");
+        }
+
+        @Test
+        @DisplayName("Đăng nhập sai mật khẩu lần thứ 5: lập tức khóa tài khoản và ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        void login_FifthWrongPassword_ImmediatelyLocksAccount() {
+            LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
+            when(valueOperations.get("login:fail:user@example.com")).thenReturn("4");
+            when(userRepository.findByEmailOrPhone("user@example.com")).thenReturn(Optional.of(activeUser));
+            when(passwordEncoder.matches("WrongPassword", "hashedPassword123")).thenReturn(false);
+            when(valueOperations.increment("login:fail:user@example.com")).thenReturn(5L);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_ACCOUNT_LOCKED.code(), ex.getErrorCode().code());
+            verify(valueOperations).increment("login:fail:user@example.com");
+        }
+
+        @Test
+        @DisplayName("Đăng nhập bị chặn khi sai quá 5 lần: ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        void login_ExceedAttempts_LocksAccount() {
+            LoginRequest req = new LoginRequest("user@example.com", "Password@123");
+            when(valueOperations.get("login:fail:user@example.com")).thenReturn("5");
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_ACCOUNT_LOCKED.code(), ex.getErrorCode().code());
+            verify(userRepository, never()).findByEmailOrPhone(any());
+        }
+
+        @Test
+        @DisplayName("Tài khoản bị vô hiệu hóa: ném USR_ACCOUNT_INACTIVE (HTTP 403)")
+        void login_InactiveAccount_ThrowsForbidden() {
+            User inactiveUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .fullName("Bị Khóa")
+                    .email("inactive@example.com")
+                    .phone("0900000000")
+                    .passwordHash("hash")
+                    .role("BUYER")
+                    .active(false)
+                    .build();
+
+            LoginRequest req = new LoginRequest("inactive@example.com", "Password@123");
+            when(valueOperations.get("login:fail:inactive@example.com")).thenReturn(null);
+            when(userRepository.findByEmailOrPhone("inactive@example.com")).thenReturn(Optional.of(inactiveUser));
+            when(passwordEncoder.matches("Password@123", "hash")).thenReturn(true);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_ACCOUNT_INACTIVE.code(), ex.getErrorCode().code());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3. LOGOUT & REFRESH TOKEN TESTS
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Logout & Refresh Token Tests")
+    class LogoutAndRefreshTests {
+
+        @Test
+        @DisplayName("Logout thành công: gọi jwtIssuer.revoke()")
+        void logout_Success() {
+            authService.logout("valid-refresh-token");
+            verify(jwtIssuer).revoke("valid-refresh-token");
+        }
+
+        @Test
+        @DisplayName("Refresh thành công: gọi jwtIssuer.refresh() trả về cặp token mới")
+        void refresh_Success() {
+            TokenResponse tokenResponse = new TokenResponse("new.access.token", "new-refresh-token", 3600);
+            when(jwtIssuer.refresh("valid-refresh-token")).thenReturn(tokenResponse);
+
+            TokenResponse res = authService.refresh("valid-refresh-token");
+
+            assertNotNull(res);
+            assertEquals("new.access.token", res.accessToken());
+            assertEquals("new-refresh-token", res.refreshToken());
+            verify(jwtIssuer).refresh("valid-refresh-token");
+        }
+
+        @Test
+        @DisplayName("Refresh thất bại khi JwtIssuer ném lỗi USR_INVALID_REFRESH_TOKEN")
+        void refresh_InvalidToken_ThrowsUnauthorized() {
+            when(jwtIssuer.refresh("expired-token"))
+                    .thenThrow(new BusinessException(UserErrorCode.USR_INVALID_REFRESH_TOKEN));
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.refresh("expired-token"));
+
+            assertEquals(UserErrorCode.USR_INVALID_REFRESH_TOKEN.code(), ex.getErrorCode().code());
+        }
+    }
+}
