@@ -1,21 +1,30 @@
 package com.nexus.user.application.port;
 
 import com.nexus.user.domain.model.User;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Port (interface) – application layer định nghĩa, infrastructure layer implement.
- * Domain không biết gì về JPA.
  */
 public interface UserRepository {
 
     boolean existsByEmail(String email);
 
+    boolean existsByPhone(String phone);
+
     Optional<User> findById(UUID id);
+
+    Optional<User> findByIdNotDeleted(UUID id);
 
     Optional<User> findByEmailOrPhone(String identifier);
 
     User save(User user);
+
+    Page<User> searchUsers(String keyword, Pageable pageable);
+
+    long countActiveAdmins();
 }

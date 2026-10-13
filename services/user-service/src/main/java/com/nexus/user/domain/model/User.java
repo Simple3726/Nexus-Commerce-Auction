@@ -1,8 +1,8 @@
 package com.nexus.user.domain.model;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
-
 import lombok.*;
 
 /**
@@ -27,9 +27,16 @@ public class User {
     private Integer auctionsWon;
     private Integer totalTx;
     private String gender;
+    private String identificationNumber;
+    private String address;
+    private LocalDate dob;
+    private String status;
     private Boolean active;
+    private Instant deletedAt;
     private Instant createdAt;
     private Instant updatedAt;
 
-    // Constructors, Getters and Setters (Normally we'd use Lombok, but this is a pure POJO domain model so we can use Lombok if allowed, or record, or generate them. Let's add @Getter @Setter on class level and import Lombok since it's already in the project).
+    public boolean isDeleted() {
+        return deletedAt != null || "DELETED".equalsIgnoreCase(status);
+    }
 }

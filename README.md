@@ -98,7 +98,6 @@ USER_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:6543/post
 Script khởi tạo Supabase: `infra/db-init/01_supabase_setup.sql` (chạy tay một lần trong SQL Editor với quyền `postgres`).
 
 ---
-
 ## Test API
 
 Sau khi service chạy, truy cập Swagger UI:
@@ -145,6 +144,113 @@ src/main/java/com/nexus/<service>/
 ├── application/      # Use cases, Service interfaces, DTOs
 ├── infrastructure/   # JPA adapters, Redis, external API clients
 └── web/              # Controllers, Request/Response models
+```
+
+---
+
+## CI/CD & Hướng dẫn viết Unit Test (Merge Request)
+
+Dự án áp dụng quy trình kiểm thử tự động qua **GitLab CI/CD** cho mỗi Merge Request (MR). Nhờ cấu hình monorepo `rules:changes`, runner chỉ kích hoạt test cho khu vực có thay đổi mã nguồn.
+
+### 1. Quy tắc chất lượng khi tạo Merge Request (MR)
+- **Tự chuẩn bị test**: Mỗi tính năng / bugfix mới trên MR phải đi kèm Unit Test tương ứng trong package `src/test/` (BE) hoặc file `.test.jsx` (FE).
+- **Quality Gate**: Pipeline CI phải **PASS** (xanh) trước khi MR được merge.
+- **Code Review**: Bật chính sách *Prevent approval by author* trong GitLab Project Settings để đảm bảo ít nhất 1 thành viên khác review và approve.
+
+---
+
+### 2. Backend Unit Test (Java 21 / Spring Boot)
+
+* **Vị trí file test**: `services/<service-name>/src/test/java/com/nexus/<service>/...`
+* **Công nghệ**: JUnit 5 (`org.junit.jupiter.api.*`), Assertions, Mockito (`@ExtendWith(MockitoExtension.class)`).
+* **Quy ước đặt tên**: `<ClassName>Test.java`.
+
+#### Ví dụ: Test Domain Model
+```java
+package com.nexus.auction.domain;
+
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class AuctionTest {
+    @Test
+    void sellerCannotBidOnOwnAuction() {
+        var auction = createSampleAuction();
+        assertThrows(BusinessException.class, () -> 
+            auction.placeBid(auction.getSellerId(), new BigDecimal("200"), Instant.now())
+        );
+    }
+}
+```
+
+#### Ví dụ: Test Application Service (dùng Mockito)
+```java
+@ExtendWith(MockitoExtension.class)
+class AuthServiceImplTest {
+    @Mock
+    private UserRepository userRepository;
+    
+    @InjectMocks
+    private AuthServiceImpl authService;
+
+    @Test
+    void loginWithWrongPassword_ShouldThrowException() {
+        when(userRepository.findByEmail("test@example.com"))
+            .thenReturn(Optional.of(sampleUser));
+            
+        assertThrows(BadCredentialsException.class, () -> 
+            authService.login(new LoginRequest("test@example.com", "wrong-pw"))
+        );
+    }
+}
+```
+
+#### Lệnh chạy test Backend local:
+```bash
+# Từ thư mục services/
+mvn test                          # Chạy toàn bộ test của tất cả service
+mvn test -pl auction-service      # Chỉ chạy test của 1 service cụ thể
+mvn test -Dtest=AuctionTest       # Chạy 1 test class cụ thể
+```
+
+---
+
+### 3. Frontend Unit Test (React 19 / Vite)
+
+* **Vị trí file test**: Đặt cùng thư mục với component/helper: `<ComponentName>.test.jsx` hoặc `src/utils/<name>.test.js`.
+* **Công nghệ**: **Vitest** + **React Testing Library** (`@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`).
+* **Quy ước đặt tên**: `*.test.jsx` hoặc `*.test.js`.
+
+#### Ví dụ: Test Component tương tác giao diện
+```jsx
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, it, expect, vi } from 'vitest'
+import TextField from './TextField'
+
+describe('TextField component', () => {
+  it('renders label and handles typing', async () => {
+    const handleChange = vi.fn()
+    const user = userEvent.setup()
+
+    render(<TextField id="email" label="Email" onChange={handleChange} />)
+
+    const input = screen.getByLabelText('Email')
+    await user.type(input, 'admin@nexus.com')
+
+    expect(input).toHaveValue('admin@nexus.com')
+    expect(handleChange).toHaveBeenCalled()
+  })
+})
+```
+
+#### Lệnh chạy test Frontend local:
+```bash
+# Từ thư mục frontend/
+npm run test           # Chạy unit test 1 lần (Vitest run)
+npm run test:watch     # Chạy watch mode tự động re-test khi sửa file
+npm run lint           # Kiểm tra quy chuẩn code (ESLint)
+npm run build          # Kiểm tra biên dịch / build bundle
 ```
 
 ---
