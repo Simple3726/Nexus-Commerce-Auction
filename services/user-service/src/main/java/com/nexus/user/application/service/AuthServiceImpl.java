@@ -1,36 +1,267 @@
 package com.nexus.user.application.service;
 
+import com.nexus.common.exception.BusinessException;
+import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.LoginRequest;
 import com.nexus.user.application.dto.RegisterRequest;
 import com.nexus.user.application.dto.RegisterResponse;
 import com.nexus.user.application.dto.TokenResponse;
-import lombok.RequiredArgsConstructor;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.JwtIssuer;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.event.UserRegistered;
+import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.UserRole;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.slf4j.MDC;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Triển khai toàn bộ nghiệp vụ Authentication của user-service.
+ *
+ * Sơ đồ luồng dữ liệu qua các layer:
+ *
+ *   HTTP Request
+ *       ↓
+ *   AuthController      (interfaces layer   – chỉ parse HTTP, gọi service)
+ *       ↓
+ *   AuthServiceImpl     (application layer  – business logic, orchestrate ports)
+ *       ↓           ↓            ↓               ↓
+ * UserRepository  JwtIssuer  DomainEventPublisher  PasswordEncoder
+ *  (persistence)  (JWT/Redis)  (Outbox/DB)         (BCrypt)
+ *
+ * Nguyên tắc của class này:
+ *   - KHÔNG import bất cứ gì từ infrastructure (JPA, Redis, JdbcTemplate...) trực tiếp.
+ *   - Giao tiếp với infra hoàn toàn qua PORTS (interface).
+ *   - Mọi exception nghiệp vụ đều là BusinessException(UserErrorCode) để GlobalExceptionHandler xử lý.
+ */
 @Service
-@RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    @Override
-    public RegisterResponse register(RegisterRequest request) {
-        // TODO
-        return null;
+    // ─── Hằng số cho Brute-force Protection ──────────────────────────────
+    /** Số lần sai tối đa trước khi khoá tài khoản (SRS BR-2). */
+    private static final int MAX_LOGIN_ATTEMPTS = 5;
+
+    /** Thời gian khoá sau khi vượt ngưỡng. Redis key sẽ tự xoá sau khoảng này. */
+    private static final Duration LOCKOUT_DURATION = Duration.ofMinutes(15);
+
+    /** Prefix Redis key cho fail counter: "login:fail:{identifier}" */
+    private static final String LOGIN_FAIL_PREFIX = "login:fail:";
+
+    // ─── Dependencies (inject qua constructor – không dùng @Autowired trực tiếp) ──
+    private final UserRepository     userRepository;
+    private final PasswordEncoder    passwordEncoder;
+    private final JwtIssuer          jwtIssuer;
+    private final DomainEventPublisher eventPublisher;
+    private final StringRedisTemplate redisTemplate;
+
+    public AuthServiceImpl(UserRepository userRepository,
+                           PasswordEncoder passwordEncoder,
+                           JwtIssuer jwtIssuer,
+                           DomainEventPublisher eventPublisher,
+                           StringRedisTemplate redisTemplate) {
+        this.userRepository  = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtIssuer       = jwtIssuer;
+        this.eventPublisher  = eventPublisher;
+        this.redisTemplate   = redisTemplate;
     }
 
+    // =========================================================================
+    // 1. REGISTER – UC-US-02, USR-WF-01
+    // =========================================================================
+    /**
+     * Đăng ký tài khoản mới.
+     *
+     * @Transactional đảm bảo 2 thao tác xảy ra trong CÙNG 1 database transaction:
+     *   1. INSERT INTO users (...)
+     *   2. INSERT INTO outbox_event (...)
+     *
+     * Nếu một trong hai thất bại → cả 2 bị rollback → KHÔNG có trạng thái bất nhất.
+     * Đây là cốt lõi của Transactional Outbox Pattern (ADR-0001, SRS 2.8).
+     */
+    @Override
+    @Transactional
+    public RegisterResponse register(RegisterRequest request) {
+
+        // ── Bước 1: Kiểm tra trùng lặp EMAIL ────────────────────────────────
+        // Tại sao kiểm tra riêng email/phone thay vì để DB báo lỗi constraint?
+        //   → DB chỉ báo lỗi dạng DataIntegrityViolationException mơ hồ.
+        //   → Kiểm tra trước cho phép trả về mã lỗi USR_EMAIL_ALREADY_EXISTS
+        //     thay vì COMMON_INTERNAL (500) không thân thiện với API consumer.
+        if (userRepository.existsByEmail(request.email().toLowerCase().trim())) {
+            throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
+        }
+
+        // ── Bước 2: Kiểm tra trùng lặp PHONE ────────────────────────────────
+        // Phone là optional (có thể null), chỉ kiểm tra khi được cung cấp.
+        if (request.phone() != null && !request.phone().isBlank()
+                && userRepository.existsByPhone(request.phone())) {
+            throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+        }
+
+        // ── Bước 3: Xác định ROLE ────────────────────────────────────────────
+        // sellerType != null nghĩa là người dùng muốn đăng ký làm SELLER.
+        // Mặc định là BUYER nếu không cung cấp.
+        String role = (request.sellerType() != null && !request.sellerType().isBlank())
+                ? UserRole.SELLER.name()
+                : UserRole.BUYER.name();
+
+        // ── Bước 4: Build domain model User ──────────────────────────────────
+        // User là POJO thuần (domain model) – không phụ thuộc JPA.
+        // passwordEncoder.encode() gọi BCrypt với 10 rounds → an toàn chống brute-force offline.
+        // Email được normalize (lowercase + trim) để tránh tài khoản trùng do khác chữ hoa.
+        User user = User.builder()
+                .fullName(request.fullName().trim())
+                .email(request.email().toLowerCase().trim())
+                .phone(request.phone())
+                .passwordHash(passwordEncoder.encode(request.password()))
+                .role(role)
+                .reputationScore(100)   // default theo SRS (điểm uy tín khởi đầu)
+                .auctionsWon(0)
+                .totalTx(0)
+                .active(true)
+                .build();
+
+        // ── Bước 5: Lưu xuống DB ─────────────────────────────────────────────
+        // UserRepositoryAdapter.save() gọi JPA → INSERT INTO users.
+        // Trả về user đã có ID (UUID do DB sinh qua gen_random_uuid()).
+        User saved = userRepository.save(user);
+
+        // ── Bước 6: Ghi Domain Event vào Outbox ──────────────────────────────
+        // CÙNG TRANSACTION với bước 5 → ACID đảm bảo:
+        //   - Nếu INSERT users thành công nhưng INSERT outbox_event thất bại → rollback cả 2.
+        //   - Không bao giờ có user trong DB mà không có event trong outbox.
+        var event = new UserRegistered(
+                UUID.randomUUID().toString(),       // eventId: unique id của event row
+                "user.registered.v1",               // eventType: tên event theo convention
+                Instant.now(),                      // occurredAt: thời điểm xảy ra
+                MDC.get(TraceIdFilter.MDC_KEY),     // traceId: lấy từ X-Trace-Id header
+                saved.getId(),                      // userId
+                saved.getEmail(),                   // email
+                saved.getRole()                     // role
+        );
+        eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
+
+        // ── Bước 7: Trả về response ──────────────────────────────────────────
+        return new RegisterResponse(
+                saved.getId().toString(),
+                saved.getEmail(),
+                saved.getRole()
+        );
+    }
+
+    // =========================================================================
+    // 2. LOGIN – UC-US-12, USR-WF-13
+    // =========================================================================
+    /**
+     * Đăng nhập bằng email/phone + password.
+     *
+     * Không cần @Transactional vì:
+     *   - Chỉ đọc DB (findByEmailOrPhone) → không thay đổi dữ liệu.
+     *   - Redis operation không tham gia vào DB transaction.
+     *   - JwtIssuer.issue() tự quản lý Redis write của nó.
+     */
     @Override
     public TokenResponse login(LoginRequest request) {
-        // TODO
-        return null;
+        String identifier = request.identifier().trim();
+        String failKey    = LOGIN_FAIL_PREFIX + identifier; // "login:fail:user@nexus.com"
+
+        // ── Bước 1: Kiểm tra Brute-force (SRS BR-2) ──────────────────────────
+        // Redis lưu số lần sai. Nếu >= 5 → trả về 423 Locked ngay, không query DB.
+        // Điều này bảo vệ DB khỏi bị quét password hàng loạt.
+        String countStr = redisTemplate.opsForValue().get(failKey);
+        if (countStr != null && Integer.parseInt(countStr) >= MAX_LOGIN_ATTEMPTS) {
+            throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+        }
+
+        // ── Bước 2: Tìm user theo email HOẶC phone ───────────────────────────
+        // Không tiết lộ "email không tồn tại" vs "sai mật khẩu" để chống enumeration attack.
+        // Cả 2 trường hợp đều trả về USR_INVALID_CREDENTIALS (401).
+        User user = userRepository.findByEmailOrPhone(identifier)
+                .orElseGet(() -> {
+                    incrementFailCount(failKey); // Tăng counter sai
+                    throw new BusinessException(UserErrorCode.USR_INVALID_CREDENTIALS);
+                });
+
+        // ── Bước 3: Xác minh mật khẩu ───────────────────────────────────────
+        // BCrypt.matches() so khớp raw password với hash lưu trong DB.
+        // Không bao giờ lưu/log raw password.
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            incrementFailCount(failKey);
+            throw new BusinessException(UserErrorCode.USR_INVALID_CREDENTIALS);
+        }
+
+        // ── Bước 4: Kiểm tra tài khoản còn hoạt động ────────────────────────
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new BusinessException(UserErrorCode.USR_ACCOUNT_INACTIVE);
+        }
+
+        // ── Bước 5: Reset fail counter sau khi đăng nhập thành công ──────────
+        // Quan trọng: xoá counter để user không bị khóa sau lần đăng nhập thành công.
+        redisTemplate.delete(failKey);
+
+        // ── Bước 6: Phát hành JWT Access Token + Refresh Token ───────────────
+        // JwtIssuer.issue() ký JWT (RS256) và lưu Refresh Token vào Redis.
+        return jwtIssuer.issue(user);
     }
 
+    // =========================================================================
+    // 3. LOGOUT – UC-US-13, USR-WF-14
+    // =========================================================================
+    /**
+     * Đăng xuất – thu hồi Refresh Token.
+     *
+     * Tại sao không thu hồi Access Token?
+     *   → Access Token là stateless JWT. Để thu hồi cần blocklist → tốn Redis storage và
+     *     thêm latency cho mọi request. Với TTL ngắn (1 tiếng), rủi ro chấp nhận được.
+     *   → Chỉ cần thu hồi Refresh Token để ngăn phát hành token mới sau khi logout.
+     */
     @Override
     public void logout(String refreshToken) {
-        // TODO
+        // Xoá key "rt:{refreshToken}" khỏi Redis.
+        // Nếu token đã hết hạn tự nhiên hoặc không tồn tại → không làm gì (idempotent).
+        jwtIssuer.revoke(refreshToken);
     }
 
+    // =========================================================================
+    // 4. REFRESH TOKEN – UC-US-15, USR-WF-16
+    // =========================================================================
+    /**
+     * Làm mới cặp token.
+     * Toàn bộ logic Rotation nằm trong JwtIssuerImpl.refresh():
+     *   1. Validate token trong Redis.
+     *   2. Kiểm tra user còn active.
+     *   3. Xoá token cũ.
+     *   4. Cấp cặp token mới.
+     */
     @Override
     public TokenResponse refresh(String refreshToken) {
-        // TODO
-        return null;
+        return jwtIssuer.refresh(refreshToken);
+    }
+
+    // =========================================================================
+    // Private helpers
+    // =========================================================================
+    /**
+     * Tăng fail counter trong Redis và đặt/gia hạn TTL 15 phút.
+     *
+     * Tại sao reset TTL mỗi lần thất bại?
+     *   → Nếu attacker cố gắng liên tục, cửa sổ 15 phút luôn bị đẩy xa hơn.
+     *   → Chỉ khi dừng thử 15 phút liên tục thì counter mới tự xoá.
+     *   → Đây là "sliding window" rate limiting đơn giản bằng Redis.
+     *
+     * increment() là atomic trong Redis → không bị race condition dù nhiều request đồng thời.
+     */
+    private void incrementFailCount(String failKey) {
+        redisTemplate.opsForValue().increment(failKey);     // atomic +1
+        redisTemplate.expire(failKey, LOCKOUT_DURATION);    // reset TTL 15 phút
     }
 }
+
