@@ -7,21 +7,21 @@ import jakarta.validation.constraints.Size;
 
 /** POST /api/v1/auth/register – request DTO with Bean Validation */
 public record RegisterRequest(
-        @NotBlank(message = "Họ và tên không được để trống")
-        @Size(max = 100, message = "Họ và tên tối đa 100 ký tự")
+        @NotBlank(message = "Full name must not be blank")
+        @Size(max = 100, message = "Full name must not exceed 100 characters")
         String fullName,
 
-        @NotBlank(message = "Email không được để trống")
-        @Email(message = "Email không đúng định dạng")
-        @Size(max = 255, message = "Email tối đa 255 ký tự")
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email format is invalid")
+        @Size(max = 255, message = "Email must not exceed 255 characters")
         String email,
 
-        @NotBlank(message = "Số điện thoại không được để trống")
-        @Pattern(regexp = "^(0|\\+84)[3|5|7|8|9][0-9]{8}$", message = "Số điện thoại không đúng định dạng Việt Nam")
+        @NotBlank(message = "Phone number must not be blank")
+        @Pattern(regexp = "^(0|\\+84)[3|5|7|8|9][0-9]{8}$", message = "Phone number must be a valid Vietnamese phone number")
         String phone,
 
-        @NotBlank(message = "Mật khẩu không được để trống")
-        @Size(min = 8, max = 100, message = "Mật khẩu phải từ 8 đến 100 ký tự")
+        @NotBlank(message = "Password must not be blank")
+        @Size(min = 8, max = 100, message = "Password must be between 8 and 100 characters")
         String password,
 
         String sellerType
