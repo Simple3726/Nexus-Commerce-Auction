@@ -82,30 +82,31 @@ public class SecurityConfig {
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // 3. JWKSource – expose Public Key qua GET /.well-known/jwks.json
+    // 3. JWKSet & JWKSource – Quản lý RSA KeySet để ký JWT và Expose Public Key
     // ─────────────────────────────────────────────────────────────────────
     /**
-     * JWKSource chứa Public Key (RSA).
-     *
-     * Endpoint GET /.well-known/jwks.json được Spring Authorization Server
-     * tự động tạo ra từ bean này. Khi auction-service (hoặc API Gateway)
-     * nhận JWT từ client, nó sẽ:
-     *   1. Gọi GET http://user-service:8081/.well-known/jwks.json
-     *   2. Lấy Public Key về
-     *   3. Dùng Public Key để xác thực chữ ký của JWT
-     *
-     * Cấu hình này đã được auction-service/application.yml trỏ đến:
-     *   spring.security.oauth2.resourceserver.jwt.jwk-set-uri: ${JWT_JWK_SET_URI}
+     * Bean JWKSet chứa cặp khóa RSA (kid, Public Key, Private Key).
+     * Được inject vào:
+     *   1. JwkSetController: công khai Public Key qua GET /.well-known/jwks.json.
+     *   2. jwkSource bean: cung cấp Private Key để ký Access Token.
      */
     @Bean
-    public JWKSource<SecurityContext> jwkSource(KeyPair rsaKeyPair) {
+    public JWKSet jwkSet(KeyPair rsaKeyPair) {
         RSAPublicKey  publicKey  = (RSAPublicKey)  rsaKeyPair.getPublic();
         RSAPrivateKey privateKey = (RSAPrivateKey) rsaKeyPair.getPrivate();
         RSAKey rsaKey = new RSAKey.Builder(publicKey)
                 .privateKey(privateKey)
                 .keyID(UUID.randomUUID().toString())   // key ID dùng cho JWT header "kid"
                 .build();
-        JWKSet jwkSet = new JWKSet(rsaKey);
+        return new JWKSet(rsaKey);
+    }
+
+    /**
+     * JWKSource bọc JWKSet dưới dạng bất biến,
+     * được NimbusJwtEncoder sử dụng để ký Access Token (RS256).
+     */
+    @Bean
+    public JWKSource<SecurityContext> jwkSource(JWKSet jwkSet) {
         return new ImmutableJWKSet<>(jwkSet);
     }
 
@@ -181,7 +182,8 @@ public class SecurityConfig {
                     "/v3/api-docs/**",          // OpenAPI spec
                     "/swagger-ui/**",           // Swagger UI
                     "/swagger-ui.html",
-                    "/actuator/**"              // Health & metrics
+                    "/actuator/**",             // Health & metrics
+                    "/error"                    // Cho phép Spring Boot chuyển tiếp trang lỗi trả về đúng status
                 ).permitAll()
                 .anyRequest().authenticated()   // Các endpoint còn lại cần JWT
             )
