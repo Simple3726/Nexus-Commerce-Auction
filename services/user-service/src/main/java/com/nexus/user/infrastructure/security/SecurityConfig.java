@@ -41,6 +41,7 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
 
     // ─────────────────────────────────────────────────────────────────────
@@ -175,6 +176,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/api/v1/auth/**",          // Tất cả auth endpoints
+                    "/api/v1/users/*/reputation", // Public reputation overview (SRS 3.1.2.6)
                     "/.well-known/jwks.json",   // JWK Set cho các service khác
                     "/v3/api-docs/**",          // OpenAPI spec
                     "/swagger-ui/**",           // Swagger UI
