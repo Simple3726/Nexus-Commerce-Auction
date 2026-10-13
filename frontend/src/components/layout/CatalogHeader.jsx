@@ -1,7 +1,18 @@
-export const CatalogHeader = ({ searchTerm = '', onSearchChange, cartCount = 2 }) => {
+export const CatalogHeader = ({
+  searchTerm = '',
+  onSearchChange,
+  cartCount = 2,
+  user = null,
+}) => {
   const handleNavigateCart = (e) => {
     e.preventDefault();
     window.history.pushState({}, '', '/cart');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const handleNavigateLogin = (e) => {
+    e.preventDefault();
+    window.history.pushState({}, '', '/login');
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
@@ -109,21 +120,36 @@ export const CatalogHeader = ({ searchTerm = '', onSearchChange, cartCount = 2 }
 
           <div className="h-6 w-px bg-surface-container-high mx-1 hidden sm:block"></div>
 
-          {/* User Profile Avatar Pill */}
-          <a
-            href="/login"
-            className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high"
-            title="Account Profile"
-          >
-            <img
-              src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80"
-              alt="Alex Vance"
-              className="w-7 h-7 rounded-full object-cover"
-            />
-            <span className="text-sm font-semibold text-on-surface hidden md:inline">
-              Alex Vance
-            </span>
-          </a>
+          {/* User Profile / Authentication State */}
+          {user ? (
+            <a
+              href="/profile"
+              className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high"
+              title="Account Profile"
+            >
+              <img
+                src={
+                  user.avatar ||
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'
+                }
+                alt={user.name || 'User'}
+                className="w-7 h-7 rounded-full object-cover"
+              />
+              <span className="text-sm font-semibold text-on-surface hidden md:inline">
+                {user.name}
+              </span>
+            </a>
+          ) : (
+            <a
+              href="/login"
+              onClick={handleNavigateLogin}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-surface-container-high hover:border-primary text-on-surface hover:text-primary font-semibold text-xs sm:text-sm transition-all duration-150 bg-surface-container-low hover:bg-surface-container-lowest cursor-pointer shadow-2xs"
+              title="Sign In to NEXUS"
+            >
+              <span className="material-symbols-outlined text-[1.2rem]">person</span>
+              <span>Sign In</span>
+            </a>
+          )}
         </div>
       </div>
     </header>
