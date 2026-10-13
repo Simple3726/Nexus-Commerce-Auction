@@ -1,24 +1,237 @@
 package com.nexus.user.application.service;
 
-import com.nexus.user.application.dto.UpdateProfileRequest;
-import com.nexus.user.application.dto.UserProfileResponse;
+import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.model.User;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
+    private final UserRepository userRepository;
+    private final DomainEventPublisher eventPublisher;
+
     @Override
+    @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
-        // TODO
-        return null;
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        return toProfileResponse(user);
     }
 
     @Override
-    public void updateProfile(UUID userId, UpdateProfileRequest request) {
-        // TODO
+    @Transactional
+    public IdResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        if (request.email() != null && !request.email().equalsIgnoreCase(user.getEmail())) {
+            if (userRepository.existsByEmail(request.email())) {
+                throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
+            }
+            user.setEmail(request.email());
+        }
+
+        if (request.fullName() != null && !request.fullName().isBlank()) {
+            user.setFullName(request.fullName().trim());
+        }
+        if (request.gender() != null) {
+            user.setGender(request.gender());
+        }
+        if (request.address() != null) {
+            user.setAddress(request.address());
+        }
+        if (request.dob() != null) {
+            user.setDob(request.dob());
+        }
+
+        userRepository.save(user);
+
+        // Phát tán Outbox event UserUpdated (SRS 2.8, UC-US-03)
+        eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
+                Map.of("userId", user.getId(), "updatedAt", Instant.now()));
+
+        return new IdResponse(user.getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminUserPageResponse searchUsers(int page, int limit, String keyword) {
+        // SRS 3.1.1.1.3 & UC-US-04 BR-1: Mặc định sắp xếp theo full_name ASC
+        int pageIndex = Math.max(0, page - 1);
+        int pageSize = Math.max(1, limit);
+        Pageable pageable = PageRequest.of(pageIndex, pageSize, Sort.by(Sort.Direction.ASC, "fullName"));
+
+        Page<User> userPage = userRepository.searchUsers(keyword, pageable);
+
+        List<AdminUserSummaryResponse> items = userPage.getContent().stream()
+                .map(this::toSummaryResponse)
+                .collect(Collectors.toList());
+
+        PaginationResponse pagination = new PaginationResponse(
+                page,
+                limit,
+                userPage.getTotalElements(),
+                userPage.getTotalPages()
+        );
+
+        return new AdminUserPageResponse(items, pagination);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminUserDetailResponse getUserById(UUID id) {
+        User user = userRepository.findByIdNotDeleted(id)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        return toDetailResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public void updateUser(UUID adminId, UUID targetUserId, AdminUpdateUserRequest request) {
+        User user = userRepository.findByIdNotDeleted(targetUserId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        // Safeguards an ninh (UC-US-03, Q8a, Q8b, CR-ROLE-01):
+        if (request.role() != null && !request.role().equalsIgnoreCase(user.getRole())) {
+            if ("ADMIN".equalsIgnoreCase(user.getRole())) {
+                if (adminId.equals(targetUserId)) {
+                    throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
+                            "Quản trị viên không thể tự hạ quyền của chính mình");
+                }
+                if (userRepository.countActiveAdmins() <= 1) {
+                    throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
+                }
+            }
+            user.setRole(request.role().toUpperCase());
+            eventPublisher.publish("USER", user.getId().toString(), "user.role.assigned.v1",
+                    Map.of("userId", user.getId(), "newRole", user.getRole()));
+        }
+
+        if (request.status() != null && !request.status().equalsIgnoreCase(user.getStatus())) {
+            String newStatus = request.status().toUpperCase();
+            if ("ADMIN".equalsIgnoreCase(user.getRole()) && !"ACTIVE".equalsIgnoreCase(newStatus)) {
+                if (adminId.equals(targetUserId)) {
+                    throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
+                            "Quản trị viên không thể tự vô hiệu hoá tài khoản của chính mình");
+                }
+                if (userRepository.countActiveAdmins() <= 1) {
+                    throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
+                }
+            }
+            user.setStatus(newStatus);
+            user.setActive("ACTIVE".equalsIgnoreCase(newStatus));
+        }
+
+        userRepository.save(user);
+
+        eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
+                Map.of("userId", user.getId(), "updatedAt", Instant.now()));
+    }
+
+    @Override
+    @Transactional
+    public void softDeleteUser(UUID adminId, UUID targetUserId) {
+        // Safeguard 1: Chống tự xóa tài khoản của chính mình (UC-US-05 / Q8a)
+        if (adminId.equals(targetUserId)) {
+            throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF);
+        }
+
+        User user = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        // Safeguard 2: Chống xóa lại tài khoản đã xóa (1-AF)
+        if (user.isDeleted()) {
+            throw new BusinessException(UserErrorCode.USR_USER_ALREADY_DELETED);
+        }
+
+        // Safeguard 3: Chống xóa Administrator cuối cùng (Q8a, Q8b)
+        if ("ADMIN".equalsIgnoreCase(user.getRole())) {
+            if (userRepository.countActiveAdmins() <= 1) {
+                throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
+            }
+        }
+
+        user.setDeletedAt(Instant.now());
+        user.setActive(false);
+        user.setStatus("DELETED");
+        userRepository.save(user);
+
+        // Phát tán Outbox event UserDeleted (SRS 2.8, UC-US-05)
+        eventPublisher.publish("USER", user.getId().toString(), "user.deleted.v1",
+                Map.of("userId", user.getId(), "deletedBy", adminId, "deletedAt", Instant.now()));
+    }
+
+    private UserProfileResponse toProfileResponse(User user) {
+        return new UserProfileResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getGender(),
+                user.getIdentificationNumber(),
+                user.getAddress(),
+                user.getDob(),
+                user.getRole(),
+                user.getReputationScore(),
+                user.getAuctionsWon(),
+                user.getTotalTx()
+        );
+    }
+
+    private AdminUserSummaryResponse toSummaryResponse(User user) {
+        return new AdminUserSummaryResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getRole(),
+                user.getStatus(),
+                user.getReputationScore(),
+                user.getIdentificationNumber(),
+                user.getGender(),
+                user.getAddress(),
+                user.getDob()
+        );
+    }
+
+    private AdminUserDetailResponse toDetailResponse(User user) {
+        return new AdminUserDetailResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getRole(),
+                user.getStatus(),
+                user.getReputationScore(),
+                user.getAuctionsWon(),
+                user.getTotalTx(),
+                user.getIdentificationNumber(),
+                user.getGender(),
+                user.getAddress(),
+                user.getDob(),
+                user.getCreatedAt(),
+                user.getUpdatedAt()
+        );
     }
 }

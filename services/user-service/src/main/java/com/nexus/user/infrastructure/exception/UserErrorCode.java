@@ -7,15 +7,6 @@ import org.springframework.http.HttpStatus;
  * Mã lỗi nghiệp vụ của user-service.
  * Convention: USR_XXX – mỗi entry map đến một HTTP status và message mặc định.
  * Được dùng kết hợp với BusinessException → GlobalExceptionHandler để trả về ApiResponse chuẩn.
- *
- * Use Cases tương ứng:
- *   USR_EMAIL_ALREADY_EXISTS   → UC-US-02 (Register): email trùng
- *   USR_PHONE_ALREADY_EXISTS   → UC-US-02 (Register): số điện thoại trùng
- *   USR_INVALID_CREDENTIALS    → UC-US-12 (Login): sai email/phone/password
- *   USR_ACCOUNT_INACTIVE       → UC-US-12 (Login): tài khoản bị vô hiệu hoá
- *   USR_ACCOUNT_LOCKED         → UC-US-12 (Login): vượt quá 5 lần sai (SRS BR-2)
- *   USR_INVALID_REFRESH_TOKEN  → UC-US-15 (Refresh Token): token không hợp lệ/hết hạn
- *   USR_USER_NOT_FOUND         → UC-US-12 / profile: không tìm thấy user
  */
 public enum UserErrorCode implements ErrorCode {
 
@@ -59,6 +50,60 @@ public enum UserErrorCode implements ErrorCode {
             "USR_USER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Không tìm thấy người dùng"
+    ),
+
+    USR_USER_ALREADY_DELETED(
+            "USR_USER_ALREADY_DELETED",
+            HttpStatus.BAD_REQUEST,
+            "Tài khoản người dùng đã bị xóa trước đó"
+    ),
+
+    USR_CANNOT_DELETE_SELF(
+            "USR_CANNOT_DELETE_SELF",
+            HttpStatus.BAD_REQUEST,
+            "Quản trị viên không thể tự xóa tài khoản của chính mình"
+    ),
+
+    USR_CANNOT_REMOVE_LAST_ADMIN(
+            "USR_CANNOT_REMOVE_LAST_ADMIN",
+            HttpStatus.CONFLICT,
+            "Không thể xóa hoặc hạ quyền của Administrator duy nhất còn lại trong hệ thống"
+    ),
+
+    USR_ROLE_NOT_FOUND(
+            "USR_ROLE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Không tìm thấy vai trò"
+    ),
+
+    USR_ROLE_ALREADY_EXISTS(
+            "USR_ROLE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Mã vai trò đã tồn tại trong hệ thống"
+    ),
+
+    USR_CANNOT_RATE_SELF(
+            "USR_CANNOT_RATE_SELF",
+            HttpStatus.BAD_REQUEST,
+            "Không được phép tự đánh giá tài khoản của chính mình"
+    ),
+
+    USR_TRANSACTION_ALREADY_RATED(
+            "USR_TRANSACTION_ALREADY_RATED",
+            HttpStatus.CONFLICT,
+            "Giao dịch này đã được bạn đánh giá trước đó"
+    ),
+
+    USR_CANNOT_ADJUST_OWN_REPUTATION(
+            "USR_CANNOT_ADJUST_OWN_REPUTATION",
+            HttpStatus.BAD_REQUEST,
+            "Quản trị viên không thể tự điều chỉnh điểm uy tín của chính mình"
+    ),
+
+    USR_INVALID_RATING_SCORE(
+            "USR_INVALID_RATING_SCORE",
+            HttpStatus.BAD_REQUEST,
+            "Điểm đánh giá không hợp lệ (phải từ 1 đến 5 sao)"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
