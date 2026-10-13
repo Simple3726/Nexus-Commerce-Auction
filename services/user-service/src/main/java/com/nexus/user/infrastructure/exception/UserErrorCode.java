@@ -104,6 +104,36 @@ public enum UserErrorCode implements ErrorCode {
             "USR_INVALID_RATING_SCORE",
             HttpStatus.BAD_REQUEST,
             "Điểm đánh giá không hợp lệ (phải từ 1 đến 5 sao)"
+    ),
+
+    USR_RESET_CODE_INVALID(
+            "USR_RESET_CODE_INVALID",
+            HttpStatus.BAD_REQUEST,
+            "Invalid verification code"
+    ),
+
+    USR_RESET_CODE_EXPIRED(
+            "USR_RESET_CODE_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Verification code has expired. Please request a new one"
+    ),
+
+    USR_CURRENT_PASSWORD_INCORRECT(
+            "USR_CURRENT_PASSWORD_INCORRECT",
+            HttpStatus.BAD_REQUEST,
+            "Current password is incorrect"
+    ),
+
+    USR_PASSWORD_SAME_AS_OLD(
+            "USR_PASSWORD_SAME_AS_OLD",
+            HttpStatus.BAD_REQUEST,
+            "New password must not be identical to current password"
+    ),
+
+    USR_CONFIRM_PASSWORD_MISMATCH(
+            "USR_CONFIRM_PASSWORD_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "Password confirmation does not match"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
