@@ -17,6 +17,8 @@ variables:
 # ==========================================
 backend:test:
   stage: test
+  tags:
+    - java
   image: maven:3.9.6-eclipse-temurin-21
   variables:
     MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
