@@ -3,6 +3,9 @@ import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import { ProductListPage } from './pages/catalog/ProductListPage'
+import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
+import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -23,6 +26,26 @@ function App() {
 
   if (currentPath === '/verify-email') {
     return <VerifyEmailPage />
+  }
+
+  // Shopping Cart & Escrow Checkout Route
+  if (currentPath === '/cart' || currentPath === '/checkout') {
+    return <ShoppingCartPage />
+  }
+
+  // Product Detail Route
+  if (currentPath.startsWith('/products/') && currentPath !== '/products') {
+    const productId = currentPath.replace('/products/', '')
+    return <ProductDetailPage productId={productId} />
+  }
+
+  if (currentPath === '/product-detail') {
+    return <ProductDetailPage />
+  }
+
+  // Product List / Catalog Route
+  if (currentPath === '/products' || currentPath === '/') {
+    return <ProductListPage />
   }
 
   return <LoginPage />
