@@ -6,6 +6,7 @@ import VerifyEmailPage from './pages/auth/VerifyEmailPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
+import SellerDashboardPage from './pages/seller/SellerDashboardPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -15,6 +16,14 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  if (
+    currentPath === '/seller' ||
+    currentPath === '/seller/dashboard' ||
+    currentPath === '/dashboard'
+  ) {
+    return <SellerDashboardPage />
+  }
 
   if (currentPath === '/forgot-password') {
     return <ForgotPasswordPage />

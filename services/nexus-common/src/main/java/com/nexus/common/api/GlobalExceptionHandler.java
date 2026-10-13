@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
         List<String> details = ex.getBindingResult().getFieldErrors().stream()
                 .map(f -> f.getField() + ": " + f.getDefaultMessage()).toList();
         return ResponseEntity.badRequest()
-                .body(ApiResponse.fail("COMMON_VALIDATION", "Dữ liệu không hợp lệ", details, MDC.get(TraceIdFilter.MDC_KEY)));
+                .body(ApiResponse.fail("COMMON_VALIDATION", "Validation failed", details, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -42,6 +42,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> unexpected(Exception ex) {
         log.error("Unexpected error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.fail("COMMON_INTERNAL", "Lỗi hệ thống", null, MDC.get(TraceIdFilter.MDC_KEY)));
+                .body(ApiResponse.fail("COMMON_INTERNAL", "Internal server error", null, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 }
