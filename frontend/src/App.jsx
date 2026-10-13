@@ -53,7 +53,11 @@ function App() {
   }
 
   // Product List / Catalog Route
-  if (currentPath === '/products' || currentPath === '/') {
+  if (
+    currentPath === '/products' ||
+    currentPath === '/' ||
+    currentPath === '/marketplace'
+  ) {
     return <ProductListPage />
   }
 
