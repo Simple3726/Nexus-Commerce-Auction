@@ -1,0 +1,241 @@
+openapi: 3.0.3
+info:
+  title: User Service Authentication & Identity API
+  version: 1.0.0
+  description: Authentication and User Management API for Project Nexus (SRS 3.1.1, UC-US-01..15)
+
+paths:
+  /api/v1/auth/register:
+    post:
+      summary: Register a new user account (UC-US-01, UC-US-02, USR-WF-01)
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fullName
+                - email
+                - phone
+                - password
+              properties:
+                fullName:
+                  type: string
+                  example: "Nguyen Van A"
+                email:
+                  type: string
+                  format: email
+                  example: "user@nexus.com"
+                phone:
+                  type: string
+                  example: "0901234567"
+                password:
+                  type: string
+                  format: password
+                  example: "P@ssword123"
+                sellerType:
+                  type: string
+                  example: "INDIVIDUAL"
+      responses:
+        "201":
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponseEnvelope'
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "409":
+          description: Email or phone already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/auth/login:
+    post:
+      summary: User login with identifier and password (UC-US-12, USR-WF-13)
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - identifier
+                - password
+              properties:
+                identifier:
+                  type: string
+                  description: Email or registered phone number
+                  example: "user@nexus.com"
+                password:
+                  type: string
+                  format: password
+                  example: "P@ssword123"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponseEnvelope'
+        "401":
+          description: Invalid identifier or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "403":
+          description: Account inactive or disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "423":
+          description: Account locked due to exceeding maximum failed attempts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/auth/logout:
+    post:
+      summary: End user session and revoke refresh token (UC-US-13, USR-WF-14)
+      operationId: logout
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Active refresh token to revoke
+      responses:
+        "200":
+          description: Session terminated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoidResponseEnvelope'
+
+  /api/v1/auth/refresh:
+    post:
+      summary: Refresh authentication tokens (UC-US-15, USR-WF-16)
+      operationId: refreshToken
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Current refresh token
+      responses:
+        "200":
+          description: Tokens refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponseEnvelope'
+        "401":
+          description: Refresh token invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /.well-known/jwks.json:
+    get:
+      summary: Public JWK Set for JWT verification by other microservices
+      operationId: getJwkSet
+      responses:
+        "200":
+          description: JSON Web Key Set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+
+components:
+  schemas:
+    RegisterData:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+
+    TokenData:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          example: 3600
+
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "USR_INVALID_CREDENTIALS"
+        message:
+          type: string
+          example: "Email hoặc mật khẩu không chính xác"
+        details:
+          type: object
+          nullable: true
+
+    RegisterResponseEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/RegisterData' }
+        error: { nullable: true }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    TokenResponseEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/TokenData' }
+        error: { nullable: true }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    VoidResponseEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data: { nullable: true }
+        error: { nullable: true }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ErrorResponseEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        data: { nullable: true }
+        error: { $ref: '#/components/schemas/ApiError' }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }

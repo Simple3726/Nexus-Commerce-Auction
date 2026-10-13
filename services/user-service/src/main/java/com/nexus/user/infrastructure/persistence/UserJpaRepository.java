@@ -1,5 +1,7 @@
 package com.nexus.user.infrastructure.persistence;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,5 +14,18 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, UUID> {
 
     boolean existsByEmail(String email);
 
+    boolean existsByPhone(String phone);
+
     Optional<UserJpaEntity> findByEmailOrPhone(String email, String phone);
+
+    Optional<UserJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    long countByRoleAndActiveTrueAndDeletedAtIsNull(String role);
+
+    @Query("SELECT u FROM UserJpaEntity u WHERE u.deletedAt IS NULL AND " +
+            "(:keyword IS NULL OR :keyword = '' OR " +
+            "LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+            "LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+            "LOWER(u.phone) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<UserJpaEntity> searchUsers(@Param("keyword") String keyword, Pageable pageable);
 }

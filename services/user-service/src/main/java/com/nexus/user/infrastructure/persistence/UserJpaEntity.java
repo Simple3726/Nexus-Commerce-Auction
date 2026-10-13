@@ -4,11 +4,12 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * JPA entity – chỉ tồn tại trong infrastructure layer.
- * Mapping sang/từ domain model User bởi UserMapper.
+ * Mapping sang/từ domain model User bởi UserMapper/UserRepositoryAdapter.
  */
 @Entity
 @Table(name = "users")
@@ -50,8 +51,23 @@ public class UserJpaEntity {
     @Column(length = 10)
     private String gender;
 
+    @Column(name = "identification_number", length = 30)
+    private String identificationNumber;
+
+    @Column(name = "address", length = 255)
+    private String address;
+
+    @Column(name = "dob")
+    private LocalDate dob;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status;
+
     @Column(nullable = false)
     private Boolean active;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -67,6 +83,7 @@ public class UserJpaEntity {
         if (reputationScore == null) reputationScore = 100;
         if (auctionsWon == null) auctionsWon = 0;
         if (totalTx == null) totalTx = 0;
+        if (status == null) status = "ACTIVE";
         if (active == null) active = true;
     }
 

@@ -3,6 +3,8 @@ package com.nexus.user.infrastructure.persistence;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -24,8 +26,18 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public boolean existsByPhone(String phone) {
+        return jpaRepository.existsByPhone(phone);
+    }
+
+    @Override
     public Optional<User> findById(UUID id) {
         return jpaRepository.findById(id).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<User> findByIdNotDeleted(UUID id) {
+        return jpaRepository.findByIdAndDeletedAtIsNull(id).map(this::toDomain);
     }
 
     @Override
@@ -38,6 +50,16 @@ public class UserRepositoryAdapter implements UserRepository {
         UserJpaEntity entity = toEntity(user);
         UserJpaEntity saved = jpaRepository.save(entity);
         return toDomain(saved);
+    }
+
+    @Override
+    public Page<User> searchUsers(String keyword, Pageable pageable) {
+        return jpaRepository.searchUsers(keyword, pageable).map(this::toDomain);
+    }
+
+    @Override
+    public long countActiveAdmins() {
+        return jpaRepository.countByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN");
     }
 
     private User toDomain(UserJpaEntity entity) {
@@ -53,7 +75,12 @@ public class UserRepositoryAdapter implements UserRepository {
                 .auctionsWon(entity.getAuctionsWon())
                 .totalTx(entity.getTotalTx())
                 .gender(entity.getGender())
+                .identificationNumber(entity.getIdentificationNumber())
+                .address(entity.getAddress())
+                .dob(entity.getDob())
+                .status(entity.getStatus())
                 .active(entity.getActive())
+                .deletedAt(entity.getDeletedAt())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
@@ -72,7 +99,12 @@ public class UserRepositoryAdapter implements UserRepository {
                 .auctionsWon(domain.getAuctionsWon())
                 .totalTx(domain.getTotalTx())
                 .gender(domain.getGender())
-                .active(domain.getActive())
+                .identificationNumber(domain.getIdentificationNumber())
+                .address(domain.getAddress())
+                .dob(domain.getDob())
+                .status(domain.getStatus() != null ? domain.getStatus() : "ACTIVE")
+                .active(domain.getActive() != null ? domain.getActive() : true)
+                .deletedAt(domain.getDeletedAt())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
