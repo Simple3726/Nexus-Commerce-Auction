@@ -25,11 +25,11 @@ export const SellerReviewCard = ({ sellerReview }) => {
     <div className="bg-white border border-line rounded-xl p-6 shadow-xs space-y-4">
       <div className="space-y-1 pb-3 border-b border-line">
         <h3 className="text-base font-bold text-ink">
-          Seller Rating & Provenance
+          Seller Rating & Feedback
         </h3>
         <p className="text-xs text-muted leading-relaxed">
           Rate your experience with <strong className="text-ink">{sellerReview.sellerName}</strong>.
-          Unlocks upon delivery or preview submission.
+          Feedback unlocks upon delivery or order verification.
         </p>
       </div>
 
@@ -88,13 +88,13 @@ export const SellerReviewCard = ({ sellerReview }) => {
               htmlFor="seller-review"
               className="text-xs font-semibold text-ink block"
             >
-              Consignment & Packaging Notes
+              Packaging & Item Notes
             </label>
             <textarea
               id="seller-review"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Share your thoughts on packaging, lot authenticity, and dispatch speed..."
+              placeholder="Share your thoughts on packaging condition and dispatch speed..."
               rows={3}
               className="w-full p-3 text-xs bg-surface border border-line rounded-lg focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand text-ink placeholder:text-muted"
             />
@@ -110,8 +110,8 @@ export const SellerReviewCard = ({ sellerReview }) => {
           </button>
 
           <p className="text-[11px] text-on-surface-variant text-center flex items-center justify-center gap-1">
-            <span className="material-symbols-outlined text-xs">fingerprint</span>
-            <span>Reviews are cryptographically anchored to your verified trade hash.</span>
+            <span className="material-symbols-outlined text-xs">verified</span>
+            <span>Verified Purchase: Only confirmed buyers can submit reviews.</span>
           </p>
         </form>
       )}

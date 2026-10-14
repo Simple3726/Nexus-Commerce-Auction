@@ -25,15 +25,15 @@ export const ConsignmentBanner = () => {
         <div className="space-y-2 max-w-2xl text-center md:text-left">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-fixed-dim bg-white/10 px-3 py-1 rounded-full">
             <span className="material-symbols-outlined text-xs">gavel</span>
-            <span>Curated Consignment Portal</span>
+            <span>Consign with NEXUS</span>
           </div>
 
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Looking to consign rare artifacts or liquidate pieces from your private collection?
+            Looking to consign rare timepieces, art, or items from your collection?
           </h2>
 
           <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
-            Our specialist advisory board provides complimentary provenance verification, insured custody vaults, and direct access to global Tier-1 collectors.
+            Our specialist team provides complimentary authentication, insured transit custody, and direct access to verified collectors worldwide.
           </p>
         </div>
 

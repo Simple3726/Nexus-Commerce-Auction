@@ -10,7 +10,7 @@ export const CarrierSecurityCard = ({ carrier }) => {
         <div className="flex items-center justify-between pb-3 border-b border-line">
           <h3 className="text-base font-bold text-ink flex items-center gap-2">
             <span className="material-symbols-outlined text-brand">local_shipping</span>
-            <span>Assigned Carrier & Security</span>
+            <span>Courier & Delivery Details</span>
           </h3>
           <span className="text-xs text-secondary font-medium">
             {carrier.provider}
@@ -19,26 +19,26 @@ export const CarrierSecurityCard = ({ carrier }) => {
 
         <div className="space-y-3 text-xs sm:text-sm">
           <div className="flex justify-between items-center py-1 border-b border-line">
-            <span className="text-muted">Carrier Unit</span>
+            <span className="text-muted">Courier Service</span>
             <span className="font-semibold text-ink">{carrier.fullName}</span>
           </div>
 
           <div className="flex justify-between items-center py-1 border-b border-line">
-            <span className="text-muted">Security Agent</span>
+            <span className="text-muted">Delivery Driver</span>
             <span className="font-semibold text-ink">
-              {carrier.driver.name} (Badge: {carrier.driver.badge})
+              {carrier.driver.name} ({carrier.driver.badge})
             </span>
           </div>
 
           <div className="flex justify-between items-center py-1 border-b border-line">
-            <span className="text-muted">Dispatched Vehicle</span>
+            <span className="text-muted">Delivery Vehicle</span>
             <span className="font-semibold text-ink tabular-nums">
               {carrier.driver.vehicle}
             </span>
           </div>
 
           <div className="flex justify-between items-center py-1">
-            <span className="text-muted">Tamper Vault Seal</span>
+            <span className="text-muted">Package Security Seal</span>
             <span className="font-semibold text-primary flex items-center gap-1">
               <span className="material-symbols-outlined text-sm">qr_code_2</span>
               <span>{carrier.driver.tamperSeal}</span>
@@ -52,7 +52,7 @@ export const CarrierSecurityCard = ({ carrier }) => {
           className="w-full mt-2 py-2.5 px-4 bg-surface border border-line hover:border-gray-400 rounded-lg text-xs font-semibold text-ink hover:bg-surface-container transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs active:scale-[0.99]"
         >
           <span className="material-symbols-outlined text-base text-brand">map</span>
-          <span>Track on Carrier Map</span>
+          <span>View Live Delivery Route</span>
         </button>
       </div>
 

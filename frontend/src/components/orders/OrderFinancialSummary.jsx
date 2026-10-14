@@ -3,7 +3,7 @@ export const OrderFinancialSummary = ({ financials }) => {
     <div className="bg-white border border-line rounded-xl p-6 shadow-xs space-y-5">
       <div className="pb-3 border-b border-line">
         <h2 className="text-base sm:text-lg font-bold text-ink">
-          Financial Settlement & Custody
+          Payment & Escrow Summary
         </h2>
       </div>
 
@@ -67,7 +67,7 @@ export const OrderFinancialSummary = ({ financials }) => {
         {/* Total Settled */}
         <div className="pt-3 border-t border-line flex justify-between items-center">
           <div>
-            <span className="text-sm sm:text-base font-bold text-ink">Total Amount Settled</span>
+            <span className="text-sm sm:text-base font-bold text-ink">Total Amount Paid</span>
             <p className="text-[11px] text-muted">Charged via {financials.paymentMethod}</p>
           </div>
           <div className="text-xl sm:text-2xl font-extrabold text-ink tabular-nums">
@@ -80,13 +80,13 @@ export const OrderFinancialSummary = ({ financials }) => {
       <div className="p-4 bg-surface border border-outline-variant rounded-lg flex items-start gap-3">
         <span className="material-symbols-outlined text-brand text-xl mt-0.5">verified_user</span>
         <div className="text-xs text-muted space-y-1">
-          <span className="font-bold text-ink block">Segregated Escrow Safe Harbor</span>
+          <span className="font-bold text-ink block">Buyer Protection & Escrow Guarantee</span>
           <p className="leading-relaxed">
-            Funds (
+            Your payment of{' '}
             <strong className="text-ink">
               ${financials.totalSettled.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-            </strong>
-            ) are securely held in Segregated Escrow. Release will trigger automatically upon buyer confirmation or after the 48-hour handover inspection window expires.
+            </strong>{' '}
+            is held in secure escrow. Funds will be released to the seller only after you confirm satisfaction or when the 48-hour inspection period concludes.
           </p>
         </div>
       </div>

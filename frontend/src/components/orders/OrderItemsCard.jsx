@@ -62,18 +62,18 @@ export const OrderItemsCard = ({ items }) => {
                 </div>
               )}
 
-              {/* Trust & Vault Badges */}
+              {/* Trust Badges */}
               <div className="pt-2 flex flex-wrap items-center gap-2">
-                {item.vaultSeal && (
+                {(item.sealNumber || item.vaultSeal) && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink bg-surface border border-outline-variant px-2.5 py-1 rounded">
                     <span className="material-symbols-outlined text-xs text-brand">lock</span>
-                    Vault Sealed: #{item.vaultSeal}
+                    Security Seal: #{item.sealNumber || item.vaultSeal}
                   </span>
                 )}
                 {item.provenanceCard && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink bg-surface border border-line px-2.5 py-1 rounded">
                     <span className="material-symbols-outlined text-xs text-primary">verified</span>
-                    NFC Physical Provenance Card Attached
+                    NFC Authenticity Card Included
                   </span>
                 )}
                 {item.packagingNote && (

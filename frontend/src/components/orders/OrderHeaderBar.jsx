@@ -15,7 +15,7 @@ export const OrderHeaderBar = ({ order }) => {
   };
 
   const handleContactConcierge = () => {
-    showToast('Connecting to your dedicated VIP concierge desk...');
+    showToast('Connecting to Customer Support...');
   };
 
   const handlePrint = () => {
@@ -62,11 +62,11 @@ export const OrderHeaderBar = ({ order }) => {
           <p className="text-xs sm:text-sm text-muted flex items-center gap-2 flex-wrap">
             <span>Placed on {order.placedAt}</span>
             <span className="text-outline">•</span>
-            <span className="font-medium text-ink">Escrow Bonded #{order.escrowBondId}</span>
+            <span className="font-medium text-ink">Escrow Protected #{order.escrowBondId}</span>
             <span className="text-outline">•</span>
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">
               <span className="material-symbols-outlined text-xs">verified_user</span>
-              Insured Handover
+              Insured Delivery
             </span>
           </p>
         </div>

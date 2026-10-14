@@ -150,8 +150,8 @@ export const ShipmentTrackingHero = ({ order }) => {
           className="w-full flex items-center justify-between p-4 cursor-pointer select-none font-semibold text-xs text-ink hover:bg-surface-container-low transition-colors"
         >
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary-container text-base">radar</span>
-            <span>Live Carrier Checkpoint Telemetry & Scans ({order.checkpoints.length} logged)</span>
+            <span className="material-symbols-outlined text-primary-container text-base">local_shipping</span>
+            <span>Courier Checkpoint Updates & Scans ({order.checkpoints.length} logged)</span>
           </div>
           <span
             className={`material-symbols-outlined text-secondary transition-transform duration-200 ${

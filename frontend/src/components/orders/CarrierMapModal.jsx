@@ -12,7 +12,7 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-bold text-ink">
-                Live Courier GPS Telemetry
+                Live Delivery Route & Tracking
               </h3>
               <p className="text-[11px] text-muted">
                 Tracking Code: <span className="font-mono font-bold text-ink">{carrier.trackingCode}</span>
@@ -69,7 +69,7 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
           <div className="relative z-10 flex items-center justify-between gap-3 text-xs">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 border border-white/10 text-emerald-400 font-semibold backdrop-blur-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-              GPS Telemetry Active
+              Live GPS Tracking Active
             </span>
             <span className="px-3 py-1 rounded-full bg-black/60 border border-white/10 text-white/80 tabular-nums font-mono text-[11px] backdrop-blur-xs">
               Lat: 21.0285° N, Lng: 105.8542° E
@@ -80,20 +80,20 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
           <div className="relative z-10 self-center text-center space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-brand text-white shadow-lg text-xs font-bold active-beacon">
               <span className="material-symbols-outlined text-sm">local_shipping</span>
-              <span>Armored Van #VN-098 (In-Transit)</span>
+              <span>Courier Van #VN-098 (En Route)</span>
             </div>
-            <p className="text-[11px] text-white/70">Speed: 52 km/h • Hanoi Expressway Route</p>
+            <p className="text-[11px] text-white/70">Speed: 52 km/h • Hanoi Highway Route</p>
           </div>
 
           {/* Bottom Location Indicators */}
           <div className="relative z-10 flex items-center justify-between text-xs text-white/90 bg-black/60 p-3 rounded-xl border border-white/10 backdrop-blur-xs">
             <div>
               <p className="text-[10px] text-white/60 uppercase tracking-wider">Origin</p>
-              <p className="font-semibold">Hanoi Sorting WH_001</p>
+              <p className="font-semibold">Hanoi Sorting Center</p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] text-white/60 uppercase tracking-wider">Next Waypoint</p>
-              <p className="font-semibold text-brand-light">International Air Hub</p>
+              <p className="text-[10px] text-white/60 uppercase tracking-wider">Next Stop</p>
+              <p className="font-semibold text-brand-light">Regional Distribution Center</p>
             </div>
           </div>
         </div>
@@ -107,7 +107,7 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
               </div>
               <div>
                 <p className="font-bold text-ink text-sm">{carrier.driver.name}</p>
-                <p className="text-muted text-[11px]">Courier Agent ({carrier.driver.badge})</p>
+                <p className="text-muted text-[11px]">Courier Driver ({carrier.driver.badge})</p>
               </div>
             </div>
             <a
@@ -125,7 +125,7 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
               <span className="font-semibold text-ink">{carrier.driver.vehicle}</span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-secondary block">Tamper Vault Seal</span>
+              <span className="text-[10px] uppercase font-bold text-secondary block">Package Security Seal</span>
               <span className="font-semibold text-primary">{carrier.driver.tamperSeal}</span>
             </div>
           </div>
@@ -138,7 +138,7 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
             onClick={onClose}
             className="px-4 py-2 bg-ink hover:bg-black text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
           >
-            Close Telemetry View
+            Close Map View
           </button>
         </div>
       </div>
