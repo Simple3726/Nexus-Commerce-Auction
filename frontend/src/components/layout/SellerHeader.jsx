@@ -38,18 +38,27 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const tabsRef = useRef({})
   const navRef = useRef(null)
 
-  const updateGlider = () => {
-    const activeEl = tabsRef.current[currentTab]
-    if (activeEl) {
-      setGliderStyle({
-        left: activeEl.offsetLeft,
-        width: activeEl.offsetWidth,
-        opacity: 1,
-      })
-    }
-  }
+  // Sync currentTab with activeTab prop when parent changes it
+  const resolvedTab = activeTab && activeTab !== currentTab ? activeTab : currentTab
 
   useEffect(() => {
+    if (activeTab && activeTab !== currentTab) {
+      setCurrentTab(activeTab)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab])
+
+  useEffect(() => {
+    const updateGlider = () => {
+      const activeEl = tabsRef.current[resolvedTab]
+      if (activeEl) {
+        setGliderStyle({
+          left: activeEl.offsetLeft,
+          width: activeEl.offsetWidth,
+          opacity: 1,
+        })
+      }
+    }
     updateGlider()
     const timer = setTimeout(updateGlider, 60)
     window.addEventListener('resize', updateGlider)
@@ -57,13 +66,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
       clearTimeout(timer)
       window.removeEventListener('resize', updateGlider)
     }
-  }, [currentTab])
-
-  useEffect(() => {
-    if (activeTab && activeTab !== currentTab) {
-      setCurrentTab(activeTab)
-    }
-  }, [activeTab])
+  }, [resolvedTab])
 
   const handleTabClick = (tabId, e) => {
     e.preventDefault()
@@ -191,7 +194,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
             />
 
             {NAVIGATION_TABS_DATA.map((item) => {
-              const isActive = currentTab === item.id
+              const isActive = resolvedTab === item.id
               return (
                 <button
                   key={item.id}

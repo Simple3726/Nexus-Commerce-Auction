@@ -6,7 +6,6 @@ function OrdersOverviewCard({ onProcessOrders }) {
     totalOrders,
     gmv,
     periodBadge,
-    progressSegments,
     breakdown,
     actionButtonLabel,
   } = ORDERS_OVERVIEW_DATA

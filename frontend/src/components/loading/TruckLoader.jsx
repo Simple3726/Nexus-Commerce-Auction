@@ -1,4 +1,3 @@
-import React from 'react'
 import './TruckLoader.css'
 
 export default function TruckLoader({
