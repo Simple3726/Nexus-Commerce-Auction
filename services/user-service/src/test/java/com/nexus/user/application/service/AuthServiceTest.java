@@ -1,15 +1,13 @@
 package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
-import com.nexus.user.application.dto.LoginRequest;
-import com.nexus.user.application.dto.RegisterRequest;
-import com.nexus.user.application.dto.RegisterResponse;
-import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.JwtIssuer;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -305,6 +303,153 @@ class AuthServiceTest {
                     () -> authService.refresh("expired-token"));
 
             assertEquals(UserErrorCode.USR_INVALID_REFRESH_TOKEN.code(), ex.getErrorCode().code());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 4. FORGOT PASSWORD FLOW TESTS – UC-US-14, USR-WF-15
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Forgot Password Tests")
+    class ForgotPasswordTests {
+
+        @Test
+        @DisplayName("User tồn tại: sinh mã OTP 6 số, lưu Redis TTL 15 phút, phát Outbox event")
+        void forgotPassword_UserExists_Success() {
+            User user = User.builder()
+                    .id(UUID.randomUUID())
+                    .email("test@nexus.com")
+                    .role("BUYER")
+                    .active(true)
+                    .build();
+
+            when(userRepository.findByEmailOrPhone("test@nexus.com")).thenReturn(Optional.of(user));
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            authService.forgotPassword(new ForgotPasswordRequest("Test@Nexus.com"));
+
+            verify(valueOperations).set(
+                    eq("pwd:reset:test@nexus.com"),
+                    matches("^[0-9]{6}$"),
+                    eq(Duration.ofMinutes(15))
+            );
+            verify(eventPublisher).publish(
+                    eq("USER"),
+                    eq(user.getId().toString()),
+                    eq("user.password-reset-requested.v1"),
+                    any()
+            );
+        }
+
+        @Test
+        @DisplayName("User không tồn tại: kết thúc êm dịu, không lưu Redis, không phát event (chống enumeration)")
+        void forgotPassword_UserNotFound_SilentReturn() {
+            when(userRepository.findByEmailOrPhone("unknown@nexus.com")).thenReturn(Optional.empty());
+
+            assertDoesNotThrow(() -> authService.forgotPassword(new ForgotPasswordRequest("unknown@nexus.com")));
+
+            verify(redisTemplate, never()).opsForValue();
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. RESET PASSWORD FLOW TESTS – UC-US-14, USR-WF-15
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Reset Password Tests")
+    class ResetPasswordTests {
+
+        @Test
+        @DisplayName("Mã OTP hết hạn hoặc không tồn tại trong Redis -> USR_RESET_CODE_EXPIRED")
+        void resetPassword_CodeExpired_ThrowsException() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn(null);
+
+            ResetPasswordRequest request = new ResetPasswordRequest("test@nexus.com", "123456", "NewPassword123@");
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.resetPassword(request));
+            assertEquals(UserErrorCode.USR_RESET_CODE_EXPIRED, ex.getErrorCode());
+            verify(userRepository, never()).findByEmailOrPhone(any());
+        }
+
+        @Test
+        @DisplayName("Mã OTP không khớp -> USR_RESET_CODE_INVALID")
+        void resetPassword_CodeInvalid_ThrowsException() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("999999");
+
+            ResetPasswordRequest request = new ResetPasswordRequest("test@nexus.com", "123456", "NewPassword123@");
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.resetPassword(request));
+            assertEquals(UserErrorCode.USR_RESET_CODE_INVALID, ex.getErrorCode());
+            verify(userRepository, never()).findByEmailOrPhone(any());
+        }
+
+        @Test
+        @DisplayName("User không tồn tại -> USR_USER_NOT_FOUND")
+        void resetPassword_UserNotFound_ThrowsException() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("123456");
+            when(userRepository.findByEmailOrPhone("test@nexus.com")).thenReturn(Optional.empty());
+
+            ResetPasswordRequest request = new ResetPasswordRequest("test@nexus.com", "123456", "NewPassword123@");
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.resetPassword(request));
+            assertEquals(UserErrorCode.USR_USER_NOT_FOUND, ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("Mật khẩu mới trùng mật khẩu cũ -> USR_PASSWORD_SAME_AS_OLD")
+        void resetPassword_SameAsOldPassword_ThrowsException() {
+            User user = User.builder()
+                    .id(UUID.randomUUID())
+                    .email("test@nexus.com")
+                    .passwordHash("$2a$10$oldHashValue")
+                    .active(true)
+                    .build();
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("123456");
+            when(userRepository.findByEmailOrPhone("test@nexus.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("OldPassword123@", "$2a$10$oldHashValue")).thenReturn(true);
+
+            ResetPasswordRequest request = new ResetPasswordRequest("test@nexus.com", "123456", "OldPassword123@");
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.resetPassword(request));
+            assertEquals(UserErrorCode.USR_PASSWORD_SAME_AS_OLD, ex.getErrorCode());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Đặt lại mật khẩu thành công: cập nhật DB, xóa Redis, phát Outbox event")
+        void resetPassword_Success() {
+            User user = User.builder()
+                    .id(UUID.randomUUID())
+                    .email("test@nexus.com")
+                    .passwordHash("$2a$10$oldHashValue")
+                    .active(true)
+                    .build();
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("123456");
+            when(userRepository.findByEmailOrPhone("test@nexus.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("NewPassword123@", "$2a$10$oldHashValue")).thenReturn(false);
+            when(passwordEncoder.encode("NewPassword123@")).thenReturn("$2a$10$newHashValue");
+
+            ResetPasswordRequest request = new ResetPasswordRequest("test@nexus.com", "123456", "NewPassword123@");
+
+            authService.resetPassword(request);
+
+            assertEquals("$2a$10$newHashValue", user.getPasswordHash());
+            verify(userRepository).save(user);
+            verify(redisTemplate).delete("pwd:reset:test@nexus.com");
+            verify(eventPublisher).publish(
+                    eq("USER"),
+                    eq(user.getId().toString()),
+                    eq("user.password-reset.v1"),
+                    any()
+            );
         }
     }
 }

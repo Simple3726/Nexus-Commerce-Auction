@@ -58,12 +58,13 @@ class ProductControllerExceptionHandlingTest {
     }
 
     @Test
-    void invalidRequestBodyKeepsValidationResponse() throws Exception {
-        mockMvc.perform(post("/api/v1/products")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+    void invalidQueryParamKeepsValidationResponse() throws Exception {
+        when(productService.getProductCards(0, 20, "newest"))
+                .thenThrow(new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Page must be greater than or equal to 1"));
+
+        mockMvc.perform(get("/api/v1/products").param("page", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
     }
 
     @Test
