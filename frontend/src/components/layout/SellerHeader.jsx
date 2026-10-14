@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import {
   SELLER_PROFILE,
   NAVIGATION_TABS_DATA,
-} from '../../data/sellerDashboardData'
+} from '../../api/seller/dashboard.mock'
 
 function getTabIconName(iconType) {
   switch (iconType) {
@@ -34,6 +34,33 @@ function getTabIconName(iconType) {
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [currentTab, setCurrentTab] = useState(activeTab)
   const [searchQuery, setSearchQuery] = useState('')
+  const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
+  const tabsRef = useRef({})
+  const navRef = useRef(null)
+
+  // Sync currentTab with activeTab prop when parent changes it
+  const resolvedTab = activeTab && activeTab !== currentTab ? activeTab : currentTab
+
+
+  useEffect(() => {
+    const updateGlider = () => {
+      const activeEl = tabsRef.current[resolvedTab]
+      if (activeEl) {
+        setGliderStyle({
+          left: activeEl.offsetLeft,
+          width: activeEl.offsetWidth,
+          opacity: 1,
+        })
+      }
+    }
+    updateGlider()
+    const timer = setTimeout(updateGlider, 60)
+    window.addEventListener('resize', updateGlider)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', updateGlider)
+    }
+  }, [resolvedTab])
 
   const handleTabClick = (tabId, e) => {
     e.preventDefault()
@@ -71,11 +98,6 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               </div>
             </a>
 
-            {/* Store Status Pill */}
-            <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-full text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>{SELLER_PROFILE.storeStatus}</span>
-            </div>
           </div>
 
           {/* Global Search Bar with Hotkey */}
@@ -147,42 +169,62 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           </div>
         </div>
 
-        {/* Navigation Tabs Bar */}
-        <nav
-          aria-label="Seller Portal Navigation"
-          className="flex space-x-1 overflow-x-auto border-t border-[#E5E2DA] py-1 scrollbar-none"
-        >
-          {NAVIGATION_TABS_DATA.map((item) => {
-            const isActive = currentTab === item.id
-            return (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                onClick={(e) => handleTabClick(item.id, e)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs transition whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'font-semibold text-[#E46E2E] border-b-2 border-[#E46E2E] bg-white/50 rounded-t-md'
-                    : 'font-medium text-[#434343] hover:text-[#222222] hover:bg-white/60 rounded-md'
-                }`}
-              >
-                <span className={isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}>
+        {/* Navigation Tabs Bar with Sliding Glider Animation */}
+        <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none">
+          <nav
+            ref={navRef}
+            aria-label="Seller Portal Navigation"
+            className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0"
+          >
+            {/* Sliding Glider Element with elevated floating shadow */}
+            <span
+              className="absolute top-1 bottom-1 bg-white border border-[#FDBA74] rounded-full transition-all duration-300 ease-out pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.35),0_2px_6px_-1px_rgba(0,0,0,0.08)]"
+              style={{
+                left: `${gliderStyle.left}px`,
+                width: `${gliderStyle.width}px`,
+                opacity: gliderStyle.opacity,
+                zIndex: 1,
+              }}
+            />
+
+            {NAVIGATION_TABS_DATA.map((item) => {
+              const isActive = resolvedTab === item.id
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => (tabsRef.current[item.id] = el)}
+                  onClick={(e) => handleTabClick(item.id, e)}
+                  type="button"
+                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs rounded-full transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'font-semibold text-[#E46E2E]'
+                      : 'font-medium text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/70 hover:shadow-[0_2px_6px_rgba(0,0,0,0.06)]'
+                  }`}
+                  style={{ zIndex: 2 }}
+                >
                   <Icon
                     name={getTabIconName(item.iconType)}
-                    className="size-4"
+                    className={`size-4 transition-colors duration-200 ${
+                      isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
+                    }`}
                   />
-                </span>
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span
-                    className={`ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full ${item.badgeColor}`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </a>
-            )
-          })}
-        </nav>
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full transition-all duration-200 ${
+                        isActive
+                          ? 'bg-[#E46E2E] text-white shadow-[0_2px_6px_rgba(228,110,46,0.4)]'
+                          : 'bg-[#E5E2DA] text-[#666666]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+        </div>
       </div>
     </header>
   )
