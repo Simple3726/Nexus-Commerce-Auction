@@ -5,10 +5,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nexus.common.api.GlobalExceptionHandler;
 import com.nexus.common.exception.BusinessException;
-import com.nexus.user.application.dto.LoginRequest;
-import com.nexus.user.application.dto.RegisterRequest;
-import com.nexus.user.application.dto.RegisterResponse;
-import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.dto.*;
 import com.nexus.user.application.service.AuthService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -200,5 +197,80 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.keys").isArray())
                 .andExpect(jsonPath("$.keys[0].kty").value("RSA"))
                 .andExpect(jsonPath("$.keys[0].kid").value("test-key-id"));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // FORGOT & RESET PASSWORD ENDPOINT TESTS – UC-US-14, USR-WF-15
+    // ─────────────────────────────────────────────────────────────────────────
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password thành công trả về HTTP 200")
+    void forgotPassword_Success() throws Exception {
+        ForgotPasswordRequest req = new ForgotPasswordRequest("user@example.com");
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Password reset code has been sent if the email exists"));
+
+        org.mockito.Mockito.verify(authService).forgotPassword(any(ForgotPasswordRequest.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password email không hợp lệ trả về HTTP 400")
+    void forgotPassword_InvalidEmail_ReturnsBadRequest() throws Exception {
+        ForgotPasswordRequest req = new ForgotPasswordRequest("invalid-email-format");
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/reset-password thành công trả về HTTP 200")
+    void resetPassword_Success() throws Exception {
+        ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "123456", "NewPassword123@");
+
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Password has been reset successfully"));
+
+        org.mockito.Mockito.verify(authService).resetPassword(any(ResetPasswordRequest.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/reset-password mã OTP không đúng định dạng (không phải 6 số) trả về HTTP 400")
+    void resetPassword_InvalidCodeFormat_ReturnsBadRequest() throws Exception {
+        ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "1234", "NewPassword123@");
+
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/reset-password mã OTP hết hạn trả về HTTP 400 và USR_RESET_CODE_EXPIRED")
+    void resetPassword_ExpiredCode_ReturnsBadRequest() throws Exception {
+        ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "123456", "NewPassword123@");
+
+        org.mockito.Mockito.doThrow(new BusinessException(UserErrorCode.USR_RESET_CODE_EXPIRED))
+                .when(authService).resetPassword(any(ResetPasswordRequest.class));
+
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("USR_RESET_CODE_EXPIRED"));
     }
 }
