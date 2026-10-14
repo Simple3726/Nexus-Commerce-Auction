@@ -1,0 +1,117 @@
+export const ProductCard = ({ product }) => {
+  const {
+    name,
+    display_price,
+    currency = 'VND',
+    thumbnail,
+    is_auction_enabled,
+    category,
+    condition,
+    rating = 4.9,
+    review_count = 12,
+  } = product;
+
+  const handleNavigate = (e) => {
+    e.preventDefault();
+    window.history.pushState({}, '', `/products/${product.id}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  return (
+    <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
+      <div>
+        {/* Media Thumbnail */}
+        <div className="relative bg-surface-container-low aspect-square overflow-hidden cursor-pointer">
+          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block w-full h-full">
+            <img
+              src={thumbnail || 'https://placehold.co/600x600?text=Nexus+Product'}
+              alt={name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+          </a>
+
+          {/* Top-left Badges */}
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
+            {is_auction_enabled ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                Live Auction
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
+                Direct Buy
+              </span>
+            )}
+
+            {condition && (
+              <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
+                {condition.replace('_', ' ')}
+              </span>
+            )}
+          </div>
+
+          {/* Top-right Wishlist Action */}
+          <button
+            type="button"
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
+            title="Add to Wishlist"
+          >
+            <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
+          </button>
+        </div>
+
+        {/* Product Information */}
+        <div className="p-4 space-y-1.5">
+          <span className="text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block">
+            {category?.name || 'Curated Lot'}
+          </span>
+          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block">
+            <h3
+              className="text-[0.9375rem] font-semibold text-on-surface line-clamp-1 group-hover:text-primary transition-colors cursor-pointer"
+              title={name}
+            >
+              {name}
+            </h3>
+          </a>
+
+          <div className="flex items-center gap-1.5 text-xs pt-0.5">
+            <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
+            <span className="font-bold text-on-surface tabular-nums">{rating}</span>
+            <span className="text-secondary tabular-nums">({review_count} reviews)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Pricing & Cart Action */}
+      <div className="p-4 pt-0 space-y-3">
+        <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
+          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
+            {is_auction_enabled ? 'CURRENT BID' : 'FIXED PRICE'}
+          </span>
+          <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
+            {display_price?.toLocaleString('en-US')} {currency === 'VND' ? 'đ' : currency}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.pushState(
+              {},
+              '',
+              is_auction_enabled ? `/products/${product.id}` : '/cart'
+            );
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }}
+          className="w-full bg-primary-container hover:bg-primary text-on-primary py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[1.15rem]">
+            {is_auction_enabled ? 'gavel' : 'shopping_bag'}
+          </span>
+          {is_auction_enabled ? 'Place Bid' : 'Add to Cart'}
+        </button>
+      </div>
+    </article>
+  );
+};
