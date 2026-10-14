@@ -1,5 +1,5 @@
 import Icon from '../../common/Icon'
-import { AUCTION_PERFORMANCE_DATA } from '../../../data/sellerDashboardData'
+import { AUCTION_PERFORMANCE_DATA } from '../../../api/seller/dashboard.mock'
 
 function AuctionPerformanceCard({ onLaunchAuction }) {
   const {
@@ -113,7 +113,7 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
       {/* Action Row */}
       <div className="flex items-center justify-between gap-3 pt-4 mt-4 border-t border-[#FAF9F5]">
         <a className="text-xs font-semibold text-[#434343] hover:text-[#222222] transition" href="#auctions">
-          View All {totalAuctions} Auctions →
+          View All {totalAuctions} Auctions â†’
         </a>
         <button
           className="px-3.5 py-1.5 bg-[#E46E2E] text-white text-xs font-semibold rounded-lg hover:bg-[#CE5E20] transition shadow-sm cursor-pointer"
@@ -128,3 +128,5 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
 }
 
 export default AuctionPerformanceCard
+
+
