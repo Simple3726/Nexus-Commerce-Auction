@@ -1,0 +1,157 @@
+export const CatalogHeader = ({
+  searchTerm = '',
+  onSearchChange,
+  cartCount = 2,
+  user = null,
+}) => {
+  const handleNavigateCart = (e) => {
+    e.preventDefault();
+    window.history.pushState({}, '', '/cart');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const handleNavigateLogin = (e) => {
+    e.preventDefault();
+    window.history.pushState({}, '', '/login');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  return (
+    <header className="top-0 sticky z-50 bg-surface-container-lowest border-b border-surface-container-high shadow-xs">
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-20 w-full gap-6 lg:gap-8">
+        {/* Brand Logo & Global Search */}
+        <div className="flex items-center gap-6 lg:gap-8 flex-1">
+          <a
+            href="/"
+            className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0"
+          >
+            <span>NEXUS</span>
+            <span className="w-2 h-2 rounded-full bg-primary inline-block mb-1"></span>
+          </a>
+
+          {/* Search Bar with Shortcut */}
+          <div className="relative max-w-md w-full hidden sm:block">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-secondary">
+              <span className="material-symbols-outlined text-[1.2rem]">search</span>
+            </div>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => onSearchChange?.(e.target.value)}
+              placeholder="Search products, verified lots, collections... ⌘K"
+              className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
+            />
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+              <kbd className="px-1.5 py-0.5 text-[0.6875rem] font-semibold text-secondary bg-surface-container-highest rounded border border-surface-container-high">
+                ⌘K
+              </kbd>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="hidden lg:flex items-center gap-6">
+          <a
+            href="/auctions"
+            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+          >
+            Live Auctions
+          </a>
+          <a
+            href="/products"
+            className="text-primary border-b-2 border-primary font-semibold pb-1 text-sm"
+          >
+            Direct Buy
+          </a>
+          <a
+            href="#private-sales"
+            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+          >
+            Private Sales
+          </a>
+          <a
+            href="#consign"
+            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+          >
+            Consign
+          </a>
+          <a
+            href="#editorial"
+            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+          >
+            Editorial
+          </a>
+        </nav>
+
+        {/* Trailing Actions Cluster */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Notification Button */}
+          <button
+            type="button"
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 relative cursor-pointer"
+            title="Notifications"
+          >
+            <span className="material-symbols-outlined text-[1.35rem]">notifications</span>
+          </button>
+
+          {/* Wishlist Button */}
+          <button
+            type="button"
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 cursor-pointer"
+            title="Wishlist"
+          >
+            <span className="material-symbols-outlined text-[1.35rem]">favorite</span>
+          </button>
+
+          {/* Shopping Cart with Badge */}
+          <button
+            type="button"
+            onClick={handleNavigateCart}
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 relative cursor-pointer"
+            title="Shopping Cart"
+          >
+            <span className="material-symbols-outlined text-[1.35rem]">shopping_bag</span>
+            {cartCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums">
+                {cartCount}
+              </span>
+            )}
+          </button>
+
+          <div className="h-6 w-px bg-surface-container-high mx-1 hidden sm:block"></div>
+
+          {/* User Profile / Authentication State */}
+          {user ? (
+            <a
+              href="/profile"
+              className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high"
+              title="Account Profile"
+            >
+              <img
+                src={
+                  user.avatar ||
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'
+                }
+                alt={user.name || 'User'}
+                className="w-7 h-7 rounded-full object-cover"
+              />
+              <span className="text-sm font-semibold text-on-surface hidden md:inline">
+                {user.name}
+              </span>
+            </a>
+          ) : (
+            <a
+              href="/login"
+              onClick={handleNavigateLogin}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-surface-container-high hover:border-primary text-on-surface hover:text-primary font-semibold text-xs sm:text-sm transition-all duration-150 bg-surface-container-low hover:bg-surface-container-lowest cursor-pointer shadow-2xs"
+              title="Sign In to NEXUS"
+            >
+              <span className="material-symbols-outlined text-[1.2rem]">person</span>
+              <span>Sign In</span>
+            </a>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};

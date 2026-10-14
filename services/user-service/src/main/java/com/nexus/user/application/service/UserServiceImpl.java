@@ -1,17 +1,21 @@
 package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
+import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.event.UserPasswordChanged;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +32,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final DomainEventPublisher eventPublisher;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional(readOnly = true)
@@ -71,6 +76,60 @@ public class UserServiceImpl implements UserService {
                 Map.of("userId", user.getId(), "updatedAt", Instant.now()));
 
         return new IdResponse(user.getId());
+    }
+
+    // =========================================================================
+    // CHANGE PASSWORD – UC-US-07, USR-WF-06
+    // =========================================================================
+    /**
+     * Thay đổi mật khẩu người dùng đang đăng nhập.
+     *
+     * Quy trình:
+     *   1. Kiểm tra xác nhận mật khẩu (confirmPassword phải khớp newPassword).
+     *   2. Lấy thông tin user hiện tại từ DB theo userId.
+     *   3. Kiểm tra mật khẩu hiện tại (currentPassword) có khớp với password_hash trong DB không.
+     *   4. Kiểm tra mật khẩu mới không được trùng mật khẩu cũ.
+     *   5. Mã hóa mật khẩu mới (BCrypt) và lưu xuống DB.
+     *   6. Ghi Domain Event UserPasswordChanged vào Transactional Outbox.
+     */
+    @Override
+    @Transactional
+    public void changePassword(UUID userId, ChangePasswordRequest request) {
+        // ── Bước 1: Kiểm tra khớp mật khẩu xác nhận ─────────────────────────
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new BusinessException(UserErrorCode.USR_CONFIRM_PASSWORD_MISMATCH);
+        }
+
+        // ── Bước 2: Lấy thông tin user ──────────────────────────────────────
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        // ── Bước 3: Xác thực mật khẩu hiện tại ──────────────────────────────
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BusinessException(UserErrorCode.USR_CURRENT_PASSWORD_INCORRECT);
+        }
+
+        // ── Bước 4: Kiểm tra mật khẩu mới không trùng mật khẩu cũ ──────────
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD);
+        }
+
+        // ── Bước 5: Cập nhật mật khẩu mới ───────────────────────────────────
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        // ── Bước 6: Ghi Domain Event vào Transactional Outbox ───────────────
+        var event = new UserPasswordChanged(
+                UUID.randomUUID().toString(),
+                "user.password-changed.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                user.getId(),
+                user.getEmail()
+        );
+        eventPublisher.publish("USER", user.getId().toString(), "user.password-changed.v1", event);
+
+        log.info("Password changed successfully for user: {}", userId);
     }
 
     @Override
