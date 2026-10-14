@@ -195,14 +195,18 @@ export const ShoppingCartPage = () => {
             <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
               <button
                 type="button"
-                onClick={() => setOrderCompleted(false)}
-                className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
+                onClick={() => {
+                  window.history.pushState({}, '', '/order-tracking');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }}
+                className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
               >
-                Back to Order Details
+                <span className="material-symbols-outlined text-sm">local_shipping</span>
+                <span>Track Order & Shipment</span>
               </button>
               <a
                 href="/products"
-                className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
               >
                 Browse More Catalog Lots
               </a>

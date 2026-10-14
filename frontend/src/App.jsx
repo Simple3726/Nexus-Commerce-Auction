@@ -6,6 +6,7 @@ import VerifyEmailPage from './pages/auth/VerifyEmailPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
+import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
 
 function App() {
@@ -40,6 +41,20 @@ function App() {
   // Shopping Cart & Escrow Checkout Route
   if (currentPath === '/cart' || currentPath === '/checkout') {
     return <ShoppingCartPage />
+  }
+
+  // Order Detail & Shipment Tracking Route
+  if (currentPath.startsWith('/orders/') && currentPath !== '/orders') {
+    const orderId = currentPath.replace('/orders/', '')
+    return <OrderDetailPage orderId={orderId} />
+  }
+
+  if (
+    currentPath === '/orders' ||
+    currentPath === '/order-tracking' ||
+    currentPath === '/order-detail'
+  ) {
+    return <OrderDetailPage />
   }
 
   // Product Detail Route
