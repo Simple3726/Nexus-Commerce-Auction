@@ -1,5 +1,5 @@
-﻿import Icon from '../../common/Icon'
-import { RECENT_ACTIVITIES_DATA } from '../../../api/seller/dashboard.mock'
+import Icon from '../../common/Icon'
+import { RECENT_ACTIVITIES_DATA } from '../../../data/sellerDashboardData'
 
 function getActivityIcon(iconType) {
   switch (iconType) {
@@ -66,5 +66,3 @@ function RecentActivityFeed() {
 }
 
 export default RecentActivityFeed
-
-

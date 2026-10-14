@@ -1,11 +1,12 @@
 import Icon from '../../common/Icon'
-import { ORDERS_OVERVIEW_DATA } from '../../../api/seller/dashboard.mock'
+import { ORDERS_OVERVIEW_DATA } from '../../../data/sellerDashboardData'
 
 function OrdersOverviewCard({ onProcessOrders }) {
   const {
     totalOrders,
     gmv,
     periodBadge,
+    progressSegments,
     breakdown,
     actionButtonLabel,
   } = ORDERS_OVERVIEW_DATA
@@ -27,35 +28,30 @@ function OrdersOverviewCard({ onProcessOrders }) {
           <p className="text-xs text-[#737373]">{gmv}</p>
         </div>
 
-        {/* Gradient Progress Bar */}
-        <div
-          className="relative w-full h-3 rounded-full my-4 overflow-hidden shadow-inner ring-1 ring-black/5"
-          title="Orders Distribution: Pending (6.5%), Processing (6.0%), Shipped (34.8%), Delivered (50.0%), Cancelled (2.7%)"
-        >
-          <div
-            className="w-full h-full rounded-full"
-            style={{
-              background:
-                'linear-gradient(90deg, #F59E0B 0%, #2563EB 8%, #9333EA 28%, #059669 75%, #EF4444 100%)',
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-white/35 via-transparent to-black/10 rounded-full pointer-events-none" />
+        {/* Segmented Progress Bar representing distribution */}
+        <div className="w-full h-3 bg-neutral-100 rounded-full flex overflow-hidden my-4 ring-1 ring-neutral-200">
+          {progressSegments.map((segment, idx) => (
+            <div
+              key={idx}
+              className={segment.bg}
+              style={{ width: segment.width }}
+              title={segment.title}
+            ></div>
+          ))}
         </div>
 
         {/* Detailed Status Breakdown List */}
         <div className="space-y-3 mt-4 text-xs">
           {breakdown.map((item) => (
-            <div key={item.label} className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.colorDot}`}></span>
-                <span className={`font-medium truncate ${item.labelColor}`}>{item.label}</span>
+            <div key={item.label} className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className={`w-2.5 h-2.5 rounded-full ${item.colorDot}`}></span>
+                <span className={`font-medium ${item.labelColor}`}>{item.label}</span>
               </div>
-              <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-                <span className={`font-semibold min-w-[20px] text-right ${item.countColor}`}>{item.count}</span>
-                <span className="text-[#737373] min-w-[38px] text-right">{item.percentage}</span>
-                <span className="text-[#1A1A1A] font-semibold font-mono whitespace-nowrap min-w-[105px] text-right">
-                  {item.amount}
-                </span>
+              <div className="flex items-center gap-3">
+                <span className={`font-semibold ${item.countColor}`}>{item.count}</span>
+                <span className="text-[#737373] w-10 text-right">{item.percentage}</span>
+                <span className="text-[#434343] font-mono w-16 text-right">{item.amount}</span>
               </div>
             </div>
           ))}
@@ -78,5 +74,3 @@ function OrdersOverviewCard({ onProcessOrders }) {
 }
 
 export default OrdersOverviewCard
-
-

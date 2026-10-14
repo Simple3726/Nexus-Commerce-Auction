@@ -1,5 +1,5 @@
-﻿import Icon from '../../common/Icon'
-import { QUICK_ACTIONS_DATA } from '../../../api/seller/dashboard.mock'
+import Icon from '../../common/Icon'
+import { QUICK_ACTIONS_DATA } from '../../../data/sellerDashboardData'
 
 function getActionIcon(actionId) {
   switch (actionId) {
@@ -58,5 +58,3 @@ function QuickActionsBar({ onAction }) {
 }
 
 export default QuickActionsBar
-
-

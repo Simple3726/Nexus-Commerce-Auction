@@ -1,5 +1,5 @@
-﻿import Icon from '../../common/Icon'
-import { INVENTORY_ALERTS_DATA } from '../../../api/seller/dashboard.mock'
+import Icon from '../../common/Icon'
+import { INVENTORY_ALERTS_DATA } from '../../../data/sellerDashboardData'
 
 function InventoryAlertsCard({ onRestock, onReorder }) {
   const { outOfStockCount, summary, items } = INVENTORY_ALERTS_DATA
@@ -86,12 +86,10 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
         className="inline-block mt-3 text-xs font-semibold text-[#E46E2E] hover:underline"
         href="#supply-chain"
       >
-        Manage Inventory & Supply Chain â†’
+        Manage Inventory & Supply Chain →
       </a>
     </div>
   )
 }
 
 export default InventoryAlertsCard
-
-
