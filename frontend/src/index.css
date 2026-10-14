@@ -1,7 +1,20 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------ */
+/* Nimbus Sans – primary typeface                                       */
+/* Falls back to Helvetica Neue / Arial when not installed locally      */
+/* ------------------------------------------------------------------ */
+@font-face {
+  font-family: 'Nimbus Sans';
+  src: local('Nimbus Sans'), local('NimbusSans'), local('Nimbus Sans L');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
 
   --color-brand: #e46e2e;
   --color-brand-dark: #ce5e20;
@@ -21,8 +34,15 @@
 }
 
 @keyframes pulse-subtle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.6;
+  }
 }
 
 .animate-pulse-subtle {
@@ -30,21 +50,52 @@
 }
 
 @keyframes blob-a {
-  0%, 100% { transform: translate(0%, 0%) scale(1); }
-  25% { transform: translate(90%, 30%) scale(1.25); }
-  50% { transform: translate(60%, 110%) scale(0.9); }
-  75% { transform: translate(-10%, 70%) scale(1.15); }
+
+  0%,
+  100% {
+    transform: translate(0%, 0%) scale(1);
+  }
+
+  25% {
+    transform: translate(90%, 30%) scale(1.25);
+  }
+
+  50% {
+    transform: translate(60%, 110%) scale(0.9);
+  }
+
+  75% {
+    transform: translate(-10%, 70%) scale(1.15);
+  }
 }
 
 @keyframes blob-b {
-  0%, 100% { transform: translate(0%, 0%) scale(1); }
-  25% { transform: translate(-80%, -40%) scale(1.2); }
-  50% { transform: translate(-40%, -100%) scale(0.85); }
-  75% { transform: translate(10%, -60%) scale(1.1); }
+
+  0%,
+  100% {
+    transform: translate(0%, 0%) scale(1);
+  }
+
+  25% {
+    transform: translate(-80%, -40%) scale(1.2);
+  }
+
+  50% {
+    transform: translate(-40%, -100%) scale(0.85);
+  }
+
+  75% {
+    transform: translate(10%, -60%) scale(1.1);
+  }
 }
 
-.animate-blob-a { animation: blob-a 14s ease-in-out infinite; }
-.animate-blob-b { animation: blob-b 17s ease-in-out infinite; }
+.animate-blob-a {
+  animation: blob-a 14s ease-in-out infinite;
+}
+
+.animate-blob-b {
+  animation: blob-b 17s ease-in-out infinite;
+}
 
 /* Material Symbols Outlined font styling */
 .material-symbols-outlined {
@@ -75,11 +126,50 @@
 }
 
 /* Tailwind size utilities support for Material Symbols */
-.material-symbols-outlined.size-3 { font-size: 0.75rem; width: 0.75rem; height: 0.75rem; }
-.material-symbols-outlined.size-3\.5 { font-size: 0.875rem; width: 0.875rem; height: 0.875rem; }
-.material-symbols-outlined.size-4 { font-size: 1rem; width: 1rem; height: 1rem; }
-.material-symbols-outlined.size-4\.5 { font-size: 1.125rem; width: 1.125rem; height: 1.125rem; }
-.material-symbols-outlined.size-5 { font-size: 1.25rem; width: 1.25rem; height: 1.25rem; }
-.material-symbols-outlined.size-6 { font-size: 1.5rem; width: 1.5rem; height: 1.5rem; }
-.material-symbols-outlined.size-7 { font-size: 1.75rem; width: 1.75rem; height: 1.75rem; }
-.material-symbols-outlined.size-8 { font-size: 2rem; width: 2rem; height: 2rem; }
+.material-symbols-outlined.size-3 {
+  font-size: 0.75rem;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.material-symbols-outlined.size-3\.5 {
+  font-size: 0.875rem;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.material-symbols-outlined.size-4 {
+  font-size: 1rem;
+  width: 1rem;
+  height: 1rem;
+}
+
+.material-symbols-outlined.size-4\.5 {
+  font-size: 1.125rem;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.material-symbols-outlined.size-5 {
+  font-size: 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.material-symbols-outlined.size-6 {
+  font-size: 1.5rem;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.material-symbols-outlined.size-7 {
+  font-size: 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.material-symbols-outlined.size-8 {
+  font-size: 2rem;
+  width: 2rem;
+  height: 2rem;
+}
