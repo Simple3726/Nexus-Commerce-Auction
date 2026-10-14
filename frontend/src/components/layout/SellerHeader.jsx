@@ -41,12 +41,6 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   // Sync currentTab with activeTab prop when parent changes it
   const resolvedTab = activeTab && activeTab !== currentTab ? activeTab : currentTab
 
-  useEffect(() => {
-    if (activeTab && activeTab !== currentTab) {
-      setCurrentTab(activeTab)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab])
 
   useEffect(() => {
     const updateGlider = () => {
