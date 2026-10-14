@@ -1,6 +1,6 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import Icon from '../../common/Icon'
-import { TOP_PRODUCTS_DATA } from '../../../api/seller/dashboard.mock'
+import { TOP_PRODUCTS_DATA } from '../../../data/sellerDashboardData'
 
 function TopProductsTable({ onEditProduct }) {
   const { categories, totalCount, products } = TOP_PRODUCTS_DATA
@@ -36,7 +36,7 @@ function TopProductsTable({ onEditProduct }) {
               className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap"
               href="#all-products"
             >
-              View All ({totalCount}) â†’
+              View All ({totalCount}) →
             </a>
           </div>
         </div>
@@ -112,7 +112,7 @@ function TopProductsTable({ onEditProduct }) {
       <div className="pt-3 mt-2 border-t border-[#FAF9F5] flex items-center justify-between text-xs text-[#737373]">
         <span>Showing {filteredProducts.length} of {totalCount} products</span>
         <a className="text-[#434343] font-medium hover:text-[#E46E2E] transition" href="#inventory">
-          Manage Catalog & Stock Limits â†’
+          Manage Catalog & Stock Limits →
         </a>
       </div>
     </div>
@@ -120,5 +120,3 @@ function TopProductsTable({ onEditProduct }) {
 }
 
 export default TopProductsTable
-
-

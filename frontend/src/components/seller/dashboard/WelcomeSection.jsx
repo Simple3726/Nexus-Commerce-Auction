@@ -1,5 +1,5 @@
 import Icon from '../../common/Icon'
-import { SELLER_PROFILE } from '../../../api/seller/dashboard.mock'
+import { SELLER_PROFILE } from '../../../data/sellerDashboardData'
 
 function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport }) {
   const { name, verifiedTitle, stats } = SELLER_PROFILE
@@ -78,5 +78,3 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport }) {
 }
 
 export default WelcomeSection
-
-
