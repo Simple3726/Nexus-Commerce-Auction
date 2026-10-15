@@ -3,6 +3,7 @@ import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import SignUpPage from './pages/auth/SignUpPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -12,6 +13,10 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  if (currentPath === '/signup' || currentPath === '/register') {
+    return <SignUpPage />
+  }
 
   if (currentPath === '/forgot-password') {
     return <ForgotPasswordPage />
