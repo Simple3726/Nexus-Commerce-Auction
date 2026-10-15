@@ -1,0 +1,365 @@
+import { useState, useEffect, useMemo } from 'react';
+import { formatVND } from '../../utils/currency';
+
+export const LiveBiddingCockpit = ({
+  auction,
+  onPlaceBid,
+  isPlacingBid = false,
+  error = null,
+  successFeedback = null,
+}) => {
+  // Real-time countdown timer in seconds
+  const [secondsRemaining, setSecondsRemaining] = useState(auction?.endsInSeconds || 342);
+  const [isExtended, setIsExtended] = useState(false);
+
+  // Current highest bid and live bid list from props/state
+  const currentPrice = auction?.currentHighestBid || 31250000;
+  const increment = auction?.minimumBidIncrement || 500000;
+  const minimumNextBid = currentPrice + increment;
+
+  // Selected bid amount state (derives to minimumNextBid if null or outdated)
+  const [selectedBid, setSelectedBid] = useState(null);
+  const bidAmount =
+    selectedBid !== null && selectedBid >= minimumNextBid ? selectedBid : minimumNextBid;
+
+  // Tick countdown timer every second
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSecondsRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // Format seconds into HH : MM : SS
+  const { hours, minutes, seconds, isCritical } = useMemo(() => {
+    const h = Math.floor(secondsRemaining / 3600);
+    const m = Math.floor((secondsRemaining % 3600) / 60);
+    const s = secondsRemaining % 60;
+    return {
+      hours: String(h).padStart(2, '0'),
+      minutes: String(m).padStart(2, '0'),
+      seconds: String(s).padStart(2, '0'),
+      isCritical: secondsRemaining < 60,
+    };
+  }, [secondsRemaining]);
+
+  // Preset quick chips (+500k, +1M, +2M)
+  const quickChips = [
+    { label: `+${formatVND(increment)}`, add: increment },
+    { label: `+${formatVND(increment * 2)}`, add: increment * 2 },
+    { label: `+${formatVND(increment * 4)}`, add: increment * 4 },
+  ];
+
+  const handleQuickAdd = (add) => {
+    setSelectedBid(currentPrice + add);
+  };
+
+  const handleStep = (direction) => {
+    if (direction === 'inc') {
+      setSelectedBid(bidAmount + increment);
+    } else if (direction === 'dec') {
+      setSelectedBid(Math.max(minimumNextBid, bidAmount - increment));
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (bidAmount < minimumNextBid || isPlacingBid) return;
+
+    // Trigger anti-sniping extension if bid placed in final critical period
+    if (secondsRemaining <= (auction?.antiSnipingThresholdSeconds || 60)) {
+      setSecondsRemaining((prev) => prev + (auction?.antiSnipingExtensionSeconds || 120));
+      setIsExtended(true);
+    }
+
+    onPlaceBid?.(bidAmount);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* CARD 1: LIVE BIDDING CONSOLE */}
+      <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 sm:p-6 shadow-2xs relative">
+        {/* 1. Countdown Header */}
+        <div className="flex items-center justify-between pb-4 border-b border-surface-container-high">
+          <div className="flex items-center space-x-2">
+            <span
+              className={`material-symbols-outlined text-[20px] ${
+                isCritical ? 'text-rose-600 animate-bounce' : 'text-brand'
+              }`}
+            >
+              timer
+            </span>
+            <span className="text-xs sm:text-sm font-semibold text-on-surface">Time Remaining</span>
+          </div>
+
+          <div
+            className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              isCritical
+                ? 'bg-rose-50 border border-rose-200 text-rose-700 animate-pulse'
+                : 'bg-surface-container-low border border-surface-container-high text-secondary'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${isCritical ? 'bg-rose-600' : 'bg-emerald-600'}`}
+            ></span>
+            <span>{isExtended ? 'Extended +2 Mins' : 'Live Floor Active'}</span>
+          </div>
+        </div>
+
+        {/* 2. Digital Countdown Display */}
+        <div className="py-4 text-center">
+          <div
+            className={`font-black text-4xl sm:text-5xl tracking-tight tabular-nums font-mono flex items-center justify-center gap-1 ${
+              isCritical ? 'text-rose-600' : 'text-on-surface'
+            }`}
+          >
+            <span>{hours}</span>
+            <span className={`${isCritical ? 'text-rose-400' : 'text-secondary/60'} font-light -mt-1`}>
+              :
+            </span>
+            <span>{minutes}</span>
+            <span className={`${isCritical ? 'text-rose-400' : 'text-secondary/60'} font-light -mt-1`}>
+              :
+            </span>
+            <span className={isCritical ? 'text-rose-600' : 'text-brand'}>{seconds}</span>
+          </div>
+          <div className="flex justify-center gap-8 sm:gap-11 text-[11px] font-medium text-secondary uppercase tracking-wider mt-1.5">
+            <span>Hours</span>
+            <span>Minutes</span>
+            <span>Seconds</span>
+          </div>
+        </div>
+
+        {/* 3. Highest Current Bid Box */}
+        <div className="bg-surface-container-low/70 border border-surface-container-high rounded-xl p-4 sm:p-5 my-3">
+          <div className="flex justify-between items-baseline mb-1">
+            <span className="text-xs sm:text-sm font-medium text-secondary">Current Highest Bid</span>
+            <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+              <span className="material-symbols-outlined text-[13px] text-emerald-700">check_circle</span>
+              <span>Reserve Met</span>
+            </span>
+          </div>
+
+          <div className="text-on-surface font-bold text-3xl sm:text-4xl tabular-nums tracking-tight font-sans">
+            {formatVND(currentPrice)}
+          </div>
+
+          <div className="flex items-center justify-between text-xs sm:text-sm text-secondary mt-2 pt-2 border-t border-surface-container-high/80">
+            <span>
+              Next Minimum Bid:{' '}
+              <strong className="text-on-surface font-semibold tabular-nums">
+                {formatVND(minimumNextBid)}
+              </strong>
+            </span>
+            <span className="text-xs text-brand font-medium">
+              (Increment: +{formatVND(increment)})
+            </span>
+          </div>
+        </div>
+
+        {/* 4. Quick Increment Presets */}
+        <div className="space-y-1.5 mb-3">
+          <label className="text-xs font-medium text-secondary tracking-wide block">
+            Quick Increment:
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {quickChips.map((chip, idx) => {
+              const targetBid = currentPrice + chip.add;
+              const isSelected = bidAmount === targetBid;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleQuickAdd(chip.add)}
+                  className={`py-2 px-2 border rounded-lg text-xs font-semibold tabular-nums transition-all text-center cursor-pointer ${
+                    isSelected
+                      ? 'border-brand bg-brand text-white shadow-2xs'
+                      : 'bg-surface-container-lowest border-surface-container-high hover:border-brand text-on-surface hover:text-brand'
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span
+                    className={`block text-[10px] font-normal truncate mt-0.5 ${
+                      isSelected ? 'text-white/90' : 'text-secondary'
+                    }`}
+                  >
+                    ({formatVND(targetBid)})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 5. Custom Bid Input */}
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-secondary tracking-wide block">
+              Your Ceiling Bid:
+            </label>
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                readOnly
+                value={formatVND(bidAmount)}
+                className="w-full pl-3.5 pr-20 py-3 bg-surface-container-lowest border border-surface-container-high rounded-lg text-on-surface text-lg sm:text-xl font-bold tabular-nums focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+              />
+              <div className="absolute right-2 flex items-center space-x-1">
+                <button
+                  type="button"
+                  onClick={() => handleStep('dec')}
+                  disabled={bidAmount <= minimumNextBid}
+                  className="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed text-on-surface flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
+                  title="Decrease 1 step"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStep('inc')}
+                  className="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
+                  title="Increase 1 step"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Feedback message */}
+          {error && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">error</span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {successFeedback && (
+            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-1.5 animate-fade-in">
+              <span className="material-symbols-outlined text-[16px]">check_circle</span>
+              <span>{successFeedback}</span>
+            </div>
+          )}
+
+          {/* 6. Main Action Button: Place Bid */}
+          <button
+            type="submit"
+            disabled={isPlacingBid || secondsRemaining === 0}
+            className="w-full py-3.5 bg-brand hover:bg-brand-hover disabled:bg-surface-container disabled:text-secondary disabled:cursor-not-allowed text-white font-bold rounded-lg text-base tracking-wide shadow-xs transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {isPlacingBid ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                <span>Submitting Bid...</span>
+              </>
+            ) : secondsRemaining === 0 ? (
+              <span>Auction Concluded</span>
+            ) : (
+              <>
+                <span>Place Bid • {formatVND(bidAmount)}</span>
+                <span className="material-symbols-outlined text-[20px]">gavel</span>
+              </>
+            )}
+          </button>
+        </form>
+
+        {/* 7. Anti-Sniping Policy Box */}
+        <div className="mt-3 p-3 bg-surface-container-low/70 border border-surface-container-high rounded-lg flex items-start gap-2.5">
+          <span className="material-symbols-outlined text-brand text-[18px] shrink-0 mt-0.5">
+            shield
+          </span>
+          <p className="text-secondary text-xs leading-relaxed">
+            <strong className="text-on-surface font-semibold">Anti-Sniping Protection:</strong> Any
+            bid submitted within the final 60 seconds automatically extends the auction countdown by
+            2 minutes to ensure fair closing terms for all collectors.
+          </p>
+        </div>
+      </div>
+
+      {/* CARD 2: REAL-TIME FLOOR BID ACTIVITY STREAM */}
+      <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 shadow-2xs">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center space-x-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+            <h4 className="font-bold text-on-surface text-xs sm:text-sm">
+              Live Bid Activity ({auction?.bids?.length || 5} bids)
+            </h4>
+          </div>
+          <span className="text-[11px] text-secondary">Real-time ledger</span>
+        </div>
+
+        {/* Scrollable Log of Bids */}
+        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+          {auction?.bids?.map((b, idx) => {
+            const isLeading = idx === 0 || b.isWinning;
+            return (
+              <div
+                key={b.id || idx}
+                className={`p-2.5 rounded-lg flex items-center justify-between text-xs sm:text-sm transition-all ${
+                  isLeading
+                    ? 'bg-orange-50/70 border border-brand/40 shadow-2xs'
+                    : 'bg-surface-container-lowest border border-surface-container-high'
+                }`}
+              >
+                <div className="flex items-center space-x-2">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isLeading ? 'bg-brand' : 'bg-surface-container-highest'
+                    }`}
+                  ></span>
+                  <div>
+                    <span className="font-medium text-on-surface">{b.bidderName}</span>
+                    {b.bidderLocation && (
+                      <span className="text-[11px] text-secondary ml-1.5">
+                        • {b.bidderLocation}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <span
+                    className={`tabular-nums ${
+                      isLeading ? 'font-bold text-on-surface' : 'font-medium text-secondary'
+                    }`}
+                  >
+                    {formatVND(b.amount)}
+                  </span>
+                  <div className="flex items-center justify-end gap-1.5 text-[10px] mt-0.5">
+                    <span className="text-secondary">{b.timestamp || 'Just now'}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded font-semibold text-[10px] ${
+                        isLeading
+                          ? 'bg-brand text-white'
+                          : 'bg-surface-container text-secondary'
+                      }`}
+                    >
+                      {b.badge || (isLeading ? 'Winning' : 'Outbid')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Status indicator */}
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-secondary mt-3 pt-2 border-t border-surface-container-high">
+          <span className="material-symbols-outlined text-[14px] text-emerald-600">
+            verified_user
+          </span>
+          <span>Settlements guaranteed via NEXUS Escrow Custody</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default LiveBiddingCockpit;
