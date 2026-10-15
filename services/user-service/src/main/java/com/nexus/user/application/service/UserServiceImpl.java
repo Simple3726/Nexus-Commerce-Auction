@@ -95,8 +95,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void changePassword(UUID userId, ChangePasswordRequest request) {
-        // ── Bước 1: Kiểm tra khớp mật khẩu xác nhận ─────────────────────────
-        if (!request.newPassword().equals(request.confirmPassword())) {
+        // ── Bước 1: Kiểm tra khớp mật khẩu xác nhận (nếu có cung cấp) ───────
+        if (request.confirmPassword() != null && !request.confirmPassword().isBlank()
+                && !request.newPassword().equals(request.confirmPassword())) {
             throw new BusinessException(UserErrorCode.USR_CONFIRM_PASSWORD_MISMATCH);
         }
 

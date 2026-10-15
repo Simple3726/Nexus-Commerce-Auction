@@ -3,6 +3,7 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
+import com.nexus.user.application.dto.ChangePasswordRequest;
 import com.nexus.user.application.dto.IdResponse;
 import com.nexus.user.application.dto.UpdateProfileRequest;
 import com.nexus.user.application.dto.UserProfileResponse;
@@ -20,7 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
-@Tag(name = "User Profile", description = "User Profile Management APIs (SRS 3.1.1, UC-US-03, UC-US-06)")
+@Tag(name = "User Profile", description = "User Profile Management APIs (SRS 3.1.1, UC-US-03, UC-US-06..07)")
 public class UserController {
 
     private final UserService userService;
@@ -40,5 +41,14 @@ public class UserController {
         UUID userId = CurrentUser.id(auth);
         IdResponse response = userService.updateProfile(userId, request);
         return ApiResponse.ok("Profile updated successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/change-password")
+    @Operation(summary = "Đổi mật khẩu cá nhân", description = "Đổi mật khẩu tài khoản người dùng đang đăng nhập (PROFILE.CHANGE_PASSWORD)")
+    public ApiResponse<Void> changePassword(Authentication auth,
+                                            @Valid @RequestBody ChangePasswordRequest request) {
+        UUID userId = CurrentUser.id(auth);
+        userService.changePassword(userId, request);
+        return ApiResponse.okMsg("Password changed successfully", MDC.get(TraceIdFilter.MDC_KEY));
     }
 }
