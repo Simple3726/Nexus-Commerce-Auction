@@ -144,26 +144,26 @@ e2e:user-auth:
         - script.sh
 
 # e2e:auction-bidding:
-  extends: .e2e-template
-  script:
-    - ./script.sh test auction-bidding
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - services/auction-service/**/*
-        - services/user-service/**/*
-        - services/nexus-common/**/*
-        - integration-test/auction-bidding.sh
-        - compose.yaml
-        - script.sh
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes:
-        - services/auction-service/**/*
-        - services/user-service/**/*
-        - services/nexus-common/**/*
-        - integration-test/auction-bidding.sh
-        - compose.yaml
-        - script.sh
+#   extends: .e2e-template
+#   script:
+#     - ./script.sh test auction-bidding
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#       changes:
+#         - services/auction-service/**/*
+#         - services/user-service/**/*
+#         - services/nexus-common/**/*
+#         - integration-test/auction-bidding.sh
+#         - compose.yaml
+#         - script.sh
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+#       changes:
+#         - services/auction-service/**/*
+#         - services/user-service/**/*
+#         - services/nexus-common/**/*
+#         - integration-test/auction-bidding.sh
+#         - compose.yaml
+#         - script.sh
 
 e2e:full-system:
   extends: .e2e-template
