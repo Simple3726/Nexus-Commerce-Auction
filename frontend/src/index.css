@@ -98,6 +98,16 @@ body {
   animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(228, 110, 46, 0.45); }
+  70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(228, 110, 46, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(228, 110, 46, 0); }
+}
+
+.active-beacon {
+  animation: pulse-ring 2s infinite cubic-bezier(0.45, 0, 0.2, 1);
+}
+
 @keyframes blob-a {
 
   0%,

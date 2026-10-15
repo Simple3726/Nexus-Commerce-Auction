@@ -100,7 +100,7 @@ export const ProductCard = ({ product }) => {
             window.history.pushState(
               {},
               '',
-              is_auction_enabled ? `/products/${product.id}` : '/cart'
+              is_auction_enabled ? `/auctions/${product.id}` : '/cart'
             );
             window.dispatchEvent(new PopStateEvent('popstate'));
           }}

@@ -3,10 +3,8 @@
 -- Catalog database initial schema
 -- =====================================================================
 
-CREATE SCHEMA IF NOT EXISTS catalog_svc;
-SET search_path TO catalog_svc, public;
-
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+-- Schema catalog_svc và extension pg_trgm được khởi tạo bởi superuser (00_local_override.sql)
+SET search_path TO catalog_svc, extensions, public;
 
 -- 1. Categories
 CREATE TABLE IF NOT EXISTS categories (
