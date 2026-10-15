@@ -26,6 +26,11 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByEmail(String email) {
+        return jpaRepository.findByEmail(email).map(this::toDomain);
+    }
+
+    @Override
     public boolean existsByPhone(String phone) {
         return jpaRepository.existsByPhone(phone);
     }

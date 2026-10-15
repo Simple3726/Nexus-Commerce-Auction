@@ -5,7 +5,9 @@ import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.JwtIssuer;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.model.AuthProvider;
 import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.UserSocialAccount;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,9 @@ class AuthServiceTest {
     @Mock private DomainEventPublisher eventPublisher;
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private com.nexus.user.application.port.UserSocialAccountRepository userSocialAccountRepository;
+    @Mock private com.nexus.user.infrastructure.security.oauth2.OAuth2VerifierFactory verifierFactory;
+    @Mock private com.nexus.user.application.port.OAuth2UserVerifier googleVerifier;
 
     private AuthServiceImpl authService;
 
@@ -46,7 +51,9 @@ class AuthServiceTest {
                 passwordEncoder,
                 jwtIssuer,
                 eventPublisher,
-                redisTemplate
+                redisTemplate,
+                userSocialAccountRepository,
+                verifierFactory
         );
     }
 
@@ -450,6 +457,177 @@ class AuthServiceTest {
                     eq("user.password-reset.v1"),
                     any()
             );
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. SOCIAL LOGIN TESTS (OAuth2 - Google)
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Social Login Tests")
+    class SocialLoginTests {
+
+        private final String validToken = "valid-google-id-token";
+        private final OAuth2UserInfo userInfo = new OAuth2UserInfo(
+                AuthProvider.GOOGLE,
+                "google-sub-12345",
+                "googleuser@nexus.com",
+                "Google User",
+                "https://avatar.google.com/pic.jpg",
+                true
+        );
+        private final TokenResponse expectedTokenResponse = new TokenResponse("access-token", "refresh-token", 3600L);
+
+        @Test
+        @DisplayName("Đăng nhập thành công với tài khoản mạng xã hội đã liên kết trước đó")
+        void socialLogin_ExistingLinkedAccount_Success() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User user = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Google User")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            UserSocialAccount existingSocial = UserSocialAccount.builder()
+                    .userId(userId)
+                    .provider("GOOGLE")
+                    .providerUserId("google-sub-12345")
+                    .email("googleuser@nexus.com")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.of(existingSocial));
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(jwtIssuer.issue(user)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userRepository, never()).save(any());
+            verify(userSocialAccountRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Đăng nhập mạng xã hội lần đầu nhưng email đã tồn tại -> Liên kết tài khoản tự động")
+        void socialLogin_ExistingEmail_LinksAccountSuccessfully() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User user = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Existing User")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.empty());
+            when(userRepository.findByEmail("googleuser@nexus.com")).thenReturn(Optional.of(user));
+            when(jwtIssuer.issue(user)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userSocialAccountRepository).save(argThat(social ->
+                    social.getUserId().equals(userId) &&
+                    social.getProvider().equals("GOOGLE") &&
+                    social.getProviderUserId().equals("google-sub-12345")
+            ));
+            verify(userRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Đăng nhập mạng xã hội lần đầu với người dùng hoàn toàn mới -> Tự động đăng ký và phát Outbox event")
+        void socialLogin_NewUser_AutoRegistersAndIssuesTokens() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID newUserId = UUID.randomUUID();
+            User savedUser = User.builder()
+                    .id(newUserId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Google User")
+                    .role("BUYER")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.empty());
+            when(userRepository.findByEmail("googleuser@nexus.com")).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenReturn(savedUser);
+            when(jwtIssuer.issue(savedUser)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userRepository).save(argThat(u ->
+                    u.getEmail().equals("googleuser@nexus.com") &&
+                    u.getFullName().equals("Google User") &&
+                    u.getRole().equals("BUYER")
+            ));
+            verify(userSocialAccountRepository).save(argThat(social ->
+                    social.getUserId().equals(newUserId) &&
+                    social.getProvider().equals("GOOGLE") &&
+                    social.getProviderUserId().equals("google-sub-12345")
+            ));
+            verify(eventPublisher).publish(eq("USER"), eq(newUserId.toString()), eq("user.registered.v1"), any());
+        }
+
+        @Test
+        @DisplayName("Tài khoản liên kết bị khóa/vô hiệu hóa -> Ném BusinessException USR_ACCOUNT_INACTIVE")
+        void socialLogin_InactiveUser_ThrowsException() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User blockedUser = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Blocked User")
+                    .active(false)
+                    .status("BLOCKED")
+                    .build();
+
+            UserSocialAccount existingSocial = UserSocialAccount.builder()
+                    .userId(userId)
+                    .provider("GOOGLE")
+                    .providerUserId("google-sub-12345")
+                    .email("googleuser@nexus.com")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.of(existingSocial));
+            when(userRepository.findById(userId)).thenReturn(Optional.of(blockedUser));
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.socialLogin(request));
+            assertEquals(UserErrorCode.USR_ACCOUNT_INACTIVE, ex.getErrorCode());
+            verify(jwtIssuer, never()).issue(any());
+        }
+
+        @Test
+        @DisplayName("Token không hợp lệ từ bên thứ 3 -> Ném ngoại lệ INVALID_OAUTH2_TOKEN")
+        void socialLogin_InvalidToken_ThrowsException() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, "invalid-token");
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify("invalid-token")).thenThrow(new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN));
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.socialLogin(request));
+            assertEquals(UserErrorCode.USR_INVALID_OAUTH2_TOKEN, ex.getErrorCode());
+            verify(userSocialAccountRepository, never()).findByProviderAndProviderUserId(any(), any());
         }
     }
 }
