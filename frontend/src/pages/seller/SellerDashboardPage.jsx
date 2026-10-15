@@ -12,6 +12,7 @@ import InventoryAlertsCard from '../../components/seller/dashboard/InventoryAler
 import RecentActivityFeed from '../../components/seller/dashboard/RecentActivityFeed'
 import QuickActionsBar from '../../components/seller/dashboard/QuickActionsBar'
 import { TruckLoader } from '../../components/loading'
+import { navigate } from '../../utils/navigation'
 
 function SellerDashboardPage() {
   const [isLoading, setIsLoading] = useState(true)
@@ -51,13 +52,21 @@ function SellerDashboardPage() {
       )}
 
       {/* Top Navigation */}
-      <SellerHeader activeTab={activeTab} onTabChange={setActiveTab} />
+      <SellerHeader
+        activeTab={activeTab}
+        onTabChange={(tabId) => {
+          setActiveTab(tabId)
+          if (tabId === 'dashboard') {
+            navigate('/seller')
+          }
+        }}
+      />
 
       {/* Main Content Area */}
       <main className="flex-1 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
         {/* Welcome Section */}
         <WelcomeSection
-          onAddProduct={() => showToast('Add Product modal triggered (UI Mode)')}
+          onAddProduct={() => navigate('/seller/product/create')}
           onCreateAuction={() => showToast('Create Auction flow triggered (UI Mode)')}
           onExportReport={() => showToast('Exporting daily seller report...')}
         />
@@ -83,6 +92,7 @@ function SellerDashboardPage() {
         >
           <TopProductsTable
             onEditProduct={(p) => showToast(`Editing product: ${p.name}`)}
+            onAddProduct={() => navigate('/seller/product/create')}
           />
           <AuctionPerformanceCard
             onLaunchAuction={() => showToast('Launch Live Auction triggered')}
@@ -106,7 +116,13 @@ function SellerDashboardPage() {
 
         {/* Section: Seller Quick Actions Utility Bar */}
         <QuickActionsBar
-          onAction={(actId) => showToast(`Quick action triggered: ${actId}`)}
+          onAction={(actId) => {
+            if (actId === 'add-product') {
+              navigate('/seller/product/create')
+            } else {
+              showToast(`Quick action triggered: ${actId}`)
+            }
+          }}
         />
       </main>
 

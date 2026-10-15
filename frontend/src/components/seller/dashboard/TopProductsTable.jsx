@@ -1,8 +1,8 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { TOP_PRODUCTS_DATA } from '../../../api/seller/dashboard.mock'
 
-function TopProductsTable({ onEditProduct }) {
+function TopProductsTable({ onEditProduct, onAddProduct }) {
   const { categories, totalCount, products } = TOP_PRODUCTS_DATA
   const [selectedCategory, setSelectedCategory] = useState(categories[0])
 
@@ -32,11 +32,22 @@ function TopProductsTable({ onEditProduct }) {
                 </option>
               ))}
             </select>
+            {onAddProduct && (
+              <button
+                type="button"
+                onClick={onAddProduct}
+                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 bg-[#E46E2E] text-white rounded hover:bg-[#CE5E20] transition cursor-pointer"
+                title="Add New Product"
+              >
+                <Icon name="add" className="size-3.5" />
+                <span>Add Product</span>
+              </button>
+            )}
             <a
               className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap"
               href="#all-products"
             >
-              View All ({totalCount}) â†’
+              View All ({totalCount}) →
             </a>
           </div>
         </div>
