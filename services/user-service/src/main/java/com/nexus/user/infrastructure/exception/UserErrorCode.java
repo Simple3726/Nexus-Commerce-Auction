@@ -13,97 +13,127 @@ public enum UserErrorCode implements ErrorCode {
     USR_EMAIL_ALREADY_EXISTS(
             "USR_EMAIL_ALREADY_EXISTS",
             HttpStatus.CONFLICT,
-            "Email đã được đăng ký"
+            "Email is already registered"
     ),
 
     USR_PHONE_ALREADY_EXISTS(
             "USR_PHONE_ALREADY_EXISTS",
             HttpStatus.CONFLICT,
-            "Số điện thoại đã được đăng ký"
+            "Phone number is already registered"
     ),
 
     USR_INVALID_CREDENTIALS(
             "USR_INVALID_CREDENTIALS",
             HttpStatus.UNAUTHORIZED,
-            "Email/số điện thoại hoặc mật khẩu không chính xác"
+            "Invalid email/phone or password"
     ),
 
     USR_ACCOUNT_INACTIVE(
             "USR_ACCOUNT_INACTIVE",
             HttpStatus.FORBIDDEN,
-            "Tài khoản đã bị vô hiệu hoá"
+            "Account has been disabled"
     ),
 
     USR_ACCOUNT_LOCKED(
             "USR_ACCOUNT_LOCKED",
             HttpStatus.LOCKED,                    // HTTP 423
-            "Tài khoản tạm khóa do đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút."
+            "Account temporarily locked due to too many failed login attempts. Please try again in 15 minutes."
     ),
 
     USR_INVALID_REFRESH_TOKEN(
             "USR_INVALID_REFRESH_TOKEN",
             HttpStatus.UNAUTHORIZED,
-            "Refresh token không hợp lệ hoặc đã hết hạn"
+            "Refresh token is invalid or expired"
     ),
 
     USR_USER_NOT_FOUND(
             "USR_USER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
-            "Không tìm thấy người dùng"
+            "User not found"
     ),
 
     USR_USER_ALREADY_DELETED(
             "USR_USER_ALREADY_DELETED",
             HttpStatus.BAD_REQUEST,
-            "Tài khoản người dùng đã bị xóa trước đó"
+            "User account has already been deleted"
     ),
 
     USR_CANNOT_DELETE_SELF(
             "USR_CANNOT_DELETE_SELF",
             HttpStatus.BAD_REQUEST,
-            "Quản trị viên không thể tự xóa tài khoản của chính mình"
+            "Administrators cannot delete their own account"
     ),
 
     USR_CANNOT_REMOVE_LAST_ADMIN(
             "USR_CANNOT_REMOVE_LAST_ADMIN",
             HttpStatus.CONFLICT,
-            "Không thể xóa hoặc hạ quyền của Administrator duy nhất còn lại trong hệ thống"
+            "Cannot remove or demote the last remaining Administrator"
     ),
 
     USR_ROLE_NOT_FOUND(
             "USR_ROLE_NOT_FOUND",
             HttpStatus.NOT_FOUND,
-            "Không tìm thấy vai trò"
+            "Role not found"
     ),
 
     USR_ROLE_ALREADY_EXISTS(
             "USR_ROLE_ALREADY_EXISTS",
             HttpStatus.CONFLICT,
-            "Mã vai trò đã tồn tại trong hệ thống"
+            "Role code already exists"
     ),
 
     USR_CANNOT_RATE_SELF(
             "USR_CANNOT_RATE_SELF",
             HttpStatus.BAD_REQUEST,
-            "Không được phép tự đánh giá tài khoản của chính mình"
+            "Cannot rate your own account"
     ),
 
     USR_TRANSACTION_ALREADY_RATED(
             "USR_TRANSACTION_ALREADY_RATED",
             HttpStatus.CONFLICT,
-            "Giao dịch này đã được bạn đánh giá trước đó"
+            "This transaction has already been rated"
     ),
 
     USR_CANNOT_ADJUST_OWN_REPUTATION(
             "USR_CANNOT_ADJUST_OWN_REPUTATION",
             HttpStatus.BAD_REQUEST,
-            "Quản trị viên không thể tự điều chỉnh điểm uy tín của chính mình"
+            "Administrators cannot adjust their own reputation"
     ),
 
     USR_INVALID_RATING_SCORE(
             "USR_INVALID_RATING_SCORE",
             HttpStatus.BAD_REQUEST,
-            "Điểm đánh giá không hợp lệ (phải từ 1 đến 5 sao)"
+            "Invalid rating score (must be between 1 and 5)"
+    ),
+
+    USR_RESET_CODE_INVALID(
+            "USR_RESET_CODE_INVALID",
+            HttpStatus.BAD_REQUEST,
+            "Invalid verification code"
+    ),
+
+    USR_RESET_CODE_EXPIRED(
+            "USR_RESET_CODE_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Verification code has expired. Please request a new one"
+    ),
+
+    USR_CURRENT_PASSWORD_INCORRECT(
+            "USR_CURRENT_PASSWORD_INCORRECT",
+            HttpStatus.BAD_REQUEST,
+            "Current password is incorrect"
+    ),
+
+    USR_PASSWORD_SAME_AS_OLD(
+            "USR_PASSWORD_SAME_AS_OLD",
+            HttpStatus.BAD_REQUEST,
+            "New password must not be identical to current password"
+    ),
+
+    USR_CONFIRM_PASSWORD_MISMATCH(
+            "USR_CONFIRM_PASSWORD_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "Password confirmation does not match"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

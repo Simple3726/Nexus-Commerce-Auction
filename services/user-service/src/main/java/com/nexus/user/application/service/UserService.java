@@ -11,6 +11,8 @@ public interface UserService {
 
     IdResponse updateProfile(UUID userId, UpdateProfileRequest request);
 
+    void changePassword(UUID userId, ChangePasswordRequest request);
+
     // Admin User Management (APIs 3, 4, 5, 6)
     AdminUserPageResponse searchUsers(int page, int limit, String keyword);
 
