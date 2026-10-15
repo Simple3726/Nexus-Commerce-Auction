@@ -27,7 +27,7 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping({"/profile", "/me"})
-    @Operation(summary = "Xem hồ sơ cá nhân", description = "Lấy thông tin profile của user đang đăng nhập")
+    @Operation(summary = "View user profile", description = "Retrieve profile information of the currently authenticated user")
     public ApiResponse<UserProfileResponse> getProfile(Authentication auth) {
         UUID userId = CurrentUser.id(auth);
         UserProfileResponse response = userService.getProfile(userId);
@@ -35,7 +35,7 @@ public class UserController {
     }
 
     @PutMapping({"/profile", "/me"})
-    @Operation(summary = "Cập nhật hồ sơ cá nhân", description = "Cập nhật các thông tin cơ bản: full_name, gender, address, dob")
+    @Operation(summary = "Update user profile", description = "Update basic profile information: full_name, gender, address, dob")
     public ApiResponse<IdResponse> updateProfile(Authentication auth,
                                                  @Valid @RequestBody UpdateProfileRequest request) {
         UUID userId = CurrentUser.id(auth);
@@ -44,7 +44,7 @@ public class UserController {
     }
 
     @PostMapping("/change-password")
-    @Operation(summary = "Đổi mật khẩu cá nhân", description = "Đổi mật khẩu tài khoản người dùng đang đăng nhập (PROFILE.CHANGE_PASSWORD)")
+    @Operation(summary = "Change password", description = "Change password for the currently authenticated user account (PROFILE.CHANGE_PASSWORD)")
     public ApiResponse<Void> changePassword(Authentication auth,
                                             @Valid @RequestBody ChangePasswordRequest request) {
         UUID userId = CurrentUser.id(auth);

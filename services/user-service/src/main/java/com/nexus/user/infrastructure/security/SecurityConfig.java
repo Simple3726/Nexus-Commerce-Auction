@@ -78,7 +78,7 @@ public class SecurityConfig {
             generator.initialize(2048);         // 2048-bit là minimum an toàn
             return generator.generateKeyPair();
         } catch (Exception e) {
-            throw new IllegalStateException("Không thể sinh RSA KeyPair", e);
+            throw new IllegalStateException("Failed to generate RSA KeyPair", e);
         }
     }
 

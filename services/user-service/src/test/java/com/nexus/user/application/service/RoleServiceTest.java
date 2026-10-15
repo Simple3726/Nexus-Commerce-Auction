@@ -31,7 +31,7 @@ class RoleServiceTest {
     private RoleServiceImpl roleService;
 
     @Test
-    @DisplayName("UC-US-10: Lấy danh sách roles sắp xếp theo name")
+    @DisplayName("UC-US-10: Get roles list sorted by name")
     void getAllRoles_success() {
         Role role = Role.builder()
                 .id(UUID.randomUUID())
@@ -51,7 +51,7 @@ class RoleServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-08: Tạo vai trò mới với quyền chỉ định thành công")
+    @DisplayName("UC-US-08: Create new role with specified privileges successfully")
     void createRole_withPrivileges_success() {
         UUID roleId = UUID.randomUUID();
         when(roleRepository.existsByRoleCode("MODERATOR")).thenReturn(false);
@@ -69,7 +69,7 @@ class RoleServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-08 / BR-2: Tạo vai trò không truyền quyền được gán mặc định READ_ONLY")
+    @DisplayName("UC-US-08 / BR-2: Create role without privileges defaults to READ_ONLY")
     void createRole_emptyPrivileges_assignsReadOnly() {
         UUID roleId = UUID.randomUUID();
         when(roleRepository.existsByRoleCode("GUEST_ROLE")).thenReturn(false);
@@ -87,7 +87,7 @@ class RoleServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-08 / BR-1: Tạo vai trò trùng mã ném USR_ROLE_ALREADY_EXISTS")
+    @DisplayName("UC-US-08 / BR-1: Create role with duplicate code throws USR_ROLE_ALREADY_EXISTS")
     void createRole_duplicateRoleCode_throwsException() {
         when(roleRepository.existsByRoleCode("ADMIN")).thenReturn(true);
 

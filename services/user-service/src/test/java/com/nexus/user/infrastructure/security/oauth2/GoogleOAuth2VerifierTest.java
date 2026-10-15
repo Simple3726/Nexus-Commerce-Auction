@@ -38,21 +38,21 @@ class GoogleOAuth2VerifierTest {
     }
 
     @Test
-    @DisplayName("supports() chỉ trả về true cho AuthProvider.GOOGLE")
+    @DisplayName("supports() returns true only for AuthProvider.GOOGLE")
     void supports() {
         assertTrue(verifier.supports(AuthProvider.GOOGLE));
         assertFalse(verifier.supports(null));
     }
 
     @Test
-    @DisplayName("Token null hoặc rỗng ném BusinessException USR_INVALID_OAUTH2_TOKEN")
+    @DisplayName("Null or empty token throws BusinessException USR_INVALID_OAUTH2_TOKEN")
     void verify_BlankToken_ThrowsException() {
         BusinessException ex = assertThrows(BusinessException.class, () -> verifier.verify(""));
         assertEquals(UserErrorCode.USR_INVALID_OAUTH2_TOKEN, ex.getErrorCode());
     }
 
     @Test
-    @DisplayName("Google Tokeninfo hợp lệ -> Trả về OAuth2UserInfo")
+    @DisplayName("Valid Google Tokeninfo -> Returns OAuth2UserInfo")
     @SuppressWarnings("unchecked")
     void verify_ValidToken_ReturnsUserInfo() {
         Map<String, Object> body = new HashMap<>();
@@ -79,7 +79,7 @@ class GoogleOAuth2VerifierTest {
     }
 
     @Test
-    @DisplayName("Google Tokeninfo email_verified = false -> Ném USR_OAUTH2_EMAIL_NOT_VERIFIED")
+    @DisplayName("Google Tokeninfo email_verified = false -> Throws USR_OAUTH2_EMAIL_NOT_VERIFIED")
     @SuppressWarnings("unchecked")
     void verify_UnverifiedEmail_ThrowsException() {
         Map<String, Object> body = new HashMap<>();
@@ -97,7 +97,7 @@ class GoogleOAuth2VerifierTest {
     }
 
     @Test
-    @DisplayName("Google Tokeninfo trả về HTTP 400 Bad Request -> Ném USR_INVALID_OAUTH2_TOKEN")
+    @DisplayName("Google Tokeninfo returns HTTP 400 Bad Request -> Throws USR_INVALID_OAUTH2_TOKEN")
     @SuppressWarnings("unchecked")
     void verify_HttpError_ThrowsException() {
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), isNull(), any(ParameterizedTypeReference.class), eq("bad-token")))

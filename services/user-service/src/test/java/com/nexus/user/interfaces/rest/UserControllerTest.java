@@ -65,7 +65,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/users/profile thành công trả về thông tin profile cá nhân")
+    @DisplayName("GET /api/v1/users/profile successfully returns user profile")
     void getProfile_Success() throws Exception {
         UserProfileResponse res = new UserProfileResponse(
                 userId,
@@ -93,7 +93,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("PUT /api/v1/users/profile thành công cập nhật profile cá nhân")
+    @DisplayName("PUT /api/v1/users/profile successfully updates user profile")
     void updateProfile_Success() throws Exception {
         UpdateProfileRequest req = new UpdateProfileRequest(
                 "Nguyen Van Updated",
@@ -117,7 +117,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/users/change-password thành công với old_password và new_password")
+    @DisplayName("POST /api/v1/users/change-password succeeds with old_password and new_password")
     void changePassword_Success() throws Exception {
         doNothing().when(userService).changePassword(eq(userId), any(ChangePasswordRequest.class));
 
@@ -140,7 +140,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/users/change-password thất bại khi thiếu old_password hoặc new_password quá ngắn")
+    @DisplayName("POST /api/v1/users/change-password fails when old_password is blank or new_password is too short")
     void changePassword_ValidationError() throws Exception {
         String invalidJson = """
                 {
@@ -161,7 +161,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/users/change-password thất bại do mật khẩu hiện tại không đúng")
+    @DisplayName("POST /api/v1/users/change-password fails when current password is incorrect")
     void changePassword_CurrentPasswordIncorrect() throws Exception {
         doThrow(new BusinessException(UserErrorCode.USR_CURRENT_PASSWORD_INCORRECT))
                 .when(userService).changePassword(eq(userId), any(ChangePasswordRequest.class));
@@ -183,7 +183,7 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/users/change-password thất bại do mật khẩu mới trùng mật khẩu cũ")
+    @DisplayName("POST /api/v1/users/change-password fails when new password is the same as old password")
     void changePassword_PasswordSameAsOld() throws Exception {
         doThrow(new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD))
                 .when(userService).changePassword(eq(userId), any(ChangePasswordRequest.class));

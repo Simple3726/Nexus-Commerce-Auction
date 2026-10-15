@@ -69,7 +69,7 @@ class AuthServiceTest {
         @BeforeEach
         void init() {
             validRequest = new RegisterRequest(
-                    "Nguyễn Văn A",
+                    "John Doe",
                     "vana@example.com",
                     "0901234567",
                     "Password@123",
@@ -78,7 +78,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thành công: mã hóa mật khẩu, gán BUYER, lưu DB và bắn Outbox event")
+        @DisplayName("Register success: encode password, assign BUYER, save to DB and publish Outbox event")
         void register_Success() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(false);
@@ -87,7 +87,7 @@ class AuthServiceTest {
             UUID userId = UUID.randomUUID();
             User savedUser = User.builder()
                     .id(userId)
-                    .fullName("Nguyễn Văn A")
+                    .fullName("John Doe")
                     .email("vana@example.com")
                     .phone("0901234567")
                     .passwordHash("hashedPassword123")
@@ -116,7 +116,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thất bại khi email đã tồn tại: ném lỗi USR_EMAIL_ALREADY_EXISTS")
+        @DisplayName("Register fails when email already exists: throws USR_EMAIL_ALREADY_EXISTS")
         void register_DuplicateEmail_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(true);
 
@@ -129,7 +129,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thất bại khi số điện thoại đã tồn tại: ném lỗi USR_PHONE_ALREADY_EXISTS")
+        @DisplayName("Register fails when phone already exists: throws USR_PHONE_ALREADY_EXISTS")
         void register_DuplicatePhone_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(true);
@@ -157,7 +157,7 @@ class AuthServiceTest {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             activeUser = User.builder()
                     .id(UUID.randomUUID())
-                    .fullName("Nguyễn Văn A")
+                    .fullName("John Doe")
                     .email("user@example.com")
                     .phone("0901234567")
                     .passwordHash("hashedPassword123")
@@ -169,7 +169,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thành công bằng email: trả về token và xóa redis attempts")
+        @DisplayName("Login success with email: returns token and clears redis attempts")
         void login_Success_WithEmail() {
             LoginRequest req = new LoginRequest("user@example.com", "Password@123");
             TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
@@ -189,7 +189,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thành công bằng số điện thoại")
+        @DisplayName("Login success with phone number")
         void login_Success_WithPhone() {
             LoginRequest req = new LoginRequest("0901234567", "Password@123");
             TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
@@ -207,7 +207,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thất bại do sai mật khẩu (lần 1-4): tăng attempt đếm lỗi trên Redis")
+        @DisplayName("Login fails due to wrong password (attempts 1-4): increments failure counter in Redis")
         void login_WrongPassword_IncrementsAttempts() {
             LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("1");
@@ -222,7 +222,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập sai mật khẩu lần thứ 5: lập tức khóa tài khoản và ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        @DisplayName("Login fails on 5th wrong password attempt: locks account immediately and throws USR_ACCOUNT_LOCKED (HTTP 423)")
         void login_FifthWrongPassword_ImmediatelyLocksAccount() {
             LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("4");
@@ -237,7 +237,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập bị chặn khi sai quá 5 lần: ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        @DisplayName("Login blocked when attempts reach 5: throws USR_ACCOUNT_LOCKED (HTTP 423)")
         void login_ExceedAttempts_LocksAccount() {
             LoginRequest req = new LoginRequest("user@example.com", "Password@123");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("5");
@@ -249,11 +249,11 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Tài khoản bị vô hiệu hóa: ném USR_ACCOUNT_INACTIVE (HTTP 403)")
+        @DisplayName("Inactive account: throws USR_ACCOUNT_INACTIVE (HTTP 403)")
         void login_InactiveAccount_ThrowsForbidden() {
             User inactiveUser = User.builder()
                     .id(UUID.randomUUID())
-                    .fullName("Bị Khóa")
+                    .fullName("Locked User")
                     .email("inactive@example.com")
                     .phone("0900000000")
                     .passwordHash("hash")
@@ -280,14 +280,14 @@ class AuthServiceTest {
     class LogoutAndRefreshTests {
 
         @Test
-        @DisplayName("Logout thành công: gọi jwtIssuer.revoke()")
+        @DisplayName("Logout success: invokes jwtIssuer.revoke()")
         void logout_Success() {
             authService.logout("valid-refresh-token");
             verify(jwtIssuer).revoke("valid-refresh-token");
         }
 
         @Test
-        @DisplayName("Refresh thành công: gọi jwtIssuer.refresh() trả về cặp token mới")
+        @DisplayName("Refresh success: invokes jwtIssuer.refresh() returning new token pair")
         void refresh_Success() {
             TokenResponse tokenResponse = new TokenResponse("new.access.token", "new-refresh-token", 3600);
             when(jwtIssuer.refresh("valid-refresh-token")).thenReturn(tokenResponse);
@@ -301,7 +301,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Refresh thất bại khi JwtIssuer ném lỗi USR_INVALID_REFRESH_TOKEN")
+        @DisplayName("Refresh fails when JwtIssuer throws USR_INVALID_REFRESH_TOKEN")
         void refresh_InvalidToken_ThrowsUnauthorized() {
             when(jwtIssuer.refresh("expired-token"))
                     .thenThrow(new BusinessException(UserErrorCode.USR_INVALID_REFRESH_TOKEN));
@@ -321,7 +321,7 @@ class AuthServiceTest {
     class ForgotPasswordTests {
 
         @Test
-        @DisplayName("User tồn tại: sinh mã OTP 6 số, lưu Redis TTL 15 phút, phát Outbox event")
+        @DisplayName("User exists: generates 6-digit OTP, saves to Redis with 15min TTL, publishes Outbox event")
         void forgotPassword_UserExists_Success() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -349,7 +349,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("User không tồn tại: kết thúc êm dịu, không lưu Redis, không phát event (chống enumeration)")
+        @DisplayName("User does not exist: silent return, does not save to Redis, does not publish event (anti-enumeration)")
         void forgotPassword_UserNotFound_SilentReturn() {
             when(userRepository.findByEmailOrPhone("unknown@nexus.com")).thenReturn(Optional.empty());
 
@@ -368,7 +368,7 @@ class AuthServiceTest {
     class ResetPasswordTests {
 
         @Test
-        @DisplayName("Mã OTP hết hạn hoặc không tồn tại trong Redis -> USR_RESET_CODE_EXPIRED")
+        @DisplayName("OTP expired or not found in Redis -> USR_RESET_CODE_EXPIRED")
         void resetPassword_CodeExpired_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn(null);
@@ -381,7 +381,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Mã OTP không khớp -> USR_RESET_CODE_INVALID")
+        @DisplayName("OTP does not match -> USR_RESET_CODE_INVALID")
         void resetPassword_CodeInvalid_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("999999");
@@ -394,7 +394,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("User không tồn tại -> USR_USER_NOT_FOUND")
+        @DisplayName("User does not exist -> USR_USER_NOT_FOUND")
         void resetPassword_UserNotFound_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("123456");
@@ -407,7 +407,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Mật khẩu mới trùng mật khẩu cũ -> USR_PASSWORD_SAME_AS_OLD")
+        @DisplayName("New password same as old password -> USR_PASSWORD_SAME_AS_OLD")
         void resetPassword_SameAsOldPassword_ThrowsException() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -429,7 +429,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đặt lại mật khẩu thành công: cập nhật DB, xóa Redis, phát Outbox event")
+        @DisplayName("Reset password success: updates DB, clears Redis, publishes Outbox event")
         void resetPassword_Success() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -479,7 +479,7 @@ class AuthServiceTest {
         private final TokenResponse expectedTokenResponse = new TokenResponse("access-token", "refresh-token", 3600L);
 
         @Test
-        @DisplayName("Đăng nhập thành công với tài khoản mạng xã hội đã liên kết trước đó")
+        @DisplayName("Social login success with previously linked account")
         void socialLogin_ExistingLinkedAccount_Success() {
             SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
             UUID userId = UUID.randomUUID();
@@ -515,7 +515,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập mạng xã hội lần đầu nhưng email đã tồn tại -> Liên kết tài khoản tự động")
+        @DisplayName("First-time social login with existing email -> Automatically links account")
         void socialLogin_ExistingEmail_LinksAccountSuccessfully() {
             SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
             UUID userId = UUID.randomUUID();
@@ -548,7 +548,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập mạng xã hội lần đầu với người dùng hoàn toàn mới -> Tự động đăng ký và phát Outbox event")
+        @DisplayName("First-time social login with brand new user -> Auto-registers and publishes Outbox event")
         void socialLogin_NewUser_AutoRegistersAndIssuesTokens() {
             SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
             UUID newUserId = UUID.randomUUID();
@@ -587,7 +587,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Tài khoản liên kết bị khóa/vô hiệu hóa -> Ném BusinessException USR_ACCOUNT_INACTIVE")
+        @DisplayName("Linked account is locked/inactive -> Throws BusinessException USR_ACCOUNT_INACTIVE")
         void socialLogin_InactiveUser_ThrowsException() {
             SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
             UUID userId = UUID.randomUUID();
@@ -618,7 +618,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Token không hợp lệ từ bên thứ 3 -> Ném ngoại lệ INVALID_OAUTH2_TOKEN")
+        @DisplayName("Invalid third-party token -> Throws INVALID_OAUTH2_TOKEN")
         void socialLogin_InvalidToken_ThrowsException() {
             SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, "invalid-token");
 

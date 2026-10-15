@@ -177,7 +177,7 @@ public class UserServiceImpl implements UserService {
             if ("ADMIN".equalsIgnoreCase(user.getRole())) {
                 if (adminId.equals(targetUserId)) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
-                            "Quản trị viên không thể tự hạ quyền của chính mình");
+                            "Administrators cannot demote their own role");
                 }
                 if (userRepository.countActiveAdmins() <= 1) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
@@ -193,7 +193,7 @@ public class UserServiceImpl implements UserService {
             if ("ADMIN".equalsIgnoreCase(user.getRole()) && !"ACTIVE".equalsIgnoreCase(newStatus)) {
                 if (adminId.equals(targetUserId)) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
-                            "Quản trị viên không thể tự vô hiệu hoá tài khoản của chính mình");
+                            "Administrators cannot disable their own account");
                 }
                 if (userRepository.countActiveAdmins() <= 1) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
