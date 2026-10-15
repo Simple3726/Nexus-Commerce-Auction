@@ -3,6 +3,7 @@
 
 stages:
   - test
+  - e2e-test
   - secret-detection
 
 include:
@@ -73,3 +74,102 @@ frontend:test:
 
 secret_detection:
   stage: secret-detection
+
+# ==========================================
+# LOCAL WORKFLOW E2E TESTS (Docker-in-Docker)
+# ==========================================
+.e2e-template:
+  stage: e2e-test
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+  before_script:
+    - apk add --no-cache bash
+    - chmod +x script.sh integration-test/*.sh
+    - |
+      echo "--> Waiting for Docker daemon to be ready at $DOCKER_HOST..."
+      for i in $(seq 1 30); do
+        if docker info > /dev/null 2>&1; then
+          echo "--> Docker daemon is ready!"
+          break
+        fi
+        echo "--> Docker daemon is still booting, waiting ($i/30)..."
+        sleep 2
+      done
+
+e2e:catalog:
+  extends: .e2e-template
+  script:
+    - ./script.sh test catalog
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/catalog-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/catalog.sh
+        - compose.yaml
+        - script.sh
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - services/catalog-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/catalog.sh
+        - compose.yaml
+        - script.sh
+
+e2e:user-auth:
+  extends: .e2e-template
+  script:
+    - ./script.sh test user-auth
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/user-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/user-auth.sh
+        - compose.yaml
+        - script.sh
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - services/user-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/user-auth.sh
+        - compose.yaml
+        - script.sh
+
+# e2e:auction-bidding:
+#   extends: .e2e-template
+#   script:
+#     - ./script.sh test auction-bidding
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#       changes:
+#         - services/auction-service/**/*
+#         - services/user-service/**/*
+#         - services/nexus-common/**/*
+#         - integration-test/auction-bidding.sh
+#         - compose.yaml
+#         - script.sh
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+#       changes:
+#         - services/auction-service/**/*
+#         - services/user-service/**/*
+#         - services/nexus-common/**/*
+#         - integration-test/auction-bidding.sh
+#         - compose.yaml
+#         - script.sh
+
+e2e:full-system:
+  extends: .e2e-template
+  script:
+    - ./script.sh test full-system
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true

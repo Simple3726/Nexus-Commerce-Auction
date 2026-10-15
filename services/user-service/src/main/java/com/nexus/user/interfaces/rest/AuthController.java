@@ -62,4 +62,11 @@ public class AuthController {
         authService.resetPassword(request);
         return ApiResponse.okMsg("Password has been reset successfully", MDC.get(TraceIdFilter.MDC_KEY));
     }
+
+    @PostMapping("/social-login")
+    @Operation(summary = "Social login", description = "Authenticate with third-party identity providers (Google, Facebook, etc...)")
+    public ApiResponse<TokenResponse> socialLogin(@Valid @RequestBody SocialLoginRequest request) {
+        TokenResponse response = authService.socialLogin(request);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
 }
