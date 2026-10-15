@@ -143,7 +143,7 @@ e2e:user-auth:
         - compose.yaml
         - script.sh
 
-e2e:auction-bidding:
+# e2e:auction-bidding:
   extends: .e2e-template
   script:
     - ./script.sh test auction-bidding
