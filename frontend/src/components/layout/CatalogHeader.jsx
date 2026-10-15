@@ -59,9 +59,26 @@ export const CatalogHeader = ({
           </a>
           <a
             href="/products"
-            className="text-primary border-b-2 border-primary font-semibold pb-1 text-sm"
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname === '/products' || window.location.pathname === '/'
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
           >
             Direct Buy
+          </a>
+          <a
+            href="/order-tracking"
+            className={`pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
+              window.location.pathname.includes('order')
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface font-medium'
+            }`}
+          >
+            <span>Orders</span>
+            {window.location.pathname.includes('order') && (
+              <span className="w-1.5 h-1.5 rounded-full bg-brand"></span>
+            )}
           </a>
           <a
             href="#private-sales"
@@ -74,12 +91,6 @@ export const CatalogHeader = ({
             className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
           >
             Consign
-          </a>
-          <a
-            href="#editorial"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
-          >
-            Editorial
           </a>
         </nav>
 
