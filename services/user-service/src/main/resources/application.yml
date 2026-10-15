@@ -38,6 +38,9 @@ server:
 nexus:
   jwt:
     access-token-ttl-seconds: 3600
+  oauth2:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
 
 management:
   endpoints:

@@ -33,7 +33,7 @@ public class UserJpaEntity {
     @Column(unique = true, length = 20)
     private String phone;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Column(nullable = false, length = 20)

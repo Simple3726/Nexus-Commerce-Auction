@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: 8083
 
 spring:
@@ -22,5 +22,15 @@ spring:
     default-schema: commerce_svc
     table: flyway_schema_history
     locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 
