@@ -270,6 +270,29 @@ class AuthServiceTest {
 
             assertEquals(UserErrorCode.USR_ACCOUNT_INACTIVE.code(), ex.getErrorCode().code());
         }
+
+        @Test
+        @DisplayName("Tài khoản OAuth2 không có mật khẩu (passwordHash = null): ném USR_INVALID_CREDENTIALS")
+        void login_PasswordlessUser_ThrowsInvalidCredentials() {
+            User socialUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .fullName("Google User")
+                    .email("google@example.com")
+                    .passwordHash(null)
+                    .role("BUYER")
+                    .active(true)
+                    .build();
+
+            LoginRequest req = new LoginRequest("google@example.com", "Password@123");
+            when(valueOperations.get("login:fail:google@example.com")).thenReturn(null);
+            when(userRepository.findByEmailOrPhone("google@example.com")).thenReturn(Optional.of(socialUser));
+            when(valueOperations.increment("login:fail:google@example.com")).thenReturn(1L);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_INVALID_CREDENTIALS.code(), ex.getErrorCode().code());
+            verify(passwordEncoder, never()).matches(any(), any());
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -457,6 +480,30 @@ class AuthServiceTest {
                     eq("user.password-reset.v1"),
                     any()
             );
+        }
+
+        @Test
+        @DisplayName("Đặt lại mật khẩu cho tài khoản OAuth2 (passwordHash = null): thành công cập nhật mật khẩu lần đầu")
+        void resetPassword_PasswordlessUser_Success() {
+            User socialUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .email("google@nexus.com")
+                    .passwordHash(null)
+                    .active(true)
+                    .build();
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:google@nexus.com")).thenReturn("123456");
+            when(userRepository.findByEmailOrPhone("google@nexus.com")).thenReturn(Optional.of(socialUser));
+            when(passwordEncoder.encode("NewPassword123@")).thenReturn("$2a$10$encodedNewPass");
+
+            ResetPasswordRequest request = new ResetPasswordRequest("google@nexus.com", "123456", "NewPassword123@");
+
+            authService.resetPassword(request);
+
+            assertEquals("$2a$10$encodedNewPass", socialUser.getPasswordHash());
+            verify(userRepository).save(socialUser);
+            verify(passwordEncoder, never()).matches(any(), any());
         }
     }
 
