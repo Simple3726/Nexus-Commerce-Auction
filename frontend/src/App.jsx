@@ -8,6 +8,7 @@ import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
+import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -36,6 +37,20 @@ function App() {
 
   if (currentPath === '/verify-email') {
     return <VerifyEmailPage />
+  }
+
+  // Live Auction Room Route
+  if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
+    const auctionId = currentPath.replace('/auctions/', '')
+    return <LiveAuctionRoomPage auctionId={auctionId} />
+  }
+
+  if (
+    currentPath === '/auctions' ||
+    currentPath === '/live-auction' ||
+    currentPath === '/live'
+  ) {
+    return <LiveAuctionRoomPage />
   }
 
   // Shopping Cart & Escrow Checkout Route
