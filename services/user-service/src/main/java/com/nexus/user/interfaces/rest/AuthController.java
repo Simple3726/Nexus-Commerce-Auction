@@ -4,7 +4,6 @@ import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.service.AuthService;
-import com.nexus.user.domain.model.AuthProvider;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -68,13 +67,6 @@ public class AuthController {
     @Operation(summary = "Social login", description = "Authenticate with third-party identity providers (Google, Facebook, etc...)")
     public ApiResponse<TokenResponse> socialLogin(@Valid @RequestBody SocialLoginRequest request) {
         TokenResponse response = authService.socialLogin(request);
-        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
-    }
-
-    @PostMapping("/google")
-    @Operation(summary = "Google login", description = "Convenience endpoint to authenticate with Google ID token")
-    public ApiResponse<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
-        TokenResponse response = authService.socialLogin(new SocialLoginRequest(AuthProvider.GOOGLE, request.idToken()));
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 }

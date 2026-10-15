@@ -319,34 +319,4 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("USR_INVALID_OAUTH2_TOKEN"));
     }
-
-    @Test
-    @DisplayName("POST /api/v1/auth/google alias thành công trả về HTTP 200 kèm TokenResponse")
-    void googleLogin_Success() throws Exception {
-        GoogleLoginRequest req = new GoogleLoginRequest("google-id-token-abc");
-        TokenResponse tokenResponse = new TokenResponse("google-access-token", "google-refresh-token", 3600L);
-
-        when(authService.socialLogin(any(SocialLoginRequest.class))).thenReturn(tokenResponse);
-
-        mockMvc.perform(post("/api/v1/auth/google")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.accessToken").value("google-access-token"))
-                .andExpect(jsonPath("$.data.refreshToken").value("google-refresh-token"));
-    }
-
-    @Test
-    @DisplayName("POST /api/v1/auth/google thiếu idToken trả về HTTP 400 Validation")
-    void googleLogin_BlankIdToken_ReturnsBadRequest() throws Exception {
-        GoogleLoginRequest req = new GoogleLoginRequest("");
-
-        mockMvc.perform(post("/api/v1/auth/google")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
-    }
 }
