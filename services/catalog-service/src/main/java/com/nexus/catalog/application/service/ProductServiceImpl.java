@@ -31,6 +31,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryJpaRepository categoryRepository;
     private final ProductVariantJpaRepository variantRepository;
     private final ProductImageJpaRepository imageRepository;
+    private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
 
     @Override
     public ProductListEnvelope getProductCards(Integer page, Integer limit, String sort) {
@@ -149,16 +150,20 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductResponse createProduct(CreateProductRequest request) {
-        log.info("Creating new product with name: {}, categoryId: {}", request.name(), request.categoryId());
+        return createProduct(request.sellerId(), request);
+    }
 
-        if (!categoryRepository.existsById(request.categoryId())) {
-            log.warn("Category with ID {} not found", request.categoryId());
-            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
-        }
+    @Override
+    @Transactional
+    public ProductResponse createProduct(UUID sellerId, CreateProductRequest request) {
+        UUID actualSellerId = sellerId != null ? sellerId : request.sellerId();
+        log.info("Creating new product with name: {}, categoryId: {}, sellerId: {}", request.name(), request.categoryId(), actualSellerId);
+
+        validateActiveCategory(request.categoryId());
 
         ProductJpaEntity entity = ProductJpaEntity.builder()
                 .categoryId(request.categoryId())
-                .sellerId(request.sellerId())
+                .sellerId(actualSellerId)
                 .name(request.name())
                 .description(request.description())
                 .condition(request.condition())
@@ -170,6 +175,9 @@ public class ProductServiceImpl implements ProductService {
 
         ProductJpaEntity saved = productRepository.save(entity);
         log.info("Product created successfully with ID: {}", saved.getId());
+
+        outboxPublisher.publish("catalog.product_created.v1", saved.getId(), saved);
+
         return ProductResponse.fromEntity(saved);
     }
 
@@ -185,21 +193,36 @@ public class ProductServiceImpl implements ProductService {
         log.debug("Fetching product with ID: {}", id);
         ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+
+        CategoryJpaEntity category = categoryRepository.findById(entity.getCategoryId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+        }
+
         return ProductResponse.fromEntity(entity);
     }
 
     @Override
     @Transactional
     public ProductResponse updateProduct(UUID id, UpdateProductRequest request) {
-        log.info("Updating product with ID: {}", id);
+        return updateProduct(id, null, true, request);
+    }
+
+    @Override
+    @Transactional
+    public ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request) {
+        log.info("Updating product with ID: {}, requestedBy: {}, isAdmin: {}", id, currentUserId, isAdmin);
         ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
 
-        if (request.categoryId() != null && !categoryRepository.existsById(request.categoryId())) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
+        if (currentUserId != null && !isAdmin && !entity.getSellerId().equals(currentUserId)) {
+            log.warn("User {} unauthorized to update product {} owned by seller {}", currentUserId, id, entity.getSellerId());
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
         }
 
         if (request.categoryId() != null) {
+            validateActiveCategory(request.categoryId());
             entity.setCategoryId(request.categoryId());
         }
         if (request.name() != null) {
@@ -220,24 +243,64 @@ public class ProductServiceImpl implements ProductService {
         if (request.isAuctionEnabled() != null) {
             entity.setAuctionEnabled(request.isAuctionEnabled());
         }
-        if (request.status() != null) {
+
+        boolean statusChanged = false;
+        ProductStatus oldStatus = entity.getStatus();
+        if (request.status() != null && request.status() != oldStatus) {
             entity.setStatus(request.status());
+            statusChanged = true;
         }
 
         ProductJpaEntity updated = productRepository.save(entity);
         log.info("Product updated successfully with ID: {}", updated.getId());
+
+        if (statusChanged) {
+            outboxPublisher.publish("catalog.product_status_changed.v1", updated.getId(), Map.of(
+                    "productId", updated.getId(),
+                    "sellerId", updated.getSellerId(),
+                    "oldStatus", oldStatus,
+                    "newStatus", updated.getStatus()
+            ));
+        }
+        outboxPublisher.publish("catalog.product_updated.v1", updated.getId(), updated);
+
         return ProductResponse.fromEntity(updated);
     }
 
     @Override
     @Transactional
     public void deleteProduct(UUID id) {
-        log.info("Soft deleting product with ID: {}", id);
+        deleteProduct(id, null, true);
+    }
+
+    @Override
+    @Transactional
+    public void deleteProduct(UUID id, UUID currentUserId, boolean isAdmin) {
+        log.info("Soft deleting product with ID: {}, requestedBy: {}, isAdmin: {}", id, currentUserId, isAdmin);
         ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+
+        if (currentUserId != null && !isAdmin && !entity.getSellerId().equals(currentUserId)) {
+            log.warn("User {} unauthorized to delete product {} owned by seller {}", currentUserId, id, entity.getSellerId());
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
+        }
 
         entity.setDeletedAt(Instant.now());
         productRepository.save(entity);
         log.info("Product soft-deleted successfully with ID: {}", id);
+
+        outboxPublisher.publish("catalog.product_deleted.v1", id, Map.of(
+                "productId", id,
+                "sellerId", entity.getSellerId(),
+                "deletedAt", entity.getDeletedAt().toString()
+        ));
+    }
+
+    private void validateActiveCategory(UUID categoryId) {
+        CategoryJpaEntity category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE);
+        }
     }
 }

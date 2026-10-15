@@ -19,7 +19,7 @@ variables:
 backend:test:
   stage: test
   tags:
-    - java
+    - backend
   image: maven:3.9.6-eclipse-temurin-21
   variables:
     MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
@@ -50,7 +50,7 @@ backend:test:
 frontend:test:
   stage: test
   tags:
-    - fontend
+    - frontend
   image: node:22-alpine
   cache:
     key: "node-${CI_COMMIT_REF_SLUG}"

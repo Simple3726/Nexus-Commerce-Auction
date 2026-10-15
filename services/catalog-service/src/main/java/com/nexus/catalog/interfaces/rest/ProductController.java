@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -41,8 +42,10 @@ public class ProductController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create product", description = "Create a new product in DRAFT status")
-    public ApiResponse<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request) {
-        ProductResponse response = productService.createProduct(request);
+    public ApiResponse<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request,
+                                                      Authentication auth) {
+        UUID currentUserId = extractUserId(auth);
+        ProductResponse response = productService.createProduct(currentUserId, request);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
@@ -57,15 +60,43 @@ public class ProductController {
     @Operation(summary = "Partially update product", description = "Update product details and/or status")
     public ApiResponse<ProductResponse> updateProduct(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateProductRequest request) {
-        ProductResponse response = productService.updateProduct(id, request);
+            @Valid @RequestBody UpdateProductRequest request,
+            Authentication auth) {
+        UUID currentUserId = extractUserId(auth);
+        boolean isAdmin = checkIsAdmin(auth);
+        ProductResponse response = productService.updateProduct(id, currentUserId, isAdmin, request);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete product", description = "Soft delete product by ID")
-    public ApiResponse<Void> deleteProduct(@PathVariable UUID id) {
-        productService.deleteProduct(id);
+    public ApiResponse<Void> deleteProduct(@PathVariable UUID id, Authentication auth) {
+        UUID currentUserId = extractUserId(auth);
+        boolean isAdmin = checkIsAdmin(auth);
+        productService.deleteProduct(id, currentUserId, isAdmin);
         return ApiResponse.ok(null, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    private UUID extractUserId(Authentication auth) {
+        if (auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt) {
+            return com.nexus.common.security.CurrentUser.id(auth);
+        }
+        return null;
+    }
+
+    private boolean checkIsAdmin(Authentication auth) {
+        if (auth == null) {
+            return false;
+        }
+        if (auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
+            String role = jwt.getClaimAsString("role");
+            if ("ADMIN".equalsIgnoreCase(role)) {
+                return true;
+            }
+        }
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equalsIgnoreCase("ROLE_ADMIN")
+                            || a.getAuthority().equalsIgnoreCase("ADMIN")
+                            || a.getAuthority().equalsIgnoreCase("SCOPE_ADMIN"));
     }
 }

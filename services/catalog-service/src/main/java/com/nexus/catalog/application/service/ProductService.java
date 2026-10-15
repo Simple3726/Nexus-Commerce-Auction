@@ -13,12 +13,15 @@ public interface ProductService {
     ProductListEnvelope getProductCards(Integer page, Integer limit, String sort);
 
     ProductResponse createProduct(CreateProductRequest request);
+    ProductResponse createProduct(UUID sellerId, CreateProductRequest request);
 
     Page<ProductResponse> getProducts(Pageable pageable);
 
     ProductResponse getProductById(UUID id);
 
     ProductResponse updateProduct(UUID id, UpdateProductRequest request);
+    ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request);
 
     void deleteProduct(UUID id);
+    void deleteProduct(UUID id, UUID currentUserId, boolean isAdmin);
 }

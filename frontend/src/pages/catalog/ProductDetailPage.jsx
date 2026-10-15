@@ -1,0 +1,112 @@
+import { useMemo } from 'react';
+import { CatalogHeader } from '../../components/layout/CatalogHeader';
+import { CatalogFooter } from '../../components/layout/CatalogFooter';
+import { ProductGallery } from '../../components/catalog/ProductGallery';
+import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
+import { ProductTabs } from '../../components/catalog/ProductTabs';
+import { MOCK_PRODUCT_LIST } from '../../api/catalog';
+
+export const ProductDetailPage = ({ productId }) => {
+  // Find product by ID or fallback to the Planar Magnetic Headphones matching Stitch design
+  const product = useMemo(() => {
+    if (productId) {
+      const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
+      if (found) return found;
+    }
+    // Default to the featured Planar Magnetic Headphones lot from Stitch
+    return (
+      MOCK_PRODUCT_LIST.data.items.find((p) => p.id.includes('0003')) ||
+      MOCK_PRODUCT_LIST.data.items[0]
+    );
+  }, [productId]);
+
+  return (
+    <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+      {/* Top App Bar */}
+      <CatalogHeader />
+
+      {/* Breadcrumbs Bar */}
+      <section className="w-full bg-surface border-b border-line/60">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
+            <a href="/" className="hover:text-on-surface transition-colors">
+              Home
+            </a>
+            <span className="material-symbols-outlined text-[14px] text-outline-variant">
+              chevron_right
+            </span>
+            <a href="/products" className="hover:text-on-surface transition-colors">
+              Categories
+            </a>
+            <span className="material-symbols-outlined text-[14px] text-outline-variant">
+              chevron_right
+            </span>
+            <a href="/products" className="hover:text-on-surface transition-colors">
+              {product?.category?.name || 'Studio & High-End Audio'}
+            </a>
+            <span className="material-symbols-outlined text-[14px] text-outline-variant">
+              chevron_right
+            </span>
+            <span className="text-ink font-semibold truncate max-w-xs md:max-w-md">
+              {product?.name || 'Reference Planar Magnetic Headphones'}
+            </span>
+          </nav>
+        </div>
+      </section>
+
+      {/* Main Product Detail Viewport */}
+      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Column: Product Showcase Gallery (7 Cols) */}
+          <div className="lg:col-span-7">
+            <ProductGallery product={product} />
+          </div>
+
+          {/* Right Column: Purchase & Configuration Panel (5 Cols) */}
+          <div className="lg:col-span-5">
+            <ProductConfigPanel product={product} />
+          </div>
+        </div>
+
+        {/* Tabbed Specifications, Description & Reviews */}
+        <ProductTabs product={product} />
+
+        {/* Bottom Dark Marquee Accent Banner */}
+        <section className="bg-ink rounded-2xl p-8 sm:p-12 lg:p-14 text-center text-white relative overflow-hidden my-12 shadow-sm border border-neutral-800">
+          {/* Subtle Ambient Texture Overlays */}
+          <div className="absolute -top-24 -right-24 w-96 h-96 bg-primary-container/10 rounded-full blur-3xl pointer-events-none"></div>
+          <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-surface/5 rounded-full blur-3xl pointer-events-none"></div>
+
+          <div className="relative z-10 max-w-2xl mx-auto flex flex-col items-center">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tracking-wider uppercase bg-white/10 text-outline-variant mb-4 border border-white/10">
+              The Escrow Marketplace Standard
+            </span>
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-tight">
+              Ready to discover rare finds or start selling?
+            </h2>
+            <p className="text-sm sm:text-base text-neutral-300 mt-3 font-normal max-w-xl leading-relaxed">
+              Join over 45,000 verified collectors and institutional traders executing escrow-secured transactions daily.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center gap-4 mt-8 w-full sm:w-auto">
+              <a
+                href="/products"
+                className="w-full sm:w-auto inline-flex items-center justify-center bg-primary-container hover:bg-primary text-white font-semibold px-8 py-3.5 rounded-lg transition-all shadow-sm text-sm tracking-wide cursor-pointer"
+              >
+                Start Shopping
+              </a>
+              <a
+                href="#consign"
+                className="w-full sm:w-auto inline-flex items-center justify-center bg-transparent hover:bg-white/10 text-white font-semibold px-8 py-3.5 rounded-lg border border-white/20 hover:border-white transition-all text-sm tracking-wide cursor-pointer"
+              >
+                Apply as Consignor
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Shared Footer Execution */}
+      <CatalogFooter />
+    </div>
+  );
+};

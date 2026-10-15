@@ -35,6 +35,9 @@ class UserServiceTest {
     @Mock
     private DomainEventPublisher eventPublisher;
 
+    @Mock
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
     @InjectMocks
     private UserServiceImpl userService;
 
@@ -159,5 +162,88 @@ class UserServiceTest {
         assertEquals("DELETED", sampleUser.getStatus());
         verify(userRepository).save(sampleUser);
         verify(eventPublisher).publish(eq("USER"), eq(sampleUserId.toString()), eq("user.deleted.v1"), any());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CHANGE PASSWORD TESTS – UC-US-07, USR-WF-06
+    // ─────────────────────────────────────────────────────────────────────────
+    @Test
+    @DisplayName("UC-US-07: Mật khẩu xác nhận không khớp -> USR_CONFIRM_PASSWORD_MISMATCH")
+    void changePassword_confirmMismatch_throwsException() {
+        ChangePasswordRequest request = new ChangePasswordRequest(
+                "OldPass123@", "NewPass123@", "DifferentPass123@"
+        );
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> userService.changePassword(sampleUserId, request));
+        assertEquals(UserErrorCode.USR_CONFIRM_PASSWORD_MISMATCH, ex.getErrorCode());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    @DisplayName("UC-US-07: Không tìm thấy user -> USR_USER_NOT_FOUND")
+    void changePassword_userNotFound_throwsException() {
+        ChangePasswordRequest request = new ChangePasswordRequest(
+                "OldPass123@", "NewPass123@", "NewPass123@"
+        );
+        when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> userService.changePassword(sampleUserId, request));
+        assertEquals(UserErrorCode.USR_USER_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("UC-US-07: Mật khẩu hiện tại sai -> USR_CURRENT_PASSWORD_INCORRECT")
+    void changePassword_currentPasswordIncorrect_throwsException() {
+        sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
+        ChangePasswordRequest request = new ChangePasswordRequest(
+                "WrongOldPass@", "NewPass123@", "NewPass123@"
+        );
+
+        when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("WrongOldPass@", "$2a$10$hashedOldPassword")).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> userService.changePassword(sampleUserId, request));
+        assertEquals(UserErrorCode.USR_CURRENT_PASSWORD_INCORRECT, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("UC-US-07: Mật khẩu mới trùng mật khẩu cũ -> USR_PASSWORD_SAME_AS_OLD")
+    void changePassword_sameAsOldPassword_throwsException() {
+        sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
+        ChangePasswordRequest request = new ChangePasswordRequest(
+                "OldPass123@", "OldPass123@", "OldPass123@"
+        );
+
+        when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("OldPass123@", "$2a$10$hashedOldPassword")).thenReturn(true);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> userService.changePassword(sampleUserId, request));
+        assertEquals(UserErrorCode.USR_PASSWORD_SAME_AS_OLD, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("UC-US-07: Đổi mật khẩu thành công và phát Domain Event")
+    void changePassword_success() {
+        sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
+        ChangePasswordRequest request = new ChangePasswordRequest(
+                "OldPass123@", "NewPass123@", "NewPass123@"
+        );
+
+        when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("OldPass123@", "$2a$10$hashedOldPassword")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass123@", "$2a$10$hashedOldPassword")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass123@")).thenReturn("$2a$10$hashedNewPassword");
+
+        userService.changePassword(sampleUserId, request);
+
+        assertEquals("$2a$10$hashedNewPassword", sampleUser.getPasswordHash());
+        verify(userRepository).save(sampleUser);
+        verify(eventPublisher).publish(eq("USER"), eq(sampleUserId.toString()), eq("user.password-changed.v1"), any());
     }
 }
