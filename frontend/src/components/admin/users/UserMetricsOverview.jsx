@@ -1,4 +1,3 @@
-import React from 'react'
 
 export default function UserMetricsOverview({ metrics }) {
   const { totalUsers, sellers, buyers, staff } = metrics

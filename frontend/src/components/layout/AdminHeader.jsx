@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 const ADMIN_NAV_LINKS = [
   { label: 'Dashboard', path: '/admin', id: 'dashboard', icon: 'dashboard' },

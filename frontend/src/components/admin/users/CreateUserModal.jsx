@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
   const [formData, setFormData] = useState({

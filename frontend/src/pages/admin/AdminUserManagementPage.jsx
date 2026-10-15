@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import UserMetricsOverview from '../../components/admin/users/UserMetricsOverview'
@@ -14,7 +14,7 @@ import {
 
 export default function AdminUserManagementPage() {
   const [users, setUsers] = useState(MOCK_ADMIN_USERS)
-  const [metrics, setMetrics] = useState(MOCK_ADMIN_METRICS)
+  const [metrics] = useState(MOCK_ADMIN_METRICS)
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('')
