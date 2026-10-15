@@ -8,6 +8,7 @@ const ADMIN_NAV_LINKS = [
   { label: 'Categories', path: '/admin/categories', id: 'categories', icon: 'category' },
   { label: 'Orders', path: '/admin/orders', id: 'orders', icon: 'receipt_long' },
   { label: 'Auctions', path: '/admin/auctions', id: 'auctions', icon: 'gavel' },
+  { label: 'Promotions', path: '/admin/promotions', id: 'promotions', icon: 'confirmation_number' },
   { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy' },
   { label: 'Event Logs', path: '/admin/event-logs', id: 'event-logs', icon: 'list_alt' },
   { label: 'Audit Logs', path: '/admin/audit-logs', id: 'audit-logs', icon: 'security' },
