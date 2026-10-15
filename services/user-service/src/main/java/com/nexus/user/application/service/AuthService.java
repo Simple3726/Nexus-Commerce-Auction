@@ -15,4 +15,6 @@ public interface AuthService {
     void forgotPassword(ForgotPasswordRequest request);
 
     void resetPassword(ResetPasswordRequest request);
+
+    TokenResponse socialLogin(SocialLoginRequest request);
 }
