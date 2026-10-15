@@ -11,12 +11,18 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public class ProductSearchSpecification {
 
     public static Specification<ProductJpaEntity> build(SearchProductQuery query) {
+        return build(query, null);
+    }
+
+    public static Specification<ProductJpaEntity> build(SearchProductQuery query, Set<UUID> scopedCategoryIds) {
         return (root, criteriaQuery, cb) -> {
+            criteriaQuery.distinct(true);
             List<Predicate> predicates = new ArrayList<>();
 
             // 1. Mandatory filters: Product must be ACTIVE and not soft-deleted
@@ -41,8 +47,10 @@ public class ProductSearchSpecification {
                 predicates.add(cb.or(nameMatch, descMatch));
             }
 
-            // 4. Category filter
-            if (query.categoryId() != null) {
+            // 4. Category filter (with parent + descendant expansion if scopedCategoryIds provided)
+            if (scopedCategoryIds != null && !scopedCategoryIds.isEmpty()) {
+                predicates.add(root.get("categoryId").in(scopedCategoryIds));
+            } else if (query.categoryId() != null) {
                 predicates.add(cb.equal(root.get("categoryId"), query.categoryId()));
             }
 

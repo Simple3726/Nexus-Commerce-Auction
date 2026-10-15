@@ -9,24 +9,23 @@ import com.nexus.catalog.infrastructure.persistence.*;
 import com.nexus.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
-import java.util.Collections;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SearchServiceImplTest {
@@ -47,7 +46,7 @@ class SearchServiceImplTest {
     private SearchServiceImpl searchService;
 
     @Test
-    void searchProducts_returnsEmptyWhenNoProductsFound() {
+    void searchProducts_returnsEmptyWhenNoProductsFound_T11() {
         SearchProductQuery query = new SearchProductQuery(
                 "nonexistent", null, null, null, null, null, "newest", 1, 20
         );
@@ -63,7 +62,7 @@ class SearchServiceImplTest {
     }
 
     @Test
-    void searchProducts_mapsResultsCorrectly() {
+    void searchProducts_mapsResultsCorrectly_T01() {
         UUID productId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         UUID sellerId = UUID.randomUUID();
@@ -104,6 +103,10 @@ class SearchServiceImplTest {
                 .sortOrder(0)
                 .build();
 
+        when(categoryRepository.findByIdAndDeletedAtIsNull(categoryId))
+                .thenReturn(Optional.of(category));
+        when(categoryRepository.findByParentIdAndStatusAndDeletedAtIsNull(categoryId, "ACTIVE"))
+                .thenReturn(Collections.emptyList());
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(product)));
         when(categoryRepository.findAllById(Set.of(categoryId)))
@@ -130,14 +133,108 @@ class SearchServiceImplTest {
     }
 
     @Test
-    void searchProducts_unsupportedSort_throwsInvalidRequest() {
+    void searchProducts_parentCategoryExpandsDescendants_T04() {
+        UUID parentCatId = UUID.randomUUID();
+        UUID childCatId = UUID.randomUUID();
+        UUID grandchildCatId = UUID.randomUUID();
+
+        CategoryJpaEntity parentCat = CategoryJpaEntity.builder().id(parentCatId).name("Electronics").status("ACTIVE").build();
+        CategoryJpaEntity childCat = CategoryJpaEntity.builder().id(childCatId).parentId(parentCatId).name("Audio").status("ACTIVE").build();
+        CategoryJpaEntity grandchildCat = CategoryJpaEntity.builder().id(grandchildCatId).parentId(childCatId).name("Headphones").status("ACTIVE").build();
+
+        when(categoryRepository.findByIdAndDeletedAtIsNull(parentCatId)).thenReturn(Optional.of(parentCat));
+        when(categoryRepository.findByParentIdAndStatusAndDeletedAtIsNull(parentCatId, "ACTIVE")).thenReturn(List.of(childCat));
+        when(categoryRepository.findByParentIdInAndStatusAndDeletedAtIsNull(List.of(childCatId), "ACTIVE")).thenReturn(List.of(grandchildCat));
+        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+
+        SearchProductQuery query = new SearchProductQuery(null, parentCatId, null, null, null, null, "newest", 1, 20);
+        ProductListEnvelope envelope = searchService.searchProducts(query);
+
+        assertThat(envelope.success()).isTrue();
+        verify(categoryRepository).findByParentIdAndStatusAndDeletedAtIsNull(parentCatId, "ACTIVE");
+        verify(categoryRepository).findByParentIdInAndStatusAndDeletedAtIsNull(List.of(childCatId), "ACTIVE");
+    }
+
+    @Test
+    void searchProducts_selectedInactiveCategory_returnsEmptyResult_T06() {
+        UUID inactiveCatId = UUID.randomUUID();
+        CategoryJpaEntity inactiveCat = CategoryJpaEntity.builder().id(inactiveCatId).name("Old Tech").status("INACTIVE").build();
+
+        when(categoryRepository.findByIdAndDeletedAtIsNull(inactiveCatId)).thenReturn(Optional.of(inactiveCat));
+
+        SearchProductQuery query = new SearchProductQuery(null, inactiveCatId, null, null, null, null, "newest", 1, 20);
+        ProductListEnvelope envelope = searchService.searchProducts(query);
+
+        assertThat(envelope.success()).isTrue();
+        assertThat(envelope.data().items()).isEmpty();
+        assertThat(envelope.data().pagination().total()).isZero();
+        verify(productRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void searchProducts_invalidPriceBounds_throwsInvalidRequest_T09() {
         SearchProductQuery query = new SearchProductQuery(
-                null, null, null, null, null, null, "invalid_sort_type", 1, 20
+                null, null, BigDecimal.valueOf(500000), BigDecimal.valueOf(100000), null, null, "newest", 1, 20
+        );
+
+        assertThatThrownBy(() -> searchService.searchProducts(query))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> {
+                    assertThat(((BusinessException) e).getErrorCode()).isEqualTo(CatalogErrorCode.INVALID_REQUEST);
+                    assertThat(e.getMessage()).contains("minPrice cannot be greater than maxPrice");
+                });
+    }
+
+    @Test
+    void searchProducts_unsupportedSort_throwsInvalidRequest_T10() {
+        SearchProductQuery query = new SearchProductQuery(
+                null, null, null, null, null, null, "unsupported_order", 1, 20
         );
 
         assertThatThrownBy(() -> searchService.searchProducts(query))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void searchProducts_popularSort_throwsDiscoveryRuleNotReady_T15() {
+        SearchProductQuery query = new SearchProductQuery(
+                null, null, null, null, null, null, "popular", 1, 20
+        );
+
+        assertThatThrownBy(() -> searchService.searchProducts(query))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.DISCOVERY_RULE_NOT_READY));
+    }
+
+    @Test
+    void searchProducts_stableTieBreakSorting_T12() {
+        SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20);
+        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+
+        searchService.searchProducts(query);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findAll(any(Specification.class), pageableCaptor.capture());
+
+        Sort sort = pageableCaptor.getValue().getSort();
+        assertThat(sort.getOrderFor("createdAt")).isNotNull();
+        assertThat(sort.getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(sort.getOrderFor("id")).isNotNull();
+        assertThat(sort.getOrderFor("id").getDirection()).isEqualTo(Sort.Direction.ASC);
+    }
+
+    @Test
+    void searchProducts_readOnlyGuarantee_T16() {
+        SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20);
+        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+
+        searchService.searchProducts(query);
+
+        verify(productRepository, never()).save(any());
+        verify(productRepository, never()).delete(any(ProductJpaEntity.class));
+        verify(categoryRepository, never()).save(any());
     }
 }

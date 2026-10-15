@@ -32,6 +32,11 @@ public class SearchServiceImpl implements SearchService {
     @Override
     @Transactional(readOnly = true)
     public ProductListEnvelope searchProducts(SearchProductQuery query) {
+        // SRCH-08 / T-09: Validate price bounds (minPrice <= maxPrice)
+        if (query.minPrice() != null && query.maxPrice() != null && query.minPrice().compareTo(query.maxPrice()) > 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice cannot be greater than maxPrice");
+        }
+
         int pageNumber = query.page();
         int pageSize = query.limit();
         String sortParam = query.sort();
@@ -39,7 +44,21 @@ public class SearchServiceImpl implements SearchService {
         Sort sortOrder = resolveSort(sortParam);
         PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize, sortOrder);
 
-        Specification<ProductJpaEntity> spec = ProductSearchSpecification.build(query);
+        // SRCH-04 / SRCH-05 / M-01 / M-03: Category scope and descendant expansion
+        Set<UUID> targetCategoryIds = null;
+        if (query.categoryId() != null) {
+            Optional<CategoryJpaEntity> selectedCatOpt = categoryRepository.findByIdAndDeletedAtIsNull(query.categoryId());
+            if (selectedCatOpt.isEmpty() || !"ACTIVE".equalsIgnoreCase(selectedCatOpt.get().getStatus())) {
+                // Selected INACTIVE or missing category returns valid empty result
+                return ProductListEnvelope.of(new ProductListData(
+                        Collections.emptyList(),
+                        new PaginationResponse(pageNumber, pageSize, 0, 0)
+                ));
+            }
+            targetCategoryIds = resolveActiveCategoryHierarchy(selectedCatOpt.get().getId());
+        }
+
+        Specification<ProductJpaEntity> spec = ProductSearchSpecification.build(query, targetCategoryIds);
         Page<ProductJpaEntity> productPage = productRepository.findAll(spec, pageRequest);
 
         long total = productPage.getTotalElements();
@@ -128,6 +147,21 @@ public class SearchServiceImpl implements SearchService {
         ));
     }
 
+    private Set<UUID> resolveActiveCategoryHierarchy(UUID rootId) {
+        Set<UUID> result = new LinkedHashSet<>();
+        result.add(rootId);
+
+        List<CategoryJpaEntity> children = categoryRepository.findByParentIdAndStatusAndDeletedAtIsNull(rootId, "ACTIVE");
+        if (!children.isEmpty()) {
+            List<UUID> childIds = children.stream().map(CategoryJpaEntity::getId).toList();
+            result.addAll(childIds);
+
+            List<CategoryJpaEntity> grandchildren = categoryRepository.findByParentIdInAndStatusAndDeletedAtIsNull(childIds, "ACTIVE");
+            grandchildren.forEach(gc -> result.add(gc.getId()));
+        }
+        return result;
+    }
+
     private Sort resolveSort(String sortParam) {
         if (sortParam == null || sortParam.isBlank() || "newest".equalsIgnoreCase(sortParam)) {
             return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
@@ -135,11 +169,16 @@ public class SearchServiceImpl implements SearchService {
         if ("relevance".equalsIgnoreCase(sortParam)) {
             return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         }
+        // SRCH-10 / T-15: Discovery rule unreadiness
+        if ("popular".equalsIgnoreCase(sortParam)) {
+            throw new BusinessException(CatalogErrorCode.DISCOVERY_RULE_NOT_READY, "sort=popular is not ready yet");
+        }
+        // SRCH-09 / T-12: Deterministic stable sorting tie-break with id
         if ("price_asc".equalsIgnoreCase(sortParam)) {
-            return Sort.by(Sort.Order.asc("displayPrice"), Sort.Order.desc("createdAt"));
+            return Sort.by(Sort.Order.asc("displayPrice"), Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         }
         if ("price_desc".equalsIgnoreCase(sortParam)) {
-            return Sort.by(Sort.Order.desc("displayPrice"), Sort.Order.desc("createdAt"));
+            return Sort.by(Sort.Order.desc("displayPrice"), Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         }
         throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Unsupported sort option: " + sortParam);
     }
