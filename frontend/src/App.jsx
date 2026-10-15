@@ -8,6 +8,7 @@ import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
+import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
@@ -59,9 +60,19 @@ function App() {
     return <AdminUserManagementPage />
   }
 
+  if (currentPath === '/seller/products/create') {
+    window.history.replaceState({}, '', '/seller/product/create')
+    return <SellerCreateProductPage />
+  }
+
+  if (currentPath === '/seller/product/create') {
+    return <SellerCreateProductPage />
+  }
+
   if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
+    currentPath === '/seller/products' ||
     currentPath === '/dashboard'
   ) {
     return <SellerDashboardPage />
