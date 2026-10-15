@@ -213,8 +213,8 @@ public class AuthServiceImpl implements AuthService {
 
         // ── Bước 3: Xác minh mật khẩu ───────────────────────────────────────
         // BCrypt.matches() so khớp raw password với hash lưu trong DB.
-        // Không bao giờ lưu/log raw password.
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        // Không bao giờ lưu/log raw password. Tài khoản không có password (OAuth2) không thể login bằng form thường.
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             incrementFailCount(failKey);
             throw new BusinessException(UserErrorCode.USR_INVALID_CREDENTIALS);
         }
@@ -358,7 +358,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // ── Bước 3: Kiểm tra mật khẩu mới không được trùng mật khẩu cũ ──────
-        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+        if (user.getPasswordHash() != null && passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
             throw new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD);
         }
 
