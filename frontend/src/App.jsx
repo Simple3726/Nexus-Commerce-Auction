@@ -7,6 +7,7 @@ import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
+import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -17,9 +18,19 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
+  if (currentPath === '/seller/products/create') {
+    window.history.replaceState({}, '', '/seller/product/create')
+    return <SellerCreateProductPage />
+  }
+
+  if (currentPath === '/seller/product/create') {
+    return <SellerCreateProductPage />
+  }
+
   if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
+    currentPath === '/seller/products' ||
     currentPath === '/dashboard'
   ) {
     return <SellerDashboardPage />
