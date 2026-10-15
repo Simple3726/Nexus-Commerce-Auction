@@ -1,7 +1,7 @@
 function SellerFooter() {
   return (
     <footer className="mt-8 border-t border-[#E5E2DA] bg-white py-6">
-      <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-xs text-[#737373] gap-4">
+      <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-xs text-[#737373] gap-4">
         <div className="flex flex-wrap items-center gap-4">
           <span>© 2025 NEXUS Marketplace, Inc. All rights reserved.</span>
           <span>•</span>

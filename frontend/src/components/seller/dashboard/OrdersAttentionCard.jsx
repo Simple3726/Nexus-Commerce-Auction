@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ORDERS_ATTENTION_DATA } from '../../../data/sellerDashboardData'
+﻿import { useState } from 'react'
+import { ORDERS_ATTENTION_DATA } from '../../../api/seller/dashboard.mock'
 
 function OrdersAttentionCard() {
   const { urgentCount, slaDeadline, totalPendingCount, orders: initialOrders } =
@@ -15,7 +15,7 @@ function OrdersAttentionCard() {
               ...o,
               status: 'Completed',
               statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-              actionLabel: 'Done ✓',
+              actionLabel: 'Done âœ“',
               actionStyle: 'text-emerald-700 border border-emerald-300 bg-emerald-50',
             }
           : o
@@ -98,7 +98,7 @@ function OrdersAttentionCard() {
       <div className="pt-3 mt-2 border-t border-[#FAF9F5] flex items-center justify-between text-xs">
         <span className="text-[#737373]">Batch processing saves approx. 14 mins</span>
         <a className="font-semibold text-[#E46E2E] hover:underline" href="#pending-orders">
-          View All {totalPendingCount} Pending Orders →
+          View All {totalPendingCount} Pending Orders â†’
         </a>
       </div>
     </div>
@@ -106,3 +106,5 @@ function OrdersAttentionCard() {
 }
 
 export default OrdersAttentionCard
+
+

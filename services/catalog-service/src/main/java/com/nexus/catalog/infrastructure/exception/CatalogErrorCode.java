@@ -12,7 +12,9 @@ public enum CatalogErrorCode implements ErrorCode {
     CATALOG_DATA_INVALID("CATALOG_DATA_INVALID", HttpStatus.INTERNAL_SERVER_ERROR, "Catalog data integrity error"),
     CATALOG_UNAVAILABLE("CATALOG_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service temporarily unavailable"),
     PRODUCT_NOT_FOUND("CAT_PRODUCT_NOT_FOUND", HttpStatus.NOT_FOUND, "Product not found"),
-    CATEGORY_NOT_FOUND("CAT_CATEGORY_NOT_FOUND", HttpStatus.NOT_FOUND, "Category not found");
+    CATEGORY_NOT_FOUND("CAT_CATEGORY_NOT_FOUND", HttpStatus.NOT_FOUND, "Category not found"),
+    CATEGORY_INACTIVE("CAT_CATEGORY_INACTIVE", HttpStatus.BAD_REQUEST, "Category is not active"),
+    UNAUTHORIZED_PRODUCT_ACCESS("CAT_UNAUTHORIZED_ACCESS", HttpStatus.FORBIDDEN, "You do not have permission to modify this product");
 
     private final String code;
     private final HttpStatus status;

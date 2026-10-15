@@ -9,6 +9,10 @@ import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaRepository;
+import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
+import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
+import com.nexus.common.exception.BusinessException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
@@ -22,7 +26,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +49,9 @@ class ProductServiceImplTest {
 
     @Mock
     private ProductImageJpaRepository imageRepository;
+
+    @Mock
+    private CatalogOutboxPublisher outboxPublisher;
 
     @InjectMocks
     private ProductServiceImpl productService;
@@ -108,6 +117,60 @@ class ProductServiceImplTest {
 
         assertThat(product.getDeletedAt()).isNotNull();
         verify(productRepository).save(product);
+        verify(outboxPublisher).publish(eq("catalog.product_deleted.v1"), eq(product.getId()), any());
+    }
+
+    @Test
+    void updateProduct_throwsWhenUserNotOwnerAndNotAdmin() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+
+        UUID otherUserId = UUID.randomUUID();
+        UpdateProductRequest request = new UpdateProductRequest(null, "New Name", null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), otherUserId, false, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS));
+    }
+
+    @Test
+    void deleteProduct_throwsWhenUserNotOwnerAndNotAdmin() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+
+        UUID otherUserId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> productService.deleteProduct(product.getId(), otherUserId, false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS));
+    }
+
+    @Test
+    void createProduct_throwsWhenCategoryInactive() {
+        UUID categoryId = UUID.randomUUID();
+        CategoryJpaEntity inactiveCategory = CategoryJpaEntity.builder()
+                .id(categoryId)
+                .name("Inactive Category")
+                .level(1)
+                .status("INACTIVE")
+                .build();
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(inactiveCategory));
+
+        com.nexus.catalog.application.dto.request.CreateProductRequest request =
+                new com.nexus.catalog.application.dto.request.CreateProductRequest(
+                        categoryId,
+                        UUID.randomUUID(),
+                        "Test Product",
+                        "Description",
+                        ProductCondition.NEW,
+                        new BigDecimal("100000"),
+                        "VND",
+                        false
+                );
+
+        assertThatThrownBy(() -> productService.createProduct(request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
     }
 
     private ProductJpaEntity product() {

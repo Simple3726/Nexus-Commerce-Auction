@@ -2,20 +2,21 @@ package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
-import com.nexus.user.application.dto.LoginRequest;
-import com.nexus.user.application.dto.RegisterRequest;
-import com.nexus.user.application.dto.RegisterResponse;
-import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.JwtIssuer;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.event.PasswordResetRequested;
+import com.nexus.user.domain.event.UserPasswordReset;
 import com.nexus.user.domain.event.UserRegistered;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.domain.model.UserRole;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   - Giao tiếp với infra hoàn toàn qua PORTS (interface).
  *   - Mọi exception nghiệp vụ đều là BusinessException(UserErrorCode) để GlobalExceptionHandler xử lý.
  */
+@Slf4j
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -53,6 +55,12 @@ public class AuthServiceImpl implements AuthService {
 
     /** Prefix Redis key cho fail counter: "login:fail:{identifier}" */
     private static final String LOGIN_FAIL_PREFIX = "login:fail:";
+
+    /** Prefix Redis key cho mã đặt lại mật khẩu: "pwd:reset:{email}" */
+    private static final String PASSWORD_RESET_PREFIX = "pwd:reset:";
+
+    /** Thời hạn tồn tại của mã OTP đặt lại mật khẩu (15 phút). */
+    private static final Duration PASSWORD_RESET_TTL = Duration.ofMinutes(15);
 
     // ─── Dependencies (inject qua constructor – không dùng @Autowired trực tiếp) ──
     private final UserRepository     userRepository;
@@ -244,6 +252,122 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public TokenResponse refresh(String refreshToken) {
         return jwtIssuer.refresh(refreshToken);
+    }
+
+    // =========================================================================
+    // 5. FORGOT PASSWORD – UC-US-14, USR-WF-15
+    // =========================================================================
+    /**
+     * Yêu cầu gửi mã đặt lại mật khẩu qua email.
+     *
+     * Quy trình:
+     *   1. Chuẩn hóa email đầu vào.
+     *   2. Tìm user: Nếu không tồn tại -> kết thúc êm dịu (chống enumeration attack).
+     *   3. Sinh mã OTP ngẫu nhiên 6 chữ số an toàn bằng SecureRandom.
+     *   4. Lưu mã OTP vào Redis với TTL 15 phút.
+     *   5. Ghi Domain Event PasswordResetRequested vào Outbox để notification-service xử lý gửi mail.
+     *   6. Log mã OTP ra console ở mức INFO phục vụ test local.
+     */
+    @Override
+    @Transactional
+    public void forgotPassword(ForgotPasswordRequest request) {
+        String email = request.email().toLowerCase().trim();
+
+        var userOpt = userRepository.findByEmailOrPhone(email);
+        if (userOpt.isEmpty()) {
+            // Chống user enumeration: không ném 404 để kẻ tấn công không thể dò quét email
+            log.warn("Forgot password requested for non-existing email: {}", email);
+            return;
+        }
+
+        User user = userOpt.get();
+
+        // Sinh mã OTP 6 chữ số an toàn
+        int randomPin = new SecureRandom().nextInt(1_000_000);
+        String code = String.format("%06d", randomPin);
+
+        // Lưu vào Redis với TTL 15 phút
+        String resetKey = PASSWORD_RESET_PREFIX + email;
+        redisTemplate.opsForValue().set(resetKey, code, PASSWORD_RESET_TTL);
+
+        // Ghi Domain Event vào Transactional Outbox
+        var event = new PasswordResetRequested(
+                UUID.randomUUID().toString(),
+                "user.password-reset-requested.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                user.getId(),
+                user.getEmail(),
+                code
+        );
+        eventPublisher.publish("USER", user.getId().toString(), "user.password-reset-requested.v1", event);
+
+        // In log OTP ra console để kiểm thử local khi notification-service chưa tích hợp
+        log.info("[LOCAL DEV] Generated password reset code for {}: {}", email, code);
+    }
+
+    // =========================================================================
+    // 6. RESET PASSWORD – UC-US-14, USR-WF-15
+    // =========================================================================
+    /**
+     * Đặt lại mật khẩu mới bằng mã OTP nhận qua email.
+     *
+     * Quy trình:
+     *   1. Chuẩn hóa email đầu vào.
+     *   2. Kiểm tra mã xác thực trong Redis.
+     *   3. Lấy thông tin user trong database.
+     *   4. Kiểm tra mật khẩu mới không được trùng mật khẩu cũ.
+     *   5. Mã hóa mật khẩu mới (BCrypt) và cập nhật xuống DB.
+     *   6. Xóa mã OTP khỏi Redis.
+     *   7. Ghi Domain Event UserPasswordReset vào Outbox.
+     */
+    @Override
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String email = request.email().toLowerCase().trim();
+        String resetKey = PASSWORD_RESET_PREFIX + email;
+
+        // ── Bước 1: Xác thực mã OTP từ Redis ──────────────────────────────
+        String cachedCode = redisTemplate.opsForValue().get(resetKey);
+        if (cachedCode == null) {
+            throw new BusinessException(UserErrorCode.USR_RESET_CODE_EXPIRED);
+        }
+        if (!cachedCode.equals(request.code())) {
+            throw new BusinessException(UserErrorCode.USR_RESET_CODE_INVALID);
+        }
+
+        // ── Bước 2: Tìm user ────────────────────────────────────────────────
+        User user = userRepository.findByEmailOrPhone(email)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new BusinessException(UserErrorCode.USR_ACCOUNT_INACTIVE);
+        }
+
+        // ── Bước 3: Kiểm tra mật khẩu mới không được trùng mật khẩu cũ ──────
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD);
+        }
+
+        // ── Bước 4: Cập nhật mật khẩu mới ───────────────────────────────────
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        // ── Bước 5: Xóa mã OTP khỏi Redis sau khi dùng xong ─────────────────
+        redisTemplate.delete(resetKey);
+
+        // ── Bước 6: Ghi Domain Event vào Outbox ─────────────────────────────
+        var event = new UserPasswordReset(
+                UUID.randomUUID().toString(),
+                "user.password-reset.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                user.getId(),
+                user.getEmail()
+        );
+        eventPublisher.publish("USER", user.getId().toString(), "user.password-reset.v1", event);
+
+        log.info("Password reset successfully for user: {}", email);
     }
 
     // =========================================================================
