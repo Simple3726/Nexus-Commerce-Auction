@@ -1,0 +1,324 @@
+package com.nexus.catalog.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.service.CategoryNavigationService;
+import com.nexus.catalog.application.service.CategoryNavigationServiceImpl;
+import com.nexus.catalog.application.service.ProductServiceImpl;
+import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
+import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.common.exception.BusinessException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@DataJpaTest
+@Import(CategoryNavigationServiceImpl.class)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Testcontainers(disabledWithoutDocker = true)
+class ProductPublicVisibilityIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void configureDataSource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.flyway.default-schema", () -> "catalog_svc");
+        registry.add("spring.flyway.schemas", () -> "catalog_svc");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "catalog_svc");
+    }
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ProductJpaRepository productRepository;
+
+    @Autowired
+    private CategoryJpaRepository categoryRepository;
+
+    @Autowired
+    private ProductCategoryMembershipJpaRepository membershipRepository;
+
+    @Autowired
+    private ProductVariantJpaRepository variantRepository;
+
+    @Autowired
+    private ProductImageJpaRepository imageRepository;
+
+    @Autowired
+    private CategoryNavigationService categoryNavigationService;
+
+    private ProductServiceImpl productService;
+
+    @BeforeEach
+    void resetCatalogData() {
+        jdbcTemplate.execute("""
+                TRUNCATE TABLE catalog_svc.product_category_memberships,
+                               catalog_svc.product_images,
+                               catalog_svc.product_variants,
+                               catalog_svc.product_attribute_values,
+                               catalog_svc.products,
+                               catalog_svc.category_attributes,
+                               catalog_svc.categories
+                RESTART IDENTITY CASCADE
+                """);
+        productService = new ProductServiceImpl(
+                productRepository,
+                categoryRepository,
+                membershipRepository,
+                variantRepository,
+                imageRepository,
+                org.mockito.Mockito.mock(CatalogOutboxPublisher.class)
+        );
+    }
+
+    @Test
+    void generalVisibilityUsesAnyEligibleMembershipAndCountsEachProductOnce() {
+        UUID activeRoot = insertCategory(null, "Active root", 1, "ACTIVE", null);
+        UUID activeChild = insertCategory(activeRoot, "Active child", 2, "ACTIVE", null);
+        UUID inactiveRoot = insertCategory(null, "Inactive root", 1, "INACTIVE", null);
+        UUID activeChildBelowInactiveRoot = insertCategory(inactiveRoot, "Hidden child", 2, "ACTIVE", null);
+
+        UUID directParentProduct = insertProduct(activeRoot, "Direct parent", Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(directParentProduct, activeRoot);
+
+        UUID parentAndChildProduct = insertProduct(activeRoot, "Parent and child", Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(parentAndChildProduct, activeRoot);
+        addMembership(parentAndChildProduct, activeChild);
+
+        UUID fallbackProduct = insertProduct(activeChildBelowInactiveRoot, "Fallback", Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(fallbackProduct, activeChildBelowInactiveRoot);
+        addMembership(fallbackProduct, activeRoot);
+
+        UUID hiddenOnlyProduct = insertProduct(activeChildBelowInactiveRoot, "Hidden only", Instant.parse("2026-10-10T13:00:00Z"));
+        addMembership(hiddenOnlyProduct, activeChildBelowInactiveRoot);
+
+        Page<ProductJpaEntity> result = productRepository.findActivePublicProducts(
+                PageRequest.of(0, 10)
+        );
+
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).extracting(ProductJpaEntity::getId)
+                .containsExactly(fallbackProduct, parentAndChildProduct, directParentProduct);
+        assertThat(productRepository.findActivePublicById(fallbackProduct)).isPresent();
+        assertThat(productRepository.findActivePublicById(hiddenOnlyProduct)).isEmpty();
+    }
+
+    @Test
+    void selectedCategoryQueryIncludesEligibleDirectAndDescendantLinksWithoutDuplicates() {
+        UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
+        UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);
+
+        UUID directProduct = insertProduct(root, "Direct", Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(directProduct, root);
+        UUID childProduct = insertProduct(child, "Child product", Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(childProduct, child);
+        UUID parentAndChildProduct = insertProduct(root, "Both", Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(parentAndChildProduct, root);
+        addMembership(parentAndChildProduct, child);
+
+        Page<ProductJpaEntity> result = productRepository.findActivePublicProductsByCategoryIds(
+                java.util.Set.of(root, child),
+                PageRequest.of(0, 2)
+        );
+        Page<ProductJpaEntity> nextPage = productRepository.findActivePublicProductsByCategoryIds(
+                java.util.Set.of(root, child),
+                PageRequest.of(1, 2)
+        );
+
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).extracting(ProductJpaEntity::getId)
+                .containsExactly(parentAndChildProduct, childProduct);
+        assertThat(nextPage.getTotalElements()).isEqualTo(3);
+        assertThat(nextPage.getContent()).extracting(ProductJpaEntity::getId)
+                .containsExactly(directProduct);
+    }
+
+    @Test
+    void selectedCategoryQueryUsesIdAsStableTieBreakerAcrossPages() {
+        UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
+        Instant createdAt = Instant.parse("2026-10-10T10:00:00Z");
+        UUID lowerId = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID higherId = UUID.fromString("00000000-0000-4000-8000-000000000002");
+
+        insertProduct(lowerId, root, "Lower id", createdAt);
+        addMembership(lowerId, root);
+        insertProduct(higherId, root, "Higher id", createdAt);
+        addMembership(higherId, root);
+
+        Page<ProductJpaEntity> firstPage = productRepository.findActivePublicProductsByCategoryIds(
+                java.util.Set.of(root),
+                PageRequest.of(0, 1)
+        );
+        Page<ProductJpaEntity> secondPage = productRepository.findActivePublicProductsByCategoryIds(
+                java.util.Set.of(root),
+                PageRequest.of(1, 1)
+        );
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(lowerId);
+        assertThat(secondPage.getTotalElements()).isEqualTo(2);
+        assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(higherId);
+    }
+
+    @Test
+    void storeListingFiltersOutCrossSellerLegacyMemberships() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID storeRootA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID ownProduct = insertProductForSeller(storeRootA, sellerA, "Seller A product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        UUID crossSellerProduct = insertProductForSeller(storeRootA, sellerB, "Seller B product",
+                Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(ownProduct, storeRootA);
+        // This simulates a pre-V4/manual invalid link. The public STORE query
+        // must not expose it even though it is retained for data remediation.
+        addMembership(crossSellerProduct, storeRootA);
+
+        Page<ProductJpaEntity> result = productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
+                java.util.Set.of(storeRootA), sellerA, PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent()).extracting(ProductJpaEntity::getId).containsExactly(ownProduct);
+    }
+
+    @Test
+    void storeCategoryProductsNeverExposeGlobalOrOtherStoreMemberships() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID storeCategoryA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID storeCategoryB = insertStoreCategory(null, "Store B", 1, "ACTIVE", sellerB);
+        UUID product = insertProductForSeller(globalCategory, sellerA, "Seller A product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(product, globalCategory);
+        addMembership(product, storeCategoryA);
+        // Retained legacy violation: this other-store membership must never be
+        // serialized by Function 24 when browsing Store A.
+        addMembership(product, storeCategoryB);
+
+        Page<CategoryProductResponse> result = categoryNavigationService.getPublicProductsByCategory(
+                CategoryScope.STORE, sellerA, storeCategoryA, PageRequest.of(0, 20));
+
+        assertThat(result.getContent()).extracting(CategoryProductResponse::id).containsExactly(product);
+        assertThat(CategoryProductResponse.class.getRecordComponents())
+                .extracting(component -> component.getName())
+                .doesNotContain("categoryId", "categoryIds");
+    }
+
+    @Test
+    void publicProductDetailUsesEligibleMembershipWithoutSerializingAnyMembership() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID storeCategoryA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID legacyStoreCategoryB = insertStoreCategory(null, "Store B", 1, "ACTIVE", sellerB);
+        UUID inactiveCategory = insertCategory(null, "Inactive", 1, "INACTIVE", null);
+        UUID deletedCategory = insertCategory(null, "Deleted", 1, "ACTIVE", Instant.parse("2026-10-10T09:00:00Z"));
+        UUID productId = insertProductForSeller(globalCategory, sellerA, "Public product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+
+        addMembership(productId, globalCategory);
+        addMembership(productId, storeCategoryA);
+        addMembership(productId, legacyStoreCategoryB);
+        addMembership(productId, inactiveCategory);
+        addMembership(productId, deletedCategory);
+
+        PublicProductDetailResponse detail = productService.getProductById(productId);
+
+        assertThat(detail.id()).isEqualTo(productId);
+        assertThat(detail.sellerId()).isEqualTo(sellerA);
+        assertThat(PublicProductDetailResponse.class.getRecordComponents())
+                .extracting(component -> component.getName())
+                .doesNotContain("categoryId", "categoryIds");
+    }
+
+    @Test
+    void publicProductDetailHidesProductWithoutAnyEligibleMembership() {
+        UUID sellerA = UUID.randomUUID();
+        UUID inactiveCategory = insertCategory(null, "Inactive", 1, "INACTIVE", null);
+        UUID deletedCategory = insertCategory(null, "Deleted", 1, "ACTIVE", Instant.parse("2026-10-10T09:00:00Z"));
+        UUID productId = insertProductForSeller(inactiveCategory, sellerA, "Hidden product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(productId, inactiveCategory);
+        addMembership(productId, deletedCategory);
+
+        assertThatThrownBy(() -> productService.getProductById(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    private UUID insertCategory(UUID parentId, String name, int level, String status, Instant deletedAt) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, deleted_at, scope)
+                VALUES (?, ?, ?, ?, ?, ?, 'GLOBAL')
+                """, id, parentId, name, level, status,
+                deletedAt == null ? null : OffsetDateTime.ofInstant(deletedAt, ZoneOffset.UTC));
+        return id;
+    }
+
+    private UUID insertStoreCategory(UUID parentId, String name, int level, String status, UUID sellerId) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
+                VALUES (?, ?, ?, ?, ?, 'STORE', ?)
+                """, id, parentId, name, level, status, sellerId);
+        return id;
+    }
+
+    private UUID insertProduct(UUID legacyCategoryId, String name, Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        return insertProduct(id, legacyCategoryId, name, createdAt);
+    }
+
+    private UUID insertProduct(UUID id, UUID legacyCategoryId, String name, Instant createdAt) {
+        return insertProductForSeller(id, legacyCategoryId, UUID.randomUUID(), name, createdAt);
+    }
+
+    private UUID insertProductForSeller(UUID legacyCategoryId, UUID sellerId, String name, Instant createdAt) {
+        return insertProductForSeller(UUID.randomUUID(), legacyCategoryId, sellerId, name, createdAt);
+    }
+
+    private UUID insertProductForSeller(UUID id, UUID legacyCategoryId, UUID sellerId, String name, Instant createdAt) {
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.products
+                    (id, category_id, seller_id, name, condition, display_price, status, created_at)
+                VALUES (?, ?, ?, ?, 'NEW', ?, 'ACTIVE', ?)
+                """, id, legacyCategoryId, sellerId, name, BigDecimal.TEN,
+                OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
+        return id;
+    }
+
+    private void addMembership(UUID productId, UUID categoryId) {
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
+                VALUES (?, ?)
+                """, productId, categoryId);
+    }
+}

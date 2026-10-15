@@ -14,6 +14,14 @@ public enum CatalogErrorCode implements ErrorCode {
     PRODUCT_NOT_FOUND("CAT_PRODUCT_NOT_FOUND", HttpStatus.NOT_FOUND, "Product not found"),
     CATEGORY_NOT_FOUND("CAT_CATEGORY_NOT_FOUND", HttpStatus.NOT_FOUND, "Category not found"),
     CATEGORY_INACTIVE("CAT_CATEGORY_INACTIVE", HttpStatus.BAD_REQUEST, "Category is not active"),
+    CATEGORY_HIERARCHY_INVALID("CAT_CATEGORY_HIERARCHY_INVALID", HttpStatus.BAD_REQUEST, "Category hierarchy is invalid"),
+    CATEGORY_SCOPE_UNCLASSIFIED("CAT_CATEGORY_SCOPE_UNCLASSIFIED", HttpStatus.CONFLICT, "Category scope has not been classified"),
+    STORE_CATEGORY_OWNER_MISMATCH("CAT_STORE_CATEGORY_OWNER_MISMATCH", HttpStatus.FORBIDDEN, "Product seller does not own the store category"),
+    PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT("CAT_PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT", HttpStatus.CONFLICT, "Product category membership conflict"),
+    TARGET_SELLER_NOT_FOUND("CAT_TARGET_SELLER_NOT_FOUND", HttpStatus.NOT_FOUND, "Target seller not found"),
+    TARGET_SELLER_INVALID("CAT_TARGET_SELLER_INVALID", HttpStatus.BAD_REQUEST, "Target user is not an active seller"),
+    SELLER_VERIFICATION_UNAVAILABLE("CAT_SELLER_VERIFICATION_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Seller verification is temporarily unavailable"),
+    UNAUTHENTICATED_PRODUCT_ACCESS("CAT_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED, "A valid JWT is required to modify products"),
     UNAUTHORIZED_PRODUCT_ACCESS("CAT_UNAUTHORIZED_ACCESS", HttpStatus.FORBIDDEN, "You do not have permission to modify this product");
 
     private final String code;

@@ -3,6 +3,7 @@ package com.nexus.catalog.application.service;
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.*;
+import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.*;
@@ -12,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +29,7 @@ public class ProductServiceImpl implements ProductService {
 
     private final ProductJpaRepository productRepository;
     private final CategoryJpaRepository categoryRepository;
+    private final ProductCategoryMembershipJpaRepository membershipRepository;
     private final ProductVariantJpaRepository variantRepository;
     private final ProductImageJpaRepository imageRepository;
     private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
@@ -53,8 +54,9 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Unsupported sort option: " + sortParam);
         }
 
-        Sort sortOrder = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
-        PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize, sortOrder);
+        // The native public-product query owns its stable SQL ordering
+        // (created_at DESC, id ASC). Pageable supplies only offset and limit.
+        PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize);
 
         Page<ProductJpaEntity> productPage = productRepository.findActivePublicProducts(pageRequest);
         long total = productPage.getTotalElements();
@@ -85,10 +87,7 @@ public class ProductServiceImpl implements ProductService {
         List<ProductCardResponse> items = new ArrayList<>();
 
         for (ProductJpaEntity p : products) {
-            CategoryJpaEntity cat = categoryMap.get(p.getCategoryId());
-            CategoryBriefResponse categoryBrief = cat != null
-                    ? new CategoryBriefResponse(cat.getId(), cat.getName())
-                    : new CategoryBriefResponse(p.getCategoryId(), "Unknown");
+            CategoryBriefResponse categoryBrief = publicMarketplaceCategoryBrief(categoryMap.get(p.getCategoryId()));
 
             List<ProductVariantJpaEntity> variants = variantMap.getOrDefault(p.getId(), Collections.emptyList())
                     .stream()
@@ -149,21 +148,19 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
-    public ProductResponse createProduct(CreateProductRequest request) {
-        return createProduct(request.sellerId(), request);
-    }
+    public ProductResponse createProduct(UUID actorId, UUID targetSellerId, CreateProductRequest request) {
+        UUID authenticatedActorId = requireAuthenticatedActor(actorId);
+        UUID verifiedTargetSellerId = requireTargetSeller(targetSellerId);
+        log.info("Creating new product with name: {}, categoryId: {}, targetSellerId: {}, actorId: {}",
+                request.name(), request.categoryId(), verifiedTargetSellerId, authenticatedActorId);
 
-    @Override
-    @Transactional
-    public ProductResponse createProduct(UUID sellerId, CreateProductRequest request) {
-        UUID actualSellerId = sellerId != null ? sellerId : request.sellerId();
-        log.info("Creating new product with name: {}, categoryId: {}, sellerId: {}", request.name(), request.categoryId(), actualSellerId);
-
-        validateActiveCategory(request.categoryId());
+        Set<UUID> categoryIds = resolveCreateCategoryIds(request);
+        categoryIds.forEach(categoryId -> validateEligibleCategoryForProduct(categoryId, verifiedTargetSellerId));
 
         ProductJpaEntity entity = ProductJpaEntity.builder()
                 .categoryId(request.categoryId())
-                .sellerId(actualSellerId)
+                .sellerId(verifiedTargetSellerId)
+                .createdBy(authenticatedActorId)
                 .name(request.name())
                 .description(request.description())
                 .condition(request.condition())
@@ -174,57 +171,52 @@ public class ProductServiceImpl implements ProductService {
                 .build();
 
         ProductJpaEntity saved = productRepository.save(entity);
+        membershipRepository.saveAll(categoryIds.stream()
+                .map(categoryId -> ProductCategoryMembershipJpaEntity.current(saved.getId(), categoryId, authenticatedActorId))
+                .toList());
         log.info("Product created successfully with ID: {}", saved.getId());
 
         outboxPublisher.publish("catalog.product_created.v1", saved.getId(), saved);
 
-        return ProductResponse.fromEntity(saved);
+        return ProductResponse.fromEntity(saved, orderedCategoryIds(saved, categoryIds));
     }
 
     @Override
     public Page<ProductResponse> getProducts(Pageable pageable) {
         log.debug("Fetching products with pageable: {}", pageable);
-        return productRepository.findByDeletedAtIsNull(pageable)
-                .map(ProductResponse::fromEntity);
+        Page<ProductJpaEntity> products = productRepository.findByDeletedAtIsNull(pageable);
+        Map<UUID, List<UUID>> categoryIdsByProduct = categoryIdsByProduct(products.getContent());
+        return products.map(product -> ProductResponse.fromEntity(
+                product,
+                orderedCategoryIds(product, categoryIdsByProduct.getOrDefault(product.getId(), List.of()))
+        ));
     }
 
     @Override
-    public ProductResponse getProductById(UUID id) {
+    public PublicProductDetailResponse getProductById(UUID id) {
         log.debug("Fetching product with ID: {}", id);
-        ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
+        // This method is called only by the public GET /api/v1/products/{id}
+        // endpoint. Management reads need their own scoped contract and must not
+        // reuse the public M:N visibility gate.
+        ProductJpaEntity entity = productRepository.findActivePublicById(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-
-        CategoryJpaEntity category = categoryRepository.findById(entity.getCategoryId())
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
-            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
-        }
-
-        return ProductResponse.fromEntity(entity);
-    }
-
-    @Override
-    @Transactional
-    public ProductResponse updateProduct(UUID id, UpdateProductRequest request) {
-        return updateProduct(id, null, true, request);
+        return PublicProductDetailResponse.fromEntity(entity);
     }
 
     @Override
     @Transactional
     public ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request) {
-        log.info("Updating product with ID: {}, requestedBy: {}, isAdmin: {}", id, currentUserId, isAdmin);
+        UUID authenticatedActorId = requireAuthenticatedActor(currentUserId);
+        log.info("Updating product with ID: {}, requestedBy: {}, isAdmin: {}", id, authenticatedActorId, isAdmin);
         ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
 
-        if (currentUserId != null && !isAdmin && !entity.getSellerId().equals(currentUserId)) {
-            log.warn("User {} unauthorized to update product {} owned by seller {}", currentUserId, id, entity.getSellerId());
+        if (!isAdmin && !entity.getSellerId().equals(authenticatedActorId)) {
+            log.warn("User {} unauthorized to update product {} owned by seller {}", authenticatedActorId, id, entity.getSellerId());
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
         }
 
-        if (request.categoryId() != null) {
-            validateActiveCategory(request.categoryId());
-            entity.setCategoryId(request.categoryId());
-        }
+        updateMemberships(entity, authenticatedActorId, request);
         if (request.name() != null) {
             entity.setName(request.name());
         }
@@ -264,24 +256,19 @@ public class ProductServiceImpl implements ProductService {
         }
         outboxPublisher.publish("catalog.product_updated.v1", updated.getId(), updated);
 
-        return ProductResponse.fromEntity(updated);
-    }
-
-    @Override
-    @Transactional
-    public void deleteProduct(UUID id) {
-        deleteProduct(id, null, true);
+        return ProductResponse.fromEntity(updated, categoryIdsForProduct(updated));
     }
 
     @Override
     @Transactional
     public void deleteProduct(UUID id, UUID currentUserId, boolean isAdmin) {
-        log.info("Soft deleting product with ID: {}, requestedBy: {}, isAdmin: {}", id, currentUserId, isAdmin);
+        UUID authenticatedActorId = requireAuthenticatedActor(currentUserId);
+        log.info("Soft deleting product with ID: {}, requestedBy: {}, isAdmin: {}", id, authenticatedActorId, isAdmin);
         ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
 
-        if (currentUserId != null && !isAdmin && !entity.getSellerId().equals(currentUserId)) {
-            log.warn("User {} unauthorized to delete product {} owned by seller {}", currentUserId, id, entity.getSellerId());
+        if (!isAdmin && !entity.getSellerId().equals(authenticatedActorId)) {
+            log.warn("User {} unauthorized to delete product {} owned by seller {}", authenticatedActorId, id, entity.getSellerId());
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
         }
 
@@ -296,11 +283,253 @@ public class ProductServiceImpl implements ProductService {
         ));
     }
 
-    private void validateActiveCategory(UUID categoryId) {
-        CategoryJpaEntity category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
-        if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE);
+    private UUID requireAuthenticatedActor(UUID actorId) {
+        if (actorId == null) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHENTICATED_PRODUCT_ACCESS);
         }
+        return actorId;
+    }
+
+    private UUID requireTargetSeller(UUID targetSellerId) {
+        if (targetSellerId == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "target seller is required");
+        }
+        return targetSellerId;
+    }
+
+    /**
+     * The Marketplace card has a single legacy category brief for compatibility.
+     * It must not reveal a STORE, deleted, inactive, unclassified, or otherwise
+     * non-public anchor merely because another membership makes the Product public.
+     */
+    private CategoryBriefResponse publicMarketplaceCategoryBrief(CategoryJpaEntity anchor) {
+        if (!hasPublicGlobalLineage(anchor)) {
+            return null;
+        }
+        return new CategoryBriefResponse(anchor.getId(), anchor.getName());
+    }
+
+    private boolean hasPublicGlobalLineage(CategoryJpaEntity category) {
+        CategoryJpaEntity current = category;
+        Set<UUID> visitedCategoryIds = new HashSet<>();
+        int depth = 0;
+
+        while (current != null) {
+            if (++depth > 3 || !visitedCategoryIds.add(current.getId())) {
+                return false;
+            }
+            if (current.getDeletedAt() != null
+                    || !"ACTIVE".equalsIgnoreCase(current.getStatus())
+                    || current.getScope() != CategoryScope.GLOBAL
+                    || current.getSellerId() != null) {
+                return false;
+            }
+            if (current.getParentId() == null) {
+                return true;
+            }
+            current = categoryRepository.findById(current.getParentId()).orElse(null);
+        }
+        return false;
+    }
+
+    private Set<UUID> resolveCreateCategoryIds(CreateProductRequest request) {
+        if (request.categoryId() == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "categoryId is required");
+        }
+        List<UUID> requestedIds = request.categoryIds();
+        if (requestedIds == null) {
+            return Set.of(request.categoryId());
+        }
+        if (requestedIds.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "categoryIds must not be empty");
+        }
+
+        Set<UUID> categoryIds = uniqueCategoryIds(requestedIds, "categoryIds");
+        if (!categoryIds.contains(request.categoryId())) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "categoryIds must contain the legacy categoryId anchor");
+        }
+        return categoryIds;
+    }
+
+    private void updateMemberships(ProductJpaEntity product, UUID currentUserId, UpdateProductRequest request) {
+        boolean hasLegacyCategoryChange = request.categoryId() != null;
+        boolean hasMembershipCommands = request.addCategoryIds() != null || request.removeCategoryIds() != null;
+
+        if (hasLegacyCategoryChange && hasMembershipCommands) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "categoryId cannot be changed together with membership commands");
+        }
+        if (!hasLegacyCategoryChange && !hasMembershipCommands) {
+            return;
+        }
+
+        List<ProductCategoryMembershipJpaEntity> memberships = membershipRepository.findByIdProductId(product.getId());
+        if (memberships.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "Product has no current category membership");
+        }
+
+        if (hasLegacyCategoryChange) {
+            replaceSingleLegacyMembership(product, currentUserId, request.categoryId(), memberships);
+            return;
+        }
+
+        applyMembershipCommands(product, currentUserId, request, memberships);
+    }
+
+    private void replaceSingleLegacyMembership(
+            ProductJpaEntity product,
+            UUID currentUserId,
+            UUID categoryId,
+            List<ProductCategoryMembershipJpaEntity> memberships
+    ) {
+        if (memberships.size() != 1) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "Legacy categoryId PATCH is not allowed when a product has multiple memberships");
+        }
+
+        ProductCategoryMembershipJpaEntity currentMembership = memberships.get(0);
+        UUID currentCategoryId = currentMembership.getId().getCategoryId();
+        if (currentCategoryId.equals(categoryId)) {
+            return;
+        }
+
+        validateEligibleCategoryForProduct(categoryId, product.getSellerId());
+        membershipRepository.delete(currentMembership);
+        membershipRepository.save(ProductCategoryMembershipJpaEntity.current(product.getId(), categoryId, currentUserId));
+        product.setCategoryId(categoryId);
+    }
+
+    private void applyMembershipCommands(
+            ProductJpaEntity product,
+            UUID currentUserId,
+            UpdateProductRequest request,
+            List<ProductCategoryMembershipJpaEntity> memberships
+    ) {
+        Set<UUID> addCategoryIds = uniqueCategoryIds(orEmpty(request.addCategoryIds()), "addCategoryIds");
+        Set<UUID> removeCategoryIds = uniqueCategoryIds(orEmpty(request.removeCategoryIds()), "removeCategoryIds");
+
+        Set<UUID> overlappingIds = new HashSet<>(addCategoryIds);
+        overlappingIds.retainAll(removeCategoryIds);
+        if (!overlappingIds.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "A category cannot be added and removed in the same request");
+        }
+        if (removeCategoryIds.contains(product.getCategoryId())) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "The legacy categoryId anchor cannot be removed without an approved reassignment flow");
+        }
+
+        Set<UUID> currentCategoryIds = memberships.stream()
+                .map(membership -> membership.getId().getCategoryId())
+                .collect(Collectors.toSet());
+        Set<UUID> resultingCategoryIds = new HashSet<>(currentCategoryIds);
+        resultingCategoryIds.removeAll(removeCategoryIds);
+        resultingCategoryIds.addAll(addCategoryIds);
+        if (resultingCategoryIds.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "A product must retain at least one current category membership");
+        }
+
+        addCategoryIds.stream()
+                .filter(categoryId -> !currentCategoryIds.contains(categoryId))
+                .forEach(categoryId -> validateEligibleCategoryForProduct(categoryId, product.getSellerId()));
+
+        List<ProductCategoryMembershipJpaEntity> membershipsToRemove = memberships.stream()
+                .filter(membership -> removeCategoryIds.contains(membership.getId().getCategoryId()))
+                .toList();
+        List<ProductCategoryMembershipJpaEntity> membershipsToAdd = addCategoryIds.stream()
+                .filter(categoryId -> !currentCategoryIds.contains(categoryId))
+                .map(categoryId -> ProductCategoryMembershipJpaEntity.current(product.getId(), categoryId, currentUserId))
+                .toList();
+        membershipRepository.deleteAll(membershipsToRemove);
+        membershipRepository.saveAll(membershipsToAdd);
+        if (!membershipsToRemove.isEmpty() || !membershipsToAdd.isEmpty()) {
+            // Membership-only PATCH operations must participate in @Version optimistic locking.
+            product.setUpdatedAt(Instant.now());
+        }
+    }
+
+    private Set<UUID> uniqueCategoryIds(List<UUID> categoryIds, String fieldName) {
+        if (categoryIds.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, fieldName + " cannot contain null values");
+        }
+        Set<UUID> uniqueIds = new LinkedHashSet<>(categoryIds);
+        if (uniqueIds.size() != categoryIds.size()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, fieldName + " cannot contain duplicate values");
+        }
+        return uniqueIds;
+    }
+
+    private List<UUID> orEmpty(List<UUID> categoryIds) {
+        return categoryIds == null ? List.of() : categoryIds;
+    }
+
+    private void validateEligibleCategoryForProduct(UUID categoryId, UUID productSellerId) {
+        if (productSellerId == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Product sellerId is required");
+        }
+        UUID currentCategoryId = categoryId;
+        Set<UUID> visitedCategoryIds = new HashSet<>();
+        boolean isDirectCategory = true;
+
+        while (currentCategoryId != null) {
+            if (!visitedCategoryIds.add(currentCategoryId)) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy contains a cycle");
+            }
+
+            boolean directCategory = isDirectCategory;
+            CategoryJpaEntity category = categoryRepository.findById(currentCategoryId)
+                    .orElseThrow(() -> new BusinessException(
+                            directCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                            directCategory ? "Category not found" : "Category hierarchy contains a missing ancestor"
+                    ));
+            if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE);
+            }
+            if (category.getScope() == null) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_SCOPE_UNCLASSIFIED);
+            }
+            if (category.getScope() == CategoryScope.GLOBAL && category.getSellerId() != null) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "GLOBAL category cannot have a seller owner");
+            }
+            if (category.getScope() == CategoryScope.STORE
+                    && !productSellerId.equals(category.getSellerId())) {
+                throw new BusinessException(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH);
+            }
+
+            currentCategoryId = category.getParentId();
+            isDirectCategory = false;
+        }
+    }
+
+    private List<UUID> categoryIdsForProduct(ProductJpaEntity product) {
+        List<UUID> categoryIds = membershipRepository.findByIdProductId(product.getId()).stream()
+                .map(membership -> membership.getId().getCategoryId())
+                .toList();
+        return orderedCategoryIds(product, categoryIds);
+    }
+
+    private Map<UUID, List<UUID>> categoryIdsByProduct(Collection<ProductJpaEntity> products) {
+        if (products.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> productIds = products.stream().map(ProductJpaEntity::getId).collect(Collectors.toSet());
+        return membershipRepository.findByIdProductIdIn(productIds).stream()
+                .collect(Collectors.groupingBy(
+                        membership -> membership.getId().getProductId(),
+                        Collectors.mapping(membership -> membership.getId().getCategoryId(), Collectors.toList())
+                ));
+    }
+
+    private List<UUID> orderedCategoryIds(ProductJpaEntity product, Collection<UUID> categoryIds) {
+        List<UUID> ordered = new ArrayList<>(categoryIds);
+        ordered.remove(product.getCategoryId());
+        ordered.sort(Comparator.comparing(UUID::toString));
+        ordered.add(0, product.getCategoryId());
+        return ordered;
     }
 }

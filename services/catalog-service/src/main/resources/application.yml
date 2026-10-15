@@ -7,6 +7,12 @@ spring:
   config:
     import:
       - optional:file:.env[.properties]
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # User Service exposes the RS256 public keys at /.well-known/jwks.json.
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
   datasource:
     url: ${CATALOG_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog_db}?options=-c%20TimeZone=UTC}}
     username: ${CATALOG_DB_USER:${DB_USERNAME:catalog}}
@@ -31,6 +37,12 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+nexus:
+  user-service:
+    base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
+    connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${USER_SERVICE_READ_TIMEOUT_MS:3000}
 
 management:
   endpoints:

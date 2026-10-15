@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 public record CreateProductRequest(
@@ -29,4 +30,19 @@ public record CreateProductRequest(
     String currency,
 
     Boolean isAuctionEnabled
-) {}
+,
+    List<@NotNull(message = "Category ID cannot be null") UUID> categoryIds
+) {
+    public CreateProductRequest(
+            UUID categoryId,
+            UUID sellerId,
+            String name,
+            String description,
+            ProductCondition condition,
+            BigDecimal displayPrice,
+            String currency,
+            Boolean isAuctionEnabled
+    ) {
+        this(categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled, null);
+    }
+}

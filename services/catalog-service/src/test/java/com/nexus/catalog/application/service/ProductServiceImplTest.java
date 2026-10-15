@@ -1,14 +1,21 @@
 package com.nexus.catalog.application.service;
 
+import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
+import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
+import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaEntity;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
@@ -17,12 +24,18 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +58,9 @@ class ProductServiceImplTest {
     private CategoryJpaRepository categoryRepository;
 
     @Mock
+    private ProductCategoryMembershipJpaRepository membershipRepository;
+
+    @Mock
     private ProductVariantJpaRepository variantRepository;
 
     @Mock
@@ -62,7 +78,7 @@ class ProductServiceImplTest {
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
         when(productRepository.save(product)).thenReturn(product);
 
-        ProductResponse response = productService.updateProduct(product.getId(),
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
                 new UpdateProductRequest(null, null, null, null, null, null, null, ProductStatus.ACTIVE));
 
         assertThat(response.status()).isEqualTo(ProductStatus.ACTIVE);
@@ -98,7 +114,7 @@ class ProductServiceImplTest {
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
         when(productRepository.save(product)).thenReturn(product);
 
-        ProductResponse response = productService.updateProduct(product.getId(),
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
                 new UpdateProductRequest(null, "Renamed product", null, null, null, null, null, null));
 
         assertThat(response.name()).isEqualTo("Renamed product");
@@ -113,11 +129,81 @@ class ProductServiceImplTest {
         ProductJpaEntity product = product();
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
 
-        productService.deleteProduct(product.getId());
+        productService.deleteProduct(product.getId(), product.getSellerId(), false);
 
         assertThat(product.getDeletedAt()).isNotNull();
         verify(productRepository).save(product);
         verify(outboxPublisher).publish(eq("catalog.product_deleted.v1"), eq(product.getId()), any());
+    }
+
+    @Test
+    void getProductById_usesPublicMnEligibilityWithoutReadingMembershipsIntoThePublicResponse() {
+        ProductJpaEntity product = product();
+        product.setStatus(ProductStatus.ACTIVE);
+        when(productRepository.findActivePublicById(product.getId())).thenReturn(Optional.of(product));
+
+        PublicProductDetailResponse response = productService.getProductById(product.getId());
+
+        assertThat(response.id()).isEqualTo(product.getId());
+        assertThat(PublicProductDetailResponse.class.getRecordComponents())
+                .extracting(component -> component.getName())
+                .doesNotContain("categoryId", "categoryIds");
+        verify(productRepository).findActivePublicById(product.getId());
+        verify(productRepository, never()).findByIdAndDeletedAtIsNull(product.getId());
+        verify(membershipRepository, never()).findByIdProductId(product.getId());
+        verify(categoryRepository, never()).findById(any());
+    }
+
+    @Test
+    void getProductCards_usesUnsortedPageableForFixedNativeSqlOrder() {
+        when(productRepository.findActivePublicProducts(any()))
+                .thenReturn(Page.empty(PageRequest.of(1, 10)));
+
+        productService.getProductCards(2, 10, "newest");
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findActivePublicProducts(pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
+        assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+    }
+
+    @Test
+    void getProductCards_omitsUnsafeLegacyAnchorButRetainsPublicGlobalAnchor() {
+        ProductJpaEntity globalProduct = product();
+        globalProduct.setStatus(ProductStatus.ACTIVE);
+        ProductJpaEntity storeAnchoredProduct = product();
+        storeAnchoredProduct.setStatus(ProductStatus.ACTIVE);
+
+        CategoryJpaEntity globalCategory = activeCategory(globalProduct.getCategoryId(), null);
+        CategoryJpaEntity storeCategory = activeCategory(storeAnchoredProduct.getCategoryId(), null);
+        storeCategory.setScope(CategoryScope.STORE);
+        storeCategory.setSellerId(UUID.randomUUID());
+
+        when(productRepository.findActivePublicProducts(any())).thenReturn(new PageImpl<>(
+                List.of(globalProduct, storeAnchoredProduct), PageRequest.of(0, 20), 2));
+        when(categoryRepository.findAllById(any())).thenReturn(List.of(globalCategory, storeCategory));
+        when(variantRepository.findByProductIdInAndDeletedAtIsNull(any())).thenReturn(List.of(
+                activeVariant(globalProduct.getId()), activeVariant(storeAnchoredProduct.getId())
+        ));
+        when(imageRepository.findByProductIdInOrderBySortOrderAscIdAsc(any())).thenReturn(List.of());
+
+        ProductListEnvelope response = productService.getProductCards(1, 20, "newest");
+
+        assertThat(response.data().items()).extracting(item -> item.category() == null ? null : item.category().id())
+                .containsExactly(globalCategory.getId(), null);
+    }
+
+    @Test
+    void getProductById_hidesProductWithoutAnEligibleMembership() {
+        UUID productId = UUID.randomUUID();
+        when(productRepository.findActivePublicById(productId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productService.getProductById(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        verify(productRepository, never()).findByIdAndDeletedAtIsNull(productId);
     }
 
     @Test
@@ -168,9 +254,326 @@ class ProductServiceImplTest {
                         false
                 );
 
-        assertThatThrownBy(() -> productService.createProduct(request))
+        assertThatThrownBy(() -> productService.createProduct(request.sellerId(), request.sellerId(), request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode()).isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+    }
+
+    @Test
+    void createProduct_persistsVerifiedTargetSellerAndActorAuditFields() {
+        ProductJpaEntity product = product();
+        UUID adminActorId = UUID.randomUUID();
+        UUID verifiedTargetSellerId = UUID.randomUUID();
+        CategoryJpaEntity category = activeCategory(product.getCategoryId(), null);
+        when(categoryRepository.findById(product.getCategoryId())).thenReturn(Optional.of(category));
+        when(productRepository.save(any(ProductJpaEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProductResponse response = productService.createProduct(adminActorId, verifiedTargetSellerId, new CreateProductRequest(
+                product.getCategoryId(), verifiedTargetSellerId, "Admin-created product", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), "VND", false
+        ));
+
+        assertThat(response.sellerId()).isEqualTo(verifiedTargetSellerId);
+        ArgumentCaptor<ProductJpaEntity> productCaptor = ArgumentCaptor.forClass(ProductJpaEntity.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertThat(productCaptor.getValue().getSellerId()).isEqualTo(verifiedTargetSellerId);
+        assertThat(productCaptor.getValue().getCreatedBy()).isEqualTo(adminActorId);
+        verify(membershipRepository).saveAll(org.mockito.ArgumentMatchers.argThat(memberships -> {
+            List<ProductCategoryMembershipJpaEntity> values = new java.util.ArrayList<>();
+            memberships.forEach(values::add);
+            return values.stream().allMatch(membership -> adminActorId.equals(membership.getCreatedBy()));
+        }));
+    }
+
+    @Test
+    void createProduct_createsAllDistinctMembershipsAndKeepsLegacyAnchor() {
+        ProductJpaEntity product = product();
+        UUID anchorCategoryId = product.getCategoryId();
+        UUID additionalCategoryId = UUID.randomUUID();
+        CategoryJpaEntity anchor = activeCategory(anchorCategoryId, null);
+        CategoryJpaEntity additional = activeCategory(additionalCategoryId, null);
+        when(categoryRepository.findById(anchorCategoryId)).thenReturn(Optional.of(anchor));
+        when(categoryRepository.findById(additionalCategoryId)).thenReturn(Optional.of(additional));
+        when(productRepository.save(any(ProductJpaEntity.class))).thenReturn(product);
+
+        ProductResponse response = productService.createProduct(product.getSellerId(), product.getSellerId(), new CreateProductRequest(
+                anchorCategoryId,
+                product.getSellerId(),
+                "M:N product",
+                "Description",
+                ProductCondition.NEW,
+                new BigDecimal("100000"),
+                "VND",
+                false,
+                List.of(anchorCategoryId, additionalCategoryId)
+        ));
+
+        assertThat(response.categoryId()).isEqualTo(anchorCategoryId);
+        assertThat(response.categoryIds()).containsExactly(anchorCategoryId, additionalCategoryId);
+        verify(membershipRepository).saveAll(org.mockito.ArgumentMatchers.argThat(memberships -> {
+            List<ProductCategoryMembershipJpaEntity> values = new java.util.ArrayList<>();
+            memberships.forEach(values::add);
+            return values.stream()
+                    .map(membership -> membership.getId().getCategoryId())
+                    .collect(java.util.stream.Collectors.toSet())
+                    .containsAll(List.of(anchorCategoryId, additionalCategoryId));
+        }));
+    }
+
+    @Test
+    void createProduct_allowsStoreCategoryOwnedByTheProductSeller() {
+        ProductJpaEntity product = product();
+        UUID storeCategoryId = product.getCategoryId();
+        CategoryJpaEntity ownStoreCategory = activeCategory(storeCategoryId, null);
+        ownStoreCategory.setScope(CategoryScope.STORE);
+        ownStoreCategory.setSellerId(product.getSellerId());
+        when(categoryRepository.findById(storeCategoryId)).thenReturn(Optional.of(ownStoreCategory));
+        when(productRepository.save(any(ProductJpaEntity.class))).thenReturn(product);
+
+        ProductResponse response = productService.createProduct(product.getSellerId(), product.getSellerId(), new CreateProductRequest(
+                storeCategoryId, product.getSellerId(), "Own store product", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), "VND", false
+        ));
+
+        assertThat(response.categoryIds()).containsExactly(storeCategoryId);
+        verify(productRepository).save(any(ProductJpaEntity.class));
+        verify(membershipRepository).saveAll(any());
+    }
+
+    @Test
+    void createProduct_forAdminRejectsStoreCategoryOfAnotherSellerBeforeAnyWrite() {
+        ProductJpaEntity product = product();
+        UUID adminActorId = UUID.randomUUID();
+        UUID otherSellerId = UUID.randomUUID();
+        UUID otherStoreCategoryId = UUID.randomUUID();
+        CategoryJpaEntity globalCategory = activeCategory(product.getCategoryId(), null);
+        CategoryJpaEntity otherStoreCategory = activeCategory(otherStoreCategoryId, null);
+        otherStoreCategory.setScope(CategoryScope.STORE);
+        otherStoreCategory.setSellerId(otherSellerId);
+        when(categoryRepository.findById(product.getCategoryId())).thenReturn(Optional.of(globalCategory));
+        when(categoryRepository.findById(otherStoreCategoryId)).thenReturn(Optional.of(otherStoreCategory));
+
+        assertThatThrownBy(() -> productService.createProduct(adminActorId, product.getSellerId(), new CreateProductRequest(
+                product.getCategoryId(), product.getSellerId(), "Cross store product", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), "VND", false, List.of(product.getCategoryId(), otherStoreCategoryId)
+        )))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH));
+        verify(productRepository, never()).save(any());
+        verify(membershipRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void createProduct_rejectsDuplicateCategoryIds() {
+        ProductJpaEntity product = product();
+        UUID categoryId = product.getCategoryId();
+        CreateProductRequest request = new CreateProductRequest(
+                categoryId,
+                product.getSellerId(),
+                "Duplicate categories",
+                "Description",
+                ProductCondition.NEW,
+                new BigDecimal("100000"),
+                "VND",
+                false,
+                List.of(categoryId, categoryId)
+        );
+
+        assertThatThrownBy(() -> productService.createProduct(product.getSellerId(), product.getSellerId(), request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void createProduct_rejectsNewMembershipWithInactiveAncestor() {
+        ProductJpaEntity product = product();
+        UUID rootId = UUID.randomUUID();
+        CategoryJpaEntity child = activeCategory(product.getCategoryId(), rootId);
+        CategoryJpaEntity inactiveRoot = activeCategory(rootId, null);
+        inactiveRoot.setStatus("INACTIVE");
+        when(categoryRepository.findById(product.getCategoryId())).thenReturn(Optional.of(child));
+        when(categoryRepository.findById(rootId)).thenReturn(Optional.of(inactiveRoot));
+
+        assertThatThrownBy(() -> productService.createProduct(product.getSellerId(), product.getSellerId(), new CreateProductRequest(
+                product.getCategoryId(), product.getSellerId(), "Product", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), "VND", false
+        )))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_rejectsLegacyCategoryChangeForMultipleMemberships() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), product.getCategoryId()),
+                membership(product.getId(), UUID.randomUUID())
+        ));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(UUID.randomUUID(), null, null, null, null, null, null, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_legacyCategoryChangeReplacesTheOnlyMembershipAndAnchor() {
+        ProductJpaEntity product = product();
+        UUID replacementCategoryId = UUID.randomUUID();
+        ProductCategoryMembershipJpaEntity originalMembership = membership(product.getId(), product.getCategoryId());
+        ProductCategoryMembershipJpaEntity replacementMembership = membership(product.getId(), replacementCategoryId);
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(
+                List.of(originalMembership), List.of(replacementMembership)
+        );
+        when(categoryRepository.findById(replacementCategoryId))
+                .thenReturn(Optional.of(activeCategory(replacementCategoryId, null)));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(replacementCategoryId, null, null, null, null, null, null, null));
+
+        assertThat(product.getCategoryId()).isEqualTo(replacementCategoryId);
+        assertThat(response.categoryId()).isEqualTo(replacementCategoryId);
+        assertThat(response.categoryIds()).containsExactly(replacementCategoryId);
+        verify(membershipRepository).delete(originalMembership);
+        verify(membershipRepository).save(org.mockito.ArgumentMatchers.argThat(membership ->
+                membership.getId().getProductId().equals(product.getId())
+                        && membership.getId().getCategoryId().equals(replacementCategoryId)
+        ));
+    }
+
+    @Test
+    void updateProduct_membershipCommandsAreAtomicAndCannotRemoveAnchor() {
+        ProductJpaEntity product = product();
+        UUID additionalCategoryId = UUID.randomUUID();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), product.getCategoryId()),
+                membership(product.getId(), additionalCategoryId)
+        ));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, null,
+                        null, List.of(product.getCategoryId()))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT));
+        verify(membershipRepository, never()).deleteAll(any());
+        verify(membershipRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void updateProduct_membershipCommandsAddAndRemoveWithinOneTransaction() {
+        ProductJpaEntity product = product();
+        UUID removedCategoryId = UUID.randomUUID();
+        UUID addedCategoryId = UUID.randomUUID();
+        ProductCategoryMembershipJpaEntity anchorMembership = membership(product.getId(), product.getCategoryId());
+        ProductCategoryMembershipJpaEntity removedMembership = membership(product.getId(), removedCategoryId);
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(
+                List.of(anchorMembership, removedMembership),
+                List.of(anchorMembership, membership(product.getId(), addedCategoryId))
+        );
+        when(categoryRepository.findById(addedCategoryId)).thenReturn(Optional.of(activeCategory(addedCategoryId, null)));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, null,
+                        List.of(addedCategoryId), List.of(removedCategoryId)));
+
+        assertThat(response.categoryIds()).containsExactly(product.getCategoryId(), addedCategoryId);
+        verify(membershipRepository).deleteAll(List.of(removedMembership));
+        verify(membershipRepository).saveAll(org.mockito.ArgumentMatchers.argThat(memberships -> {
+            List<ProductCategoryMembershipJpaEntity> values = new java.util.ArrayList<>();
+            memberships.forEach(values::add);
+            return values.size() == 1 && values.get(0).getId().getCategoryId().equals(addedCategoryId);
+        }));
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void updateProduct_invalidNewMembershipDoesNotPersistPartialCommandChanges() {
+        ProductJpaEntity product = product();
+        UUID removedCategoryId = UUID.randomUUID();
+        UUID inactiveCategoryId = UUID.randomUUID();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), product.getCategoryId()),
+                membership(product.getId(), removedCategoryId)
+        ));
+        CategoryJpaEntity inactiveCategory = activeCategory(inactiveCategoryId, null);
+        inactiveCategory.setStatus("INACTIVE");
+        when(categoryRepository.findById(inactiveCategoryId)).thenReturn(Optional.of(inactiveCategory));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, null,
+                        List.of(inactiveCategoryId), List.of(removedCategoryId))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+        verify(membershipRepository, never()).deleteAll(any());
+        verify(membershipRepository, never()).saveAll(any());
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_rejectsOtherSellerStoreCategoryBeforeAnyMembershipWrite() {
+        ProductJpaEntity product = product();
+        UUID otherStoreCategoryId = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        CategoryJpaEntity otherStoreCategory = activeCategory(otherStoreCategoryId, null);
+        otherStoreCategory.setScope(CategoryScope.STORE);
+        otherStoreCategory.setSellerId(sellerB);
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), product.getCategoryId())
+        ));
+        when(categoryRepository.findById(otherStoreCategoryId)).thenReturn(Optional.of(otherStoreCategory));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, null,
+                        List.of(otherStoreCategoryId), null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH));
+        verify(membershipRepository, never()).deleteAll(any());
+        verify(membershipRepository, never()).saveAll(any());
+        verify(productRepository, never()).save(any());
+    }
+
+    private CategoryJpaEntity activeCategory(UUID id, UUID parentId) {
+        return CategoryJpaEntity.builder()
+                .id(id)
+                .parentId(parentId)
+                .name("Active Category")
+                .level(parentId == null ? 1 : 2)
+                .status("ACTIVE")
+                .scope(CategoryScope.GLOBAL)
+                .build();
+    }
+
+    private ProductCategoryMembershipJpaEntity membership(UUID productId, UUID categoryId) {
+        return ProductCategoryMembershipJpaEntity.current(productId, categoryId, UUID.randomUUID());
+    }
+
+    private ProductVariantJpaEntity activeVariant(UUID productId) {
+        return ProductVariantJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .productId(productId)
+                .sku("SKU-" + UUID.randomUUID())
+                .variantName("Default")
+                .price(BigDecimal.TEN)
+                .status("ACTIVE")
+                .build();
     }
 
     private ProductJpaEntity product() {

@@ -1,0 +1,83 @@
+package com.nexus.catalog.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@Testcontainers(disabledWithoutDocker = true)
+class CategoryScopeMigrationIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @Test
+    void v4PreservesLegacyRowsButEnforcesContextForNewCategoryTrees() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas("catalog_svc")
+                .defaultSchema("catalog_svc")
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
+
+        assertThat(count("SELECT COUNT(*) FROM catalog_svc.categories WHERE scope IS NULL AND seller_id IS NULL"))
+                .isPositive();
+        assertThat(count("SELECT COUNT(*) FROM catalog_svc.category_legacy_scope_backlog"))
+                .isEqualTo(count("SELECT COUNT(*) FROM catalog_svc.categories WHERE scope IS NULL"));
+
+        assertThatThrownBy(() -> execute("""
+                INSERT INTO catalog_svc.categories (id, name, level, status)
+                VALUES ('10000000-0000-4000-8000-000000000001', 'Unclassified new category', 1, 'ACTIVE')
+                """))
+                .isInstanceOf(SQLException.class);
+
+        execute("""
+                INSERT INTO catalog_svc.categories (id, name, level, status, scope)
+                VALUES ('10000000-0000-4000-8000-000000000002', 'Global root', 1, 'ACTIVE', 'GLOBAL')
+                """);
+        execute("""
+                INSERT INTO catalog_svc.categories (id, name, level, status, scope, seller_id)
+                VALUES ('10000000-0000-4000-8000-000000000003', 'Store root', 1, 'ACTIVE', 'STORE',
+                        '20000000-0000-4000-8000-000000000001')
+                """);
+        execute("""
+                INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
+                VALUES ('10000000-0000-4000-8000-000000000004',
+                        '10000000-0000-4000-8000-000000000003', 'Store child', 2, 'ACTIVE', 'STORE',
+                        '20000000-0000-4000-8000-000000000001')
+                """);
+
+        assertThatThrownBy(() -> execute("""
+                INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
+                VALUES ('10000000-0000-4000-8000-000000000005',
+                        '10000000-0000-4000-8000-000000000003', 'Wrong seller child', 2, 'ACTIVE', 'STORE',
+                        '20000000-0000-4000-8000-000000000002')
+                """))
+                .isInstanceOf(SQLException.class);
+    }
+
+    private void execute(String sql) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            connection.createStatement().execute(sql);
+        }
+    }
+
+    private long count(String sql) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             ResultSet resultSet = connection.createStatement().executeQuery(sql)) {
+            resultSet.next();
+            return resultSet.getLong(1);
+        }
+    }
+}
