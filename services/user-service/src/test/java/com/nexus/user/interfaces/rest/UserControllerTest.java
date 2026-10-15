@@ -73,11 +73,13 @@ class UserControllerTest {
                 "a@nexus.test",
                 "0912345678",
                 "MALE",
+                "012345678901",
                 "123 Ha Noi",
                 LocalDate.of(1995, 1, 1),
-                "ACTIVE",
                 "BUYER",
-                null
+                100,
+                0,
+                0
         );
 
         when(userService.getProfile(userId)).thenReturn(res);
