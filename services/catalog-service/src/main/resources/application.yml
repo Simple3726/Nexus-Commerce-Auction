@@ -23,6 +23,9 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
+    schemas: catalog_svc
+    default-schema: catalog_svc
+    table: flyway_schema_history
     locations: classpath:db/migration
     baseline-on-migrate: true
 
