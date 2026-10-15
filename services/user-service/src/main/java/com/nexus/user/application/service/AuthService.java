@@ -1,9 +1,6 @@
 package com.nexus.user.application.service;
 
-import com.nexus.user.application.dto.LoginRequest;
-import com.nexus.user.application.dto.RegisterRequest;
-import com.nexus.user.application.dto.RegisterResponse;
-import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.dto.*;
 
 public interface AuthService {
 
@@ -14,4 +11,10 @@ public interface AuthService {
     void logout(String refreshToken);
 
     TokenResponse refresh(String refreshToken);
+
+    void forgotPassword(ForgotPasswordRequest request);
+
+    void resetPassword(ResetPasswordRequest request);
+
+    TokenResponse socialLogin(SocialLoginRequest request);
 }

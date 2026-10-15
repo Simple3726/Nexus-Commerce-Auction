@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: 8084
 spring:
   application:
@@ -8,17 +8,17 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
-    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=auction_svc}
-    username: ${AUCTION_DB_USER:auction_app.project_ref}
-    password: ${AUCTION_DB_PASSWORD:password}
+    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=disable&currentSchema=auction_svc}
+    username: ${AUCTION_DB_USER:auction_app}
+    password: ${AUCTION_DB_PASSWORD:local_auction_pw}
   jpa:
-    hibernate.ddl-auto: validate   # schema do Flyway quáº£n lÃ½
+    hibernate.ddl-auto: validate   # schema do Flyway quản lý
     open-in-view: false
   flyway:
     enabled: true
-    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
-    user: ${AUCTION_DB_USER:auction_app.project_ref}
-    password: ${AUCTION_DB_PASSWORD:password}
+    url: ${AUCTION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=disable&currentSchema=auction_svc}
+    user: ${AUCTION_DB_USER:auction_app}
+    password: ${AUCTION_DB_PASSWORD:local_auction_pw}
     schemas: auction_svc
     default-schema: auction_svc
     table: flyway_schema_history

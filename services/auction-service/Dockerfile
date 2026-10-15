@@ -1,10 +1,12 @@
-# Build context = thư mục services/  (docker build -f auction-service/Dockerfile .)
+# Build context = services/ (e.g. docker build -f auction-service/Dockerfile .)
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .
 COPY nexus-common nexus-common
 COPY auction-service auction-service
-RUN mvn -q -pl auction-service -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 \
+    sed -i -E '/<module>.*<\/module>/ { /nexus-common/b; /auction-service/b; d }' pom.xml \
+    && mvn -q -pl auction-service -am -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
