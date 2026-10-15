@@ -273,4 +273,80 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("USR_RESET_CODE_EXPIRED"));
     }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/social-login thành công trả về HTTP 200 kèm Access và Refresh token")
+    void socialLogin_Success() throws Exception {
+        SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "valid-token");
+        TokenResponse tokenResponse = new TokenResponse("access-token-123", "refresh-token-456", 3600L);
+
+        when(authService.socialLogin(any(SocialLoginRequest.class))).thenReturn(tokenResponse);
+
+        mockMvc.perform(post("/api/v1/auth/social-login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken").value("access-token-123"))
+                .andExpect(jsonPath("$.data.refreshToken").value("refresh-token-456"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/social-login thiếu token trả về HTTP 400 Validation")
+    void socialLogin_BlankToken_ReturnsBadRequest() throws Exception {
+        SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "");
+
+        mockMvc.perform(post("/api/v1/auth/social-login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/social-login token không hợp lệ trả về HTTP 401 USR_INVALID_OAUTH2_TOKEN")
+    void socialLogin_InvalidToken_ReturnsUnauthorized() throws Exception {
+        SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "bad-token");
+
+        when(authService.socialLogin(any(SocialLoginRequest.class)))
+                .thenThrow(new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN));
+
+        mockMvc.perform(post("/api/v1/auth/social-login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("USR_INVALID_OAUTH2_TOKEN"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/google alias thành công trả về HTTP 200 kèm TokenResponse")
+    void googleLogin_Success() throws Exception {
+        GoogleLoginRequest req = new GoogleLoginRequest("google-id-token-abc");
+        TokenResponse tokenResponse = new TokenResponse("google-access-token", "google-refresh-token", 3600L);
+
+        when(authService.socialLogin(any(SocialLoginRequest.class))).thenReturn(tokenResponse);
+
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken").value("google-access-token"))
+                .andExpect(jsonPath("$.data.refreshToken").value("google-refresh-token"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/google thiếu idToken trả về HTTP 400 Validation")
+    void googleLogin_BlankIdToken_ReturnsBadRequest() throws Exception {
+        GoogleLoginRequest req = new GoogleLoginRequest("");
+
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
 }
