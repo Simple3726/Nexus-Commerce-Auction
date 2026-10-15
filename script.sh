@@ -88,7 +88,12 @@ load_services() {
 
 cleanup() {
   local workflow="$1"
+  local exit_code="${2:-$?}"
   load_services "$workflow"
+  if [[ "$exit_code" -ne 0 ]]; then
+    echo "!!! Workflow [$workflow] failed. Showing container logs before cleanup:"
+    "${COMPOSE[@]}" logs --tail 80 "${SERVICES[@]}" || true
+  fi
   echo "--> Stopping and cleaning up containers for workflow: $workflow"
   "${COMPOSE[@]}" rm -sf "${SERVICES[@]}" >/dev/null 2>&1 || true
 }

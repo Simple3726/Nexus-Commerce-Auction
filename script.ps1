@@ -102,6 +102,11 @@ switch ($Command) {
 
             Write-Host ">>> PASS: Workflow [$Workflow] test succeeded! <<<" -ForegroundColor Green
         }
+        catch {
+            Write-Host "!!! Workflow [$Workflow] failed. Showing container logs before cleanup:" -ForegroundColor Red
+            docker compose -f $ComposeFile logs --tail 80 @targetServices
+            throw $_
+        }
         finally {
             Cleanup-Workflow $Workflow
         }

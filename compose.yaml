@@ -116,6 +116,9 @@ services:
       AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
       AUCTION_DB_USER: auction_app
       AUCTION_DB_PASSWORD: local_auction_pw
+      DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      DB_USER: auction_app
+      DB_PASSWORD: local_auction_pw
       REDIS_HOST: nexus-redis
       REDIS_PORT: 6379
       JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
