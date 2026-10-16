@@ -26,7 +26,7 @@ public class AdminUserController {
     private final UserService userService;
 
     @GetMapping
-    @Operation(summary = "Quản lý danh sách người dùng (Admin)", description = "Tìm kiếm, lọc và phân trang người dùng (mặc định sắp xếp theo full_name)")
+    @Operation(summary = "Manage users list (Admin)", description = "Search, filter, and paginate users (sorted by full_name by default)")
     public ApiResponse<AdminUserPageResponse> listUsers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int limit,
@@ -36,14 +36,14 @@ public class AdminUserController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Xem chi tiết người dùng (Admin)", description = "Xem đầy đủ thông tin chi tiết của một người dùng theo ID")
+    @Operation(summary = "Get user details (Admin)", description = "View complete detailed information of a user by ID")
     public ApiResponse<AdminUserDetailResponse> getUserDetail(@PathVariable UUID id) {
         AdminUserDetailResponse response = userService.getUserById(id);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật thông tin người dùng (Admin)", description = "Cập nhật vai trò và trạng thái tài khoản của người dùng")
+    @Operation(summary = "Update user information (Admin)", description = "Update role and account status of the user")
     public ApiResponse<Void> updateUser(
             Authentication auth,
             @PathVariable UUID id,
@@ -54,7 +54,7 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa mềm tài khoản người dùng (Admin)", description = "Thực hiện soft delete tài khoản người dùng")
+    @Operation(summary = "Soft delete user account (Admin)", description = "Perform soft deletion of a user account")
     public ApiResponse<Void> deleteUser(
             Authentication auth,
             @PathVariable UUID id) {

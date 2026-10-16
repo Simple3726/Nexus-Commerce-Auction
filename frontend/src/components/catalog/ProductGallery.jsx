@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export const ProductGallery = ({ product }) => {
+export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const defaultImages = [
     {
       url: product?.thumbnail || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80',
@@ -21,8 +21,23 @@ export const ProductGallery = ({ product }) => {
   ];
 
   const images = product?.images && product.images.length > 0 ? product.images : defaultImages;
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [internalActiveIdx, setInternalActiveIdx] = useState(0);
   const [isWishlisted, setIsWishlisted] = useState(false);
+
+  // Determine active image index
+  const matchingIdx = activeImageUrl
+    ? images.findIndex((img) => img.url === activeImageUrl)
+    : -1;
+  const activeIdx = matchingIdx >= 0 ? matchingIdx : internalActiveIdx;
+  const currentHeroUrl = activeImageUrl || images[activeIdx]?.url || product?.thumbnail;
+  const currentHeroAlt = images[activeIdx]?.alt || product?.name;
+
+  const handleThumbnailClick = (img, index) => {
+    setInternalActiveIdx(index);
+    if (onSelectImage) {
+      onSelectImage(img.url);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -65,8 +80,9 @@ export const ProductGallery = ({ product }) => {
 
         {/* Main Hero Image */}
         <img
-          src={images[activeIdx]?.url}
-          alt={images[activeIdx]?.alt || product?.name}
+          key={currentHeroUrl}
+          src={currentHeroUrl}
+          alt={currentHeroAlt}
           className="w-full h-full object-contain p-2 max-h-[460px] transition-all duration-300 transform group-hover:scale-[1.02]"
         />
 
@@ -80,12 +96,12 @@ export const ProductGallery = ({ product }) => {
       {/* Thumbnail Strip Gallery */}
       <div className="grid grid-cols-4 gap-3 lg:gap-4">
         {images.map((img, index) => {
-          const isActive = index === activeIdx;
+          const isActive = (activeImageUrl && img.url === activeImageUrl) || (!activeImageUrl && index === activeIdx);
           return (
             <button
               key={index}
               type="button"
-              onClick={() => setActiveIdx(index)}
+              onClick={() => handleThumbnailClick(img, index)}
               className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
                 isActive
                   ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'

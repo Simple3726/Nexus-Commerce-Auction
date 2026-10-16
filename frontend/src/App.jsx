@@ -14,6 +14,11 @@ import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
 import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
+import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
+import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
+import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
+import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
+import { UserProfilePage } from './pages/profile/UserProfilePage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -63,6 +68,34 @@ function App() {
     return <AdminUserManagementPage />
   }
 
+  if (
+    currentPath === '/admin/auctions' ||
+    currentPath === '/admin/auction-management'
+  ) {
+    return <AdminAuctionManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/categories' ||
+    currentPath === '/admin/category-management'
+  ) {
+    return <AdminCategoryManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/promotions' ||
+    currentPath === '/admin/promotion-management'
+  ) {
+    return <AdminPromotionManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/roles' ||
+    currentPath === '/admin/role-management'
+  ) {
+    return <AdminRoleManagementPage />
+  }
+
   if (currentPath === '/seller/products/create') {
     window.history.replaceState({}, '', '/seller/product/create')
     return <SellerCreateProductPage />
@@ -95,6 +128,15 @@ function App() {
 
   if (currentPath === '/verify-email') {
     return <VerifyEmailPage />
+  }
+
+  // User Profile & Reputation Center Route
+  if (
+    currentPath === '/profile' ||
+    currentPath === '/account' ||
+    currentPath === '/user/profile'
+  ) {
+    return <UserProfilePage />
   }
 
   // Live Auction Room Route
