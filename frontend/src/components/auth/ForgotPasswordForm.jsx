@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Icon from '../common/Icon'
+import { navigate } from '../../utils/navigation'
 
 /**
  * Forgot password form with email validation, clear button,
@@ -47,6 +48,10 @@ function ForgotPasswordForm({
         {/* Back Link */}
         <a
           href="/login"
+          onClick={(e) => {
+            e.preventDefault()
+            navigate('/login')
+          }}
           className="group mb-8 inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:text-primary"
         >
           <Icon
@@ -152,36 +157,8 @@ function ForgotPasswordForm({
             disabled={isSubmitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 px-6 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:shadow-lg active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-90"
           >
-            {isSubmitting ? (
-              <>
-                <svg
-                  className="size-5 animate-spin text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v8H4z"
-                  />
-                </svg>
-                <span>Sending instructions...</span>
-              </>
-            ) : (
-              <>
-                <span>Send Recovery Instructions</span>
-                <Icon name="arrow_forward" className="size-5" />
-              </>
-            )}
+            <span>{isSubmitting ? 'Sending instructions...' : 'Send Recovery Instructions'}</span>
+            <Icon name="arrow_forward" className="size-5" />
           </button>
         </form>
 
@@ -209,6 +186,10 @@ function ForgotPasswordForm({
           Remembered your password?
           <a
             href="/login"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/login')
+            }}
             className="ml-1 font-bold text-on-surface hover:underline"
           >
             Log in now

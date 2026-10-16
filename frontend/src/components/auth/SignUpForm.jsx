@@ -1,21 +1,24 @@
 import { useState, useMemo } from 'react'
 import Icon from '../common/Icon'
 import SocialLoginButtons from './SocialLoginButtons'
+import NexusLoader from '../loading/NexusLoader'
+import { authApi } from '../../api/auth'
+import { navigate } from '../../utils/navigation'
 
 function getPasswordStrength(password) {
-  if (!password) return { score: 0, label: 'Chưa nhập', color: 'text-gray-400', barColor: 'bg-gray-200' }
+  if (!password) return { score: 0, label: 'Not entered', color: 'text-gray-400', barColor: 'bg-gray-200' }
   let score = 0
   if (password.length >= 8) score += 1
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1
   if (/[0-9]/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1
 
   if (score === 1) {
-    return { score: 1, label: 'Yếu', color: 'text-red-500', barColor: 'bg-red-500' }
+    return { score: 1, label: 'Weak', color: 'text-red-500', barColor: 'bg-red-500' }
   }
   if (score === 2) {
-    return { score: 2, label: 'Trung bình', color: 'text-[#E46E2E]', barColor: 'bg-[#E46E2E]' }
+    return { score: 2, label: 'Fair', color: 'text-[#E46E2E]', barColor: 'bg-[#E46E2E]' }
   }
-  return { score: 3, label: 'Mạnh', color: 'text-emerald-600', barColor: 'bg-emerald-500' }
+  return { score: 3, label: 'Strong', color: 'text-emerald-600', barColor: 'bg-emerald-500' }
 }
 
 function SignUpForm() {
@@ -29,6 +32,9 @@ function SignUpForm() {
     terms: false,
   })
 
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState(null)
+  const [successMessage, setSuccessMessage] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
@@ -42,8 +48,77 @@ function SignUpForm() {
     }))
   }
 
-  const handleSubmit = (e) => {
+  //Xử lý khi người dùng submit form đăng ký 
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    setErrorMessage(null)
+    setSuccessMessage(null)
+
+    const cleanPhone = formData.phone.trim().replace(/\s+/g, '')
+    const phoneRegex = /^(0|\+84)[3|5|7|8|9][0-9]{8}$/
+    if (!phoneRegex.test(cleanPhone)) {
+      setErrorMessage(
+        'Invalid phone number format (e.g., 0912345678 or +84912345678).'
+      )
+      return
+    }
+
+    if (formData.password.length < 8) {
+      setErrorMessage('Password must be at least 8 characters long.')
+      return
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setErrorMessage('Passwords do not match. Please verify.')
+      return
+    }
+
+    if (formData.role !== 'buyer' && !formData.terms) {
+      setErrorMessage(
+        'Please accept the Terms of Service and Privacy Policy to continue.'
+      )
+      return
+    }
+
+    setIsSubmitting(true)
+
+    try {
+      const payload = {
+        fullName: formData.fullname.trim(),
+        email: formData.email.trim().toLowerCase(),
+        phone: cleanPhone,
+        password: formData.password,
+        sellerType: formData.role === 'seller' ? 'INDIVIDUAL' : null,
+      }
+
+      await authApi.register(payload)
+
+      // Automatically log in after registration
+      const loginResult = await authApi.login({
+        identifier: cleanPhone || payload.email,
+        password: payload.password,
+      })
+
+      if (loginResult?.accessToken) {
+        document.cookie = `access_token=${loginResult.accessToken}; path=/; max-age=${loginResult.expiresIn || 3600}; SameSite=Lax`
+      }
+
+      setSuccessMessage('Account registered successfully! Redirecting to marketplace...')
+
+      setTimeout(() => {
+        window.location.href = '/marketplace'
+      }, 1000)
+    } catch (err) {
+      if (err.code === 'USR_EMAIL_ALREADY_EXISTS') {
+        setErrorMessage('This email address is already in use. Please use a different email or log in.')
+      } else if (err.code === 'USR_PHONE_ALREADY_EXISTS') {
+        setErrorMessage('This phone number is already registered. Please use a different phone number.')
+      } else {
+        setErrorMessage(err.message || 'Registration failed. Please try again.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -51,10 +126,10 @@ function SignUpForm() {
       {/* Title & Subtitle */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight text-[#222222]">
-          Tạo tài khoản NEXUS
+          Create your NEXUS account
         </h1>
         <p className="mt-1 text-sm text-[#434343]">
-          Bắt đầu mua sắm &amp; tham gia các phiên đấu giá trực tiếp ngay hôm nay
+          Start shopping and participating in live auctions today
         </p>
       </div>
 
@@ -67,9 +142,24 @@ function SignUpForm() {
       <div className="relative mb-5 flex items-center justify-center">
         <div className="w-full border-t border-[#E5E2DA]" />
         <span className="absolute bg-white px-3 text-[11px] font-medium tracking-wider text-[#434343] uppercase">
-          hoặc đăng ký bằng email
+          or register with email
         </span>
       </div>
+
+      {/* Alert Banners */}
+      {errorMessage && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+          <Icon name="error" className="mt-0.5 size-4 shrink-0 text-red-500" />
+          <div className="flex-1 font-medium">{errorMessage}</div>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+          <Icon name="check_circle" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <div className="flex-1 font-medium">{successMessage}</div>
+        </div>
+      )}
 
       {/* Form */}
       <form className="space-y-4" onSubmit={handleSubmit}>
@@ -77,7 +167,7 @@ function SignUpForm() {
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="fullname">
-              Họ và tên
+              Full name
             </label>
             <div className="relative">
               <input
@@ -87,7 +177,7 @@ function SignUpForm() {
                 required
                 value={formData.fullname}
                 onChange={handleChange}
-                placeholder="Nguyễn Văn A"
+                placeholder="John Doe"
                 className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-3 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
               />
               <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -98,7 +188,7 @@ function SignUpForm() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="phone">
-              Số điện thoại
+              Phone number
             </label>
             <div className="relative">
               <input
@@ -121,7 +211,7 @@ function SignUpForm() {
         {/* Row 2: Email Address */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="email">
-            Địa chỉ Email
+            Email address
           </label>
           <div className="relative">
             <input
@@ -131,7 +221,7 @@ function SignUpForm() {
               required
               value={formData.email}
               onChange={handleChange}
-              placeholder="example@domain.com"
+              placeholder="alex@example.com"
               className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-3 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
             />
             <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -143,7 +233,7 @@ function SignUpForm() {
         {/* Row 3: Password with strength bar */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="signup-password">
-            Mật khẩu
+            Password
           </label>
           <div className="relative">
             <input
@@ -153,7 +243,7 @@ function SignUpForm() {
               required
               value={formData.password}
               onChange={handleChange}
-              placeholder="Tối thiểu 8 ký tự"
+              placeholder="Minimum 8 characters"
               className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-10 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
             />
             <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -173,26 +263,23 @@ function SignUpForm() {
           <div className="mt-2">
             <div className="mb-1 flex items-center gap-1.5">
               <div
-                className={`h-1 flex-1 rounded-full transition-colors ${
-                  strength.score >= 1 ? strength.barColor : 'bg-[#E5E2DA]'
-                }`}
+                className={`h-1 flex-1 rounded-full transition-colors ${strength.score >= 1 ? strength.barColor : 'bg-[#E5E2DA]'
+                  }`}
               />
               <div
-                className={`h-1 flex-1 rounded-full transition-colors ${
-                  strength.score >= 2 ? strength.barColor : 'bg-[#E5E2DA]'
-                }`}
+                className={`h-1 flex-1 rounded-full transition-colors ${strength.score >= 2 ? strength.barColor : 'bg-[#E5E2DA]'
+                  }`}
               />
               <div
-                className={`h-1 flex-1 rounded-full transition-colors ${
-                  strength.score >= 3 ? strength.barColor : 'bg-[#E5E2DA]'
-                }`}
+                className={`h-1 flex-1 rounded-full transition-colors ${strength.score >= 3 ? strength.barColor : 'bg-[#E5E2DA]'
+                  }`}
               />
             </div>
             <div className="flex items-center justify-between text-[11px] text-[#434343]">
               <span>
-                Độ mạnh: <span className={`font-semibold ${strength.color}`}>{strength.label}</span>
+                Strength: <span className={`font-semibold ${strength.color}`}>{strength.label}</span>
               </span>
-              <span className="text-[10px]">Chứa chữ hoa, số &amp; ký tự đặc biệt</span>
+              <span className="text-[10px]">Uppercase, numbers &amp; symbols</span>
             </div>
           </div>
         </div>
@@ -200,7 +287,7 @@ function SignUpForm() {
         {/* Row 4: Confirm Password */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="confirm-password">
-            Xác nhận mật khẩu
+            Confirm password
           </label>
           <div className="relative">
             <input
@@ -210,7 +297,7 @@ function SignUpForm() {
               required
               value={formData.confirmPassword}
               onChange={handleChange}
-              placeholder="Nhập lại mật khẩu"
+              placeholder="Re-enter your password"
               className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-10 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
             />
             <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -227,27 +314,27 @@ function SignUpForm() {
           </div>
         </div>
 
-        {/* Row 5: Role Interest */}
+        {/* Row 5: Role Selection */}
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <label className="block text-xs font-semibold text-[#222222]">
-              Vai trò quan tâm chính
+              Primary account role
             </label>
             {formData.role !== 'buyer' ? (
               <span className="text-[11px] font-medium text-[#E46E2E]">
-                * Yêu cầu xác nhận điều khoản
+                * Terms acceptance required
               </span>
             ) : (
               <span className="text-[11px] text-[#434343]/60">
-                Không bắt buộc điều khoản
+                Optional agreement
               </span>
             )}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { id: 'buyer', label: 'Người mua' },
-              { id: 'seller', label: 'Người bán' },
-              { id: 'admin', label: 'Người quản trị' },
+              { id: 'buyer', label: 'Buyer' },
+              { id: 'seller', label: 'Seller' },
+              { id: 'admin', label: 'Administrator' },
             ].map((role) => (
               <label key={role.id} className="cursor-pointer">
                 <input
@@ -278,19 +365,18 @@ function SignUpForm() {
             className="mt-0.5 cursor-pointer rounded border-[#E5E2DA] text-[#E46E2E] focus:ring-[#E46E2E]"
           />
           <label htmlFor="terms-agree" className="cursor-pointer text-xs leading-snug text-[#434343] select-none">
-            Tôi đồng ý với{' '}
+            I agree to NEXUS's{' '}
             <a href="/terms" className="font-medium text-[#E46E2E] hover:underline">
-              Điều khoản dịch vụ
+              Terms of Service
             </a>{' '}
-            và{' '}
+            and{' '}
             <a href="/privacy" className="font-medium text-[#E46E2E] hover:underline">
-              Chính sách quyền riêng tư
-            </a>{' '}
-            của NEXUS
+              Privacy Policy
+            </a>
             {formData.role !== 'buyer' ? (
-              <span className="ml-1 font-semibold text-[#E46E2E]">* (Bắt buộc)</span>
+              <span className="ml-1 font-semibold text-[#E46E2E]">* (Required)</span>
             ) : (
-              <span className="ml-1 text-[11px] text-[#434343]/60">(Tùy chọn)</span>
+              <span className="ml-1 text-[11px] text-[#434343]/60">(Optional)</span>
             )}
           </label>
         </div>
@@ -298,18 +384,31 @@ function SignUpForm() {
         {/* Primary CTA Button */}
         <button
           type="submit"
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99]"
+          disabled={isSubmitting}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span>Đăng Ký Tài Khoản</span>
+          <span>Create Account</span>
           <Icon name="arrow_forward" className="size-[18px]" />
         </button>
       </form>
 
+      {/* Fullscreen Nexus Brand Loader during registration & auto-login */}
+      {isSubmitting && (
+        <NexusLoader fullScreen text="Creating your account & logging in..." />
+      )}
+
       {/* Login Link */}
       <p className="mt-5 text-center text-xs text-[#434343]">
-        Đã có tài khoản?{' '}
-        <a href="/login" className="font-semibold text-[#E46E2E] hover:underline">
-          Đăng nhập ngay
+        Already have an account?{' '}
+        <a
+          href="/login"
+          onClick={(e) => {
+            e.preventDefault()
+            navigate('/login')
+          }}
+          className="font-semibold text-[#E46E2E] hover:underline"
+        >
+          Log in here
         </a>
       </p>
     </div>

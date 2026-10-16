@@ -71,45 +71,23 @@ export const authApi = {
   },
 
   /**
-   * Reset user password with token from recovery email.
-   * @param {Object} payload - { token, newPassword }
+   * Reset user password with 6-digit OTP code from recovery email.
+   * Backend expects: { email, code, newPassword }
+   * @param {Object} payload - { email, code, newPassword }
    */
-  resetPassword({ token, newPassword }) {
+  resetPassword({ email, code, newPassword }) {
     return request('/auth/reset-password', {
       method: 'POST',
-      body: JSON.stringify({ token, newPassword }),
+      body: JSON.stringify({ email, code, newPassword }),
     })
   },
 
   /**
-   * Verify email address with 6-digit verification code.
-   * @param {Object} payload - { email, code }
-   */
-  verifyEmail({ email, code }) {
-    return request('/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ email, code }),
-    })
-  },
-
-  /**
-   * Resend 6-digit verification code to email.
+   * Resend 6-digit verification code to email (delegates to /auth/forgot-password).
    * @param {Object} payload - { email }
    */
   resendVerificationCode({ email }) {
-    return request('/auth/resend-verification', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    })
-  },
-
-  /**
-   * Get current authenticated user profile.
-   */
-  getCurrentUser() {
-    return request('/auth/me', {
-      method: 'GET',
-    })
+    return this.forgotPassword({ email })
   },
 }
 

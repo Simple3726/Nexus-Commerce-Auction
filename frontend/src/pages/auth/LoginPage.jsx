@@ -3,36 +3,51 @@ import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
 import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
+import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi } from '../../api/auth'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
-  const [successMessage, setSuccessMessage] = useState(null)
 
-  const handleLogin = async ({ email, password }) => {
+  const handleLogin = async ({ identifier, email, password, remember }) => {
     setIsSubmitting(true)
     setErrorMessage(null)
-    setSuccessMessage(null)
 
     try {
       const result = await authApi.login({
-        identifier: email,
+        identifier: (identifier || email || '').trim(),
         password,
       })
 
-      setSuccessMessage('Logged in successfully! Redirecting...')
-      // If the backend returns access token, store in cookie as fallback if not set by server
+      const maxAge = remember ? (result?.expiresIn || 7 * 86400) : ''
+      const maxAgeAttr = maxAge ? `; max-age=${maxAge}` : ''
+
       if (result?.accessToken) {
-        document.cookie = `access_token=${result.accessToken}; path=/; max-age=${result.expiresIn || 3600}; SameSite=Lax`
+        document.cookie = `access_token=${result.accessToken}; path=/${maxAgeAttr}; SameSite=Lax`
+      }
+      if (result?.refreshToken) {
+        document.cookie = `refresh_token=${result.refreshToken}; path=/${maxAgeAttr}; SameSite=Lax`
       }
 
-      // Redirect to home/marketplace
+      // Smooth direct navigation to marketplace without the green alert box
       setTimeout(() => {
-        window.location.href = '/marketplace'
-      }, 1000)
+        if (window.nexusNavigate) {
+          window.nexusNavigate('/marketplace')
+        } else {
+          window.location.href = '/marketplace'
+        }
+      }, 350)
     } catch (err) {
-      setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
+        setErrorMessage('Invalid email/phone or password. Please try again.')
+      } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
+        setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
+      } else if (err.code === 'USR_ACCOUNT_INACTIVE') {
+        setErrorMessage('Your account has been deactivated. Please contact support.')
+      } else {
+        setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -51,7 +66,6 @@ function LoginPage() {
                 onSubmit={handleLogin}
                 isSubmitting={isSubmitting}
                 error={errorMessage}
-                success={successMessage}
               />
             </div>
           </div>
@@ -59,6 +73,10 @@ function LoginPage() {
       </main>
 
       <AuthFooter />
+
+      {isSubmitting && (
+        <NexusLoader fullScreen />
+      )}
     </div>
   )
 }

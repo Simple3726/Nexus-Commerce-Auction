@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../common/Icon'
+import { navigate } from '../../utils/navigation'
 
 /**
  * 6-digit OTP verification form matching Stitch specification.
@@ -169,36 +170,8 @@ function VerifyEmailForm({
             disabled={isSubmitting || digits.join('').length < 6}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-[15px] font-semibold text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-80"
           >
-            {isSubmitting ? (
-              <>
-                <svg
-                  className="size-5 animate-spin text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v8H4z"
-                  />
-                </svg>
-                <span>Verifying code...</span>
-              </>
-            ) : (
-              <>
-                <Icon name="verified" className="size-5" />
-                <span>Verify Account</span>
-              </>
-            )}
+            <Icon name="verified" className="size-5" />
+            <span>{isSubmitting ? 'Verifying code...' : 'Verify Code'}</span>
           </button>
         </form>
 
@@ -206,6 +179,10 @@ function VerifyEmailForm({
         <div className="mt-6 text-center">
           <a
             href="/login"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/login')
+            }}
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
           >
             <Icon name="arrow_back" className="size-4" />
