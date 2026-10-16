@@ -58,4 +58,31 @@ class CategoryControllerExceptionHandlingTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
     }
+
+    @Test
+    void categoryProductFiltersAreValidated() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+
+        mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
+                        .param("scope", "GLOBAL")
+                        .param("condition", "LIKE_NEW"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
+                        .param("scope", "GLOBAL")
+                        .param("sort", "name"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
+                        .param("scope", "GLOBAL")
+                        .param("minPrice", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
+                        .param("scope", "GLOBAL")
+                        .param("minPrice", "20")
+                        .param("maxPrice", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
 }

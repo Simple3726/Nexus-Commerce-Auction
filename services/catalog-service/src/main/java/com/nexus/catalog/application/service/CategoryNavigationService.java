@@ -1,5 +1,6 @@
 package com.nexus.catalog.application.service;
 
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
@@ -29,6 +30,14 @@ public interface CategoryNavigationService {
             CategoryScope scope,
             UUID sellerId,
             UUID categoryId,
+            Pageable pageable
+    );
+
+    Page<CategoryProductResponse> getPublicProductsByCategory(
+            CategoryScope scope,
+            UUID sellerId,
+            UUID categoryId,
+            CategoryProductFilter filter,
             Pageable pageable
     );
 }

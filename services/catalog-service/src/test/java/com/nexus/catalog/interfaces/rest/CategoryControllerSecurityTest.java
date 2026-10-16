@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
@@ -73,7 +74,7 @@ class CategoryControllerSecurityTest {
                 .thenReturn(new CategoryDetailResponse(categoryId, null, "Store category", 1,
                         CategoryScope.STORE, sellerId, List.of()));
         when(categoryNavigationService.getPublicProductsByCategory(
-                eq(CategoryScope.STORE), eq(sellerId), eq(categoryId), any()))
+                eq(CategoryScope.STORE), eq(sellerId), eq(categoryId), any(CategoryProductFilter.class), any()))
                 .thenReturn(new PageImpl<>(List.of(productResponse(categoryId, sellerId)), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/v1/categories/{id}", categoryId)
@@ -82,7 +83,10 @@ class CategoryControllerSecurityTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
                         .param("scope", "STORE")
-                        .param("sellerId", sellerId.toString()))
+                        .param("sellerId", sellerId.toString())
+                        .param("minPrice", "10000")
+                        .param("condition", "USED")
+                        .param("sort", "price_asc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].sellerId").value(sellerId.toString()))
                 .andExpect(jsonPath("$.data.items[0].isAuctionEnabled").value(false))

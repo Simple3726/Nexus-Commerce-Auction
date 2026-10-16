@@ -5,11 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
+import com.nexus.catalog.application.dto.request.CategoryProductSort;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.application.service.CategoryNavigationServiceImpl;
 import com.nexus.catalog.application.service.ProductServiceImpl;
 import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.exception.BusinessException;
@@ -245,6 +249,98 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     @Test
+    void globalCategoryProductsApplyPriceRangesConditionsAndMCountBeforePagination() {
+        UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
+        UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);
+        UUID inactiveChild = insertCategory(root, "Inactive child", 2, "INACTIVE", null);
+
+        UUID newLow = insertProductWithAttributes(root, UUID.randomUUID(), "New low", "NEW",
+                new BigDecimal("100"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T10:00:00Z"));
+        UUID usedFirst = insertProductWithAttributes(child, UUID.randomUUID(), "Used first", "USED",
+                new BigDecimal("200"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T11:00:00Z"));
+        UUID usedSecond = insertProductWithAttributes(child, UUID.randomUUID(), "Used second", "USED",
+                new BigDecimal("200"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T12:00:00Z"));
+        UUID likeNew = insertProductWithAttributes(child, UUID.randomUUID(), "Like new", "LIKE_NEW",
+                new BigDecimal("150"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T13:00:00Z"));
+        UUID parentAndChild = insertProductWithAttributes(root, UUID.randomUUID(), "Parent and child", "NEW",
+                new BigDecimal("300"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T14:00:00Z"));
+        UUID legacyUsd = insertProductWithAttributes(root, UUID.randomUUID(), "Legacy USD", "NEW",
+                new BigDecimal("1"), "USD", Instant.parse("2026-10-10T15:00:00Z"));
+        UUID hiddenBelowInactiveAncestor = insertProductWithAttributes(inactiveChild, UUID.randomUUID(), "Hidden", "NEW",
+                new BigDecimal("120"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T16:00:00Z"));
+        addMembership(newLow, root);
+        addMembership(usedFirst, child);
+        addMembership(usedSecond, child);
+        addMembership(likeNew, child);
+        addMembership(parentAndChild, root);
+        addMembership(parentAndChild, child);
+        addMembership(legacyUsd, root);
+        addMembership(hiddenBelowInactiveAncestor, inactiveChild);
+
+        Page<CategoryProductResponse> minOnly = listGlobalProducts(root,
+                new CategoryProductFilter(new BigDecimal("150"), null, null, CategoryProductSort.NEWEST), 0, 20);
+        Page<CategoryProductResponse> maxOnly = listGlobalProducts(root,
+                new CategoryProductFilter(null, new BigDecimal("150"), null, CategoryProductSort.NEWEST), 0, 20);
+        Page<CategoryProductResponse> range = listGlobalProducts(root,
+                new CategoryProductFilter(new BigDecimal("100"), new BigDecimal("200"), null,
+                        CategoryProductSort.NEWEST), 0, 20);
+        Page<CategoryProductResponse> newCondition = listGlobalProducts(root,
+                new CategoryProductFilter(null, null, ProductCondition.NEW, CategoryProductSort.NEWEST), 0, 20);
+        Page<CategoryProductResponse> usedCondition = listGlobalProducts(root,
+                new CategoryProductFilter(null, null, ProductCondition.USED, CategoryProductSort.NEWEST), 0, 20);
+        Page<CategoryProductResponse> firstRangePage = listGlobalProducts(root,
+                new CategoryProductFilter(new BigDecimal("100"), new BigDecimal("300"), null,
+                        CategoryProductSort.NEWEST), 0, 2);
+        Page<CategoryProductResponse> secondRangePage = listGlobalProducts(root,
+                new CategoryProductFilter(new BigDecimal("100"), new BigDecimal("300"), null,
+                        CategoryProductSort.NEWEST), 1, 2);
+
+        assertThat(ids(minOnly)).containsExactly(parentAndChild, likeNew, usedSecond, usedFirst);
+        assertThat(ids(maxOnly)).containsExactly(likeNew, newLow);
+        assertThat(ids(range)).containsExactly(likeNew, usedSecond, usedFirst, newLow)
+                .doesNotContain(legacyUsd, hiddenBelowInactiveAncestor);
+        assertThat(ids(newCondition)).containsExactly(legacyUsd, parentAndChild, newLow);
+        assertThat(ids(usedCondition)).containsExactly(usedSecond, usedFirst);
+        assertThat(firstRangePage.getTotalElements()).isEqualTo(5);
+        assertThat(ids(firstRangePage)).containsExactly(parentAndChild, likeNew);
+        assertThat(secondRangePage.getTotalElements()).isEqualTo(5);
+        assertThat(ids(secondRangePage)).containsExactly(usedSecond, usedFirst);
+    }
+
+    @Test
+    void globalCategoryProductsSortByDisplayPriceWithStableIdTieBreakerAndExcludeLegacyCurrency() {
+        UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
+        UUID low = insertProductWithAttributes(root, UUID.randomUUID(), "Low", "NEW",
+                new BigDecimal("100"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T10:00:00Z"));
+        UUID equalPriceA = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID equalPriceB = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        insertProductWithAttributes(root, UUID.randomUUID(), "Equal A", "USED",
+                new BigDecimal("200"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T11:00:00Z"), equalPriceA);
+        insertProductWithAttributes(root, UUID.randomUUID(), "Equal B", "USED",
+                new BigDecimal("200"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T12:00:00Z"), equalPriceB);
+        UUID high = insertProductWithAttributes(root, UUID.randomUUID(), "High", "NEW",
+                new BigDecimal("300"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T13:00:00Z"));
+        UUID legacyUsd = insertProductWithAttributes(root, UUID.randomUUID(), "Legacy USD", "NEW",
+                new BigDecimal("1"), "USD", Instant.parse("2026-10-10T14:00:00Z"));
+        for (UUID productId : List.of(low, equalPriceA, equalPriceB, high, legacyUsd)) {
+            addMembership(productId, root);
+        }
+        List<UUID> priceTieAscending = List.of(equalPriceA, equalPriceB).stream().sorted().toList();
+
+        Page<CategoryProductResponse> newest = listGlobalProducts(root, CategoryProductFilter.defaults(), 0, 20);
+        Page<CategoryProductResponse> priceAsc = listGlobalProducts(root,
+                new CategoryProductFilter(null, null, null, CategoryProductSort.PRICE_ASC), 0, 20);
+        Page<CategoryProductResponse> priceDesc = listGlobalProducts(root,
+                new CategoryProductFilter(null, null, null, CategoryProductSort.PRICE_DESC), 0, 20);
+
+        assertThat(ids(newest)).containsExactly(legacyUsd, high, equalPriceB, equalPriceA, low);
+        assertThat(ids(priceAsc)).containsExactly(low, priceTieAscending.get(0), priceTieAscending.get(1), high)
+                .doesNotContain(legacyUsd);
+        assertThat(ids(priceDesc)).containsExactly(high, priceTieAscending.get(0), priceTieAscending.get(1), low)
+                .doesNotContain(legacyUsd);
+    }
+
+    @Test
     void recursiveCategoryCtesReturnRootToLeafAndPruneInactiveDescendantBranches() {
         UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
         UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);
@@ -302,6 +398,32 @@ class ProductPublicVisibilityIntegrationTest {
 
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getContent()).extracting(ProductJpaEntity::getId).containsExactly(ownProduct);
+    }
+
+    @Test
+    void storeCategoryPriceFilteringKeepsSellerIsolationAndExcludesLegacyNonVndProducts() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID storeRootA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID ownVnd = insertProductWithAttributes(storeRootA, sellerA, "Seller A VND", "NEW",
+                new BigDecimal("100"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T10:00:00Z"));
+        UUID ownLegacyUsd = insertProductWithAttributes(storeRootA, sellerA, "Seller A USD", "NEW",
+                new BigDecimal("1"), "USD", Instant.parse("2026-10-10T11:00:00Z"));
+        UUID sellerBProduct = insertProductWithAttributes(storeRootA, sellerB, "Seller B", "NEW",
+                new BigDecimal("1"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(ownVnd, storeRootA);
+        addMembership(ownLegacyUsd, storeRootA);
+        addMembership(sellerBProduct, storeRootA);
+
+        Page<CategoryProductResponse> result = categoryNavigationService.getPublicProductsByCategory(
+                CategoryScope.STORE,
+                sellerA,
+                storeRootA,
+                new CategoryProductFilter(null, null, null, CategoryProductSort.PRICE_ASC),
+                PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(ids(result)).containsExactly(ownVnd);
     }
 
     @Test
@@ -404,13 +526,54 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     private UUID insertProductForSeller(UUID id, UUID legacyCategoryId, UUID sellerId, String name, Instant createdAt) {
+        return insertProductWithAttributes(legacyCategoryId, sellerId, name, "NEW", BigDecimal.TEN,
+                ProductCurrencyPolicy.VND, createdAt, id);
+    }
+
+    private UUID insertProductWithAttributes(
+            UUID legacyCategoryId,
+            UUID sellerId,
+            String name,
+            String condition,
+            BigDecimal displayPrice,
+            String currency,
+            Instant createdAt
+    ) {
+        return insertProductWithAttributes(legacyCategoryId, sellerId, name, condition, displayPrice, currency,
+                createdAt, UUID.randomUUID());
+    }
+
+    private UUID insertProductWithAttributes(
+            UUID legacyCategoryId,
+            UUID sellerId,
+            String name,
+            String condition,
+            BigDecimal displayPrice,
+            String currency,
+            Instant createdAt,
+            UUID id
+    ) {
         jdbcTemplate.update("""
                 INSERT INTO catalog_svc.products
-                    (id, category_id, seller_id, name, condition, display_price, status, created_at)
-                VALUES (?, ?, ?, ?, 'NEW', ?, 'ACTIVE', ?)
-                """, id, legacyCategoryId, sellerId, name, BigDecimal.TEN,
+                    (id, category_id, seller_id, name, condition, display_price, currency, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+                """, id, legacyCategoryId, sellerId, name, condition, displayPrice, currency,
                 OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
         return id;
+    }
+
+    private Page<CategoryProductResponse> listGlobalProducts(
+            UUID categoryId,
+            CategoryProductFilter filter,
+            int page,
+            int size
+    ) {
+        return categoryNavigationService.getPublicProductsByCategory(
+                CategoryScope.GLOBAL, null, categoryId, filter, PageRequest.of(page, size));
+    }
+
+    private List<UUID> ids(Page<CategoryProductResponse> page) {
+        return page.getContent().stream().map(CategoryProductResponse::id).toList();
     }
 
     private void addMembership(UUID productId, UUID categoryId) {

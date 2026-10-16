@@ -1,5 +1,7 @@
 package com.nexus.catalog.interfaces.rest;
 
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
+import com.nexus.catalog.application.dto.request.CategoryProductSort;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationPageResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductPageResponse;
@@ -7,12 +9,15 @@ import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.dto.response.PaginationResponse;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
@@ -71,12 +76,17 @@ public class CategoryController {
             @PathVariable UUID id,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) String condition,
+            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer limit
     ) {
         Page<CategoryProductResponse> result =
                 categoryNavigationService.getPublicProductsByCategory(
-                        resolveContext(scope, sellerId), sellerId, id, pageRequest(page, limit));
+                        resolveContext(scope, sellerId), sellerId, id,
+                        productFilter(minPrice, maxPrice, condition, sort), pageRequest(page, limit));
         return ApiResponse.ok(new CategoryProductPageResponse(
                 result.getContent(), pagination(result, page, limit)), traceId());
     }
@@ -109,6 +119,53 @@ public class CategoryController {
                     "limit must be between 1 and " + MAX_LIMIT);
         }
         return PageRequest.of(requestedPage - 1, requestedLimit);
+    }
+
+    private CategoryProductFilter productFilter(
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String condition,
+            String sort
+    ) {
+        if (minPrice != null && minPrice.signum() < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must not be negative");
+        }
+        if (maxPrice != null && maxPrice.signum() < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "maxPrice must not be negative");
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must be less than or equal to maxPrice");
+        }
+        return new CategoryProductFilter(minPrice, maxPrice, resolveCondition(condition), resolveProductSort(sort));
+    }
+
+    private ProductCondition resolveCondition(String condition) {
+        if (condition == null) {
+            return null;
+        }
+        try {
+            ProductCondition parsed = ProductCondition.valueOf(condition.toUpperCase(Locale.ROOT));
+            if (parsed == ProductCondition.NEW || parsed == ProductCondition.USED) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Converts all unsupported values to the API's normal bad request response below.
+        }
+        throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "condition must be NEW or USED");
+    }
+
+    private CategoryProductSort resolveProductSort(String sort) {
+        if (sort == null || sort.isBlank() || "newest".equalsIgnoreCase(sort)) {
+            return CategoryProductSort.NEWEST;
+        }
+        if ("price_asc".equalsIgnoreCase(sort)) {
+            return CategoryProductSort.PRICE_ASC;
+        }
+        if ("price_desc".equalsIgnoreCase(sort)) {
+            return CategoryProductSort.PRICE_DESC;
+        }
+        throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                "sort must be newest, price_asc, or price_desc");
     }
 
     private PaginationResponse pagination(Page<?> page, Integer requestedPage, Integer requestedLimit) {

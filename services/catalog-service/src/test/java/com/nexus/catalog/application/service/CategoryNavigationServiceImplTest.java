@@ -3,6 +3,7 @@ package com.nexus.catalog.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -13,9 +14,12 @@ import static org.mockito.Mockito.when;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
+import com.nexus.catalog.application.dto.request.CategoryProductSort;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
@@ -323,6 +327,58 @@ class CategoryNavigationServiceImplTest {
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(2);
         assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
+    }
+
+    @Test
+    void getPublicProductsByCategory_bindsTypedFilterAndVndPricePolicyToTargetedQuery() {
+        CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
+        ProductJpaEntity product = product(root.getId());
+        CategoryProductFilter filter = new CategoryProductFilter(
+                new BigDecimal("10000"), new BigDecimal("20000"), ProductCondition.NEW, CategoryProductSort.PRICE_ASC);
+        when(categoryRepository.findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root));
+        when(productRepository.findActivePublicProductsBySelectedCategoryFiltered(
+                any(), any(), any(), anyInt(), anyInt(), any(), any(), any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 20), 1));
+
+        Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
+                CategoryScope.GLOBAL, null, root.getId(), filter, PageRequest.of(0, 20));
+
+        assertThat(response.getContent()).extracting(CategoryProductResponse::id).containsExactly(product.getId());
+        verify(productRepository).findActivePublicProductsBySelectedCategoryFiltered(
+                eq(root.getId()),
+                eq(CategoryScope.GLOBAL.name()),
+                isNull(),
+                eq(1),
+                eq(CategoryHierarchyPolicy.maxDepth()),
+                eq(new BigDecimal("10000")),
+                eq(new BigDecimal("20000")),
+                eq(ProductCondition.NEW.name()),
+                eq(CategoryProductSort.PRICE_ASC.name()),
+                eq(true),
+                eq(ProductCurrencyPolicy.VND),
+                any());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any());
+    }
+
+    @Test
+    void getPublicProductsByCategory_rejectsLikeNewFilterBeforeAnyCategoryQuery() {
+        assertThatThrownBy(() -> navigationService.getPublicProductsByCategory(
+                CategoryScope.GLOBAL,
+                null,
+                UUID.randomUUID(),
+                new CategoryProductFilter(null, null, ProductCondition.LIKE_NEW, CategoryProductSort.NEWEST),
+                PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+        verify(categoryRepository, never()).findLineageInContext(any(), any(), any(), anyInt());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategoryFiltered(
+                any(), any(), any(), anyInt(), anyInt(), any(), any(), any(), any(), anyBoolean(), any(), any());
     }
 
     @Test

@@ -1,11 +1,14 @@
 package com.nexus.catalog.application.service;
 
+import com.nexus.catalog.application.dto.request.CategoryProductFilter;
 import com.nexus.catalog.application.dto.response.CategoryBreadcrumbResponse;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
@@ -82,24 +85,61 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
             UUID categoryId,
             Pageable pageable
     ) {
+        return getPublicProductsByCategory(scope, sellerId, categoryId, CategoryProductFilter.defaults(), pageable);
+    }
+
+    @Override
+    public Page<CategoryProductResponse> getPublicProductsByCategory(
+            CategoryScope scope,
+            UUID sellerId,
+            UUID categoryId,
+            CategoryProductFilter filter,
+            Pageable pageable
+    ) {
         requireValidContext(scope, sellerId);
+        CategoryProductFilter effectiveFilter = filter == null ? CategoryProductFilter.defaults() : filter;
+        requireValidProductFilter(effectiveFilter);
         List<CategoryJpaEntity> selectedLineage = requirePublicLineage(scope, sellerId, categoryId);
         CategoryJpaEntity selectedCategory = selectedLineage.get(selectedLineage.size() - 1);
         Page<ProductJpaEntity> products;
         if (scope == CategoryScope.STORE) {
             Set<UUID> eligibleCategoryIds = findEligibleDescendantIds(
                     scope, sellerId, selectedCategory, selectedLineage.size());
-            products = productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
-                    eligibleCategoryIds, sellerId, productPageable(pageable));
+            products = effectiveFilter.isDefault()
+                    ? productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
+                            eligibleCategoryIds, sellerId, productPageable(pageable))
+                    : productRepository.findActiveProductsByEligibleCategoryIdsForSellerFiltered(
+                            eligibleCategoryIds,
+                            sellerId,
+                            effectiveFilter.minPrice(),
+                            effectiveFilter.maxPrice(),
+                            effectiveFilter.condition() == null ? null : effectiveFilter.condition().name(),
+                            effectiveFilter.sort().name(),
+                            effectiveFilter.requiresVndPrice(),
+                            ProductCurrencyPolicy.VND,
+                            productPageable(pageable));
         } else {
-            products = productRepository.findActivePublicProductsBySelectedCategory(
-                    selectedCategory.getId(),
-                    scope.name(),
-                    sellerId,
-                    selectedLineage.size(),
-                    CategoryHierarchyPolicy.maxDepth(),
-                    productPageable(pageable)
-            );
+            products = effectiveFilter.isDefault()
+                    ? productRepository.findActivePublicProductsBySelectedCategory(
+                            selectedCategory.getId(),
+                            scope.name(),
+                            sellerId,
+                            selectedLineage.size(),
+                            CategoryHierarchyPolicy.maxDepth(),
+                            productPageable(pageable))
+                    : productRepository.findActivePublicProductsBySelectedCategoryFiltered(
+                            selectedCategory.getId(),
+                            scope.name(),
+                            sellerId,
+                            selectedLineage.size(),
+                            CategoryHierarchyPolicy.maxDepth(),
+                            effectiveFilter.minPrice(),
+                            effectiveFilter.maxPrice(),
+                            effectiveFilter.condition() == null ? null : effectiveFilter.condition().name(),
+                            effectiveFilter.sort().name(),
+                            effectiveFilter.requiresVndPrice(),
+                            ProductCurrencyPolicy.VND,
+                            productPageable(pageable));
         }
         return products.map(CategoryProductResponse::fromEntity);
     }
@@ -170,6 +210,25 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
         if (scope == CategoryScope.STORE && sellerId == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
                     "sellerId is required when scope is STORE");
+        }
+    }
+
+    private void requireValidProductFilter(CategoryProductFilter filter) {
+        if (filter.minPrice() != null && filter.minPrice().signum() < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must not be negative");
+        }
+        if (filter.maxPrice() != null && filter.maxPrice().signum() < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "maxPrice must not be negative");
+        }
+        if (filter.minPrice() != null && filter.maxPrice() != null
+                && filter.minPrice().compareTo(filter.maxPrice()) > 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "minPrice must be less than or equal to maxPrice");
+        }
+        if (filter.condition() != null
+                && filter.condition() != ProductCondition.NEW
+                && filter.condition() != ProductCondition.USED) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "condition must be NEW or USED");
         }
     }
 
