@@ -7,22 +7,22 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       alt: 'Main Angle Studio View',
     },
     {
-      url: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Macro Driver & Diaphragm View',
-    },
-    {
       url: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Headband & Acoustic Mesh Detail',
+      alt: 'Brushed Titanium View',
     },
     {
-      url: 'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Presentation Packaging & Cables',
+      url: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=1200&q=80',
+      alt: 'Carbon & Brass View',
     },
   ];
 
   const images = product?.images && product.images.length > 0 ? product.images : defaultImages;
   const [internalActiveIdx, setInternalActiveIdx] = useState(0);
   const [isWishlisted, setIsWishlisted] = useState(false);
+
+  // Zoom state
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [zoomScale, setZoomScale] = useState(2);
 
   // Determine active image index
   const matchingIdx = activeImageUrl
@@ -39,12 +39,45 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     }
   };
 
+  const toggleZoom = () => {
+    setIsZoomed((prev) => !prev);
+  };
+
+  const handleZoomIn = (e) => {
+    e.stopPropagation();
+    setIsZoomed(true);
+    setZoomScale((prev) => Math.min(prev + 0.5, 3.5));
+  };
+
+  const handleZoomOut = (e) => {
+    e.stopPropagation();
+    setZoomScale((prev) => {
+      const next = prev - 0.5;
+      if (next <= 1) {
+        setIsZoomed(false);
+        return 2;
+      }
+      return next;
+    });
+  };
+
+  const handleResetZoom = (e) => {
+    e.stopPropagation();
+    setIsZoomed(false);
+    setZoomScale(2);
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {/* Primary Showcase Viewport Card */}
-      <div className="bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50">
+      <div
+        onClick={toggleZoom}
+        className={`bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50 select-none ${
+          isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
+        }`}
+      >
         {/* Top Badges Overlay */}
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap">
+        <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
           <span className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-semibold text-ink shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
             In Stock
@@ -56,7 +89,10 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
         </div>
 
         {/* Quick Action Buttons */}
-        <div className="absolute top-4 right-4 z-10 flex flex-col gap-2 opacity-90 group-hover:opacity-100 transition-opacity">
+        <div
+          className="absolute top-4 right-4 z-20 flex flex-col gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={() => setIsWishlisted(!isWishlisted)}
@@ -69,32 +105,82 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               favorite
             </span>
           </button>
+
+          {/* Interactive Zoom In / Out Toggle Button */}
           <button
             type="button"
-            className="w-9 h-9 rounded-full bg-white border border-line hover:border-outline-variant text-ink hover:text-primary flex items-center justify-center shadow-xs transition-colors cursor-pointer"
-            title="Zoom In View"
+            onClick={toggleZoom}
+            className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-all cursor-pointer ${
+              isZoomed
+                ? 'bg-primary border-primary text-white ring-2 ring-primary/20 scale-105'
+                : 'bg-white border-line hover:border-outline-variant text-ink hover:text-primary'
+            }`}
+            title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
           >
-            <span className="material-symbols-outlined text-[18px]">zoom_in</span>
+            <span className="material-symbols-outlined text-[18px]">
+              {isZoomed ? 'zoom_out' : 'zoom_in'}
+            </span>
           </button>
         </div>
+
+        {/* Floating Zoom Magnifier Controls (visible when zoomed in) */}
+        {isZoomed && (
+          <div
+            className="absolute bottom-4 right-4 z-20 flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-line rounded-lg p-1 shadow-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+              title="Zoom Out (-)"
+            >
+              <span className="material-symbols-outlined text-[16px]">remove</span>
+            </button>
+
+            <span className="px-2 text-[11px] font-bold text-ink tabular-nums select-none min-w-[42px] text-center">
+              {Math.round(zoomScale * 100)}%
+            </span>
+
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={zoomScale >= 3.5}
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
+              title="Zoom In (+)"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+            </button>
+
+            <div className="w-[1px] h-4 bg-line mx-0.5"></div>
+
+            <button
+              type="button"
+              onClick={handleResetZoom}
+              className="w-7 h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
+              title="Reset Zoom"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
 
         {/* Main Hero Image */}
         <img
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
-          className="w-full h-full object-contain p-2 max-h-[460px] transition-all duration-300 transform group-hover:scale-[1.02]"
+          style={{
+            transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
+            transformOrigin: 'center center',
+            transition: 'transform 0.25s ease-out',
+          }}
+          className="w-full h-full object-contain p-2 max-h-[460px] pointer-events-none will-change-transform"
         />
-
-        {/* Interactive 360 Indicator */}
-        <div className="absolute bottom-4 left-4 bg-white/90 backdrop-blur-xs border border-line px-2.5 py-1 rounded-md flex items-center gap-1 text-[11px] font-medium text-secondary">
-          <span className="material-symbols-outlined text-[14px]">360</span>
-          <span>Interactive 360° Studio Lot</span>
-        </div>
       </div>
 
-      {/* Thumbnail Strip Gallery */}
-      <div className="grid grid-cols-4 gap-3 lg:gap-4">
+      {/* Thumbnail Strip Gallery - 3 cols when 3 images */}
+      <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
         {images.map((img, index) => {
           const isActive = (activeImageUrl && img.url === activeImageUrl) || (!activeImageUrl && index === activeIdx);
           return (
