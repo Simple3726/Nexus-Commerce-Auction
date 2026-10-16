@@ -136,6 +136,56 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     @Test
+    void genericPublicListExcludesCrossSellerStoreOnlyMembershipsAndCountsValidProductsOnce() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID storeCategoryA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID storeCategoryB = insertStoreCategory(null, "Store B", 1, "ACTIVE", sellerB);
+
+        UUID crossSellerOnly = insertProductForSeller(storeCategoryB, sellerA, "Cross-seller only",
+                Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(crossSellerOnly, storeCategoryB);
+
+        UUID globalFallback = insertProductForSeller(globalCategory, sellerA, "Global fallback",
+                Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(globalFallback, globalCategory);
+        addMembership(globalFallback, storeCategoryB);
+
+        UUID ownStoreFallback = insertProductForSeller(storeCategoryA, sellerA, "Own-store fallback",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(ownStoreFallback, storeCategoryA);
+        addMembership(ownStoreFallback, storeCategoryB);
+
+        Page<ProductJpaEntity> firstPage = productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 1));
+        Page<ProductJpaEntity> secondPage = productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(), PageRequest.of(1, 1));
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(globalFallback);
+        assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(ownStoreFallback);
+        assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).doesNotContain(crossSellerOnly);
+        assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).doesNotContain(crossSellerOnly);
+    }
+
+    @Test
+    void genericPublicDetailHidesProductWithOnlyCrossSellerStoreMembership() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID storeCategoryB = insertStoreCategory(null, "Store B", 1, "ACTIVE", sellerB);
+        UUID productId = insertProductForSeller(storeCategoryB, sellerA, "Cross-seller only",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(productId, storeCategoryB);
+
+        assertThat(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth())).isEmpty();
+        assertThatThrownBy(() -> productService.getProductById(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    @Test
     void selectedCategoryQueryIncludesParentAndLeafLinksWithoutDuplicatesAndSupportsLeafSelection() {
         UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
         UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);

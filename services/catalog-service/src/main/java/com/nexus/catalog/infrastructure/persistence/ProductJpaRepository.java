@@ -17,26 +17,38 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
 
     /**
      * Public visibility is defined by a CURRENT membership whose category has an
-     * entirely ACTIVE, non-deleted lineage. The recursive CTE starts a lineage
-     * for every category, stops once a non-public node is found, and marks
-     * repeated IDs as cycles. A missing ancestor never reaches a root row and
-     * therefore cannot make a membership public.
+     * entirely ACTIVE, non-deleted, same-context lineage. STORE memberships
+     * additionally need the category seller to match the product seller. The
+     * recursive CTE starts a lineage for every category, stops once a
+     * non-public or cross-context node is found, and marks repeated IDs as
+     * cycles. A missing ancestor never reaches a root row and therefore cannot
+     * make a membership public.
      */
     @Query(value = """
-            WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
+            WITH RECURSIVE category_lineage (category_id, parent_id, category_scope, category_seller_id, path_public, path, has_cycle) AS (
                 SELECT c.id,
                        c.parent_id,
-                       c.status = 'ACTIVE' AND c.deleted_at IS NULL AND c.scope IS NOT NULL,
+                       c.scope,
+                       c.seller_id,
+                       c.status = 'ACTIVE'
+                           AND c.deleted_at IS NULL
+                           AND (
+                               (c.scope = 'GLOBAL' AND c.seller_id IS NULL)
+                               OR (c.scope = 'STORE' AND c.seller_id IS NOT NULL)
+                           ),
                        ARRAY[c.id]::uuid[],
                        FALSE
                 FROM catalog_svc.categories c
                 UNION ALL
                 SELECT lineage.category_id,
                        parent.parent_id,
+                       lineage.category_scope,
+                       lineage.category_seller_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
                            AND parent.deleted_at IS NULL
-                           AND parent.scope IS NOT NULL,
+                           AND parent.scope = lineage.category_scope
+                           AND parent.seller_id IS NOT DISTINCT FROM lineage.category_seller_id,
                        lineage.path || parent.id,
                        parent.id = ANY(lineage.path)
                 FROM category_lineage lineage
@@ -47,7 +59,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
-                SELECT DISTINCT category_id
+                SELECT DISTINCT category_id, category_scope, category_seller_id
                 FROM category_lineage
                 WHERE parent_id IS NULL
                   AND path_public
@@ -62,23 +74,37 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   FROM catalog_svc.product_category_memberships pcm
                   JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
                   WHERE pcm.product_id = p.id
+                    AND (
+                        eligible.category_scope = 'GLOBAL'
+                        OR (eligible.category_scope = 'STORE' AND eligible.category_seller_id = p.seller_id)
+                    )
               )
             ORDER BY p.created_at DESC, p.id ASC
             """, countQuery = """
-            WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
+            WITH RECURSIVE category_lineage (category_id, parent_id, category_scope, category_seller_id, path_public, path, has_cycle) AS (
                 SELECT c.id,
                        c.parent_id,
-                       c.status = 'ACTIVE' AND c.deleted_at IS NULL AND c.scope IS NOT NULL,
+                       c.scope,
+                       c.seller_id,
+                       c.status = 'ACTIVE'
+                           AND c.deleted_at IS NULL
+                           AND (
+                               (c.scope = 'GLOBAL' AND c.seller_id IS NULL)
+                               OR (c.scope = 'STORE' AND c.seller_id IS NOT NULL)
+                           ),
                        ARRAY[c.id]::uuid[],
                        FALSE
                 FROM catalog_svc.categories c
                 UNION ALL
                 SELECT lineage.category_id,
                        parent.parent_id,
+                       lineage.category_scope,
+                       lineage.category_seller_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
                            AND parent.deleted_at IS NULL
-                           AND parent.scope IS NOT NULL,
+                           AND parent.scope = lineage.category_scope
+                           AND parent.seller_id IS NOT DISTINCT FROM lineage.category_seller_id,
                        lineage.path || parent.id,
                        parent.id = ANY(lineage.path)
                 FROM category_lineage lineage
@@ -89,7 +115,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
-                SELECT DISTINCT category_id
+                SELECT DISTINCT category_id, category_scope, category_seller_id
                 FROM category_lineage
                 WHERE parent_id IS NULL
                   AND path_public
@@ -104,6 +130,10 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   FROM catalog_svc.product_category_memberships pcm
                   JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
                   WHERE pcm.product_id = p.id
+                    AND (
+                        eligible.category_scope = 'GLOBAL'
+                        OR (eligible.category_scope = 'STORE' AND eligible.category_seller_id = p.seller_id)
+                    )
               )
             """, nativeQuery = true)
     Page<ProductJpaEntity> findActivePublicProducts(@Param("maxDepth") int maxDepth, Pageable pageable);
@@ -566,20 +596,30 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
     );
 
     @Query(value = """
-            WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
+            WITH RECURSIVE category_lineage (category_id, parent_id, category_scope, category_seller_id, path_public, path, has_cycle) AS (
                 SELECT c.id,
                        c.parent_id,
-                       c.status = 'ACTIVE' AND c.deleted_at IS NULL AND c.scope IS NOT NULL,
+                       c.scope,
+                       c.seller_id,
+                       c.status = 'ACTIVE'
+                           AND c.deleted_at IS NULL
+                           AND (
+                               (c.scope = 'GLOBAL' AND c.seller_id IS NULL)
+                               OR (c.scope = 'STORE' AND c.seller_id IS NOT NULL)
+                           ),
                        ARRAY[c.id]::uuid[],
                        FALSE
                 FROM catalog_svc.categories c
                 UNION ALL
                 SELECT lineage.category_id,
                        parent.parent_id,
+                       lineage.category_scope,
+                       lineage.category_seller_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
                            AND parent.deleted_at IS NULL
-                           AND parent.scope IS NOT NULL,
+                           AND parent.scope = lineage.category_scope
+                           AND parent.seller_id IS NOT DISTINCT FROM lineage.category_seller_id,
                        lineage.path || parent.id,
                        parent.id = ANY(lineage.path)
                 FROM category_lineage lineage
@@ -590,7 +630,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
-                SELECT DISTINCT category_id
+                SELECT DISTINCT category_id, category_scope, category_seller_id
                 FROM category_lineage
                 WHERE parent_id IS NULL
                   AND path_public
@@ -606,6 +646,10 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   FROM catalog_svc.product_category_memberships pcm
                   JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
                   WHERE pcm.product_id = p.id
+                    AND (
+                        eligible.category_scope = 'GLOBAL'
+                        OR (eligible.category_scope = 'STORE' AND eligible.category_seller_id = p.seller_id)
+                    )
               )
             """, nativeQuery = true)
     Optional<ProductJpaEntity> findActivePublicById(
