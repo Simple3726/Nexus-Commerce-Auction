@@ -5,6 +5,7 @@ import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
@@ -41,6 +42,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -140,7 +142,8 @@ class ProductServiceImplTest {
     void getProductById_usesPublicMnEligibilityWithoutReadingMembershipsIntoThePublicResponse() {
         ProductJpaEntity product = product();
         product.setStatus(ProductStatus.ACTIVE);
-        when(productRepository.findActivePublicById(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.findActivePublicById(product.getId(), CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.of(product));
 
         PublicProductDetailResponse response = productService.getProductById(product.getId());
 
@@ -148,7 +151,7 @@ class ProductServiceImplTest {
         assertThat(PublicProductDetailResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
                 .doesNotContain("categoryId", "categoryIds");
-        verify(productRepository).findActivePublicById(product.getId());
+        verify(productRepository).findActivePublicById(product.getId(), CategoryHierarchyPolicy.maxDepth());
         verify(productRepository, never()).findByIdAndDeletedAtIsNull(product.getId());
         verify(membershipRepository, never()).findByIdProductId(product.getId());
         verify(categoryRepository, never()).findById(any());
@@ -156,13 +159,14 @@ class ProductServiceImplTest {
 
     @Test
     void getProductCards_usesUnsortedPageableForFixedNativeSqlOrder() {
-        when(productRepository.findActivePublicProducts(any()))
+        when(productRepository.findActivePublicProducts(anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(1, 10)));
 
         productService.getProductCards(2, 10, "newest");
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(productRepository).findActivePublicProducts(pageableCaptor.capture());
+        verify(productRepository).findActivePublicProducts(
+                eq(CategoryHierarchyPolicy.maxDepth()), pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
         assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
@@ -180,7 +184,7 @@ class ProductServiceImplTest {
         storeCategory.setScope(CategoryScope.STORE);
         storeCategory.setSellerId(UUID.randomUUID());
 
-        when(productRepository.findActivePublicProducts(any())).thenReturn(new PageImpl<>(
+        when(productRepository.findActivePublicProducts(anyInt(), any())).thenReturn(new PageImpl<>(
                 List.of(globalProduct, storeAnchoredProduct), PageRequest.of(0, 20), 2));
         when(categoryRepository.findAllById(any())).thenReturn(List.of(globalCategory, storeCategory));
         when(variantRepository.findByProductIdInAndDeletedAtIsNull(any())).thenReturn(List.of(
@@ -197,7 +201,8 @@ class ProductServiceImplTest {
     @Test
     void getProductById_hidesProductWithoutAnEligibleMembership() {
         UUID productId = UUID.randomUUID();
-        when(productRepository.findActivePublicById(productId)).thenReturn(Optional.empty());
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.getProductById(productId))
                 .isInstanceOf(BusinessException.class)

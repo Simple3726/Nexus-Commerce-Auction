@@ -4,6 +4,7 @@ import com.nexus.catalog.application.dto.response.CategoryBreadcrumbResponse;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
@@ -32,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoryNavigationServiceImpl implements CategoryNavigationService {
 
     private static final String ACTIVE = "ACTIVE";
-    private static final int MAX_CATEGORY_DEPTH = 3;
 
     private final CategoryJpaRepository categoryRepository;
     private final ProductJpaRepository productRepository;
@@ -93,7 +93,7 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
                 ? productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
                         eligibleCategoryIds, sellerId, productPageable(pageable))
                 : productRepository.findActivePublicProductsByCategoryIds(
-                        eligibleCategoryIds, productPageable(pageable));
+                        eligibleCategoryIds, CategoryHierarchyPolicy.maxDepth(), productPageable(pageable));
         return products.map(CategoryProductResponse::fromEntity);
     }
 
@@ -109,7 +109,7 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
         int depth = 0;
 
         while (currentCategoryId != null) {
-            if (++depth > MAX_CATEGORY_DEPTH || !visitedCategoryIds.add(currentCategoryId)) {
+            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visitedCategoryIds.add(currentCategoryId)) {
                 throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
                         "Category hierarchy contains a cycle");
             }
@@ -152,7 +152,7 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
 
         while (!frontier.isEmpty()) {
             frontier = frontier.stream()
-                    .filter(node -> node.depth() < MAX_CATEGORY_DEPTH)
+                    .filter(node -> node.depth() < CategoryHierarchyPolicy.maxDepth())
                     .toList();
             if (frontier.isEmpty()) {
                 break;
@@ -170,7 +170,7 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
                             "Category hierarchy contains a cycle");
                 }
                 int categoryDepth = parentDepths.get(category.getParentId()) + 1;
-                if (categoryDepth > MAX_CATEGORY_DEPTH) {
+                if (categoryDepth > CategoryHierarchyPolicy.maxDepth()) {
                     continue;
                 }
                 if (isPublicCategory(category, scope, sellerId)) {

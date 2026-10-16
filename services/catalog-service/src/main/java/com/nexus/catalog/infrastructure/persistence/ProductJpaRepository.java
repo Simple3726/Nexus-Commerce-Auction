@@ -43,7 +43,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < 3
+                  AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
                 SELECT DISTINCT category_id
@@ -85,7 +85,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < 3
+                  AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
                 SELECT DISTINCT category_id
@@ -105,7 +105,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   WHERE pcm.product_id = p.id
               )
             """, nativeQuery = true)
-    Page<ProductJpaEntity> findActivePublicProducts(Pageable pageable);
+    Page<ProductJpaEntity> findActivePublicProducts(@Param("maxDepth") int maxDepth, Pageable pageable);
 
     @Query(value = """
             WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
@@ -129,7 +129,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < 3
+                  AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
                 SELECT DISTINCT category_id
@@ -172,7 +172,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < 3
+                  AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
                 SELECT DISTINCT category_id
@@ -195,6 +195,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
             """, nativeQuery = true)
     Page<ProductJpaEntity> findActivePublicProductsByCategoryIds(
             @Param("categoryIds") Set<UUID> categoryIds,
+            @Param("maxDepth") int maxDepth,
             Pageable pageable
     );
 
@@ -257,7 +258,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < 3
+                  AND cardinality(lineage.path) < :maxDepth
             ),
             eligible_categories AS (
                 SELECT DISTINCT category_id
@@ -278,7 +279,10 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
                   WHERE pcm.product_id = p.id
               )
             """, nativeQuery = true)
-    Optional<ProductJpaEntity> findActivePublicById(@Param("productId") UUID productId);
+    Optional<ProductJpaEntity> findActivePublicById(
+            @Param("productId") UUID productId,
+            @Param("maxDepth") int maxDepth
+    );
 
     Page<ProductJpaEntity> findByDeletedAtIsNull(Pageable pageable);
 

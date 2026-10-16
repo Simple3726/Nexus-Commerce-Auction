@@ -3,6 +3,7 @@ package com.nexus.catalog.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
@@ -131,10 +133,12 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
-    void getPublicCategoryDetail_buildsRootToCurrentBreadcrumbs() {
+    void getPublicCategoryDetail_acceptsAValidThreeLevelLineageAndBuildsBreadcrumbs() {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         CategoryJpaEntity parent = category(UUID.randomUUID(), root.getId(), "Headphones", "ACTIVE");
         CategoryJpaEntity selected = category(UUID.randomUUID(), parent.getId(), "Bluetooth", "ACTIVE");
+        parent.setLevel(2);
+        selected.setLevel(CategoryHierarchyPolicy.maxDepth());
         when(categoryRepository.findByIdInContext(selected.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(selected));
         when(categoryRepository.findByIdInContext(parent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(parent));
         when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
@@ -224,6 +228,31 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
+    void getPublicCategoryDetail_rejectsLineageDeeperThanTheDatabaseHierarchyPolicy() {
+        CategoryJpaEntity root = category(UUID.randomUUID(), null, "Root", "ACTIVE");
+        CategoryJpaEntity levelTwo = category(UUID.randomUUID(), root.getId(), "Level two", "ACTIVE");
+        CategoryJpaEntity levelThree = category(UUID.randomUUID(), levelTwo.getId(), "Level three", "ACTIVE");
+        CategoryJpaEntity levelFour = category(UUID.randomUUID(), levelThree.getId(), "Level four", "ACTIVE");
+        levelTwo.setLevel(2);
+        levelThree.setLevel(3);
+        levelFour.setLevel(CategoryHierarchyPolicy.maxDepth() + 1);
+
+        when(categoryRepository.findByIdInContext(levelFour.getId(), CategoryScope.GLOBAL, null))
+                .thenReturn(Optional.of(levelFour));
+        when(categoryRepository.findByIdInContext(levelThree.getId(), CategoryScope.GLOBAL, null))
+                .thenReturn(Optional.of(levelThree));
+        when(categoryRepository.findByIdInContext(levelTwo.getId(), CategoryScope.GLOBAL, null))
+                .thenReturn(Optional.of(levelTwo));
+
+        assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(
+                CategoryScope.GLOBAL, null, levelFour.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
+        verify(categoryRepository, never()).findByIdInContext(root.getId(), CategoryScope.GLOBAL, null);
+    }
+
+    @Test
     void getPublicProductsByCategory_includesDirectChildrenAndGrandchildrenWithoutDuplicates() {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         CategoryJpaEntity child = category(UUID.randomUUID(), root.getId(), "Headphones", "ACTIVE");
@@ -241,7 +270,7 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(
                 List.of(child), List.of(grandchild), List.of()
         );
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), any())).thenReturn(products);
+        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any())).thenReturn(products);
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
                 CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 2));
 
@@ -258,7 +287,8 @@ class CategoryNavigationServiceImplTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Set<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(Set.class);
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(productRepository).findActivePublicProductsByCategoryIds(categoryIdsCaptor.capture(), pageableCaptor.capture());
+        verify(productRepository).findActivePublicProductsByCategoryIds(
+                categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), pageableCaptor.capture());
         assertThat(categoryIdsCaptor.getValue()).containsExactlyInAnyOrder(root.getId(), child.getId(), grandchild.getId());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(2);
@@ -274,7 +304,7 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(
                 List.of(inactiveChild), List.of(activeGrandchild), List.of()
         );
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), any()))
+        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(0, 20)));
 
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
@@ -283,7 +313,8 @@ class CategoryNavigationServiceImplTest {
         assertThat(response).isEmpty();
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Set<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(Set.class);
-        verify(productRepository).findActivePublicProductsByCategoryIds(categoryIdsCaptor.capture(), any());
+        verify(productRepository).findActivePublicProductsByCategoryIds(
+                categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), any());
         assertThat(categoryIdsCaptor.getValue()).containsExactly(root.getId());
         verify(categoryRepository, never()).findByParentIdInContext(
                 eq(Set.of(inactiveChild.getId())), eq(CategoryScope.GLOBAL), isNull());
@@ -305,7 +336,7 @@ class CategoryNavigationServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
-        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), any());
+        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
         assertThat(activeParent.getStatus()).isEqualTo("ACTIVE");
         assertThat(activeChild.getStatus()).isEqualTo("ACTIVE");
     }
@@ -315,7 +346,7 @@ class CategoryNavigationServiceImplTest {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
         when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(List.of());
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), any()))
+        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(1, 10)));
 
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
@@ -346,7 +377,7 @@ class CategoryNavigationServiceImplTest {
         assertThat(response.getContent()).extracting(CategoryProductResponse::id).containsExactly(sellerAProduct.getId());
         verify(productRepository).findActiveProductsByEligibleCategoryIdsForSeller(
                 eq(Set.of(storeRoot.getId())), eq(sellerA), any());
-        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), any());
+        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
     }
 
     private CategoryJpaEntity category(UUID id, UUID parentId, String name, String status) {

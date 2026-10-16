@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.application.service.CategoryNavigationServiceImpl;
 import com.nexus.catalog.application.service.ProductServiceImpl;
@@ -118,14 +119,15 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(hiddenOnlyProduct, activeChildBelowInactiveRoot);
 
         Page<ProductJpaEntity> result = productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 10)
         );
 
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getContent()).extracting(ProductJpaEntity::getId)
                 .containsExactly(fallbackProduct, parentAndChildProduct, directParentProduct);
-        assertThat(productRepository.findActivePublicById(fallbackProduct)).isPresent();
-        assertThat(productRepository.findActivePublicById(hiddenOnlyProduct)).isEmpty();
+        assertThat(productRepository.findActivePublicById(fallbackProduct, CategoryHierarchyPolicy.maxDepth())).isPresent();
+        assertThat(productRepository.findActivePublicById(hiddenOnlyProduct, CategoryHierarchyPolicy.maxDepth())).isEmpty();
     }
 
     @Test
@@ -143,10 +145,12 @@ class ProductPublicVisibilityIntegrationTest {
 
         Page<ProductJpaEntity> result = productRepository.findActivePublicProductsByCategoryIds(
                 java.util.Set.of(root, child),
+                CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 2)
         );
         Page<ProductJpaEntity> nextPage = productRepository.findActivePublicProductsByCategoryIds(
                 java.util.Set.of(root, child),
+                CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(1, 2)
         );
 
@@ -172,10 +176,12 @@ class ProductPublicVisibilityIntegrationTest {
 
         Page<ProductJpaEntity> firstPage = productRepository.findActivePublicProductsByCategoryIds(
                 java.util.Set.of(root),
+                CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 1)
         );
         Page<ProductJpaEntity> secondPage = productRepository.findActivePublicProductsByCategoryIds(
                 java.util.Set.of(root),
+                CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(1, 1)
         );
 

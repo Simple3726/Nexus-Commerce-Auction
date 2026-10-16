@@ -3,6 +3,7 @@ package com.nexus.catalog.application.service;
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.*;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
@@ -58,7 +59,8 @@ public class ProductServiceImpl implements ProductService {
         // (created_at DESC, id ASC). Pageable supplies only offset and limit.
         PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize);
 
-        Page<ProductJpaEntity> productPage = productRepository.findActivePublicProducts(pageRequest);
+        Page<ProductJpaEntity> productPage = productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(), pageRequest);
         long total = productPage.getTotalElements();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
 
@@ -198,7 +200,7 @@ public class ProductServiceImpl implements ProductService {
         // This method is called only by the public GET /api/v1/products/{id}
         // endpoint. Management reads need their own scoped contract and must not
         // reuse the public M:N visibility gate.
-        ProductJpaEntity entity = productRepository.findActivePublicById(id)
+        ProductJpaEntity entity = productRepository.findActivePublicById(id, CategoryHierarchyPolicy.maxDepth())
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         return PublicProductDetailResponse.fromEntity(entity);
     }
@@ -315,7 +317,7 @@ public class ProductServiceImpl implements ProductService {
         int depth = 0;
 
         while (current != null) {
-            if (++depth > 3 || !visitedCategoryIds.add(current.getId())) {
+            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visitedCategoryIds.add(current.getId())) {
                 return false;
             }
             if (current.getDeletedAt() != null

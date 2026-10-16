@@ -2,6 +2,7 @@ package com.nexus.catalog.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +41,8 @@ class LegacyCategoryPublicVisibilityIntegrationTest {
 
     @Test
     void v4DoesNotExposeProductsWhoseOnlyCategoriesAreLegacyUnclassified() {
-        assertThat(productRepository.findActivePublicProducts(PageRequest.of(0, 20))).isEmpty();
+        assertThat(productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20))).isEmpty();
         assertThat(categoryRepository.findPublicRootsInContext(
                 CategoryScope.GLOBAL, null, PageRequest.of(0, 20))).isEmpty();
     }
