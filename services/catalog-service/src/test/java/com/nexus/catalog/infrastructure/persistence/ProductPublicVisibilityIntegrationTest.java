@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -189,6 +190,45 @@ class ProductPublicVisibilityIntegrationTest {
         assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(lowerId);
         assertThat(secondPage.getTotalElements()).isEqualTo(2);
         assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(higherId);
+    }
+
+    @Test
+    void recursiveCategoryCtesReturnRootToLeafAndPruneInactiveDescendantBranches() {
+        UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
+        UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);
+        UUID leaf = insertCategory(child, "Leaf", 3, "ACTIVE", null);
+        UUID inactiveChild = insertCategory(root, "Inactive child", 2, "INACTIVE", null);
+        UUID activeBelowInactiveChild = insertCategory(inactiveChild, "Hidden leaf", 3, "ACTIVE", null);
+
+        List<CategoryJpaEntity> lineage = categoryRepository.findLineageInContext(
+                leaf, CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth());
+        List<CategoryTraversalRow> descendants = categoryRepository.findPublicDescendantTraversalInContext(
+                root, CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth());
+
+        assertThat(lineage).extracting(CategoryJpaEntity::getId).containsExactly(root, child, leaf);
+        assertThat(descendants).allSatisfy(row -> assertThat(row.isCycleDetected()).isFalse());
+        assertThat(descendants).extracting(CategoryTraversalRow::getCategoryId)
+                .containsExactlyInAnyOrder(root, child, leaf)
+                .doesNotContain(inactiveChild, activeBelowInactiveChild);
+    }
+
+    @Test
+    void recursiveCategoryCtesDoNotCrossStoreSellerContext() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID storeRootA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID storeChildA = insertStoreCategory(storeRootA, "Store A child", 2, "ACTIVE", sellerA);
+
+        assertThat(categoryRepository.findLineageInContext(
+                storeChildA, CategoryScope.STORE.name(), sellerA, CategoryHierarchyPolicy.maxDepth()))
+                .extracting(CategoryJpaEntity::getId)
+                .containsExactly(storeRootA, storeChildA);
+        assertThat(categoryRepository.findLineageInContext(
+                storeChildA, CategoryScope.STORE.name(), sellerB, CategoryHierarchyPolicy.maxDepth()))
+                .isEmpty();
+        assertThat(categoryRepository.findPublicDescendantTraversalInContext(
+                storeRootA, CategoryScope.STORE.name(), sellerB, 1, CategoryHierarchyPolicy.maxDepth()))
+                .isEmpty();
     }
 
     @Test

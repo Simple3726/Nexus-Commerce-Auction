@@ -20,13 +20,13 @@ import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.CategoryTraversalRow;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
 import com.nexus.common.exception.BusinessException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -75,7 +75,8 @@ class CategoryNavigationServiceImplTest {
     @Test
     void getPublicCategories_rejectsUnknownParent() {
         UUID parentId = UUID.randomUUID();
-        when(categoryRepository.findByIdInContext(parentId, CategoryScope.GLOBAL, null)).thenReturn(Optional.empty());
+        when(categoryRepository.findLineageInContext(
+                parentId, CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth())).thenReturn(List.of());
 
         assertThatThrownBy(() -> navigationService.getPublicCategories(
                 CategoryScope.GLOBAL, null, parentId, PageRequest.of(0, 20)))
@@ -89,8 +90,9 @@ class CategoryNavigationServiceImplTest {
     void getPublicCategories_hidesActiveParentBelowInactiveAncestor() {
         CategoryJpaEntity inactiveRoot = category(UUID.randomUUID(), null, "Archived", "INACTIVE");
         CategoryJpaEntity activeParent = category(UUID.randomUUID(), inactiveRoot.getId(), "Visible-looking child", "ACTIVE");
-        when(categoryRepository.findByIdInContext(activeParent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(activeParent));
-        when(categoryRepository.findByIdInContext(inactiveRoot.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(inactiveRoot));
+        when(categoryRepository.findLineageInContext(
+                activeParent.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(inactiveRoot, activeParent));
 
         assertThatThrownBy(() -> navigationService.getPublicCategories(
                 CategoryScope.GLOBAL, null, activeParent.getId(), PageRequest.of(0, 20)))
@@ -139,9 +141,9 @@ class CategoryNavigationServiceImplTest {
         CategoryJpaEntity selected = category(UUID.randomUUID(), parent.getId(), "Bluetooth", "ACTIVE");
         parent.setLevel(2);
         selected.setLevel(CategoryHierarchyPolicy.maxDepth());
-        when(categoryRepository.findByIdInContext(selected.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(selected));
-        when(categoryRepository.findByIdInContext(parent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(parent));
-        when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
+        when(categoryRepository.findLineageInContext(
+                selected.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root, parent, selected));
 
         CategoryDetailResponse response = navigationService.getPublicCategoryDetail(
                 CategoryScope.GLOBAL, null, selected.getId());
@@ -153,7 +155,9 @@ class CategoryNavigationServiceImplTest {
     @Test
     void getPublicCategoryDetail_rejectsInactiveSelectedCategory() {
         CategoryJpaEntity inactive = category(UUID.randomUUID(), null, "Hidden", "INACTIVE");
-        when(categoryRepository.findByIdInContext(inactive.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(inactive));
+        when(categoryRepository.findLineageInContext(
+                inactive.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(inactive));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, inactive.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -165,7 +169,9 @@ class CategoryNavigationServiceImplTest {
     void getPublicCategoryDetail_rejectsSoftDeletedSelectedCategory() {
         CategoryJpaEntity deleted = category(UUID.randomUUID(), null, "Deleted", "ACTIVE");
         deleted.setDeletedAt(Instant.now());
-        when(categoryRepository.findByIdInContext(deleted.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(deleted));
+        when(categoryRepository.findLineageInContext(
+                deleted.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(deleted));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, deleted.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -177,8 +183,9 @@ class CategoryNavigationServiceImplTest {
     void getPublicCategoryDetail_hidesActiveChildBelowInactiveAncestor() {
         CategoryJpaEntity inactiveRoot = category(UUID.randomUUID(), null, "Archived", "INACTIVE");
         CategoryJpaEntity activeChild = category(UUID.randomUUID(), inactiveRoot.getId(), "Child", "ACTIVE");
-        when(categoryRepository.findByIdInContext(activeChild.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(activeChild));
-        when(categoryRepository.findByIdInContext(inactiveRoot.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(inactiveRoot));
+        when(categoryRepository.findLineageInContext(
+                activeChild.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(inactiveRoot, activeChild));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, activeChild.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -188,12 +195,28 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
+    void getPublicCategoryDetail_hidesInactiveAncestorBeforeReportingItsMissingParent() {
+        CategoryJpaEntity inactiveAncestor = category(UUID.randomUUID(), UUID.randomUUID(), "Archived", "INACTIVE");
+        CategoryJpaEntity activeChild = category(UUID.randomUUID(), inactiveAncestor.getId(), "Child", "ACTIVE");
+        when(categoryRepository.findLineageInContext(
+                activeChild.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(inactiveAncestor, activeChild));
+
+        assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(
+                CategoryScope.GLOBAL, null, activeChild.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+    }
+
+    @Test
     void getPublicCategoryDetail_hidesBranchBelowSoftDeletedAncestor() {
         CategoryJpaEntity deletedRoot = category(UUID.randomUUID(), null, "Deleted root", "ACTIVE");
         deletedRoot.setDeletedAt(Instant.now());
         CategoryJpaEntity activeChild = category(UUID.randomUUID(), deletedRoot.getId(), "Child", "ACTIVE");
-        when(categoryRepository.findByIdInContext(activeChild.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(activeChild));
-        when(categoryRepository.findByIdInContext(deletedRoot.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(deletedRoot));
+        when(categoryRepository.findLineageInContext(
+                activeChild.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(deletedRoot, activeChild));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, activeChild.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -204,8 +227,9 @@ class CategoryNavigationServiceImplTest {
     @Test
     void getPublicCategoryDetail_rejectsMissingAncestorWithoutReturningDetail() {
         CategoryJpaEntity child = category(UUID.randomUUID(), UUID.randomUUID(), "Orphan", "ACTIVE");
-        when(categoryRepository.findByIdInContext(child.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(child));
-        when(categoryRepository.findByIdInContext(child.getParentId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.empty());
+        when(categoryRepository.findLineageInContext(
+                child.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(child));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, child.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -218,8 +242,9 @@ class CategoryNavigationServiceImplTest {
         CategoryJpaEntity selected = category(UUID.randomUUID(), null, "A", "ACTIVE");
         CategoryJpaEntity parent = category(UUID.randomUUID(), selected.getId(), "B", "ACTIVE");
         selected.setParentId(parent.getId());
-        when(categoryRepository.findByIdInContext(selected.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(selected));
-        when(categoryRepository.findByIdInContext(parent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(parent));
+        when(categoryRepository.findLineageInContext(
+                selected.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(parent, selected));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(CategoryScope.GLOBAL, null, selected.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -237,12 +262,9 @@ class CategoryNavigationServiceImplTest {
         levelThree.setLevel(3);
         levelFour.setLevel(CategoryHierarchyPolicy.maxDepth() + 1);
 
-        when(categoryRepository.findByIdInContext(levelFour.getId(), CategoryScope.GLOBAL, null))
-                .thenReturn(Optional.of(levelFour));
-        when(categoryRepository.findByIdInContext(levelThree.getId(), CategoryScope.GLOBAL, null))
-                .thenReturn(Optional.of(levelThree));
-        when(categoryRepository.findByIdInContext(levelTwo.getId(), CategoryScope.GLOBAL, null))
-                .thenReturn(Optional.of(levelTwo));
+        when(categoryRepository.findLineageInContext(
+                levelFour.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(levelTwo, levelThree, levelFour));
 
         assertThatThrownBy(() -> navigationService.getPublicCategoryDetail(
                 CategoryScope.GLOBAL, null, levelFour.getId()))
@@ -253,7 +275,7 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
-    void getPublicProductsByCategory_includesDirectChildrenAndGrandchildrenWithoutDuplicates() {
+    void getPublicProductsByCategory_usesOneRecursiveLineageAndDescendantLookup() {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         CategoryJpaEntity child = category(UUID.randomUUID(), root.getId(), "Headphones", "ACTIVE");
         CategoryJpaEntity grandchild = category(UUID.randomUUID(), child.getId(), "Bluetooth", "ACTIVE");
@@ -266,10 +288,16 @@ class CategoryNavigationServiceImplTest {
                 3
         );
 
-        when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
-        when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(
-                List.of(child), List.of(grandchild), List.of()
-        );
+        when(categoryRepository.findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root));
+        when(categoryRepository.findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(
+                        traversalRow(root.getId(), false),
+                        traversalRow(child.getId(), false),
+                        traversalRow(grandchild.getId(), false)
+                ));
         when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any())).thenReturn(products);
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
                 CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 2));
@@ -289,6 +317,12 @@ class CategoryNavigationServiceImplTest {
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(productRepository).findActivePublicProductsByCategoryIds(
                 categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), pageableCaptor.capture());
+        verify(categoryRepository).findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth());
+        verify(categoryRepository).findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth());
+        verify(categoryRepository, never()).findByIdInContext(any(), any(), any());
+        verify(categoryRepository, never()).findByParentIdInContext(any(), any(), any());
         assertThat(categoryIdsCaptor.getValue()).containsExactlyInAnyOrder(root.getId(), child.getId(), grandchild.getId());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(2);
@@ -300,10 +334,12 @@ class CategoryNavigationServiceImplTest {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         CategoryJpaEntity inactiveChild = category(UUID.randomUUID(), root.getId(), "Archived", "INACTIVE");
         CategoryJpaEntity activeGrandchild = category(UUID.randomUUID(), inactiveChild.getId(), "Legacy item", "ACTIVE");
-        when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
-        when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(
-                List.of(inactiveChild), List.of(activeGrandchild), List.of()
-        );
+        when(categoryRepository.findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root));
+        when(categoryRepository.findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(traversalRow(root.getId(), false)));
         when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(0, 20)));
 
@@ -316,8 +352,8 @@ class CategoryNavigationServiceImplTest {
         verify(productRepository).findActivePublicProductsByCategoryIds(
                 categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), any());
         assertThat(categoryIdsCaptor.getValue()).containsExactly(root.getId());
-        verify(categoryRepository, never()).findByParentIdInContext(
-                eq(Set.of(inactiveChild.getId())), eq(CategoryScope.GLOBAL), isNull());
+        verify(categoryRepository).findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth());
         assertThat(inactiveChild.getStatus()).isEqualTo("INACTIVE");
         assertThat(activeGrandchild.getStatus()).isEqualTo("ACTIVE");
     }
@@ -327,9 +363,9 @@ class CategoryNavigationServiceImplTest {
         CategoryJpaEntity inactiveGrandparent = category(UUID.randomUUID(), null, "Archived", "INACTIVE");
         CategoryJpaEntity activeParent = category(UUID.randomUUID(), inactiveGrandparent.getId(), "Parent", "ACTIVE");
         CategoryJpaEntity activeChild = category(UUID.randomUUID(), activeParent.getId(), "Child", "ACTIVE");
-        when(categoryRepository.findByIdInContext(activeChild.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(activeChild));
-        when(categoryRepository.findByIdInContext(activeParent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(activeParent));
-        when(categoryRepository.findByIdInContext(inactiveGrandparent.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(inactiveGrandparent));
+        when(categoryRepository.findLineageInContext(
+                activeChild.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(inactiveGrandparent, activeParent, activeChild));
 
         assertThatThrownBy(() -> navigationService.getPublicProductsByCategory(
                 CategoryScope.GLOBAL, null, activeChild.getId(), PageRequest.of(0, 20)))
@@ -342,10 +378,58 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
+    void getPublicProductsByCategory_rejectsACycleReportedByTheRecursiveDescendantTraversal() {
+        CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
+        when(categoryRepository.findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root));
+        when(categoryRepository.findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(
+                        traversalRow(root.getId(), false),
+                        traversalRow(root.getId(), true)
+                ));
+
+        assertThatThrownBy(() -> navigationService.getPublicProductsByCategory(
+                CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
+        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
+    }
+
+    @Test
+    void getPublicProductsByCategory_doesNotQueryDescendantsAtTheMaximumDepth() {
+        CategoryJpaEntity root = category(UUID.randomUUID(), null, "Root", "ACTIVE");
+        CategoryJpaEntity parent = category(UUID.randomUUID(), root.getId(), "Parent", "ACTIVE");
+        CategoryJpaEntity selected = category(UUID.randomUUID(), parent.getId(), "Leaf", "ACTIVE");
+        selected.setLevel(CategoryHierarchyPolicy.maxDepth());
+        ProductJpaEntity product = product(selected.getId());
+        when(categoryRepository.findLineageInContext(
+                selected.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root, parent, selected));
+        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 20), 1));
+
+        Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
+                CategoryScope.GLOBAL, null, selected.getId(), PageRequest.of(0, 20));
+
+        assertThat(response.getContent()).extracting(CategoryProductResponse::id).containsExactly(product.getId());
+        verify(categoryRepository, never()).findPublicDescendantTraversalInContext(
+                any(), any(), any(), anyInt(), anyInt());
+        verify(productRepository).findActivePublicProductsByCategoryIds(
+                eq(Set.of(selected.getId())), eq(CategoryHierarchyPolicy.maxDepth()), any());
+    }
+
+    @Test
     void getPublicProductsByCategory_returnsValidEmptyPage() {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
-        when(categoryRepository.findByIdInContext(root.getId(), CategoryScope.GLOBAL, null)).thenReturn(Optional.of(root));
-        when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.GLOBAL), isNull())).thenReturn(List.of());
+        when(categoryRepository.findLineageInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root));
+        when(categoryRepository.findPublicDescendantTraversalInContext(
+                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(traversalRow(root.getId(), false)));
         when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(1, 10)));
 
@@ -364,10 +448,12 @@ class CategoryNavigationServiceImplTest {
         storeRoot.setSellerId(sellerA);
         ProductJpaEntity sellerAProduct = product(storeRoot.getId());
         sellerAProduct.setSellerId(sellerA);
-        when(categoryRepository.findByIdInContext(storeRoot.getId(), CategoryScope.STORE, sellerA))
-                .thenReturn(Optional.of(storeRoot));
-        when(categoryRepository.findByParentIdInContext(any(), eq(CategoryScope.STORE), eq(sellerA)))
-                .thenReturn(List.of());
+        when(categoryRepository.findLineageInContext(
+                storeRoot.getId(), CategoryScope.STORE.name(), sellerA, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(storeRoot));
+        when(categoryRepository.findPublicDescendantTraversalInContext(
+                storeRoot.getId(), CategoryScope.STORE.name(), sellerA, 1, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(traversalRow(storeRoot.getId(), false)));
         when(productRepository.findActiveProductsByEligibleCategoryIdsForSeller(any(), eq(sellerA), any()))
                 .thenReturn(new PageImpl<>(List.of(sellerAProduct), PageRequest.of(0, 20), 1));
 
@@ -401,6 +487,20 @@ class CategoryNavigationServiceImplTest {
                 .displayPrice(BigDecimal.TEN)
                 .status(ProductStatus.ACTIVE)
                 .build();
+    }
+
+    private CategoryTraversalRow traversalRow(UUID categoryId, boolean cycleDetected) {
+        return new CategoryTraversalRow() {
+            @Override
+            public UUID getCategoryId() {
+                return categoryId;
+            }
+
+            @Override
+            public boolean isCycleDetected() {
+                return cycleDetected;
+            }
+        };
     }
 
 }

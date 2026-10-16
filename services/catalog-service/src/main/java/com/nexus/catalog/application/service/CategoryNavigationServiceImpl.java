@@ -9,13 +9,11 @@ import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.CategoryTraversalRow;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
 import com.nexus.common.exception.BusinessException;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -103,32 +101,21 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
      * error without returning any Category data.
      */
     private List<CategoryJpaEntity> requirePublicLineage(CategoryScope scope, UUID sellerId, UUID categoryId) {
-        List<CategoryJpaEntity> reversed = new ArrayList<>();
-        Set<UUID> visitedCategoryIds = new HashSet<>();
-        UUID currentCategoryId = categoryId;
-        int depth = 0;
-
-        while (currentCategoryId != null) {
-            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visitedCategoryIds.add(currentCategoryId)) {
-                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                        "Category hierarchy contains a cycle");
-            }
-            boolean selectedCategory = depth == 1;
-            CategoryJpaEntity current = categoryRepository.findByIdInContext(currentCategoryId, scope, sellerId)
-                    .orElseThrow(() -> new BusinessException(
-                            selectedCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND
-                                    : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                            selectedCategory ? "Category not found" : "Category hierarchy contains a missing parent"
-                    ));
-            if (!isPublicCategory(current, scope, sellerId)) {
-                throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
-            }
-            reversed.add(current);
-            currentCategoryId = current.getParentId();
+        List<CategoryJpaEntity> lineage = categoryRepository.findLineageInContext(
+                categoryId, scope.name(), sellerId, CategoryHierarchyPolicy.maxDepth());
+        if (lineage.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
         }
-
-        java.util.Collections.reverse(reversed);
-        return List.copyOf(reversed);
+        CategoryJpaEntity rootCategory = lineage.get(0);
+        CategoryJpaEntity selectedCategory = lineage.get(lineage.size() - 1);
+        if (lineage.stream().anyMatch(category -> !isPublicCategory(category, scope, sellerId))) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
+        }
+        if (!categoryId.equals(selectedCategory.getId()) || rootCategory.getParentId() != null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category hierarchy contains a cycle, missing parent, or unsupported depth");
+        }
+        return List.copyOf(lineage);
     }
 
     private boolean isPublicCategory(CategoryJpaEntity category, CategoryScope scope, UUID sellerId) {
@@ -144,48 +131,24 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
             CategoryJpaEntity selectedCategory,
             int selectedDepth
     ) {
-        Set<UUID> visitedCategoryIds = new HashSet<>();
-        Set<UUID> eligibleCategoryIds = new HashSet<>();
-        List<CategoryTraversalNode> frontier = List.of(new CategoryTraversalNode(selectedCategory.getId(), selectedDepth));
-        visitedCategoryIds.add(selectedCategory.getId());
-        eligibleCategoryIds.add(selectedCategory.getId());
-
-        while (!frontier.isEmpty()) {
-            frontier = frontier.stream()
-                    .filter(node -> node.depth() < CategoryHierarchyPolicy.maxDepth())
-                    .toList();
-            if (frontier.isEmpty()) {
-                break;
-            }
-            Map<UUID, Integer> parentDepths = frontier.stream().collect(Collectors.toMap(
-                    CategoryTraversalNode::categoryId,
-                    CategoryTraversalNode::depth
-            ));
-            List<CategoryTraversalNode> nextFrontier = new ArrayList<>();
-
-            for (CategoryJpaEntity category : categoryRepository.findByParentIdInContext(
-                    parentDepths.keySet(), scope, sellerId)) {
-                if (!visitedCategoryIds.add(category.getId())) {
-                    throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                            "Category hierarchy contains a cycle");
-                }
-                int categoryDepth = parentDepths.get(category.getParentId()) + 1;
-                if (categoryDepth > CategoryHierarchyPolicy.maxDepth()) {
-                    continue;
-                }
-                if (isPublicCategory(category, scope, sellerId)) {
-                    eligibleCategoryIds.add(category.getId());
-                    nextFrontier.add(new CategoryTraversalNode(category.getId(), categoryDepth));
-                }
-            }
-            // An INACTIVE/deleted node ends the public branch. Its descendants
-            // are intentionally never queried or added to the eligible set.
-            frontier = nextFrontier;
+        if (selectedDepth >= CategoryHierarchyPolicy.maxDepth()) {
+            return Set.of(selectedCategory.getId());
         }
-        return Set.copyOf(eligibleCategoryIds);
+        List<CategoryTraversalRow> traversal = categoryRepository.findPublicDescendantTraversalInContext(
+                selectedCategory.getId(),
+                scope.name(),
+                sellerId,
+                selectedDepth,
+                CategoryHierarchyPolicy.maxDepth()
+        );
+        if (traversal.stream().anyMatch(CategoryTraversalRow::isCycleDetected)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category hierarchy contains a cycle");
+        }
+        return traversal.stream()
+                .map(CategoryTraversalRow::getCategoryId)
+                .collect(Collectors.toUnmodifiableSet());
     }
-
-    private record CategoryTraversalNode(UUID categoryId, int depth) {}
 
     private void requireValidContext(CategoryScope scope, UUID sellerId) {
         if (scope == null) {

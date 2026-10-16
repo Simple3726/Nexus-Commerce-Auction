@@ -16,6 +16,121 @@ import org.springframework.stereotype.Repository;
 public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, UUID> {
     Optional<CategoryJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
+    /**
+     * Fetches an in-context lineage in root-to-selected order. A missing,
+     * cross-context, cyclic, or over-depth parent stops the CTE before a root
+     * is reached so the caller can reject the hierarchy without exposing it.
+     */
+    @Query(value = """
+            WITH RECURSIVE category_lineage (
+                id, parent_id, name, level, status, created_at, updated_at,
+                deleted_at, created_by, updated_by, scope, seller_id, path, traversal_depth
+            ) AS (
+                SELECT c.id,
+                       c.parent_id,
+                       c.name,
+                       c.level,
+                       c.status,
+                       c.created_at,
+                       c.updated_at,
+                       c.deleted_at,
+                       c.created_by,
+                       c.updated_by,
+                       c.scope,
+                       c.seller_id,
+                       ARRAY[c.id]::uuid[],
+                       1
+                FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                UNION ALL
+                SELECT parent.id,
+                       parent.parent_id,
+                       parent.name,
+                       parent.level,
+                       parent.status,
+                       parent.created_at,
+                       parent.updated_at,
+                       parent.deleted_at,
+                       parent.created_by,
+                       parent.updated_by,
+                       parent.scope,
+                       parent.seller_id,
+                       lineage.path || parent.id,
+                       lineage.traversal_depth + 1
+                FROM category_lineage lineage
+                JOIN catalog_svc.categories parent ON parent.id = lineage.parent_id
+                    AND parent.scope = CAST(:scope AS varchar)
+                    AND parent.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                WHERE lineage.parent_id IS NOT NULL
+                  AND lineage.traversal_depth < :maxDepth
+                  AND NOT parent.id = ANY(lineage.path)
+            )
+            SELECT id,
+                   parent_id,
+                   name,
+                   level,
+                   status,
+                   created_at,
+                   updated_at,
+                   deleted_at,
+                   created_by,
+                   updated_by,
+                   scope,
+                   seller_id
+            FROM category_lineage
+            ORDER BY traversal_depth DESC
+            """, nativeQuery = true)
+    List<CategoryJpaEntity> findLineageInContext(
+            @Param("categoryId") UUID categoryId,
+            @Param("scope") String scope,
+            @Param("sellerId") UUID sellerId,
+            @Param("maxDepth") int maxDepth
+    );
+
+    /**
+     * Traverses only the public subtree rooted at the selected Category. The
+     * CTE returns a cycle marker rather than silently accepting malformed data.
+     */
+    @Query(value = """
+            WITH RECURSIVE category_descendants (category_id, absolute_depth, path, cycle_detected) AS (
+                SELECT c.id,
+                       CAST(:selectedDepth AS integer),
+                       ARRAY[c.id]::uuid[],
+                       FALSE
+                FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                  AND UPPER(c.status) = 'ACTIVE'
+                  AND c.deleted_at IS NULL
+                UNION ALL
+                SELECT child.id,
+                       descendants.absolute_depth + 1,
+                       descendants.path || child.id,
+                       child.id = ANY(descendants.path)
+                FROM category_descendants descendants
+                JOIN catalog_svc.categories child ON child.parent_id = descendants.category_id
+                    AND child.scope = CAST(:scope AS varchar)
+                    AND child.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                    AND UPPER(child.status) = 'ACTIVE'
+                    AND child.deleted_at IS NULL
+                WHERE descendants.absolute_depth < :maxDepth
+                  AND NOT descendants.cycle_detected
+            )
+            SELECT category_id AS "categoryId",
+                   cycle_detected AS "cycleDetected"
+            FROM category_descendants
+            """, nativeQuery = true)
+    List<CategoryTraversalRow> findPublicDescendantTraversalInContext(
+            @Param("categoryId") UUID categoryId,
+            @Param("scope") String scope,
+            @Param("sellerId") UUID sellerId,
+            @Param("selectedDepth") int selectedDepth,
+            @Param("maxDepth") int maxDepth
+    );
+
     @Query("""
             SELECT c FROM CategoryJpaEntity c
             WHERE c.parentId IS NULL
