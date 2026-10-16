@@ -1,6 +1,7 @@
 package com.nexus.catalog.infrastructure.persistence;
 
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -42,7 +43,7 @@ public class ProductJpaEntity {
 
     @Column(nullable = false, length = 3)
     @Builder.Default
-    private String currency = "VND";
+    private String currency = ProductCurrencyPolicy.defaultCurrency();
 
     @Column(name = "is_auction_enabled", nullable = false)
     @Builder.Default

@@ -5,6 +5,7 @@ import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.*;
@@ -156,6 +157,9 @@ public class ProductServiceImpl implements ProductService {
         log.info("Creating new product with name: {}, categoryId: {}, targetSellerId: {}, actorId: {}",
                 request.name(), request.categoryId(), verifiedTargetSellerId, authenticatedActorId);
 
+        String currency = requireVndCurrency(request.currency() == null
+                ? ProductCurrencyPolicy.defaultCurrency()
+                : request.currency());
         Set<UUID> categoryIds = resolveCreateCategoryIds(request);
         categoryIds.forEach(categoryId -> validateEligibleCategoryForProduct(categoryId, verifiedTargetSellerId));
 
@@ -167,7 +171,7 @@ public class ProductServiceImpl implements ProductService {
                 .description(request.description())
                 .condition(request.condition())
                 .displayPrice(request.displayPrice())
-                .currency(request.currency() != null ? request.currency() : "VND")
+                .currency(currency)
                 .isAuctionEnabled(Boolean.TRUE.equals(request.isAuctionEnabled()))
                 .status(ProductStatus.DRAFT)
                 .build();
@@ -218,6 +222,9 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
         }
 
+        String currency = requireVndCurrency(request.currency() == null
+                ? entity.getCurrency()
+                : request.currency());
         updateMemberships(entity, authenticatedActorId, request);
         if (request.name() != null) {
             entity.setName(request.name());
@@ -232,7 +239,7 @@ public class ProductServiceImpl implements ProductService {
             entity.setDisplayPrice(request.displayPrice());
         }
         if (request.currency() != null) {
-            entity.setCurrency(request.currency());
+            entity.setCurrency(currency);
         }
         if (request.isAuctionEnabled() != null) {
             entity.setAuctionEnabled(request.isAuctionEnabled());
@@ -290,6 +297,14 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(CatalogErrorCode.UNAUTHENTICATED_PRODUCT_ACCESS);
         }
         return actorId;
+    }
+
+    private String requireVndCurrency(String currency) {
+        if (!ProductCurrencyPolicy.isSupported(currency)) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "currency must be " + ProductCurrencyPolicy.VND);
+        }
+        return currency;
     }
 
     private UUID requireTargetSeller(UUID targetSellerId) {

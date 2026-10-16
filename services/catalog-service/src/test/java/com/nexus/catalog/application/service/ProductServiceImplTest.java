@@ -8,6 +8,7 @@ import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
@@ -46,6 +47,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -265,6 +267,38 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void createProduct_defaultsAnOmittedOptionalCurrencyToVnd() {
+        ProductJpaEntity product = product();
+        CategoryJpaEntity category = activeCategory(product.getCategoryId(), null);
+        when(categoryRepository.findById(product.getCategoryId())).thenReturn(Optional.of(category));
+        when(productRepository.save(any(ProductJpaEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        productService.createProduct(product.getSellerId(), product.getSellerId(), new CreateProductRequest(
+                product.getCategoryId(), product.getSellerId(), "VND product", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), null, false
+        ));
+
+        ArgumentCaptor<ProductJpaEntity> productCaptor = ArgumentCaptor.forClass(ProductJpaEntity.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertThat(productCaptor.getValue().getCurrency()).isEqualTo(ProductCurrencyPolicy.VND);
+    }
+
+    @Test
+    void createProduct_rejectsUnsupportedCurrencyBeforeAnyPersistenceOrMembershipValidation() {
+        ProductJpaEntity product = product();
+
+        assertThatThrownBy(() -> productService.createProduct(product.getSellerId(), product.getSellerId(),
+                new CreateProductRequest(
+                        product.getCategoryId(), product.getSellerId(), "Unsupported currency", "Description",
+                        ProductCondition.NEW, new BigDecimal("100000"), "USD", false
+                )))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+        verifyNoInteractions(categoryRepository, productRepository, membershipRepository, outboxPublisher);
+    }
+
+    @Test
     void createProduct_persistsVerifiedTargetSellerAndActorAuditFields() {
         ProductJpaEntity product = product();
         UUID adminActorId = UUID.randomUUID();
@@ -409,6 +443,50 @@ class ProductServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_acceptsTheCanonicalVndCurrency() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null,
+                        ProductCurrencyPolicy.VND, null, null));
+
+        assertThat(response.currency()).isEqualTo(ProductCurrencyPolicy.VND);
+        assertThat(product.getCurrency()).isEqualTo(ProductCurrencyPolicy.VND);
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void updateProduct_rejectsUnsupportedCurrencyBeforeMembershipCommandsOrPersistence() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, "EUR", null, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+        verifyNoInteractions(membershipRepository, outboxPublisher);
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_rejectsLegacyNonVndCurrencyEvenWhenTheRequestOmitsCurrency() {
+        ProductJpaEntity product = product();
+        product.setCurrency("USD");
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, "Renamed product", null, null, null, null, null, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+        verifyNoInteractions(membershipRepository, outboxPublisher);
         verify(productRepository, never()).save(any());
     }
 
@@ -590,7 +668,7 @@ class ProductServiceImplTest {
                 .description("Original description")
                 .condition(ProductCondition.NEW)
                 .displayPrice(new BigDecimal("125000"))
-                .currency("VND")
+                .currency(ProductCurrencyPolicy.VND)
                 .isAuctionEnabled(false)
                 .status(ProductStatus.DRAFT)
                 .build();
