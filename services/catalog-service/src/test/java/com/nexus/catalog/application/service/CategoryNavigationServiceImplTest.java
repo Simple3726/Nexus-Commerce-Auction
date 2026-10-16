@@ -275,7 +275,7 @@ class CategoryNavigationServiceImplTest {
     }
 
     @Test
-    void getPublicProductsByCategory_usesOneRecursiveLineageAndDescendantLookup() {
+    void getPublicProductsByCategory_usesLineageValidationAndOneTargetedProductQueryForGlobalScope() {
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
         CategoryJpaEntity child = category(UUID.randomUUID(), root.getId(), "Headphones", "ACTIVE");
         CategoryJpaEntity grandchild = category(UUID.randomUUID(), child.getId(), "Bluetooth", "ACTIVE");
@@ -291,14 +291,8 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findLineageInContext(
                 root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(root));
-        when(categoryRepository.findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
-                .thenReturn(List.of(
-                        traversalRow(root.getId(), false),
-                        traversalRow(child.getId(), false),
-                        traversalRow(grandchild.getId(), false)
-                ));
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any())).thenReturn(products);
+        when(productRepository.findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any())).thenReturn(products);
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
                 CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 2));
 
@@ -312,18 +306,20 @@ class CategoryNavigationServiceImplTest {
         assertThat(childProduct.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(multiCategoryProduct.getStatus()).isEqualTo(ProductStatus.ACTIVE);
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Set<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(Set.class);
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(productRepository).findActivePublicProductsByCategoryIds(
-                categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), pageableCaptor.capture());
+        verify(productRepository).findActivePublicProductsBySelectedCategory(
+                eq(root.getId()),
+                eq(CategoryScope.GLOBAL.name()),
+                isNull(),
+                eq(1),
+                eq(CategoryHierarchyPolicy.maxDepth()),
+                pageableCaptor.capture());
         verify(categoryRepository).findLineageInContext(
                 root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth());
-        verify(categoryRepository).findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth());
         verify(categoryRepository, never()).findByIdInContext(any(), any(), any());
         verify(categoryRepository, never()).findByParentIdInContext(any(), any(), any());
-        assertThat(categoryIdsCaptor.getValue()).containsExactlyInAnyOrder(root.getId(), child.getId(), grandchild.getId());
+        verify(categoryRepository, never()).findPublicDescendantTraversalInContext(
+                any(), any(), any(), anyInt(), anyInt());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(2);
         assertThat(pageableCaptor.getValue().getSort().isUnsorted()).isTrue();
@@ -337,23 +333,23 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findLineageInContext(
                 root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(root));
-        when(categoryRepository.findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
-                .thenReturn(List.of(traversalRow(root.getId(), false)));
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
+        when(productRepository.findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(0, 20)));
 
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
                 CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 20));
 
         assertThat(response).isEmpty();
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Set<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(Set.class);
-        verify(productRepository).findActivePublicProductsByCategoryIds(
-                categoryIdsCaptor.capture(), eq(CategoryHierarchyPolicy.maxDepth()), any());
-        assertThat(categoryIdsCaptor.getValue()).containsExactly(root.getId());
-        verify(categoryRepository).findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth());
+        verify(productRepository).findActivePublicProductsBySelectedCategory(
+                eq(root.getId()),
+                eq(CategoryScope.GLOBAL.name()),
+                isNull(),
+                eq(1),
+                eq(CategoryHierarchyPolicy.maxDepth()),
+                any());
+        verify(categoryRepository, never()).findPublicDescendantTraversalInContext(
+                any(), any(), any(), anyInt(), anyInt());
         assertThat(inactiveChild.getStatus()).isEqualTo("INACTIVE");
         assertThat(activeGrandchild.getStatus()).isEqualTo("ACTIVE");
     }
@@ -372,30 +368,36 @@ class CategoryNavigationServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
-        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any());
         assertThat(activeParent.getStatus()).isEqualTo("ACTIVE");
         assertThat(activeChild.getStatus()).isEqualTo("ACTIVE");
     }
 
     @Test
-    void getPublicProductsByCategory_rejectsACycleReportedByTheRecursiveDescendantTraversal() {
+    void getPublicProductsByStoreCategory_rejectsACycleReportedByTheRecursiveDescendantTraversal() {
+        UUID sellerId = UUID.randomUUID();
         CategoryJpaEntity root = category(UUID.randomUUID(), null, "Electronics", "ACTIVE");
+        root.setScope(CategoryScope.STORE);
+        root.setSellerId(sellerId);
         when(categoryRepository.findLineageInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                root.getId(), CategoryScope.STORE.name(), sellerId, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(root));
         when(categoryRepository.findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
+                root.getId(), CategoryScope.STORE.name(), sellerId, 1, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(
                         traversalRow(root.getId(), false),
                         traversalRow(root.getId(), true)
                 ));
 
         assertThatThrownBy(() -> navigationService.getPublicProductsByCategory(
-                CategoryScope.GLOBAL, null, root.getId(), PageRequest.of(0, 20)))
+                CategoryScope.STORE, sellerId, root.getId(), PageRequest.of(0, 20)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
-        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
+        verify(productRepository, never()).findActiveProductsByEligibleCategoryIdsForSeller(any(), any(), any());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any());
     }
 
     @Test
@@ -408,7 +410,8 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findLineageInContext(
                 selected.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(root, parent, selected));
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
+        when(productRepository.findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any()))
                 .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 20), 1));
 
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
@@ -417,8 +420,13 @@ class CategoryNavigationServiceImplTest {
         assertThat(response.getContent()).extracting(CategoryProductResponse::id).containsExactly(product.getId());
         verify(categoryRepository, never()).findPublicDescendantTraversalInContext(
                 any(), any(), any(), anyInt(), anyInt());
-        verify(productRepository).findActivePublicProductsByCategoryIds(
-                eq(Set.of(selected.getId())), eq(CategoryHierarchyPolicy.maxDepth()), any());
+        verify(productRepository).findActivePublicProductsBySelectedCategory(
+                eq(selected.getId()),
+                eq(CategoryScope.GLOBAL.name()),
+                isNull(),
+                eq(CategoryHierarchyPolicy.maxDepth()),
+                eq(CategoryHierarchyPolicy.maxDepth()),
+                any());
     }
 
     @Test
@@ -427,10 +435,8 @@ class CategoryNavigationServiceImplTest {
         when(categoryRepository.findLineageInContext(
                 root.getId(), CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
                 .thenReturn(List.of(root));
-        when(categoryRepository.findPublicDescendantTraversalInContext(
-                root.getId(), CategoryScope.GLOBAL.name(), null, 1, CategoryHierarchyPolicy.maxDepth()))
-                .thenReturn(List.of(traversalRow(root.getId(), false)));
-        when(productRepository.findActivePublicProductsByCategoryIds(any(), anyInt(), any()))
+        when(productRepository.findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any()))
                 .thenReturn(Page.empty(PageRequest.of(1, 10)));
 
         Page<CategoryProductResponse> response = navigationService.getPublicProductsByCategory(
@@ -438,6 +444,8 @@ class CategoryNavigationServiceImplTest {
 
         assertThat(response).isEmpty();
         assertThat(response.getTotalElements()).isZero();
+        verify(categoryRepository, never()).findPublicDescendantTraversalInContext(
+                any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
@@ -463,7 +471,8 @@ class CategoryNavigationServiceImplTest {
         assertThat(response.getContent()).extracting(CategoryProductResponse::id).containsExactly(sellerAProduct.getId());
         verify(productRepository).findActiveProductsByEligibleCategoryIdsForSeller(
                 eq(Set.of(storeRoot.getId())), eq(sellerA), any());
-        verify(productRepository, never()).findActivePublicProductsByCategoryIds(any(), anyInt(), any());
+        verify(productRepository, never()).findActivePublicProductsBySelectedCategory(
+                any(), any(), any(), anyInt(), anyInt(), any());
     }
 
     private CategoryJpaEntity category(UUID id, UUID parentId, String name, String status) {

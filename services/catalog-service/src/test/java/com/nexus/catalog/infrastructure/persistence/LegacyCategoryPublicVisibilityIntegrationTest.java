@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -39,10 +40,25 @@ class LegacyCategoryPublicVisibilityIntegrationTest {
     @Autowired
     private CategoryJpaRepository categoryRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void v4DoesNotExposeProductsWhoseOnlyCategoriesAreLegacyUnclassified() {
+        java.util.UUID legacyCategoryId = jdbcTemplate.queryForObject(
+                "SELECT id FROM catalog_svc.categories WHERE scope IS NULL ORDER BY id LIMIT 1",
+                java.util.UUID.class
+        );
+
         assertThat(productRepository.findActivePublicProducts(
                 CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20))).isEmpty();
+        assertThat(productRepository.findActivePublicProductsBySelectedCategory(
+                legacyCategoryId,
+                CategoryScope.GLOBAL.name(),
+                null,
+                1,
+                CategoryHierarchyPolicy.maxDepth(),
+                PageRequest.of(0, 20))).isEmpty();
         assertThat(categoryRepository.findPublicRootsInContext(
                 CategoryScope.GLOBAL, null, PageRequest.of(0, 20))).isEmpty();
     }

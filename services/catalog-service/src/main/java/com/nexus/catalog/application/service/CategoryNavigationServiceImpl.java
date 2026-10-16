@@ -85,13 +85,22 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
         requireValidContext(scope, sellerId);
         List<CategoryJpaEntity> selectedLineage = requirePublicLineage(scope, sellerId, categoryId);
         CategoryJpaEntity selectedCategory = selectedLineage.get(selectedLineage.size() - 1);
-        Set<UUID> eligibleCategoryIds = findEligibleDescendantIds(
-                scope, sellerId, selectedCategory, selectedLineage.size());
-        Page<ProductJpaEntity> products = scope == CategoryScope.STORE
-                ? productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
-                        eligibleCategoryIds, sellerId, productPageable(pageable))
-                : productRepository.findActivePublicProductsByCategoryIds(
-                        eligibleCategoryIds, CategoryHierarchyPolicy.maxDepth(), productPageable(pageable));
+        Page<ProductJpaEntity> products;
+        if (scope == CategoryScope.STORE) {
+            Set<UUID> eligibleCategoryIds = findEligibleDescendantIds(
+                    scope, sellerId, selectedCategory, selectedLineage.size());
+            products = productRepository.findActiveProductsByEligibleCategoryIdsForSeller(
+                    eligibleCategoryIds, sellerId, productPageable(pageable));
+        } else {
+            products = productRepository.findActivePublicProductsBySelectedCategory(
+                    selectedCategory.getId(),
+                    scope.name(),
+                    sellerId,
+                    selectedLineage.size(),
+                    CategoryHierarchyPolicy.maxDepth(),
+                    productPageable(pageable)
+            );
+        }
         return products.map(CategoryProductResponse::fromEntity);
     }
 

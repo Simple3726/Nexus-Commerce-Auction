@@ -132,35 +132,53 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     @Test
-    void selectedCategoryQueryIncludesEligibleDirectAndDescendantLinksWithoutDuplicates() {
+    void selectedCategoryQueryIncludesParentAndLeafLinksWithoutDuplicatesAndSupportsLeafSelection() {
         UUID root = insertCategory(null, "Root", 1, "ACTIVE", null);
         UUID child = insertCategory(root, "Child", 2, "ACTIVE", null);
+        UUID leaf = insertCategory(child, "Leaf", 3, "ACTIVE", null);
 
         UUID directProduct = insertProduct(root, "Direct", Instant.parse("2026-10-10T10:00:00Z"));
         addMembership(directProduct, root);
-        UUID childProduct = insertProduct(child, "Child product", Instant.parse("2026-10-10T11:00:00Z"));
-        addMembership(childProduct, child);
-        UUID parentAndChildProduct = insertProduct(root, "Both", Instant.parse("2026-10-10T12:00:00Z"));
-        addMembership(parentAndChildProduct, root);
-        addMembership(parentAndChildProduct, child);
+        UUID leafProduct = insertProduct(leaf, "Leaf product", Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(leafProduct, leaf);
+        UUID parentAndLeafProduct = insertProduct(root, "Both", Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(parentAndLeafProduct, root);
+        addMembership(parentAndLeafProduct, leaf);
 
-        Page<ProductJpaEntity> result = productRepository.findActivePublicProductsByCategoryIds(
-                java.util.Set.of(root, child),
+        Page<ProductJpaEntity> result = productRepository.findActivePublicProductsBySelectedCategory(
+                root,
+                CategoryScope.GLOBAL.name(),
+                null,
+                1,
                 CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 2)
         );
-        Page<ProductJpaEntity> nextPage = productRepository.findActivePublicProductsByCategoryIds(
-                java.util.Set.of(root, child),
+        Page<ProductJpaEntity> nextPage = productRepository.findActivePublicProductsBySelectedCategory(
+                root,
+                CategoryScope.GLOBAL.name(),
+                null,
+                1,
                 CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(1, 2)
+        );
+        Page<ProductJpaEntity> leafResult = productRepository.findActivePublicProductsBySelectedCategory(
+                leaf,
+                CategoryScope.GLOBAL.name(),
+                null,
+                CategoryHierarchyPolicy.maxDepth(),
+                CategoryHierarchyPolicy.maxDepth(),
+                PageRequest.of(0, 10)
         );
 
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getContent()).extracting(ProductJpaEntity::getId)
-                .containsExactly(parentAndChildProduct, childProduct);
+                .containsExactly(parentAndLeafProduct, leafProduct);
         assertThat(nextPage.getTotalElements()).isEqualTo(3);
         assertThat(nextPage.getContent()).extracting(ProductJpaEntity::getId)
                 .containsExactly(directProduct);
+        assertThat(leafResult.getTotalElements()).isEqualTo(2);
+        assertThat(leafResult.getContent()).extracting(ProductJpaEntity::getId)
+                .containsExactly(parentAndLeafProduct, leafProduct);
     }
 
     @Test
@@ -175,13 +193,19 @@ class ProductPublicVisibilityIntegrationTest {
         insertProduct(higherId, root, "Higher id", createdAt);
         addMembership(higherId, root);
 
-        Page<ProductJpaEntity> firstPage = productRepository.findActivePublicProductsByCategoryIds(
-                java.util.Set.of(root),
+        Page<ProductJpaEntity> firstPage = productRepository.findActivePublicProductsBySelectedCategory(
+                root,
+                CategoryScope.GLOBAL.name(),
+                null,
+                1,
                 CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 1)
         );
-        Page<ProductJpaEntity> secondPage = productRepository.findActivePublicProductsByCategoryIds(
-                java.util.Set.of(root),
+        Page<ProductJpaEntity> secondPage = productRepository.findActivePublicProductsBySelectedCategory(
+                root,
+                CategoryScope.GLOBAL.name(),
+                null,
+                1,
                 CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(1, 1)
         );
@@ -190,6 +214,34 @@ class ProductPublicVisibilityIntegrationTest {
         assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(lowerId);
         assertThat(secondPage.getTotalElements()).isEqualTo(2);
         assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(higherId);
+    }
+
+    @Test
+    void selectedCategoryQueryHidesProductsBelowInactiveOrSoftDeletedAncestors() {
+        UUID inactiveRoot = insertCategory(null, "Inactive root", 1, "INACTIVE", null);
+        UUID childBelowInactiveRoot = insertCategory(inactiveRoot, "Hidden child", 2, "ACTIVE", null);
+        UUID deletedRoot = insertCategory(
+                null, "Deleted root", 1, "ACTIVE", Instant.parse("2026-10-10T09:00:00Z"));
+        UUID childBelowDeletedRoot = insertCategory(deletedRoot, "Deleted hidden child", 2, "ACTIVE", null);
+        addMembership(insertProduct(childBelowInactiveRoot, "Inactive ancestor product",
+                Instant.parse("2026-10-10T10:00:00Z")), childBelowInactiveRoot);
+        addMembership(insertProduct(childBelowDeletedRoot, "Deleted ancestor product",
+                Instant.parse("2026-10-10T11:00:00Z")), childBelowDeletedRoot);
+
+        assertThat(productRepository.findActivePublicProductsBySelectedCategory(
+                childBelowInactiveRoot,
+                CategoryScope.GLOBAL.name(),
+                null,
+                2,
+                CategoryHierarchyPolicy.maxDepth(),
+                PageRequest.of(0, 20))).isEmpty();
+        assertThat(productRepository.findActivePublicProductsBySelectedCategory(
+                childBelowDeletedRoot,
+                CategoryScope.GLOBAL.name(),
+                null,
+                2,
+                CategoryHierarchyPolicy.maxDepth(),
+                PageRequest.of(0, 20))).isEmpty();
     }
 
     @Test

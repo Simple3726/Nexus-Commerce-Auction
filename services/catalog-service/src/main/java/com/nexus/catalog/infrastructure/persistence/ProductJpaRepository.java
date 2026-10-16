@@ -107,94 +107,175 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
             """, nativeQuery = true)
     Page<ProductJpaEntity> findActivePublicProducts(@Param("maxDepth") int maxDepth, Pageable pageable);
 
+    /**
+     * Public listing for one selected Category. The lineage check starts at the
+     * requested Category rather than creating a recursive lineage for every
+     * Marketplace Category. After the selected lineage reaches a public root,
+     * the second CTE visits only its public, same-context subtree.
+     */
     @Query(value = """
-            WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
-                SELECT c.id,
-                       c.parent_id,
-                       c.status = 'ACTIVE' AND c.deleted_at IS NULL AND c.scope IS NOT NULL,
+            WITH RECURSIVE selected_lineage (parent_id, path_public, path, has_cycle, traversal_depth) AS (
+                SELECT c.parent_id,
+                       c.status = 'ACTIVE'
+                           AND c.deleted_at IS NULL,
                        ARRAY[c.id]::uuid[],
-                       FALSE
+                       FALSE,
+                       1
                 FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
                 UNION ALL
-                SELECT lineage.category_id,
-                       parent.parent_id,
+                SELECT parent.parent_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
-                           AND parent.deleted_at IS NULL
-                           AND parent.scope IS NOT NULL,
+                           AND parent.deleted_at IS NULL,
                        lineage.path || parent.id,
-                       parent.id = ANY(lineage.path)
-                FROM category_lineage lineage
+                       parent.id = ANY(lineage.path),
+                       lineage.traversal_depth + 1
+                FROM selected_lineage lineage
                 JOIN catalog_svc.categories parent ON parent.id = lineage.parent_id
+                    AND parent.scope = CAST(:scope AS varchar)
+                    AND parent.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < :maxDepth
+                  AND lineage.traversal_depth < :maxDepth
             ),
-            eligible_categories AS (
-                SELECT DISTINCT category_id
-                FROM category_lineage
+            valid_selected_category AS (
+                SELECT 1
+                FROM selected_lineage
                 WHERE parent_id IS NULL
                   AND path_public
                   AND NOT has_cycle
+            ),
+            category_descendants (category_id, absolute_depth, path, has_cycle) AS (
+                SELECT c.id,
+                       CAST(:selectedDepth AS integer),
+                       ARRAY[c.id]::uuid[],
+                       FALSE
+                FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                  AND c.status = 'ACTIVE'
+                  AND c.deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM valid_selected_category)
+                UNION ALL
+                SELECT child.id,
+                       descendants.absolute_depth + 1,
+                       descendants.path || child.id,
+                       child.id = ANY(descendants.path)
+                FROM category_descendants descendants
+                JOIN catalog_svc.categories child ON child.parent_id = descendants.category_id
+                    AND child.scope = CAST(:scope AS varchar)
+                    AND child.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                    AND child.status = 'ACTIVE'
+                    AND child.deleted_at IS NULL
+                WHERE descendants.absolute_depth < :maxDepth
+                  AND NOT descendants.has_cycle
+            ),
+            eligible_categories AS (
+                SELECT DISTINCT category_id
+                FROM category_descendants
+                WHERE NOT has_cycle
             )
             SELECT DISTINCT p.*
             FROM catalog_svc.products p
             WHERE p.status = 'ACTIVE'
               AND p.deleted_at IS NULL
+              AND (CAST(:scope AS varchar) = 'GLOBAL' OR p.seller_id = CAST(:sellerId AS uuid))
               AND EXISTS (
                   SELECT 1
                   FROM catalog_svc.product_category_memberships pcm
                   JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
                   WHERE pcm.product_id = p.id
-                    AND pcm.category_id IN (:categoryIds)
               )
             ORDER BY p.created_at DESC, p.id ASC
             """, countQuery = """
-            WITH RECURSIVE category_lineage (category_id, parent_id, path_public, path, has_cycle) AS (
-                SELECT c.id,
-                       c.parent_id,
-                       c.status = 'ACTIVE' AND c.deleted_at IS NULL AND c.scope IS NOT NULL,
+            WITH RECURSIVE selected_lineage (parent_id, path_public, path, has_cycle, traversal_depth) AS (
+                SELECT c.parent_id,
+                       c.status = 'ACTIVE'
+                           AND c.deleted_at IS NULL,
                        ARRAY[c.id]::uuid[],
-                       FALSE
+                       FALSE,
+                       1
                 FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
                 UNION ALL
-                SELECT lineage.category_id,
-                       parent.parent_id,
+                SELECT parent.parent_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
-                           AND parent.deleted_at IS NULL
-                           AND parent.scope IS NOT NULL,
+                           AND parent.deleted_at IS NULL,
                        lineage.path || parent.id,
-                       parent.id = ANY(lineage.path)
-                FROM category_lineage lineage
+                       parent.id = ANY(lineage.path),
+                       lineage.traversal_depth + 1
+                FROM selected_lineage lineage
                 JOIN catalog_svc.categories parent ON parent.id = lineage.parent_id
+                    AND parent.scope = CAST(:scope AS varchar)
+                    AND parent.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < :maxDepth
+                  AND lineage.traversal_depth < :maxDepth
             ),
-            eligible_categories AS (
-                SELECT DISTINCT category_id
-                FROM category_lineage
+            valid_selected_category AS (
+                SELECT 1
+                FROM selected_lineage
                 WHERE parent_id IS NULL
                   AND path_public
                   AND NOT has_cycle
+            ),
+            category_descendants (category_id, absolute_depth, path, has_cycle) AS (
+                SELECT c.id,
+                       CAST(:selectedDepth AS integer),
+                       ARRAY[c.id]::uuid[],
+                       FALSE
+                FROM catalog_svc.categories c
+                WHERE c.id = :categoryId
+                  AND c.scope = CAST(:scope AS varchar)
+                  AND c.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                  AND c.status = 'ACTIVE'
+                  AND c.deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM valid_selected_category)
+                UNION ALL
+                SELECT child.id,
+                       descendants.absolute_depth + 1,
+                       descendants.path || child.id,
+                       child.id = ANY(descendants.path)
+                FROM category_descendants descendants
+                JOIN catalog_svc.categories child ON child.parent_id = descendants.category_id
+                    AND child.scope = CAST(:scope AS varchar)
+                    AND child.seller_id IS NOT DISTINCT FROM CAST(:sellerId AS uuid)
+                    AND child.status = 'ACTIVE'
+                    AND child.deleted_at IS NULL
+                WHERE descendants.absolute_depth < :maxDepth
+                  AND NOT descendants.has_cycle
+            ),
+            eligible_categories AS (
+                SELECT DISTINCT category_id
+                FROM category_descendants
+                WHERE NOT has_cycle
             )
             SELECT COUNT(DISTINCT p.id)
             FROM catalog_svc.products p
             WHERE p.status = 'ACTIVE'
               AND p.deleted_at IS NULL
+              AND (CAST(:scope AS varchar) = 'GLOBAL' OR p.seller_id = CAST(:sellerId AS uuid))
               AND EXISTS (
                   SELECT 1
                   FROM catalog_svc.product_category_memberships pcm
                   JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
                   WHERE pcm.product_id = p.id
-                    AND pcm.category_id IN (:categoryIds)
               )
             """, nativeQuery = true)
-    Page<ProductJpaEntity> findActivePublicProductsByCategoryIds(
-            @Param("categoryIds") Set<UUID> categoryIds,
+    Page<ProductJpaEntity> findActivePublicProductsBySelectedCategory(
+            @Param("categoryId") UUID categoryId,
+            @Param("scope") String scope,
+            @Param("sellerId") UUID sellerId,
+            @Param("selectedDepth") int selectedDepth,
             @Param("maxDepth") int maxDepth,
             Pageable pageable
     );
