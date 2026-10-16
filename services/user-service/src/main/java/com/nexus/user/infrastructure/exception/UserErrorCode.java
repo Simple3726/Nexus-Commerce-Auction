@@ -4,14 +4,170 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Error codes của user-service. Convention: USR_XXX
+ * Mã lỗi nghiệp vụ của user-service.
+ * Convention: USR_XXX – mỗi entry map đến một HTTP status và message mặc định.
+ * Được dùng kết hợp với BusinessException → GlobalExceptionHandler để trả về ApiResponse chuẩn.
  */
 public enum UserErrorCode implements ErrorCode {
 
-    // TODO: define error codes
-    ;
+    USR_EMAIL_ALREADY_EXISTS(
+            "USR_EMAIL_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Email is already registered"
+    ),
 
-    @Override public String     code()           { return null; }
-    @Override public HttpStatus status()         { return null; }
-    @Override public String     defaultMessage() { return null; }
+    USR_PHONE_ALREADY_EXISTS(
+            "USR_PHONE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Phone number is already registered"
+    ),
+
+    USR_INVALID_CREDENTIALS(
+            "USR_INVALID_CREDENTIALS",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid email/phone or password"
+    ),
+
+    USR_ACCOUNT_INACTIVE(
+            "USR_ACCOUNT_INACTIVE",
+            HttpStatus.FORBIDDEN,
+            "Account has been disabled"
+    ),
+
+    USR_ACCOUNT_LOCKED(
+            "USR_ACCOUNT_LOCKED",
+            HttpStatus.LOCKED,                    // HTTP 423
+            "Account temporarily locked due to too many failed login attempts. Please try again in 15 minutes."
+    ),
+
+    USR_INVALID_REFRESH_TOKEN(
+            "USR_INVALID_REFRESH_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Refresh token is invalid or expired"
+    ),
+
+    USR_USER_NOT_FOUND(
+            "USR_USER_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "User not found"
+    ),
+
+    USR_USER_ALREADY_DELETED(
+            "USR_USER_ALREADY_DELETED",
+            HttpStatus.BAD_REQUEST,
+            "User account has already been deleted"
+    ),
+
+    USR_CANNOT_DELETE_SELF(
+            "USR_CANNOT_DELETE_SELF",
+            HttpStatus.BAD_REQUEST,
+            "Administrators cannot delete their own account"
+    ),
+
+    USR_CANNOT_REMOVE_LAST_ADMIN(
+            "USR_CANNOT_REMOVE_LAST_ADMIN",
+            HttpStatus.CONFLICT,
+            "Cannot remove or demote the last remaining Administrator"
+    ),
+
+    USR_ROLE_NOT_FOUND(
+            "USR_ROLE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Role not found"
+    ),
+
+    USR_ROLE_ALREADY_EXISTS(
+            "USR_ROLE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Role code already exists"
+    ),
+
+    USR_CANNOT_RATE_SELF(
+            "USR_CANNOT_RATE_SELF",
+            HttpStatus.BAD_REQUEST,
+            "Cannot rate your own account"
+    ),
+
+    USR_TRANSACTION_ALREADY_RATED(
+            "USR_TRANSACTION_ALREADY_RATED",
+            HttpStatus.CONFLICT,
+            "This transaction has already been rated"
+    ),
+
+    USR_CANNOT_ADJUST_OWN_REPUTATION(
+            "USR_CANNOT_ADJUST_OWN_REPUTATION",
+            HttpStatus.BAD_REQUEST,
+            "Administrators cannot adjust their own reputation"
+    ),
+
+    USR_INVALID_RATING_SCORE(
+            "USR_INVALID_RATING_SCORE",
+            HttpStatus.BAD_REQUEST,
+            "Invalid rating score (must be between 1 and 5)"
+    ),
+
+    USR_RESET_CODE_INVALID(
+            "USR_RESET_CODE_INVALID",
+            HttpStatus.BAD_REQUEST,
+            "Invalid verification code"
+    ),
+
+    USR_RESET_CODE_EXPIRED(
+            "USR_RESET_CODE_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Verification code has expired. Please request a new one"
+    ),
+
+    USR_CURRENT_PASSWORD_INCORRECT(
+            "USR_CURRENT_PASSWORD_INCORRECT",
+            HttpStatus.BAD_REQUEST,
+            "Current password is incorrect"
+    ),
+
+    USR_PASSWORD_SAME_AS_OLD(
+            "USR_PASSWORD_SAME_AS_OLD",
+            HttpStatus.BAD_REQUEST,
+            "New password must not be identical to current password"
+    ),
+
+    USR_CONFIRM_PASSWORD_MISMATCH(
+            "USR_CONFIRM_PASSWORD_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "Password confirmation does not match"
+    ),
+
+    USR_INVALID_OAUTH2_TOKEN(
+            "USR_INVALID_OAUTH2_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or expired social authentication token"
+    ),
+
+    USR_UNSUPPORTED_OAUTH2_PROVIDER(
+            "USR_UNSUPPORTED_OAUTH2_PROVIDER",
+            HttpStatus.BAD_REQUEST,
+            "Unsupported OAuth2 provider"
+    ),
+
+    USR_OAUTH2_EMAIL_NOT_VERIFIED(
+            "USR_OAUTH2_EMAIL_NOT_VERIFIED",
+            HttpStatus.BAD_REQUEST,
+            "Social account email is not verified by provider"
+    );
+
+    // ─── Fields ───────────────────────────────────────────────────────────
+    private final String code;
+    private final HttpStatus status;
+    private final String defaultMessage;
+
+    // ─── Constructor ──────────────────────────────────────────────────────
+    UserErrorCode(String code, HttpStatus status, String defaultMessage) {
+        this.code           = code;
+        this.status         = status;
+        this.defaultMessage = defaultMessage;
+    }
+
+    // ─── ErrorCode interface impl ─────────────────────────────────────────
+    @Override public String     code()           { return code; }
+    @Override public HttpStatus status()         { return status; }
+    @Override public String     defaultMessage() { return defaultMessage; }
 }

@@ -1,0 +1,185 @@
+package com.nexus.user.application.service;
+
+import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.ReputationHistoryRepository;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.application.port.UserReviewRepository;
+import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.UserReview;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ReputationServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private UserReviewRepository reviewRepository;
+
+    @Mock
+    private ReputationHistoryRepository historyRepository;
+
+    @Mock
+    private DomainEventPublisher eventPublisher;
+
+    @InjectMocks
+    private ReputationServiceImpl reputationService;
+
+    private UUID buyerId;
+    private UUID sellerId;
+    private UUID transactionId;
+    private User seller;
+
+    @BeforeEach
+    void setUp() {
+        buyerId = UUID.randomUUID();
+        sellerId = UUID.randomUUID();
+        transactionId = UUID.randomUUID();
+
+        seller = User.builder()
+                .id(sellerId)
+                .fullName("Seller Shop")
+                .email("seller@shop.vn")
+                .role("SELLER")
+                .reputationScore(98)
+                .totalTx(50)
+                .build();
+    }
+
+    @Test
+    @DisplayName("UC-US-21: Xem tổng quan uy tín người dùng thành công")
+    void getReputationSummary_success() {
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+        when(reviewRepository.countByTargetUser(sellerId)).thenReturn(120L);
+
+        UserReputationSummaryResponse res = reputationService.getReputationSummary(sellerId);
+
+        assertNotNull(res);
+        assertEquals(sellerId, res.userId());
+        assertEquals(98, res.trustScore());
+        assertEquals("LEVEL_5", res.trustLevel());
+        assertEquals(120L, res.totalReviews());
+    }
+
+    @Test
+    @DisplayName("UC-US-16 / BR-1: Cấm tự đánh giá chính mình")
+    void ratePartner_selfRating_throwsException() {
+        RateUserRequest req = new RateUserRequest(transactionId, buyerId, 5, "Self rate");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> reputationService.ratePartner(buyerId, req));
+        assertEquals(UserErrorCode.USR_CANNOT_RATE_SELF, ex.getErrorCode());
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("UC-US-16: Đánh giá điểm không hợp lệ (ngoài 1-5 sao) ném USR_INVALID_RATING_SCORE")
+    void ratePartner_invalidScore_throwsException() {
+        RateUserRequest req = new RateUserRequest(transactionId, sellerId, 6, "Invalid");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> reputationService.ratePartner(buyerId, req));
+        assertEquals(UserErrorCode.USR_INVALID_RATING_SCORE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("UC-US-16 / BR-1: Đánh giá trùng lặp giao dịch ném USR_TRANSACTION_ALREADY_RATED")
+    void ratePartner_duplicateRating_throwsException() {
+        when(reviewRepository.existsByTransactionAndReviewer(transactionId, buyerId)).thenReturn(true);
+
+        RateUserRequest req = new RateUserRequest(transactionId, sellerId, 5, "Repeat");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> reputationService.ratePartner(buyerId, req));
+        assertEquals(UserErrorCode.USR_TRANSACTION_ALREADY_RATED, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("UC-US-16 & 17: Đánh giá thành công, tăng điểm uy tín và phát sinh Outbox events")
+    void ratePartner_success() {
+        when(reviewRepository.existsByTransactionAndReviewer(transactionId, buyerId)).thenReturn(false);
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+
+        RateUserRequest req = new RateUserRequest(transactionId, sellerId, 5, "Giao hàng siêu nhanh");
+        reputationService.ratePartner(buyerId, req);
+
+        verify(reviewRepository).save(any(UserReview.class));
+        verify(userRepository).save(seller);
+        assertEquals(99, seller.getReputationScore()); // 98 + 1 = 99
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.rated.v1"), any());
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.reputation.updated.v1"), any());
+    }
+
+    @Test
+    @DisplayName("UC-US-22 / 1-AF: Admin không được tự điều chỉnh điểm uy tín của chính mình")
+    void adjustReputation_selfAdjustment_throwsException() {
+        UUID adminId = UUID.randomUUID();
+        AdjustReputationRequest req = new AdjustReputationRequest(-10, "Violated policy");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> reputationService.adjustReputation(adminId, adminId, req));
+        assertEquals(UserErrorCode.USR_CANNOT_ADJUST_OWN_REPUTATION, ex.getErrorCode());
+        verify(historyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("UC-US-22: Admin điều chỉnh điểm uy tín thành công, lưu audit log và clamp biên [0, 100]")
+    void adjustReputation_success_withClamping() {
+        UUID adminId = UUID.randomUUID();
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+
+        // Giảm 150 điểm, điểm ban đầu 98 -> clamped về 0
+        AdjustReputationRequest req = new AdjustReputationRequest(-150, "Vi phạm nghiêm trọng chính sách đấu giá");
+        reputationService.adjustReputation(adminId, sellerId, req);
+
+        assertEquals(0, seller.getReputationScore());
+        verify(historyRepository).save(any());
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.reputation.penalty.applied.v1"), any());
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.trust_level.changed.v1"), any());
+    }
+
+    @Test
+    @DisplayName("UC-US-18 & 21: Xem đánh giá và uy tín cửa hàng (Seller) phân trang")
+    void getSellerReviews_success() {
+        UserReview review = UserReview.builder()
+                .id(UUID.randomUUID())
+                .score(5)
+                .transactionType("DIRECT_ORDER")
+                .comment("Hàng chuẩn đẹp")
+                .build();
+
+        Page<UserReview> page = new PageImpl<>(List.of(review), PageRequest.of(0, 10), 10L);
+        when(reviewRepository.findByTargetUser(eq(sellerId), any(Pageable.class))).thenReturn(page);
+        when(reviewRepository.calculateAverageScore(sellerId)).thenReturn(4.8);
+        when(reviewRepository.countByTargetUser(sellerId)).thenReturn(10L);
+        when(reviewRepository.countPositiveReviews(sellerId)).thenReturn(9L);
+
+        StoreReviewsResponse res = reputationService.getSellerReviews(sellerId, 1, 10);
+
+        assertNotNull(res);
+        assertEquals(4.8, res.reputationSummary().overallRating().score());
+        assertEquals(10L, res.reputationSummary().overallRating().totalReviews());
+        assertEquals(90.0, res.reputationSummary().overallRating().positiveRatePercentage());
+        assertEquals(1, res.items().size());
+        assertEquals(10L, res.pagination().totalItems());
+    }
+}

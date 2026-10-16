@@ -1,66 +1,57 @@
-const PATHS = {
-  arrow_back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
-  arrow_forward: 'M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z',
-  person:
-    'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
-  mail: 'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
-  close:
-    'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
-  lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
-  visibility:
-    'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
-  visibility_off:
-    'M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z',
-  shield: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z',
-  mark_email_read:
-    'M12 19c0-.34.03-.67.08-1H4V8l8 5 8-5v5.08c.71.18 1.39.49 2 .92V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h8.08c-.05-.33-.08-.66-.08-1zm8-13l-8 5-8-5h16zm-2.66 11.53L15.4 15.6l-1.4 1.41 3.34 3.34L23 14.65l-1.41-1.41-4.25 4.29z',
-  help_outline:
-    'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
-  gavel:
-    'M1 21h12v2H1zM5.24 8.07l2.83-2.83 9.9 9.9-2.83 2.83zM14.43 3.83l1.41-1.41c.78-.78 2.05-.78 2.83 0l2.83 2.83c.78.78.78 2.05 0 2.83l-1.41 1.41zm-6.36 6.36l1.41-1.41 2.83 2.83-1.41 1.41z',
-  lock_clock:
-    'M18 11V7c0-2.21-1.79-4-4-4S10 4.79 10 7v4H4v10h16V11h-2zm-6-4c0-1.1.9-2 2-2s2 .9 2 2v4h-4V7zm6 12H6v-6h12v6zm-4.5-5.5h-1v3h2.5v-1h-1.5z',
-  enhanced_encryption:
-    'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
-  radio_button_unchecked:
-    'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z',
-  check_circle:
-    'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
-  lock_reset:
-    'M13.5 10a2.5 2.5 0 0 1 2.5 2.5v.5h.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 10 18.5v-4a1.5 1.5 0 0 1 1.5-1.5h.5v-.5a2.5 2.5 0 0 1 1.5-2.5zm0 1.5a1 1 0 0 0-1 1v.5h2v-.5a1 1 0 0 0-1-1zM12 4a8 8 0 0 1 7.89 6.7 1 1 0 0 1-1.98.34A6 6 0 1 0 6 12h2l-3 3-3-3h2a8 8 0 0 1 8-8z',
-  shield_lock:
-    'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 6a2 2 0 0 1 2 2v1h.5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1H10V9a2 2 0 0 1 2-2zm-1 3h2V9a1 1 0 1 0-2 0v1z',
-  verified:
-    'M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z',
-  open_in_new:
-    'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
-  mark_email_unread:
-    'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2zm-1 8h-2v-2h2v2zm0-4h-2V9h2v3z',
-  edit:
-    'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
-  call:
-    'M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.44-5.15-3.75-6.59-6.59l1.97-1.57c.26-.26.35-.65.24-1.02A11.36 11.36 0 0 1 8.5 4.31c0-.55-.45-1-1-1H4.14c-.55 0-1 .45-1 1 0 9.39 7.61 17 17 17 .55 0 1-.45 1-1v-3.35c0-.55-.45-1-1-1z',
-  star:
-    'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
-  verified_user:
-    'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
-  shield_with_heart:
-    'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99c-.64 0-1.25-.25-1.71-.71L8.5 9.49l1.41-1.41 1.79 1.79c.19.19.45.29.7.29s.51-.1.7-.29l3.5-3.5 1.41 1.41-4.3 4.31c-.46.46-1.07.71-1.71.71z',
-  encrypted:
-    'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+/**
+ * Google Material Symbols Outlined Icon Component
+ * Maps semantic domain names (like 'auctions' -> 'gavel') to valid Material Symbols
+ *
+ * @param {string} name - Material Symbols icon identifier
+ * @param {string} className - Tailwind CSS utility classes
+ * @param {boolean} fill - Filled glyph variation (true/false)
+ * @param {object} style - Custom inline styles
+ */
+
+const ICON_ALIASES = {
+  // Auction aliases
+  auction: 'gavel',
+  auctions: 'gavel',
+
+  // Navigation & dashboard aliases
+  products: 'inventory_2',
+  product: 'inventory_2',
+  inventory: 'inventory',
+  orders: 'receipt_long',
+  order: 'receipt_long',
+  promotions: 'local_offer',
+  promotion: 'local_offer',
+  reviews: 'star',
+  review: 'star',
+  analytics: 'monitoring',
+  revenue: 'payments',
+  'pending-orders': 'schedule',
+  rating: 'shield',
+
+  // Activities aliases
+  check: 'check_circle',
+  plus: 'add_circle',
+  dollar: 'payments',
+  lightning: 'bolt',
+
+  // Auth / Security aliases
+  shield_with_heart: 'verified_user',
+  encrypted: 'lock',
 }
 
-/** Inline Material-style icon. Size and color come from Tailwind classes. */
-function Icon({ name, className = 'size-5' }) {
+function Icon({ name, className = 'size-5', fill = false, style, ...props }) {
+  const iconName = ICON_ALIASES[name] || name
+
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
+    <span
+      className={`material-symbols-outlined select-none shrink-0 ${fill ? 'fill-icon' : ''} ${className}`}
+      data-fill={fill ? 'true' : 'false'}
+      style={style}
       aria-hidden="true"
-      className={className}
+      {...props}
     >
-      <path d={PATHS[name]} />
-    </svg>
+      {iconName}
+    </span>
   )
 }
 

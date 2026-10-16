@@ -1,0 +1,478 @@
+import { useEffect, useState, useMemo } from 'react';
+import { getProducts } from '../../api/catalog';
+import { ProductCard } from '../../components/catalog/ProductCard';
+import { CatalogHeader } from '../../components/layout/CatalogHeader';
+import { CatalogFooter } from '../../components/layout/CatalogFooter';
+import { FilterSidebar } from '../../components/catalog/FilterSidebar';
+
+export const ProductListPage = () => {
+  const [products, setProducts] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+
+  // Filters state
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null });
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [auctionOnly, setAuctionOnly] = useState(false);
+  const [ratingFilter, setRatingFilter] = useState(0);
+  const [sortBy, setSortBy] = useState('newest');
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        const res = await getProducts({ page, limit: 12, sort: 'newest' });
+        if (res.success) {
+          setProducts(res.data.items);
+          setPagination(res.data.pagination);
+        }
+      } catch (err) {
+        setError(err.message || 'Failed to load products list');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [page]);
+
+  const handlePriceChange = (type, val) => {
+    if (type === 'min') setMinPrice(val);
+    if (type === 'max') setMaxPrice(val);
+  };
+
+  const handleApplyPrice = () => {
+    setAppliedPriceRange({
+      min: minPrice ? Number(minPrice) : null,
+      max: maxPrice ? Number(maxPrice) : null,
+    });
+  };
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory(null);
+    setMinPrice('');
+    setMaxPrice('');
+    setAppliedPriceRange({ min: null, max: null });
+    setInStockOnly(false);
+    setAuctionOnly(false);
+    setRatingFilter(0);
+  };
+
+  // Client-side filtering & sorting for smooth UX
+  const filteredProducts = useMemo(() => {
+    return products
+      .filter((item) => {
+        if (searchTerm) {
+          const term = searchTerm.toLowerCase();
+          const matchName = item.name.toLowerCase().includes(term);
+          const matchCat = item.category?.name?.toLowerCase().includes(term);
+          if (!matchName && !matchCat) return false;
+        }
+
+        if (selectedCategory && item.category?.id !== selectedCategory) {
+          return false;
+        }
+
+        if (appliedPriceRange.min !== null && item.display_price < appliedPriceRange.min) {
+          return false;
+        }
+        if (appliedPriceRange.max !== null && item.display_price > appliedPriceRange.max) {
+          return false;
+        }
+
+        if (auctionOnly && !item.is_auction_enabled) {
+          return false;
+        }
+
+        if (ratingFilter > 0 && (item.rating || 0) < ratingFilter) {
+          return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'price_asc') return a.display_price - b.display_price;
+        if (sortBy === 'price_desc') return b.display_price - a.display_price;
+        if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
+        return 0; // Default newest
+      });
+  }, [
+    products,
+    searchTerm,
+    selectedCategory,
+    appliedPriceRange,
+    auctionOnly,
+    ratingFilter,
+    sortBy,
+  ]);
+
+  const hasActiveFilters =
+    Boolean(searchTerm) ||
+    Boolean(selectedCategory) ||
+    appliedPriceRange.min !== null ||
+    appliedPriceRange.max !== null ||
+    inStockOnly ||
+    auctionOnly ||
+    ratingFilter > 0;
+
+  return (
+    <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+      {/* Top Navigation Bar */}
+      <CatalogHeader searchTerm={searchTerm} onSearchChange={setSearchTerm} />
+
+      {/* Main Canvas */}
+      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Breadcrumbs & Section Title */}
+        <section className="mb-8">
+          <nav className="flex items-center gap-2 text-xs text-secondary mb-3">
+            <a href="/" className="hover:text-on-surface transition-colors">
+              Home
+            </a>
+            <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+            <span className="text-on-surface font-semibold">Direct Buy Products</span>
+          </nav>
+
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-surface-container-high">
+            <div>
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.5rem] font-bold text-on-surface tracking-tight">
+                All Products
+              </h1>
+              <p className="text-sm sm:text-base text-secondary mt-1">
+                Browse verified lots and authentic direct purchases with escrow clearance.
+              </p>
+            </div>
+
+            {/* Toolbar: Counter, View Switcher & Sort */}
+            <div className="flex items-center gap-4 flex-wrap">
+              <span className="text-xs text-secondary tabular-nums">
+                Showing{' '}
+                <span className="font-semibold text-on-surface">
+                  {filteredProducts.length > 0 ? `1–${filteredProducts.length}` : '0'}
+                </span>{' '}
+                of {pagination?.total || products.length} products
+              </span>
+
+              <div className="h-5 w-px bg-surface-container-high hidden sm:block"></div>
+
+              {/* View Switcher */}
+              <div className="flex items-center bg-surface-container-lowest border border-surface-container-high rounded-lg p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`p-1.5 rounded flex items-center justify-center transition-colors cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-surface-container-high text-on-surface shadow-xs'
+                      : 'text-secondary hover:bg-surface-container-low'
+                  }`}
+                  title="Grid View"
+                >
+                  <span className="material-symbols-outlined text-[1.15rem]">grid_view</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`p-1.5 rounded flex items-center justify-center transition-colors cursor-pointer ${
+                    viewMode === 'list'
+                      ? 'bg-surface-container-high text-on-surface shadow-xs'
+                      : 'text-secondary hover:bg-surface-container-low'
+                  }`}
+                  title="List View"
+                >
+                  <span className="material-symbols-outlined text-[1.15rem]">view_list</span>
+                </button>
+              </div>
+
+              {/* Sort Dropdown */}
+              <div className="relative">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="appearance-none bg-surface-container-lowest border border-surface-container-high rounded-lg py-2 pl-3.5 pr-8 text-xs font-medium text-on-surface hover:border-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer transition-colors"
+                >
+                  <option value="newest">Sort by: Newest Arrivals</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="rating">Highest Collector Rating</option>
+                </select>
+                <span className="material-symbols-outlined pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-secondary text-[1.1rem]">
+                  expand_more
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2-Column Catalog Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Column: Filter Sidebar */}
+          <div className="lg:col-span-3">
+            <FilterSidebar
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              minPrice={minPrice}
+              maxPrice={maxPrice}
+              onPriceChange={handlePriceChange}
+              onApplyPrice={handleApplyPrice}
+              inStockOnly={inStockOnly}
+              onToggleInStock={setInStockOnly}
+              auctionOnly={auctionOnly}
+              onToggleAuction={setAuctionOnly}
+              ratingFilter={ratingFilter}
+              onRatingChange={setRatingFilter}
+              onResetFilters={handleResetFilters}
+            />
+          </div>
+
+          {/* Right Main Area: Filter Chips & Product Grid */}
+          <section className="lg:col-span-9 space-y-6">
+            {/* Active Filter Chips Strip */}
+            {hasActiveFilters && (
+              <div className="flex items-center justify-between flex-wrap gap-2 pb-1">
+                <div className="flex items-center flex-wrap gap-2">
+                  <span className="text-xs text-secondary font-medium mr-1">Active:</span>
+
+                  {selectedCategory && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Category: {selectedCategory}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategory(null)}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+
+                  {searchTerm && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Search: "{searchTerm}"
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm('')}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+
+                  {(appliedPriceRange.min !== null || appliedPriceRange.max !== null) && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Price: {appliedPriceRange.min?.toLocaleString('en-US') || 0} -{' '}
+                      {appliedPriceRange.max?.toLocaleString('en-US') || '∞'} đ
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMinPrice('');
+                          setMaxPrice('');
+                          setAppliedPriceRange({ min: null, max: null });
+                        }}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+
+                  {auctionOnly && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Live Auction
+                      <button
+                        type="button"
+                        onClick={() => setAuctionOnly(false)}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+
+                  {ratingFilter > 0 && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Rating: {ratingFilter}+
+                      <button
+                        type="button"
+                        onClick={() => setRatingFilter(0)}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="text-xs font-semibold text-secondary hover:text-primary transition-colors underline cursor-pointer"
+                >
+                  Reset All
+                </button>
+              </div>
+            )}
+
+            {/* Loading Skeleton */}
+            {loading && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                {[...Array(8)].map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden p-4 space-y-4 animate-pulse h-96"
+                  >
+                    <div className="bg-surface-container-low aspect-square rounded-lg w-full" />
+                    <div className="h-4 bg-surface-container-low rounded w-1/3" />
+                    <div className="h-5 bg-surface-container-low rounded w-3/4" />
+                    <div className="h-8 bg-surface-container-low rounded w-full mt-4" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Error Message */}
+            {error && (
+              <div className="text-center py-12 px-4 text-red-600 bg-red-50 border border-red-200 rounded-xl space-y-3">
+                <span className="material-symbols-outlined text-3xl">error_outline</span>
+                <p className="text-sm font-medium">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => setPage(1)}
+                  className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
+                >
+                  Try Again
+                </button>
+              </div>
+            )}
+
+            {/* Product Card Grid */}
+            {!loading && !error && filteredProducts.length > 0 && (
+              <div
+                className={
+                  viewMode === 'grid'
+                    ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5'
+                    : 'space-y-4'
+                }
+              >
+                {filteredProducts.map((item) => (
+                  <ProductCard key={item.id} product={item} />
+                ))}
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!loading && !error && filteredProducts.length === 0 && (
+              <div className="text-center py-20 bg-surface-container-lowest border border-surface-container-high rounded-xl space-y-3">
+                <span className="material-symbols-outlined text-4xl text-secondary">
+                  inventory_2
+                </span>
+                <h3 className="text-base font-semibold text-on-surface">
+                  No matching products found
+                </h3>
+                <p className="text-xs text-secondary max-w-sm mx-auto">
+                  Please try searching with different keywords or clear active filters to discover more lots.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="mt-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            )}
+
+            {/* Pagination Bar */}
+            {pagination && (
+              <nav aria-label="Pagination" className="flex items-center justify-center gap-2 pt-8 pb-4">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                  className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[1.1rem]">chevron_left</span>
+                  Previous
+                </button>
+
+                {[...Array(Math.max(pagination.total_pages, 1))].map((_, index) => {
+                  const pNum = index + 1;
+                  const isActive = pNum === page;
+                  return (
+                    <button
+                      key={pNum}
+                      type="button"
+                      onClick={() => setPage(pNum)}
+                      className={`w-9 h-9 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-primary text-on-primary font-bold shadow-xs'
+                          : 'bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline'
+                      }`}
+                    >
+                      {pNum}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  disabled={page >= pagination.total_pages}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                  <span className="material-symbols-outlined text-[1.1rem]">chevron_right</span>
+                </button>
+              </nav>
+            )}
+          </section>
+        </div>
+
+        {/* Consignment CTA Banner */}
+        <section className="mt-16 bg-inverse-surface text-inverse-on-surface rounded-2xl p-8 md:p-12 relative overflow-hidden border border-outline/20">
+          <div className="relative z-10 max-w-2xl space-y-4">
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-primary-fixed border border-primary-fixed/20 inline-block">
+              Direct Atelier Consignment
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-snug">
+              Looking to consign rare artifacts or liquidate pieces from your private collection?
+            </h2>
+            <p className="text-sm text-surface-dim leading-relaxed">
+              NEXUS delivers global collector reach, fully insured bonded warehousing, and guaranteed escrow clearance within 48 hours of sale settlement.
+            </p>
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <button
+                type="button"
+                className="bg-primary-container hover:bg-primary text-white py-3 px-6 rounded-lg text-sm font-semibold transition-colors duration-150 shadow-md cursor-pointer"
+              >
+                Apply as Consignor
+              </button>
+              <button
+                type="button"
+                className="bg-transparent hover:bg-white/10 text-white border border-white/20 py-3 px-6 rounded-lg text-sm font-semibold transition-colors duration-150 cursor-pointer"
+              >
+                Schedule Private Appraisal
+              </button>
+            </div>
+          </div>
+
+          {/* Subtle Decorative Background Mark */}
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 pointer-events-none flex items-center justify-center select-none">
+            <span className="text-[14rem] font-bold tracking-tighter text-white">N</span>
+          </div>
+        </section>
+      </main>
+
+      {/* Shared Footer Execution */}
+      <CatalogFooter />
+    </div>
+  );
+};

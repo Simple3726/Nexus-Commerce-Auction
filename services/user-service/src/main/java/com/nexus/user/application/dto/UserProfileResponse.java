@@ -1,14 +1,25 @@
 package com.nexus.user.application.dto;
 
-/** GET /api/v1/users/me – response */
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record UserProfileResponse(
-        String id,
+        UUID id,
         String fullName,
         String email,
         String phone,
         String gender,
+        String identificationNumber,
+        String address,
+        LocalDate dob,
         String role,
-        int reputationScore,
-        int auctionsWon,
-        int totalTx
+        Integer trustScore,
+        Integer auctionsWon,
+        Integer totalTx
 ) {}
