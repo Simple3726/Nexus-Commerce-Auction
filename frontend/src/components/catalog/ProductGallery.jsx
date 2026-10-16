@@ -23,7 +23,6 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   // Zoom state
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomScale, setZoomScale] = useState(2);
-  const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
 
   // Determine active image index
   const matchingIdx = activeImageUrl
@@ -38,14 +37,6 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     if (onSelectImage) {
       onSelectImage(img.url);
     }
-  };
-
-  const handleMouseMove = (e) => {
-    if (!isZoomed) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-    setMousePos({ x, y });
   };
 
   const toggleZoom = () => {
@@ -74,14 +65,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     e.stopPropagation();
     setIsZoomed(false);
     setZoomScale(2);
-    setMousePos({ x: 50, y: 50 });
   };
 
   return (
     <div className="flex flex-col gap-4">
       {/* Primary Showcase Viewport Card */}
       <div
-        onMouseMove={handleMouseMove}
         onClick={toggleZoom}
         className={`bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50 select-none ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
@@ -183,21 +172,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           alt={currentHeroAlt}
           style={{
             transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
-            transformOrigin: `${mousePos.x}% ${mousePos.y}%`,
-            transition: isZoomed ? 'transform 0.12s ease-out' : 'transform 0.25s ease-out',
+            transformOrigin: 'center center',
+            transition: 'transform 0.25s ease-out',
           }}
           className="w-full h-full object-contain p-2 max-h-[460px] pointer-events-none will-change-transform"
         />
-
-        {/* Interactive Indicator */}
-        <div className="absolute bottom-4 left-4 z-10 bg-white/90 backdrop-blur-xs border border-line px-2.5 py-1 rounded-md flex items-center gap-1.5 text-[11px] font-medium pointer-events-none shadow-2xs">
-          <span className="material-symbols-outlined text-[14px] text-primary">
-            {isZoomed ? 'drag_pan' : 'search'}
-          </span>
-          <span className={isZoomed ? 'text-primary font-semibold' : 'text-secondary'}>
-            {isZoomed ? 'Move cursor to pan details' : 'Click image or (+) to zoom'}
-          </span>
-        </div>
       </div>
 
       {/* Thumbnail Strip Gallery - 3 cols when 3 images */}
