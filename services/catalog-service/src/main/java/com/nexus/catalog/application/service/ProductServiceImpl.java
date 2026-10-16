@@ -490,8 +490,15 @@ public class ProductServiceImpl implements ProductService {
         UUID currentCategoryId = categoryId;
         Set<UUID> visitedCategoryIds = new HashSet<>();
         boolean isDirectCategory = true;
+        int traversalDepth = 0;
+        CategoryScope lineageScope = null;
+        UUID lineageSellerId = null;
 
         while (currentCategoryId != null) {
+            if (++traversalDepth > CategoryHierarchyPolicy.maxDepth()) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy exceeds the supported depth");
+            }
             if (!visitedCategoryIds.add(currentCategoryId)) {
                 throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
                         "Category hierarchy contains a cycle");
@@ -517,7 +524,14 @@ public class ProductServiceImpl implements ProductService {
                     && !productSellerId.equals(category.getSellerId())) {
                 throw new BusinessException(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH);
             }
+            if (lineageScope != null && (category.getScope() != lineageScope
+                    || !Objects.equals(category.getSellerId(), lineageSellerId))) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy contains a context mismatch");
+            }
 
+            lineageScope = category.getScope();
+            lineageSellerId = category.getSellerId();
             currentCategoryId = category.getParentId();
             isDirectCategory = false;
         }

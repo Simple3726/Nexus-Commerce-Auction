@@ -22,7 +22,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class LegacyCategoryPublicVisibilityIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withInitScript("db/init/catalog_search_extensions.sql");
 
     @DynamicPropertySource
     static void configureDataSource(DynamicPropertyRegistry registry) {
@@ -44,7 +45,7 @@ class LegacyCategoryPublicVisibilityIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void v4DoesNotExposeProductsWhoseOnlyCategoriesAreLegacyUnclassified() {
+    void v5DoesNotExposeProductsWhoseOnlyCategoriesAreLegacyUnclassified() {
         java.util.UUID legacyCategoryId = jdbcTemplate.queryForObject(
                 "SELECT id FROM catalog_svc.categories WHERE scope IS NULL ORDER BY id LIMIT 1",
                 java.util.UUID.class

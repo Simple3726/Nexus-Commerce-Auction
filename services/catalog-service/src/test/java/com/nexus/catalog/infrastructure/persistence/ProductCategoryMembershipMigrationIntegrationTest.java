@@ -17,10 +17,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ProductCategoryMembershipMigrationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withInitScript("db/init/catalog_search_extensions.sql");
 
     @Test
-    void v3BackfillsEveryLegacyProductCategoryRelationship() throws SQLException {
+    void v4BackfillsEveryLegacyProductCategoryRelationship() throws SQLException {
         migrateTo(MigrationVersion.fromVersion("2"));
 
         long legacyProductCount = count("SELECT COUNT(*) FROM catalog_svc.products");

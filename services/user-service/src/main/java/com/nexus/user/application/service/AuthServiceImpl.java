@@ -5,19 +5,25 @@ import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.JwtIssuer;
+import com.nexus.user.application.port.OAuth2UserVerifier;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.application.port.UserSocialAccountRepository;
 import com.nexus.user.domain.event.PasswordResetRequested;
 import com.nexus.user.domain.event.UserPasswordReset;
 import com.nexus.user.domain.event.UserRegistered;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.domain.model.UserRole;
+import com.nexus.user.domain.model.UserSocialAccount;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.security.oauth2.OAuth2VerifierFactory;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -68,17 +74,24 @@ public class AuthServiceImpl implements AuthService {
     private final JwtIssuer          jwtIssuer;
     private final DomainEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
+    private final UserSocialAccountRepository userSocialAccountRepository;
+    private final OAuth2VerifierFactory verifierFactory;
 
+    @Autowired
     public AuthServiceImpl(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            JwtIssuer jwtIssuer,
                            DomainEventPublisher eventPublisher,
-                           StringRedisTemplate redisTemplate) {
+                           StringRedisTemplate redisTemplate,
+                           UserSocialAccountRepository userSocialAccountRepository,
+                           OAuth2VerifierFactory verifierFactory) {
         this.userRepository  = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtIssuer       = jwtIssuer;
         this.eventPublisher  = eventPublisher;
         this.redisTemplate   = redisTemplate;
+        this.userSocialAccountRepository = userSocialAccountRepository;
+        this.verifierFactory = verifierFactory;
     }
 
     // =========================================================================
@@ -200,8 +213,8 @@ public class AuthServiceImpl implements AuthService {
 
         // ── Bước 3: Xác minh mật khẩu ───────────────────────────────────────
         // BCrypt.matches() so khớp raw password với hash lưu trong DB.
-        // Không bao giờ lưu/log raw password.
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        // Không bao giờ lưu/log raw password. Tài khoản không có password (OAuth2) không thể login bằng form thường.
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             incrementFailCount(failKey);
             throw new BusinessException(UserErrorCode.USR_INVALID_CREDENTIALS);
         }
@@ -345,7 +358,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // ── Bước 3: Kiểm tra mật khẩu mới không được trùng mật khẩu cũ ──────
-        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+        if (user.getPasswordHash() != null && passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
             throw new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD);
         }
 
@@ -368,6 +381,100 @@ public class AuthServiceImpl implements AuthService {
         eventPublisher.publish("USER", user.getId().toString(), "user.password-reset.v1", event);
 
         log.info("Password reset successfully for user: {}", email);
+    }
+
+    // =========================================================================
+    // 7. SOCIAL LOGIN (OAuth2 - Google, Facebook, etc.)
+    // =========================================================================
+    @Override
+    @Transactional
+    public TokenResponse socialLogin(SocialLoginRequest request) {
+        log.info("Processing social login for provider: {}", request.provider());
+
+        // ── Bước 1: Lấy Verifier phù hợp và xác thực token ─────────────────
+        OAuth2UserVerifier verifier = verifierFactory.getVerifier(request.provider());
+        OAuth2UserInfo userInfo = verifier.verify(request.token());
+
+        String providerName = request.provider().name();
+        String providerUserId = userInfo.providerUserId();
+        String email = userInfo.email().toLowerCase().trim();
+
+        // ── Bước 2: Kiểm tra liên kết social account đã tồn tại chưa ───────
+        Optional<UserSocialAccount> existingSocialOpt =
+                userSocialAccountRepository.findByProviderAndProviderUserId(providerName, providerUserId);
+
+        User user;
+        if (existingSocialOpt.isPresent()) {
+            // Nhánh 1: Tài khoản mạng xã hội đã được liên kết trước đó
+            UUID userId = existingSocialOpt.get().getUserId();
+            user = userRepository.findById(userId)
+                    .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+            if (!Boolean.TRUE.equals(user.getActive()) || "BLOCKED".equalsIgnoreCase(user.getStatus()) || "SUSPENDED".equalsIgnoreCase(user.getStatus()) || user.isDeleted()) {
+                throw new BusinessException(UserErrorCode.USR_ACCOUNT_INACTIVE);
+            }
+            log.info("Social login successful for existing linked user: {}", user.getEmail());
+        } else {
+            // Nhánh 2 & 3: Chưa có social account liên kết
+            Optional<User> existingUserOpt = userRepository.findByEmail(email);
+
+            if (existingUserOpt.isPresent()) {
+                // Nhánh 2: Email đã tồn tại -> Account Linking tự động
+                user = existingUserOpt.get();
+                if (!Boolean.TRUE.equals(user.getActive()) || "BLOCKED".equalsIgnoreCase(user.getStatus()) || "SUSPENDED".equalsIgnoreCase(user.getStatus()) || user.isDeleted()) {
+                    throw new BusinessException(UserErrorCode.USR_ACCOUNT_INACTIVE);
+                }
+
+                UserSocialAccount newSocial = UserSocialAccount.builder()
+                        .userId(user.getId())
+                        .provider(providerName)
+                        .providerUserId(providerUserId)
+                        .email(email)
+                        .avatarUrl(userInfo.avatarUrl())
+                        .build();
+                userSocialAccountRepository.save(newSocial);
+                log.info("Linked social provider {} to existing user email: {}", providerName, email);
+            } else {
+                // Nhánh 3: Người dùng hoàn toàn mới -> Tự động đăng ký (Auto-Registration)
+                User newUser = User.builder()
+                        .fullName(userInfo.name() != null ? userInfo.name().trim() : email.split("@")[0])
+                        .email(email)
+                        .role(UserRole.BUYER.name())
+                        .reputationScore(100)
+                        .auctionsWon(0)
+                        .totalTx(0)
+                        .status("ACTIVE")
+                        .active(true)
+                        .build();
+
+                user = userRepository.save(newUser);
+
+                UserSocialAccount newSocial = UserSocialAccount.builder()
+                        .userId(user.getId())
+                        .provider(providerName)
+                        .providerUserId(providerUserId)
+                        .email(email)
+                        .avatarUrl(userInfo.avatarUrl())
+                        .build();
+                userSocialAccountRepository.save(newSocial);
+
+                // Publish Domain Event UserRegistered qua Transactional Outbox
+                var event = new UserRegistered(
+                        UUID.randomUUID().toString(),
+                        "user.registered.v1",
+                        Instant.now(),
+                        MDC.get(TraceIdFilter.MDC_KEY),
+                        user.getId(),
+                        user.getEmail(),
+                        user.getRole()
+                );
+                eventPublisher.publish("USER", user.getId().toString(), "user.registered.v1", event);
+                log.info("Auto-registered new user via social provider {}: {}", providerName, email);
+            }
+        }
+
+        // ── Bước 3: Cấp phát cặp JWT Access Token (RS256) & Refresh Token (Redis) ──
+        return jwtIssuer.issue(user);
     }
 
     // =========================================================================

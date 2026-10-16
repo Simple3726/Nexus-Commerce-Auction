@@ -25,7 +25,7 @@ public class AdminRoleController {
     private final RoleService roleService;
 
     @GetMapping
-    @Operation(summary = "Quản trị danh sách vai trò (Roles)", description = "Lấy danh sách vai trò và quyền hạn (mặc định sắp xếp theo tên vai trò)")
+    @Operation(summary = "Manage roles list (Admin)", description = "Retrieve list of roles and permissions (sorted by role name by default)")
     public ApiResponse<List<RoleResponse>> listRoles() {
         List<RoleResponse> response = roleService.getAllRoles();
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
@@ -33,7 +33,7 @@ public class AdminRoleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Tạo vai trò mới", description = "Tạo vai trò mới kèm danh sách privileges (mặc định READ_ONLY nếu để trống)")
+    @Operation(summary = "Create new role", description = "Create a new role with a list of privileges (defaults to READ_ONLY if empty)")
     public ApiResponse<IdResponse> createRole(@Valid @RequestBody CreateRoleRequest request) {
         IdResponse response = roleService.createRole(request);
         return ApiResponse.ok("Role created successfully", response, MDC.get(TraceIdFilter.MDC_KEY));

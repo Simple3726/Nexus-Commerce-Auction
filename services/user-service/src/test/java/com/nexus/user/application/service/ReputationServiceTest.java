@@ -70,7 +70,7 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-21: Xem tổng quan uy tín người dùng thành công")
+    @DisplayName("UC-US-21: View user reputation overview successfully")
     void getReputationSummary_success() {
         when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
         when(reviewRepository.countByTargetUser(sellerId)).thenReturn(120L);
@@ -85,7 +85,7 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-16 / BR-1: Cấm tự đánh giá chính mình")
+    @DisplayName("UC-US-16 / BR-1: Self-rating is prohibited")
     void ratePartner_selfRating_throwsException() {
         RateUserRequest req = new RateUserRequest(transactionId, buyerId, 5, "Self rate");
 
@@ -95,7 +95,7 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-16: Đánh giá điểm không hợp lệ (ngoài 1-5 sao) ném USR_INVALID_RATING_SCORE")
+    @DisplayName("UC-US-16: Invalid rating score (outside 1-5 stars) throws USR_INVALID_RATING_SCORE")
     void ratePartner_invalidScore_throwsException() {
         RateUserRequest req = new RateUserRequest(transactionId, sellerId, 6, "Invalid");
 
@@ -104,7 +104,7 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-16 / BR-1: Đánh giá trùng lặp giao dịch ném USR_TRANSACTION_ALREADY_RATED")
+    @DisplayName("UC-US-16 / BR-1: Duplicate transaction rating throws USR_TRANSACTION_ALREADY_RATED")
     void ratePartner_duplicateRating_throwsException() {
         when(reviewRepository.existsByTransactionAndReviewer(transactionId, buyerId)).thenReturn(true);
 
@@ -115,12 +115,12 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-16 & 17: Đánh giá thành công, tăng điểm uy tín và phát sinh Outbox events")
+    @DisplayName("UC-US-16 & 17: Rating partner succeeds, increases reputation and publishes Outbox events")
     void ratePartner_success() {
         when(reviewRepository.existsByTransactionAndReviewer(transactionId, buyerId)).thenReturn(false);
         when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
 
-        RateUserRequest req = new RateUserRequest(transactionId, sellerId, 5, "Giao hàng siêu nhanh");
+        RateUserRequest req = new RateUserRequest(transactionId, sellerId, 5, "Super fast delivery");
         reputationService.ratePartner(buyerId, req);
 
         verify(reviewRepository).save(any(UserReview.class));
@@ -131,7 +131,7 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-22 / 1-AF: Admin không được tự điều chỉnh điểm uy tín của chính mình")
+    @DisplayName("UC-US-22 / 1-AF: Admin cannot adjust their own reputation")
     void adjustReputation_selfAdjustment_throwsException() {
         UUID adminId = UUID.randomUUID();
         AdjustReputationRequest req = new AdjustReputationRequest(-10, "Violated policy");
@@ -142,13 +142,13 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-22: Admin điều chỉnh điểm uy tín thành công, lưu audit log và clamp biên [0, 100]")
+    @DisplayName("UC-US-22: Admin adjusts reputation successfully with audit log and bounds clamping [0, 100]")
     void adjustReputation_success_withClamping() {
         UUID adminId = UUID.randomUUID();
         when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
 
         // Giảm 150 điểm, điểm ban đầu 98 -> clamped về 0
-        AdjustReputationRequest req = new AdjustReputationRequest(-150, "Vi phạm nghiêm trọng chính sách đấu giá");
+        AdjustReputationRequest req = new AdjustReputationRequest(-150, "Severe violation of auction policies");
         reputationService.adjustReputation(adminId, sellerId, req);
 
         assertEquals(0, seller.getReputationScore());
@@ -158,13 +158,13 @@ class ReputationServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-18 & 21: Xem đánh giá và uy tín cửa hàng (Seller) phân trang")
+    @DisplayName("UC-US-18 & 21: Get store reviews and reputation (Seller) with pagination")
     void getSellerReviews_success() {
         UserReview review = UserReview.builder()
                 .id(UUID.randomUUID())
                 .score(5)
                 .transactionType("DIRECT_ORDER")
-                .comment("Hàng chuẩn đẹp")
+                .comment("High quality item")
                 .build();
 
         Page<UserReview> page = new PageImpl<>(List.of(review), PageRequest.of(0, 10), 10L);

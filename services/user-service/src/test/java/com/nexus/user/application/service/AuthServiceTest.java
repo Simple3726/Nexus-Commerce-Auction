@@ -5,7 +5,9 @@ import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.JwtIssuer;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.model.AuthProvider;
 import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.UserSocialAccount;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,9 @@ class AuthServiceTest {
     @Mock private DomainEventPublisher eventPublisher;
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private com.nexus.user.application.port.UserSocialAccountRepository userSocialAccountRepository;
+    @Mock private com.nexus.user.infrastructure.security.oauth2.OAuth2VerifierFactory verifierFactory;
+    @Mock private com.nexus.user.application.port.OAuth2UserVerifier googleVerifier;
 
     private AuthServiceImpl authService;
 
@@ -46,7 +51,9 @@ class AuthServiceTest {
                 passwordEncoder,
                 jwtIssuer,
                 eventPublisher,
-                redisTemplate
+                redisTemplate,
+                userSocialAccountRepository,
+                verifierFactory
         );
     }
 
@@ -62,7 +69,7 @@ class AuthServiceTest {
         @BeforeEach
         void init() {
             validRequest = new RegisterRequest(
-                    "Nguyễn Văn A",
+                    "John Doe",
                     "vana@example.com",
                     "0901234567",
                     "Password@123",
@@ -71,7 +78,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thành công: mã hóa mật khẩu, gán BUYER, lưu DB và bắn Outbox event")
+        @DisplayName("Register success: encode password, assign BUYER, save to DB and publish Outbox event")
         void register_Success() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(false);
@@ -80,7 +87,7 @@ class AuthServiceTest {
             UUID userId = UUID.randomUUID();
             User savedUser = User.builder()
                     .id(userId)
-                    .fullName("Nguyễn Văn A")
+                    .fullName("John Doe")
                     .email("vana@example.com")
                     .phone("0901234567")
                     .passwordHash("hashedPassword123")
@@ -109,7 +116,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thất bại khi email đã tồn tại: ném lỗi USR_EMAIL_ALREADY_EXISTS")
+        @DisplayName("Register fails when email already exists: throws USR_EMAIL_ALREADY_EXISTS")
         void register_DuplicateEmail_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(true);
 
@@ -122,7 +129,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng ký thất bại khi số điện thoại đã tồn tại: ném lỗi USR_PHONE_ALREADY_EXISTS")
+        @DisplayName("Register fails when phone already exists: throws USR_PHONE_ALREADY_EXISTS")
         void register_DuplicatePhone_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(true);
@@ -150,7 +157,7 @@ class AuthServiceTest {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             activeUser = User.builder()
                     .id(UUID.randomUUID())
-                    .fullName("Nguyễn Văn A")
+                    .fullName("John Doe")
                     .email("user@example.com")
                     .phone("0901234567")
                     .passwordHash("hashedPassword123")
@@ -162,7 +169,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thành công bằng email: trả về token và xóa redis attempts")
+        @DisplayName("Login success with email: returns token and clears redis attempts")
         void login_Success_WithEmail() {
             LoginRequest req = new LoginRequest("user@example.com", "Password@123");
             TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
@@ -182,7 +189,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thành công bằng số điện thoại")
+        @DisplayName("Login success with phone number")
         void login_Success_WithPhone() {
             LoginRequest req = new LoginRequest("0901234567", "Password@123");
             TokenResponse tokenResponse = new TokenResponse("access.token.jwt", "refresh-token-uuid", 3600);
@@ -200,7 +207,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập thất bại do sai mật khẩu (lần 1-4): tăng attempt đếm lỗi trên Redis")
+        @DisplayName("Login fails due to wrong password (attempts 1-4): increments failure counter in Redis")
         void login_WrongPassword_IncrementsAttempts() {
             LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("1");
@@ -215,7 +222,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập sai mật khẩu lần thứ 5: lập tức khóa tài khoản và ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        @DisplayName("Login fails on 5th wrong password attempt: locks account immediately and throws USR_ACCOUNT_LOCKED (HTTP 423)")
         void login_FifthWrongPassword_ImmediatelyLocksAccount() {
             LoginRequest req = new LoginRequest("user@example.com", "WrongPassword");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("4");
@@ -230,7 +237,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đăng nhập bị chặn khi sai quá 5 lần: ném USR_ACCOUNT_LOCKED (HTTP 423)")
+        @DisplayName("Login blocked when attempts reach 5: throws USR_ACCOUNT_LOCKED (HTTP 423)")
         void login_ExceedAttempts_LocksAccount() {
             LoginRequest req = new LoginRequest("user@example.com", "Password@123");
             when(valueOperations.get("login:fail:user@example.com")).thenReturn("5");
@@ -242,11 +249,11 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Tài khoản bị vô hiệu hóa: ném USR_ACCOUNT_INACTIVE (HTTP 403)")
+        @DisplayName("Inactive account: throws USR_ACCOUNT_INACTIVE (HTTP 403)")
         void login_InactiveAccount_ThrowsForbidden() {
             User inactiveUser = User.builder()
                     .id(UUID.randomUUID())
-                    .fullName("Bị Khóa")
+                    .fullName("Locked User")
                     .email("inactive@example.com")
                     .phone("0900000000")
                     .passwordHash("hash")
@@ -263,6 +270,29 @@ class AuthServiceTest {
 
             assertEquals(UserErrorCode.USR_ACCOUNT_INACTIVE.code(), ex.getErrorCode().code());
         }
+
+        @Test
+        @DisplayName("Tài khoản OAuth2 không có mật khẩu (passwordHash = null): ném USR_INVALID_CREDENTIALS")
+        void login_PasswordlessUser_ThrowsInvalidCredentials() {
+            User socialUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .fullName("Google User")
+                    .email("google@example.com")
+                    .passwordHash(null)
+                    .role("BUYER")
+                    .active(true)
+                    .build();
+
+            LoginRequest req = new LoginRequest("google@example.com", "Password@123");
+            when(valueOperations.get("login:fail:google@example.com")).thenReturn(null);
+            when(userRepository.findByEmailOrPhone("google@example.com")).thenReturn(Optional.of(socialUser));
+            when(valueOperations.increment("login:fail:google@example.com")).thenReturn(1L);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(req));
+
+            assertEquals(UserErrorCode.USR_INVALID_CREDENTIALS.code(), ex.getErrorCode().code());
+            verify(passwordEncoder, never()).matches(any(), any());
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -273,14 +303,14 @@ class AuthServiceTest {
     class LogoutAndRefreshTests {
 
         @Test
-        @DisplayName("Logout thành công: gọi jwtIssuer.revoke()")
+        @DisplayName("Logout success: invokes jwtIssuer.revoke()")
         void logout_Success() {
             authService.logout("valid-refresh-token");
             verify(jwtIssuer).revoke("valid-refresh-token");
         }
 
         @Test
-        @DisplayName("Refresh thành công: gọi jwtIssuer.refresh() trả về cặp token mới")
+        @DisplayName("Refresh success: invokes jwtIssuer.refresh() returning new token pair")
         void refresh_Success() {
             TokenResponse tokenResponse = new TokenResponse("new.access.token", "new-refresh-token", 3600);
             when(jwtIssuer.refresh("valid-refresh-token")).thenReturn(tokenResponse);
@@ -294,7 +324,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Refresh thất bại khi JwtIssuer ném lỗi USR_INVALID_REFRESH_TOKEN")
+        @DisplayName("Refresh fails when JwtIssuer throws USR_INVALID_REFRESH_TOKEN")
         void refresh_InvalidToken_ThrowsUnauthorized() {
             when(jwtIssuer.refresh("expired-token"))
                     .thenThrow(new BusinessException(UserErrorCode.USR_INVALID_REFRESH_TOKEN));
@@ -314,7 +344,7 @@ class AuthServiceTest {
     class ForgotPasswordTests {
 
         @Test
-        @DisplayName("User tồn tại: sinh mã OTP 6 số, lưu Redis TTL 15 phút, phát Outbox event")
+        @DisplayName("User exists: generates 6-digit OTP, saves to Redis with 15min TTL, publishes Outbox event")
         void forgotPassword_UserExists_Success() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -342,7 +372,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("User không tồn tại: kết thúc êm dịu, không lưu Redis, không phát event (chống enumeration)")
+        @DisplayName("User does not exist: silent return, does not save to Redis, does not publish event (anti-enumeration)")
         void forgotPassword_UserNotFound_SilentReturn() {
             when(userRepository.findByEmailOrPhone("unknown@nexus.com")).thenReturn(Optional.empty());
 
@@ -361,7 +391,7 @@ class AuthServiceTest {
     class ResetPasswordTests {
 
         @Test
-        @DisplayName("Mã OTP hết hạn hoặc không tồn tại trong Redis -> USR_RESET_CODE_EXPIRED")
+        @DisplayName("OTP expired or not found in Redis -> USR_RESET_CODE_EXPIRED")
         void resetPassword_CodeExpired_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn(null);
@@ -374,7 +404,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Mã OTP không khớp -> USR_RESET_CODE_INVALID")
+        @DisplayName("OTP does not match -> USR_RESET_CODE_INVALID")
         void resetPassword_CodeInvalid_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("999999");
@@ -387,7 +417,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("User không tồn tại -> USR_USER_NOT_FOUND")
+        @DisplayName("User does not exist -> USR_USER_NOT_FOUND")
         void resetPassword_UserNotFound_ThrowsException() {
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get("pwd:reset:test@nexus.com")).thenReturn("123456");
@@ -400,7 +430,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Mật khẩu mới trùng mật khẩu cũ -> USR_PASSWORD_SAME_AS_OLD")
+        @DisplayName("New password same as old password -> USR_PASSWORD_SAME_AS_OLD")
         void resetPassword_SameAsOldPassword_ThrowsException() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -422,7 +452,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Đặt lại mật khẩu thành công: cập nhật DB, xóa Redis, phát Outbox event")
+        @DisplayName("Reset password success: updates DB, clears Redis, publishes Outbox event")
         void resetPassword_Success() {
             User user = User.builder()
                     .id(UUID.randomUUID())
@@ -450,6 +480,201 @@ class AuthServiceTest {
                     eq("user.password-reset.v1"),
                     any()
             );
+        }
+
+        @Test
+        @DisplayName("Đặt lại mật khẩu cho tài khoản OAuth2 (passwordHash = null): thành công cập nhật mật khẩu lần đầu")
+        void resetPassword_PasswordlessUser_Success() {
+            User socialUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .email("google@nexus.com")
+                    .passwordHash(null)
+                    .active(true)
+                    .build();
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("pwd:reset:google@nexus.com")).thenReturn("123456");
+            when(userRepository.findByEmailOrPhone("google@nexus.com")).thenReturn(Optional.of(socialUser));
+            when(passwordEncoder.encode("NewPassword123@")).thenReturn("$2a$10$encodedNewPass");
+
+            ResetPasswordRequest request = new ResetPasswordRequest("google@nexus.com", "123456", "NewPassword123@");
+
+            authService.resetPassword(request);
+
+            assertEquals("$2a$10$encodedNewPass", socialUser.getPasswordHash());
+            verify(userRepository).save(socialUser);
+            verify(passwordEncoder, never()).matches(any(), any());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. SOCIAL LOGIN TESTS (OAuth2 - Google)
+    // ─────────────────────────────────────────────────────────────────────────
+    @Nested
+    @DisplayName("Social Login Tests")
+    class SocialLoginTests {
+
+        private final String validToken = "valid-google-id-token";
+        private final OAuth2UserInfo userInfo = new OAuth2UserInfo(
+                AuthProvider.GOOGLE,
+                "google-sub-12345",
+                "googleuser@nexus.com",
+                "Google User",
+                "https://avatar.google.com/pic.jpg",
+                true
+        );
+        private final TokenResponse expectedTokenResponse = new TokenResponse("access-token", "refresh-token", 3600L);
+
+        @Test
+        @DisplayName("Social login success with previously linked account")
+        void socialLogin_ExistingLinkedAccount_Success() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User user = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Google User")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            UserSocialAccount existingSocial = UserSocialAccount.builder()
+                    .userId(userId)
+                    .provider("GOOGLE")
+                    .providerUserId("google-sub-12345")
+                    .email("googleuser@nexus.com")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.of(existingSocial));
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(jwtIssuer.issue(user)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userRepository, never()).save(any());
+            verify(userSocialAccountRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("First-time social login with existing email -> Automatically links account")
+        void socialLogin_ExistingEmail_LinksAccountSuccessfully() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User user = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Existing User")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.empty());
+            when(userRepository.findByEmail("googleuser@nexus.com")).thenReturn(Optional.of(user));
+            when(jwtIssuer.issue(user)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userSocialAccountRepository).save(argThat(social ->
+                    social.getUserId().equals(userId) &&
+                    social.getProvider().equals("GOOGLE") &&
+                    social.getProviderUserId().equals("google-sub-12345")
+            ));
+            verify(userRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("First-time social login with brand new user -> Auto-registers and publishes Outbox event")
+        void socialLogin_NewUser_AutoRegistersAndIssuesTokens() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID newUserId = UUID.randomUUID();
+            User savedUser = User.builder()
+                    .id(newUserId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Google User")
+                    .role("BUYER")
+                    .active(true)
+                    .status("ACTIVE")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.empty());
+            when(userRepository.findByEmail("googleuser@nexus.com")).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenReturn(savedUser);
+            when(jwtIssuer.issue(savedUser)).thenReturn(expectedTokenResponse);
+
+            TokenResponse response = authService.socialLogin(request);
+
+            assertNotNull(response);
+            assertEquals("access-token", response.accessToken());
+            verify(userRepository).save(argThat(u ->
+                    u.getEmail().equals("googleuser@nexus.com") &&
+                    u.getFullName().equals("Google User") &&
+                    u.getRole().equals("BUYER")
+            ));
+            verify(userSocialAccountRepository).save(argThat(social ->
+                    social.getUserId().equals(newUserId) &&
+                    social.getProvider().equals("GOOGLE") &&
+                    social.getProviderUserId().equals("google-sub-12345")
+            ));
+            verify(eventPublisher).publish(eq("USER"), eq(newUserId.toString()), eq("user.registered.v1"), any());
+        }
+
+        @Test
+        @DisplayName("Linked account is locked/inactive -> Throws BusinessException USR_ACCOUNT_INACTIVE")
+        void socialLogin_InactiveUser_ThrowsException() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, validToken);
+            UUID userId = UUID.randomUUID();
+            User blockedUser = User.builder()
+                    .id(userId)
+                    .email("googleuser@nexus.com")
+                    .fullName("Blocked User")
+                    .active(false)
+                    .status("BLOCKED")
+                    .build();
+
+            UserSocialAccount existingSocial = UserSocialAccount.builder()
+                    .userId(userId)
+                    .provider("GOOGLE")
+                    .providerUserId("google-sub-12345")
+                    .email("googleuser@nexus.com")
+                    .build();
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify(validToken)).thenReturn(userInfo);
+            when(userSocialAccountRepository.findByProviderAndProviderUserId("GOOGLE", "google-sub-12345"))
+                    .thenReturn(Optional.of(existingSocial));
+            when(userRepository.findById(userId)).thenReturn(Optional.of(blockedUser));
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.socialLogin(request));
+            assertEquals(UserErrorCode.USR_ACCOUNT_INACTIVE, ex.getErrorCode());
+            verify(jwtIssuer, never()).issue(any());
+        }
+
+        @Test
+        @DisplayName("Invalid third-party token -> Throws INVALID_OAUTH2_TOKEN")
+        void socialLogin_InvalidToken_ThrowsException() {
+            SocialLoginRequest request = new SocialLoginRequest(AuthProvider.GOOGLE, "invalid-token");
+
+            when(verifierFactory.getVerifier(AuthProvider.GOOGLE)).thenReturn(googleVerifier);
+            when(googleVerifier.verify("invalid-token")).thenThrow(new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN));
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> authService.socialLogin(request));
+            assertEquals(UserErrorCode.USR_INVALID_OAUTH2_TOKEN, ex.getErrorCode());
+            verify(userSocialAccountRepository, never()).findByProviderAndProviderUserId(any(), any());
         }
     }
 }

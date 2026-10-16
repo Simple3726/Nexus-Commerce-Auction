@@ -183,4 +183,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
             @Param("scope") CategoryScope scope,
             @Param("sellerId") UUID sellerId
     );
+    List<CategoryJpaEntity> findByParentIdAndStatusAndDeletedAtIsNull(UUID parentId, String status);
+
+    List<CategoryJpaEntity> findByParentIdInAndStatusAndDeletedAtIsNull(Collection<UUID> parentIds, String status);
 }

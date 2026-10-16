@@ -17,10 +17,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class CategoryScopeMigrationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withInitScript("db/init/catalog_search_extensions.sql");
 
     @Test
-    void v4PreservesLegacyRowsButEnforcesContextForNewCategoryTrees() throws SQLException {
+    void v5PreservesLegacyRowsButEnforcesContextForNewCategoryTrees() throws SQLException {
         Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas("catalog_svc")

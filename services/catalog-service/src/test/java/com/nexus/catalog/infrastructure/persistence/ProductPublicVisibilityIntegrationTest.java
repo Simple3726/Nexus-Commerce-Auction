@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
+import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.dto.request.CategoryProductFilter;
 import com.nexus.catalog.application.dto.request.CategoryProductSort;
+import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.application.service.CategoryNavigationServiceImpl;
 import com.nexus.catalog.application.service.ProductServiceImpl;
+import com.nexus.catalog.application.service.SearchServiceImpl;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
@@ -45,7 +48,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ProductPublicVisibilityIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withInitScript("db/init/catalog_search_extensions.sql");
 
     @DynamicPropertySource
     static void configureDataSource(DynamicPropertyRegistry registry) {
@@ -80,6 +84,8 @@ class ProductPublicVisibilityIntegrationTest {
 
     private ProductServiceImpl productService;
 
+    private SearchServiceImpl searchService;
+
     @BeforeEach
     void resetCatalogData() {
         jdbcTemplate.execute("""
@@ -100,6 +106,113 @@ class ProductPublicVisibilityIntegrationTest {
                 imageRepository,
                 org.mockito.Mockito.mock(CatalogOutboxPublisher.class)
         );
+        searchService = new SearchServiceImpl(productRepository, variantRepository, imageRepository);
+    }
+
+    @Test
+    void unifiedSearchUsesOnlyEligibleMembershipsAndDoesNotExposeInvalidCategoryAnchor() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID storeCategoryA = insertStoreCategory(null, "Store A", 1, "ACTIVE", sellerA);
+        UUID storeCategoryB = insertStoreCategory(null, "Store B", 1, "ACTIVE", sellerB);
+
+        UUID crossSellerOnly = insertProductForSeller(storeCategoryB, sellerA, "Cross seller only",
+                Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(crossSellerOnly, storeCategoryB);
+
+        UUID globalFallback = insertProductForSeller(storeCategoryB, sellerA, "Global fallback",
+                Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(globalFallback, globalCategory);
+        addMembership(globalFallback, storeCategoryB);
+
+        UUID ownStoreFallback = insertProductForSeller(storeCategoryA, sellerA, "Own store fallback",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(ownStoreFallback, storeCategoryA);
+        addMembership(ownStoreFallback, storeCategoryB);
+
+        ProductListEnvelope firstPage = searchService.searchProducts(
+                new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 1));
+        ProductListEnvelope secondPage = searchService.searchProducts(
+                new SearchProductQuery(null, null, null, null, null, null, "newest", 2, 1));
+
+        assertThat(firstPage.data().pagination().total()).isEqualTo(2);
+        assertThat(firstPage.data().items()).extracting(item -> item.id())
+                .containsExactly(globalFallback)
+                .doesNotContain(crossSellerOnly);
+        assertThat(secondPage.data().items()).extracting(item -> item.id())
+                .containsExactly(ownStoreFallback)
+                .doesNotContain(crossSellerOnly);
+        assertThat(firstPage.data().items().get(0).category().id()).isEqualTo(globalCategory);
+        assertThat(secondPage.data().items().get(0).category().id()).isEqualTo(storeCategoryA);
+    }
+
+    @Test
+    void unifiedSearchCategoryFilterIncludesDirectAndDescendantMembershipsOnlyInSelectedContext() {
+        UUID sellerA = UUID.randomUUID();
+        UUID globalRoot = insertCategory(null, "Global root", 1, "ACTIVE", null);
+        UUID globalChild = insertCategory(globalRoot, "Global child", 2, "ACTIVE", null);
+        UUID storeRoot = insertStoreCategory(null, "Store root", 1, "ACTIVE", sellerA);
+        UUID globalDirect = insertProduct(globalRoot, "Global direct", Instant.parse("2026-10-10T12:00:00Z"));
+        UUID globalDescendant = insertProduct(globalChild, "Global descendant", Instant.parse("2026-10-10T11:00:00Z"));
+        UUID storeOnly = insertProductForSeller(storeRoot, sellerA, "Store only", Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(globalDirect, globalRoot);
+        addMembership(globalDescendant, globalChild);
+        addMembership(storeOnly, storeRoot);
+
+        ProductListEnvelope globalResult = searchService.searchProducts(
+                new SearchProductQuery(null, globalRoot, null, null, null, null, "newest", 1, 20));
+        ProductListEnvelope storeResult = searchService.searchProducts(
+                new SearchProductQuery(null, storeRoot, null, null, null, null, "newest", 1, 20));
+
+        assertThat(globalResult.data().items()).extracting(item -> item.id())
+                .containsExactly(globalDirect, globalDescendant)
+                .doesNotContain(storeOnly);
+        assertThat(storeResult.data().items()).extracting(item -> item.id()).containsExactly(storeOnly);
+    }
+
+    @Test
+    void unifiedSearchAppliesAncestorGatingAndDeduplicatesManyToManyMembershipsBeforeCount() {
+        UUID activeRoot = insertCategory(null, "Active root", 1, "ACTIVE", null);
+        UUID activeChild = insertCategory(activeRoot, "Active child", 2, "ACTIVE", null);
+        UUID inactiveRoot = insertCategory(null, "Inactive root", 1, "INACTIVE", null);
+        UUID hiddenChild = insertCategory(inactiveRoot, "Hidden child", 2, "ACTIVE", null);
+
+        UUID duplicateEligible = insertProduct(activeRoot, "Duplicate eligible", Instant.parse("2026-10-10T12:00:00Z"));
+        addMembership(duplicateEligible, activeRoot);
+        addMembership(duplicateEligible, activeChild);
+        UUID hiddenOnly = insertProduct(hiddenChild, "Hidden only", Instant.parse("2026-10-10T11:00:00Z"));
+        addMembership(hiddenOnly, hiddenChild);
+
+        ProductListEnvelope result = searchService.searchProducts(
+                new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20));
+
+        assertThat(result.data().pagination().total()).isEqualTo(1);
+        assertThat(result.data().items()).extracting(item -> item.id()).containsExactly(duplicateEligible);
+    }
+
+    @Test
+    void unifiedSearchUsesVndDisplayPriceForFilteringAndStablePriceSort() {
+        UUID category = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID expensiveVnd = insertProductWithAttributes(category, UUID.randomUUID(), "Expensive VND", "NEW",
+                new BigDecimal("200"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T12:00:00Z"));
+        UUID cheapVnd = insertProductWithAttributes(category, UUID.randomUUID(), "Cheap VND", "USED",
+                new BigDecimal("100"), ProductCurrencyPolicy.VND, Instant.parse("2026-10-10T11:00:00Z"));
+        UUID legacyUsd = insertProductWithAttributes(category, UUID.randomUUID(), "Legacy USD", "NEW",
+                new BigDecimal("1"), "USD", Instant.parse("2026-10-10T13:00:00Z"));
+        addMembership(expensiveVnd, category);
+        addMembership(cheapVnd, category);
+        addMembership(legacyUsd, category);
+
+        ProductListEnvelope result = searchService.searchProducts(new SearchProductQuery(
+                null, null, new BigDecimal("100"), new BigDecimal("200"), null, null, "price_asc", 1, 20));
+
+        assertThat(result.data().pagination().total()).isEqualTo(2);
+        assertThat(result.data().items()).extracting(item -> item.id())
+                .containsExactly(cheapVnd, expensiveVnd)
+                .doesNotContain(legacyUsd);
+        assertThat(result.data().items()).extracting(item -> item.displayPrice())
+                .containsExactly(new BigDecimal("100.00"), new BigDecimal("200.00"));
     }
 
     @Test

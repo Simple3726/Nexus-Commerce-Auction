@@ -53,9 +53,16 @@ export const CatalogHeader = ({
         <nav className="hidden lg:flex items-center gap-6">
           <a
             href="/auctions"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+            className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
+              window.location.pathname.includes('auction')
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
           >
-            Live Auctions
+            <span>Live Auctions</span>
+            {window.location.pathname.includes('auction') && (
+              <span className="w-1.5 h-1.5 rounded-full bg-brand"></span>
+            )}
           </a>
           <a
             href="/products"

@@ -447,6 +447,30 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void createProduct_rejectsLegacyHierarchyThatExceedsCategoryHierarchyPolicy() {
+        ProductJpaEntity product = product();
+        UUID parentLevelTwo = UUID.randomUUID();
+        UUID parentLevelThree = UUID.randomUUID();
+        UUID parentBeyondPolicy = UUID.randomUUID();
+        when(categoryRepository.findById(product.getCategoryId()))
+                .thenReturn(Optional.of(activeCategory(product.getCategoryId(), parentLevelTwo)));
+        when(categoryRepository.findById(parentLevelTwo))
+                .thenReturn(Optional.of(activeCategory(parentLevelTwo, parentLevelThree)));
+        when(categoryRepository.findById(parentLevelThree))
+                .thenReturn(Optional.of(activeCategory(parentLevelThree, parentBeyondPolicy)));
+
+        assertThatThrownBy(() -> productService.createProduct(product.getSellerId(), product.getSellerId(), new CreateProductRequest(
+                product.getCategoryId(), product.getSellerId(), "Too deep", "Description", ProductCondition.NEW,
+                new BigDecimal("100000"), "VND", false
+        )))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
+        verify(productRepository, never()).save(any());
+        verify(membershipRepository, never()).saveAll(any());
+    }
+
+    @Test
     void updateProduct_acceptsTheCanonicalVndCurrency() {
         ProductJpaEntity product = product();
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));

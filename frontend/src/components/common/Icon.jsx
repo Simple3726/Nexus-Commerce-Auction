@@ -33,6 +33,10 @@ const ICON_ALIASES = {
   plus: 'add_circle',
   dollar: 'payments',
   lightning: 'bolt',
+
+  // Auth / Security aliases
+  shield_with_heart: 'verified_user',
+  encrypted: 'lock',
 }
 
 function Icon({ name, className = 'size-5', fill = false, style, ...props }) {

@@ -134,6 +134,24 @@ public enum UserErrorCode implements ErrorCode {
             "USR_CONFIRM_PASSWORD_MISMATCH",
             HttpStatus.BAD_REQUEST,
             "Password confirmation does not match"
+    ),
+
+    USR_INVALID_OAUTH2_TOKEN(
+            "USR_INVALID_OAUTH2_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or expired social authentication token"
+    ),
+
+    USR_UNSUPPORTED_OAUTH2_PROVIDER(
+            "USR_UNSUPPORTED_OAUTH2_PROVIDER",
+            HttpStatus.BAD_REQUEST,
+            "Unsupported OAuth2 provider"
+    ),
+
+    USR_OAUTH2_EMAIL_NOT_VERIFIED(
+            "USR_OAUTH2_EMAIL_NOT_VERIFIED",
+            HttpStatus.BAD_REQUEST,
+            "Social account email is not verified by provider"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
