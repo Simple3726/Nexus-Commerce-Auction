@@ -41,14 +41,14 @@ export const MOCK_PRODUCT_LIST = {
                 name: "Midnight Black Dial",
                 color: "#1f2937",
                 label: "DLC Scratch-Resistant Bezel",
-                image: "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=1200&q=80",
               },
               {
                 id: "dial_gold",
                 name: "Vintage Champagne Gold",
                 color: "#d4af37",
                 label: "18K Gold Plated Fluted Bezel",
-                image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=1200&q=80",
               },
             ],
           },
@@ -70,18 +70,14 @@ export const MOCK_PRODUCT_LIST = {
             variant_id: "dial_panda",
           },
           {
-            url: "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80",
+            url: "https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=1200&q=80",
             alt: "Midnight Black Dial View",
             variant_id: "dial_obsidian",
           },
           {
-            url: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
+            url: "https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=1200&q=80",
             alt: "Vintage Champagne Gold View",
             variant_id: "dial_gold",
-          },
-          {
-            url: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1200&q=80",
-            alt: "Caliber Movement & Exhibition Caseback",
           },
         ],
         specs: [
@@ -169,10 +165,6 @@ export const MOCK_PRODUCT_LIST = {
             alt: "Industrial Olive & Brass View",
             variant_id: "chassis_olive",
           },
-          {
-            url: "https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80",
-            alt: "Gasket Mount & Internal Structure",
-          },
         ],
         specs: [
           { label: "Layout & Keys", value: "75% Alice / Ergo Split (82 Keys with Programmable Rotary Encoder)" },
@@ -258,10 +250,6 @@ export const MOCK_PRODUCT_LIST = {
             url: "https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=1200&q=80",
             alt: "Carbon & Brass Acoustic Grille",
             variant_id: "finish_carbon",
-          },
-          {
-            url: "https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=1200&q=80",
-            alt: "Presentation Packaging & Cabling",
           },
         ],
         specs: [
@@ -349,10 +337,6 @@ export const MOCK_PRODUCT_LIST = {
             alt: "Minimalist Silver Desktop View",
             variant_id: "mon_silverwhite",
           },
-          {
-            url: "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1200&q=80",
-            alt: "I/O Ports & Thunderbolt Hub Detail",
-          },
         ],
         specs: [
           { label: "Panel Technology", value: "31.5-inch True 10-bit Quantum-Dot OLED (QD-OLED)" },
@@ -401,14 +385,14 @@ export const MOCK_PRODUCT_LIST = {
                 name: "Stealth DLC Midnight",
                 color: "#1c1917",
                 label: "Diamond-Like Carbon Coating",
-                image: "https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&w=1200&q=80",
               },
               {
                 id: "wallet_bronze",
                 name: "Heat-Anodized Bronze",
                 color: "#92400e",
                 label: "Hand-Torched Flame Patina",
-                image: "https://images.unsplash.com/photo-1559563458-527698bf5295?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1606760227091-3dd870d97f1d?auto=format&fit=crop&w=1200&q=80",
               },
             ],
           },
@@ -430,18 +414,14 @@ export const MOCK_PRODUCT_LIST = {
             variant_id: "wallet_ti",
           },
           {
-            url: "https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?auto=format&fit=crop&w=1200&q=80",
+            url: "https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&w=1200&q=80",
             alt: "Stealth DLC Midnight Black Wallet",
             variant_id: "wallet_dlc",
           },
           {
-            url: "https://images.unsplash.com/photo-1559563458-527698bf5295?auto=format&fit=crop&w=1200&q=80",
+            url: "https://images.unsplash.com/photo-1606760227091-3dd870d97f1d?auto=format&fit=crop&w=1200&q=80",
             alt: "Heat-Anodized Bronze Wallet",
             variant_id: "wallet_bronze",
-          },
-          {
-            url: "https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&w=1200&q=80",
-            alt: "Quick-Eject Lever Mechanism & RFID Shielding",
           },
         ],
         specs: [
@@ -529,10 +509,6 @@ export const MOCK_PRODUCT_LIST = {
             alt: "Polished Stainless Swivel Drivers",
             variant_id: "tool_steel",
           },
-          {
-            url: "https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=1200&q=80",
-            alt: "Spare Blade Storage & Micro-Tolerances",
-          },
         ],
         specs: [
           { label: "Blade Alloy", value: "Vacuum-hardened Swiss Alloy Tool Steel (58-60 HRC)" },
@@ -617,10 +593,6 @@ export const MOCK_PRODUCT_LIST = {
             alt: "Electrophoresis White Finish",
             variant_id: "pad_white",
           },
-          {
-            url: "https://images.unsplash.com/photo-1572981779307-38b8cabb2407?auto=format&fit=crop&w=1200&q=80",
-            alt: "PCB Sockets & Underglow Diffuser",
-          },
         ],
         specs: [
           { label: "Keys & Inputs", value: "6 Fully Programmable Keys + 1 Heavy Metallic Rotary Encoder" },
@@ -641,7 +613,7 @@ export const MOCK_PRODUCT_LIST = {
         condition: "NEW",
         status: "ACTIVE",
         is_auction_enabled: false,
-        thumbnail: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1200&q=80",
+        thumbnail: "https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=1200&q=80",
         category: { id: "cat_01", name: "Haute Horology & Timepieces" },
         seller_id: "usr_01",
         variant_count: 3,
@@ -660,21 +632,21 @@ export const MOCK_PRODUCT_LIST = {
                 name: "Vintage Cognac Brown",
                 color: "#854d0e",
                 label: "Tuscan Vegetable Tanned Leather",
-                image: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=1200&q=80",
               },
               {
                 id: "roll_navy",
                 name: "Midnight Navy Saffiano",
                 color: "#1e3a8a",
                 label: "Scratch-Resistant Crossgrain",
-                image: "https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=1200&q=80",
               },
               {
                 id: "roll_espresso",
                 name: "Espresso Dark Chocolate",
                 color: "#3e2723",
                 label: "Full-Grain Waxed Pull-Up Leather",
-                image: "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=1200&q=80",
+                image: "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80",
               },
             ],
           },
@@ -691,23 +663,19 @@ export const MOCK_PRODUCT_LIST = {
         },
         images: [
           {
-            url: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1200&q=80",
-            alt: "Vintage Cognac Brown Leather Roll",
+            url: "https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=1200&q=80",
+            alt: "Vintage Cognac Brown Horology Presentation",
             variant_id: "roll_cognac",
           },
           {
-            url: "https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=1200&q=80",
-            alt: "Midnight Navy Saffiano Roll",
+            url: "https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=1200&q=80",
+            alt: "Midnight Navy Chronograph Presentation",
             variant_id: "roll_navy",
           },
           {
-            url: "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=1200&q=80",
-            alt: "Espresso Dark Chocolate Roll",
+            url: "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80",
+            alt: "Espresso Horology Cushion Detail",
             variant_id: "roll_espresso",
-          },
-          {
-            url: "https://images.unsplash.com/photo-1512496015851-a90fb38ba796?auto=format&fit=crop&w=1200&q=80",
-            alt: "Interior Snap Pillows & Partition Detail",
           },
         ],
         specs: [
