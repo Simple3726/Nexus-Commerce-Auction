@@ -65,10 +65,10 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/register thành công trả về HTTP 201 và envelope ApiResponse")
+    @DisplayName("POST /api/v1/auth/register successfully returns HTTP 201 and ApiResponse envelope")
     void register_Success() throws Exception {
         RegisterRequest req = new RegisterRequest(
-                "Trần Thị B",
+                "Jane Doe",
                 "thib@example.com",
                 "0987654321",
                 "SecureP@ssword123",
@@ -93,7 +93,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/register thất bại do dữ liệu validation không hợp lệ trả về HTTP 400")
+    @DisplayName("POST /api/v1/auth/register fails on invalid validation data and returns HTTP 400")
     void register_ValidationError_ReturnsBadRequest() throws Exception {
         // Email sai định dạng, phone sai regex, password quá ngắn
         RegisterRequest invalidReq = new RegisterRequest(
@@ -113,7 +113,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/login thành công trả về HTTP 200 và token")
+    @DisplayName("POST /api/v1/auth/login successfully returns HTTP 200 and tokens")
     void login_Success() throws Exception {
         LoginRequest req = new LoginRequest("user@example.com", "Password@123");
         TokenResponse res = new TokenResponse("mock.jwt.token", "mock-refresh-token", 3600);
@@ -130,7 +130,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/logout thành công trả về HTTP 200")
+    @DisplayName("POST /api/v1/auth/logout successfully returns HTTP 200")
     void logout_Success() throws Exception {
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("X-Refresh-Token", "some-refresh-token"))
@@ -139,7 +139,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/refresh thành công trả về HTTP 200")
+    @DisplayName("POST /api/v1/auth/refresh successfully returns HTTP 200")
     void refresh_Success() throws Exception {
         TokenResponse res = new TokenResponse("new.jwt.token", "new-refresh-token", 3600);
         when(authService.refresh("old-refresh-token")).thenReturn(res);
@@ -152,10 +152,10 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/register trùng email trả về HTTP 409 Conflict và mã USR_EMAIL_ALREADY_EXISTS")
+    @DisplayName("POST /api/v1/auth/register with duplicate email returns HTTP 409 Conflict and USR_EMAIL_ALREADY_EXISTS")
     void register_DuplicateEmail_ReturnsConflict() throws Exception {
         RegisterRequest req = new RegisterRequest(
-                "Trần Thị B",
+                "Jane Doe",
                 "duplicate@example.com",
                 "0987654321",
                 "SecureP@ssword123",
@@ -174,7 +174,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/login tài khoản bị khóa trả về HTTP 423 Locked và mã USR_ACCOUNT_LOCKED")
+    @DisplayName("POST /api/v1/auth/login with locked account returns HTTP 423 Locked and USR_ACCOUNT_LOCKED")
     void login_AccountLocked_ReturnsLocked() throws Exception {
         LoginRequest req = new LoginRequest("locked@example.com", "Password@123");
 
@@ -190,7 +190,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("GET /.well-known/jwks.json trả về HTTP 200 và danh sách Public Key")
+    @DisplayName("GET /.well-known/jwks.json returns HTTP 200 and Public Key list")
     void getJwkSet_Success() throws Exception {
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isOk())
@@ -203,7 +203,7 @@ class AuthControllerTest {
     // FORGOT & RESET PASSWORD ENDPOINT TESTS – UC-US-14, USR-WF-15
     // ─────────────────────────────────────────────────────────────────────────
     @Test
-    @DisplayName("POST /api/v1/auth/forgot-password thành công trả về HTTP 200")
+    @DisplayName("POST /api/v1/auth/forgot-password successfully returns HTTP 200")
     void forgotPassword_Success() throws Exception {
         ForgotPasswordRequest req = new ForgotPasswordRequest("user@example.com");
 
@@ -218,7 +218,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/forgot-password email không hợp lệ trả về HTTP 400")
+    @DisplayName("POST /api/v1/auth/forgot-password with invalid email returns HTTP 400")
     void forgotPassword_InvalidEmail_ReturnsBadRequest() throws Exception {
         ForgotPasswordRequest req = new ForgotPasswordRequest("invalid-email-format");
 
@@ -231,7 +231,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/reset-password thành công trả về HTTP 200")
+    @DisplayName("POST /api/v1/auth/reset-password successfully returns HTTP 200")
     void resetPassword_Success() throws Exception {
         ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "123456", "NewPassword123@");
 
@@ -246,7 +246,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/reset-password mã OTP không đúng định dạng (không phải 6 số) trả về HTTP 400")
+    @DisplayName("POST /api/v1/auth/reset-password with invalid OTP format (not 6 digits) returns HTTP 400")
     void resetPassword_InvalidCodeFormat_ReturnsBadRequest() throws Exception {
         ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "1234", "NewPassword123@");
 
@@ -259,7 +259,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/reset-password mã OTP hết hạn trả về HTTP 400 và USR_RESET_CODE_EXPIRED")
+    @DisplayName("POST /api/v1/auth/reset-password with expired OTP returns HTTP 400 and USR_RESET_CODE_EXPIRED")
     void resetPassword_ExpiredCode_ReturnsBadRequest() throws Exception {
         ResetPasswordRequest req = new ResetPasswordRequest("user@example.com", "123456", "NewPassword123@");
 
@@ -275,7 +275,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/social-login thành công trả về HTTP 200 kèm Access và Refresh token")
+    @DisplayName("POST /api/v1/auth/social-login successfully returns HTTP 200 with Access and Refresh tokens")
     void socialLogin_Success() throws Exception {
         SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "valid-token");
         TokenResponse tokenResponse = new TokenResponse("access-token-123", "refresh-token-456", 3600L);
@@ -292,7 +292,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/social-login thiếu token trả về HTTP 400 Validation")
+    @DisplayName("POST /api/v1/auth/social-login missing token returns HTTP 400 Validation")
     void socialLogin_BlankToken_ReturnsBadRequest() throws Exception {
         SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "");
 
@@ -305,7 +305,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/social-login token không hợp lệ trả về HTTP 401 USR_INVALID_OAUTH2_TOKEN")
+    @DisplayName("POST /api/v1/auth/social-login with invalid token returns HTTP 401 USR_INVALID_OAUTH2_TOKEN")
     void socialLogin_InvalidToken_ReturnsUnauthorized() throws Exception {
         SocialLoginRequest req = new SocialLoginRequest(com.nexus.user.domain.model.AuthProvider.GOOGLE, "bad-token");
 

@@ -8,6 +8,9 @@ spring:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
     username: ${USER_DB_USER:user_app}
     password: ${USER_DB_PASSWORD:local_user_pw}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
 
   jpa:
     hibernate:
@@ -19,11 +22,12 @@ spring:
 
   flyway:
     enabled: true
-    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
+    url: ${USER_FLYWAY_URL:${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}}
     user: ${USER_DB_USER:user_app}
     password: ${USER_DB_PASSWORD:local_user_pw}
     schemas: user_svc
     default-schema: user_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
 

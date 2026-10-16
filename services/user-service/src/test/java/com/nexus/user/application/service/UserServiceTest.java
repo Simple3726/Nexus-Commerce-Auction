@@ -65,7 +65,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-06: Xem hồ sơ cá nhân thành công")
+    @DisplayName("UC-US-06: View user profile successfully")
     void getProfile_success() {
         when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
 
@@ -77,7 +77,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-06: Xem hồ sơ không tồn tại ném USR_USER_NOT_FOUND")
+    @DisplayName("UC-US-06: View non-existent profile throws USR_USER_NOT_FOUND")
     void getProfile_notFound_throwsException() {
         when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.empty());
 
@@ -86,7 +86,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-03: Cập nhật hồ sơ cá nhân thành công và bắn Outbox event")
+    @DisplayName("UC-US-03: Update user profile successfully and publish Outbox event")
     void updateProfile_success() {
         when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
 
@@ -101,7 +101,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-03: Cập nhật email đã tồn tại ném USR_EMAIL_ALREADY_EXISTS")
+    @DisplayName("UC-US-03: Update profile with existing email throws USR_EMAIL_ALREADY_EXISTS")
     void updateProfile_duplicateEmail_throwsException() {
         when(userRepository.findByIdNotDeleted(sampleUserId)).thenReturn(Optional.of(sampleUser));
         when(userRepository.existsByEmail("exist@email.com")).thenReturn(true);
@@ -114,7 +114,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-04: Tìm kiếm danh sách người dùng phân trang")
+    @DisplayName("UC-US-04: Search users list with pagination")
     void searchUsers_success() {
         Page<User> page = new PageImpl<>(List.of(sampleUser));
         when(userRepository.searchUsers(eq("alex"), any(Pageable.class))).thenReturn(page);
@@ -128,14 +128,14 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-05 / Q8a: Admin không thể tự xóa tài khoản của chính mình")
+    @DisplayName("UC-US-05 / Q8a: Admin cannot delete their own account")
     void softDeleteUser_deleteSelf_throwsException() {
         BusinessException ex = assertThrows(BusinessException.class, () -> userService.softDeleteUser(adminId, adminId));
         assertEquals(UserErrorCode.USR_CANNOT_DELETE_SELF, ex.getErrorCode());
     }
 
     @Test
-    @DisplayName("UC-US-05 / Q8a: Không thể xóa tài khoản Administrator cuối cùng")
+    @DisplayName("UC-US-05 / Q8a: Cannot delete the last remaining Administrator")
     void softDeleteUser_lastAdmin_throwsException() {
         User lastAdmin = User.builder()
                 .id(sampleUserId)
@@ -151,7 +151,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-05: Xóa mềm thành công và bắn Outbox event")
+    @DisplayName("UC-US-05: Soft delete user successfully and publish Outbox event")
     void softDeleteUser_success() {
         when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
 
@@ -168,7 +168,7 @@ class UserServiceTest {
     // CHANGE PASSWORD TESTS – UC-US-07, USR-WF-06
     // ─────────────────────────────────────────────────────────────────────────
     @Test
-    @DisplayName("UC-US-07: Mật khẩu xác nhận không khớp -> USR_CONFIRM_PASSWORD_MISMATCH")
+    @DisplayName("UC-US-07: Confirmation password does not match -> USR_CONFIRM_PASSWORD_MISMATCH")
     void changePassword_confirmMismatch_throwsException() {
         ChangePasswordRequest request = new ChangePasswordRequest(
                 "OldPass123@", "NewPass123@", "DifferentPass123@"
@@ -181,7 +181,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-07: Không tìm thấy user -> USR_USER_NOT_FOUND")
+    @DisplayName("UC-US-07: User not found -> USR_USER_NOT_FOUND")
     void changePassword_userNotFound_throwsException() {
         ChangePasswordRequest request = new ChangePasswordRequest(
                 "OldPass123@", "NewPass123@", "NewPass123@"
@@ -194,7 +194,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-07: Mật khẩu hiện tại sai -> USR_CURRENT_PASSWORD_INCORRECT")
+    @DisplayName("UC-US-07: Current password incorrect -> USR_CURRENT_PASSWORD_INCORRECT")
     void changePassword_currentPasswordIncorrect_throwsException() {
         sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
         ChangePasswordRequest request = new ChangePasswordRequest(
@@ -211,7 +211,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-07: Mật khẩu mới trùng mật khẩu cũ -> USR_PASSWORD_SAME_AS_OLD")
+    @DisplayName("UC-US-07: New password is the same as old password -> USR_PASSWORD_SAME_AS_OLD")
     void changePassword_sameAsOldPassword_throwsException() {
         sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
         ChangePasswordRequest request = new ChangePasswordRequest(
@@ -228,7 +228,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("UC-US-07: Đổi mật khẩu thành công và phát Domain Event")
+    @DisplayName("UC-US-07: Change password successfully and publish Domain Event")
     void changePassword_success() {
         sampleUser.setPasswordHash("$2a$10$hashedOldPassword");
         ChangePasswordRequest request = new ChangePasswordRequest(

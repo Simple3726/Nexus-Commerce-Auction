@@ -18,6 +18,7 @@ import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage
 import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
 import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
 import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
+import { UserProfilePage } from './pages/profile/UserProfilePage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -125,6 +126,15 @@ function App() {
 
   if (currentPath === '/verify-email') {
     return <VerifyEmailPage />
+  }
+
+  // User Profile & Reputation Center Route
+  if (
+    currentPath === '/profile' ||
+    currentPath === '/account' ||
+    currentPath === '/user/profile'
+  ) {
+    return <UserProfilePage />
   }
 
   // Live Auction Room Route
