@@ -3,6 +3,7 @@ import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import SignUpPage from './pages/auth/SignUpPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
@@ -76,6 +77,10 @@ function App() {
     currentPath === '/dashboard'
   ) {
     return <SellerDashboardPage />
+  }
+
+  if (currentPath === '/signup' || currentPath === '/register') {
+    return <SignUpPage />
   }
 
   if (currentPath === '/forgot-password') {
