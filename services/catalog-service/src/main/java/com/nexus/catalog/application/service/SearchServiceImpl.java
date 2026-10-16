@@ -58,8 +58,7 @@ public class SearchServiceImpl implements SearchService {
             targetCategoryIds = resolveActiveCategoryHierarchy(selectedCatOpt.get().getId());
         }
 
-        Specification<ProductJpaEntity> spec = ProductSearchSpecification.build(query, targetCategoryIds);
-        Page<ProductJpaEntity> productPage = productRepository.findAll(spec, pageRequest);
+        Page<ProductJpaEntity> productPage = productRepository.searchProducts(query, targetCategoryIds, pageRequest);
 
         long total = productPage.getTotalElements();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
@@ -169,9 +168,9 @@ public class SearchServiceImpl implements SearchService {
         if ("relevance".equalsIgnoreCase(sortParam)) {
             return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         }
-        // SRCH-10 / T-15: Discovery rule unreadiness
+        // Phase 1 implementation for popular: prioritize auctions then newest
         if ("popular".equalsIgnoreCase(sortParam)) {
-            throw new BusinessException(CatalogErrorCode.DISCOVERY_RULE_NOT_READY, "sort=popular is not ready yet");
+            return Sort.by(Sort.Order.desc("isAuctionEnabled"), Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         }
         // SRCH-09 / T-12: Deterministic stable sorting tie-break with id
         if ("price_asc".equalsIgnoreCase(sortParam)) {

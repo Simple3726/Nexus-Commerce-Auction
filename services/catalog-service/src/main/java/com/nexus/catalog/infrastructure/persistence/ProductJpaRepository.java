@@ -12,7 +12,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UUID>, JpaSpecificationExecutor<ProductJpaEntity> {
+public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UUID>,
+                                              JpaSpecificationExecutor<ProductJpaEntity>,
+                                              ProductSearchCustomRepository {
 
     @Query("SELECT p FROM ProductJpaEntity p " +
            "JOIN CategoryJpaEntity c ON p.categoryId = c.id " +

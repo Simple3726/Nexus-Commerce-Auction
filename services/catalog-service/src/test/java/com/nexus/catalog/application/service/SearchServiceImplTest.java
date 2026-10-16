@@ -51,7 +51,7 @@ class SearchServiceImplTest {
                 "nonexistent", null, null, null, null, null, "newest", 1, 20
         );
 
-        when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class)))
                 .thenReturn(Page.empty());
 
         ProductListEnvelope envelope = searchService.searchProducts(query);
@@ -107,7 +107,7 @@ class SearchServiceImplTest {
                 .thenReturn(Optional.of(category));
         when(categoryRepository.findByParentIdAndStatusAndDeletedAtIsNull(categoryId, "ACTIVE"))
                 .thenReturn(Collections.emptyList());
-        when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(product)));
         when(categoryRepository.findAllById(Set.of(categoryId)))
                 .thenReturn(List.of(category));
@@ -145,7 +145,7 @@ class SearchServiceImplTest {
         when(categoryRepository.findByIdAndDeletedAtIsNull(parentCatId)).thenReturn(Optional.of(parentCat));
         when(categoryRepository.findByParentIdAndStatusAndDeletedAtIsNull(parentCatId, "ACTIVE")).thenReturn(List.of(childCat));
         when(categoryRepository.findByParentIdInAndStatusAndDeletedAtIsNull(List.of(childCatId), "ACTIVE")).thenReturn(List.of(grandchildCat));
-        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class))).thenReturn(Page.empty());
 
         SearchProductQuery query = new SearchProductQuery(null, parentCatId, null, null, null, null, "newest", 1, 20);
         ProductListEnvelope envelope = searchService.searchProducts(query);
@@ -168,7 +168,7 @@ class SearchServiceImplTest {
         assertThat(envelope.success()).isTrue();
         assertThat(envelope.data().items()).isEmpty();
         assertThat(envelope.data().pagination().total()).isZero();
-        verify(productRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+        verify(productRepository, never()).searchProducts(any(), any(), any());
     }
 
     @Test
@@ -198,26 +198,37 @@ class SearchServiceImplTest {
     }
 
     @Test
-    void searchProducts_popularSort_throwsDiscoveryRuleNotReady_T15() {
+    void searchProducts_popularSort_prioritizesAuctions_T15() {
         SearchProductQuery query = new SearchProductQuery(
                 null, null, null, null, null, null, "popular", 1, 20
         );
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class)))
+                .thenReturn(Page.empty());
 
-        assertThatThrownBy(() -> searchService.searchProducts(query))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
-                        .isEqualTo(CatalogErrorCode.DISCOVERY_RULE_NOT_READY));
+        ProductListEnvelope envelope = searchService.searchProducts(query);
+
+        assertThat(envelope.success()).isTrue();
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).searchProducts(any(), any(), pageableCaptor.capture());
+
+        Sort sort = pageableCaptor.getValue().getSort();
+        assertThat(sort.getOrderFor("isAuctionEnabled")).isNotNull();
+        assertThat(sort.getOrderFor("isAuctionEnabled").getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(sort.getOrderFor("createdAt")).isNotNull();
+        assertThat(sort.getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(sort.getOrderFor("id")).isNotNull();
+        assertThat(sort.getOrderFor("id").getDirection()).isEqualTo(Sort.Direction.ASC);
     }
 
     @Test
     void searchProducts_stableTieBreakSorting_T12() {
         SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20);
-        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class))).thenReturn(Page.empty());
 
         searchService.searchProducts(query);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(productRepository).findAll(any(Specification.class), pageableCaptor.capture());
+        verify(productRepository).searchProducts(any(), any(), pageableCaptor.capture());
 
         Sort sort = pageableCaptor.getValue().getSort();
         assertThat(sort.getOrderFor("createdAt")).isNotNull();
@@ -229,7 +240,7 @@ class SearchServiceImplTest {
     @Test
     void searchProducts_readOnlyGuarantee_T16() {
         SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20);
-        when(productRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(productRepository.searchProducts(any(SearchProductQuery.class), any(), any(Pageable.class))).thenReturn(Page.empty());
 
         searchService.searchProducts(query);
 

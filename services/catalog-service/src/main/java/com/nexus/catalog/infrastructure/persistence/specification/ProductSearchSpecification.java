@@ -4,6 +4,7 @@ import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaEntity;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -54,14 +55,32 @@ public class ProductSearchSpecification {
                 predicates.add(cb.equal(root.get("categoryId"), query.categoryId()));
             }
 
-            // 5. Min price filter
-            if (query.minPrice() != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("displayPrice"), query.minPrice()));
-            }
+            // 5. Price filter with variant alignment (displayPrice or active variant price)
+            if (query.minPrice() != null || query.maxPrice() != null) {
+                Predicate displayPriceMatch = cb.conjunction();
+                if (query.minPrice() != null) {
+                    displayPriceMatch = cb.and(displayPriceMatch, cb.greaterThanOrEqualTo(root.get("displayPrice"), query.minPrice()));
+                }
+                if (query.maxPrice() != null) {
+                    displayPriceMatch = cb.and(displayPriceMatch, cb.lessThanOrEqualTo(root.get("displayPrice"), query.maxPrice()));
+                }
 
-            // 6. Max price filter
-            if (query.maxPrice() != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("displayPrice"), query.maxPrice()));
+                Subquery<UUID> variantSubquery = criteriaQuery.subquery(UUID.class);
+                Root<ProductVariantJpaEntity> vRoot = variantSubquery.from(ProductVariantJpaEntity.class);
+                Predicate vPred = cb.and(
+                        cb.equal(vRoot.get("productId"), root.get("id")),
+                        cb.equal(vRoot.get("status"), "ACTIVE"),
+                        cb.isNull(vRoot.get("deletedAt"))
+                );
+                if (query.minPrice() != null) {
+                    vPred = cb.and(vPred, cb.greaterThanOrEqualTo(vRoot.get("price"), query.minPrice()));
+                }
+                if (query.maxPrice() != null) {
+                    vPred = cb.and(vPred, cb.lessThanOrEqualTo(vRoot.get("price"), query.maxPrice()));
+                }
+                variantSubquery.select(vRoot.get("productId")).where(vPred);
+
+                predicates.add(cb.or(displayPriceMatch, cb.exists(variantSubquery)));
             }
 
             // 7. Condition filter (NEW, LIKE_NEW, USED)
