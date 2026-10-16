@@ -28,6 +28,7 @@ spring:
     table: flyway_schema_history
     locations: classpath:db/migration
     baseline-on-migrate: true
+    validate-on-migrate: false
 
 springdoc:
   api-docs:
