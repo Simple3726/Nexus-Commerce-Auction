@@ -3,15 +3,21 @@ import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import SignUpPage from './pages/auth/SignUpPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
+import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
 import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
+import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
+import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
+import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
+import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
 import { UserProfilePage } from './pages/profile/UserProfilePage'
 
 function App() {
@@ -61,11 +67,53 @@ function App() {
   }
 
   if (
+    currentPath === '/admin/auctions' ||
+    currentPath === '/admin/auction-management'
+  ) {
+    return <AdminAuctionManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/categories' ||
+    currentPath === '/admin/category-management'
+  ) {
+    return <AdminCategoryManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/promotions' ||
+    currentPath === '/admin/promotion-management'
+  ) {
+    return <AdminPromotionManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/roles' ||
+    currentPath === '/admin/role-management'
+  ) {
+    return <AdminRoleManagementPage />
+  }
+
+  if (currentPath === '/seller/products/create') {
+    window.history.replaceState({}, '', '/seller/product/create')
+    return <SellerCreateProductPage />
+  }
+
+  if (currentPath === '/seller/product/create') {
+    return <SellerCreateProductPage />
+  }
+
+  if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
+    currentPath === '/seller/products' ||
     currentPath === '/dashboard'
   ) {
     return <SellerDashboardPage />
+  }
+
+  if (currentPath === '/signup' || currentPath === '/register') {
+    return <SignUpPage />
   }
 
   if (currentPath === '/forgot-password') {

@@ -1,4 +1,6 @@
 
+import { useState, useRef, useEffect } from 'react'
+
 export default function UserDetailDrawer({
   user,
   isOpen,
@@ -7,6 +9,25 @@ export default function UserDetailDrawer({
   onToggleSuspend,
   onApproveKyc,
 }) {
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false)
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setIsMoreMenuOpen(false)
+      }
+    }
+    if (isMoreMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick)
+      document.addEventListener('touchstart', handleOutsideClick)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('touchstart', handleOutsideClick)
+    }
+  }, [isMoreMenuOpen])
+
   if (!isOpen || !user) return null
 
   const isSuspended = user.status === 'suspended'
@@ -225,14 +246,70 @@ export default function UserDetailDrawer({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onResetPassword(user)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#E5E5E0] hover:bg-white text-[#222222] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">lock_reset</span>
-            Reset Password
-          </button>
+          {/* 3-dots More Actions Menu */}
+          <div className="relative inline-block text-left" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+              className="p-2 border border-[#E5E5E0] hover:bg-white text-[#434343] hover:text-[#222222] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+              title="More Options"
+              aria-label="More options"
+            >
+              <span className="material-symbols-outlined text-[18px]">more_vert</span>
+            </button>
+
+            {isMoreMenuOpen && (
+              <div className="absolute right-0 bottom-full mb-2 w-48 bg-white rounded-xl shadow-xl border border-[#E5E5E0] py-1.5 z-50 text-left text-xs divide-y divide-[#E5E5E0]/60 animate-in fade-in zoom-in-95 duration-150">
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false)
+                      onResetPassword(user)
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                  >
+                    <span className="material-symbols-outlined text-[17px] text-[#434343]">
+                      lock_reset
+                    </span>
+                    <span>Reset Password</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false)
+                      if (navigator.clipboard) {
+                        navigator.clipboard.writeText(user.id)
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                  >
+                    <span className="material-symbols-outlined text-[17px] text-[#434343]">
+                      content_copy
+                    </span>
+                    <span>Copy User ID</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false)
+                      if (window.nexusNavigate) {
+                        window.nexusNavigate(`/admin/users/${user.id}`)
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                  >
+                    <span className="material-symbols-outlined text-[17px] text-[#434343]">
+                      open_in_new
+                    </span>
+                    <span>Open Full Profile</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
