@@ -15,7 +15,7 @@ import static org.mockito.Mockito.*;
 class OAuth2VerifierFactoryTest {
 
     @Test
-    @DisplayName("Tìm thấy verifier hỗ trợ provider")
+    @DisplayName("Find verifier supporting provider")
     void getVerifier_SupportedProvider_ReturnsVerifier() {
         OAuth2UserVerifier googleVerifier = mock(OAuth2UserVerifier.class);
         when(googleVerifier.supports(AuthProvider.GOOGLE)).thenReturn(true);
@@ -27,7 +27,7 @@ class OAuth2VerifierFactoryTest {
     }
 
     @Test
-    @DisplayName("Provider không được hỗ trợ ném BusinessException USR_UNSUPPORTED_OAUTH2_PROVIDER")
+    @DisplayName("Unsupported provider throws BusinessException USR_UNSUPPORTED_OAUTH2_PROVIDER")
     void getVerifier_UnsupportedProvider_ThrowsException() {
         OAuth2VerifierFactory factory = new OAuth2VerifierFactory(List.of());
 
@@ -36,7 +36,7 @@ class OAuth2VerifierFactoryTest {
     }
 
     @Test
-    @DisplayName("Provider null ném BusinessException USR_UNSUPPORTED_OAUTH2_PROVIDER")
+    @DisplayName("Null provider throws BusinessException USR_UNSUPPORTED_OAUTH2_PROVIDER")
     void getVerifier_NullProvider_ThrowsException() {
         OAuth2VerifierFactory factory = new OAuth2VerifierFactory(List.of());
 
