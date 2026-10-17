@@ -9,13 +9,12 @@ const ICON_BUTTON_CLASS =
 
 /**
  * Login form. Pass `onSubmit({ email, password, remember })`, `isSubmitting`,
- * and optional `error` / `success` messages.
+ * and optional `error` message.
  */
 function LoginForm({
   onSubmit = () => { },
   isSubmitting = false,
   error = null,
-  success = null,
 }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

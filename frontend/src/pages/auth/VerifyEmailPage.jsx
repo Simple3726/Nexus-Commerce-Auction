@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import VerifyEmailForm from '../../components/auth/VerifyEmailForm'
 import Icon from '../../components/common/Icon'
 import NexusLoader from '../../components/loading/NexusLoader'
@@ -20,13 +20,6 @@ function VerifyEmailPage() {
   }
 
   const [currentEmail, setCurrentEmail] = useState(getResolvedEmail)
-
-  useEffect(() => {
-    const resolved = getResolvedEmail()
-    if (resolved && resolved !== currentEmail) {
-      setCurrentEmail(resolved)
-    }
-  }, [])
 
   const handleVerify = ({ code }) => {
     setIsSubmitting(true)
