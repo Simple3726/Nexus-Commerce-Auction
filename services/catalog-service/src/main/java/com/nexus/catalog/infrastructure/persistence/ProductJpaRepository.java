@@ -23,11 +23,25 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
             SELECT DISTINCT p.*
             FROM catalog_svc.products p
             JOIN effective_public_products visible ON visible.product_id = p.id
+            WHERE EXISTS (
+                SELECT 1
+                FROM catalog_svc.product_variants variant
+                WHERE variant.product_id = p.id
+                  AND variant.status = 'ACTIVE'
+                  AND variant.deleted_at IS NULL
+            )
             ORDER BY p.created_at DESC, p.id ASC
             """, countQuery = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
             SELECT COUNT(DISTINCT p.id)
             FROM catalog_svc.products p
             JOIN effective_public_products visible ON visible.product_id = p.id
+            WHERE EXISTS (
+                SELECT 1
+                FROM catalog_svc.product_variants variant
+                WHERE variant.product_id = p.id
+                  AND variant.status = 'ACTIVE'
+                  AND variant.deleted_at IS NULL
+            )
             """, nativeQuery = true)
     Page<ProductJpaEntity> findActivePublicProducts(@Param("maxDepth") int maxDepth, Pageable pageable);
 
@@ -393,7 +407,7 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
             Pageable pageable
     );
 
-    @Query(value = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+    @Query(value = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCT_BY_ID_CTE + """
             SELECT p.*
             FROM catalog_svc.products p
             JOIN effective_public_products visible ON visible.product_id = p.id

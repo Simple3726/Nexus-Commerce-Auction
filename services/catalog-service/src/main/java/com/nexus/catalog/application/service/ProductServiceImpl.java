@@ -102,12 +102,6 @@ public class ProductServiceImpl implements ProductService {
                     .filter(v -> "ACTIVE".equalsIgnoreCase(v.getStatus()))
                     .toList();
 
-            if (variants.isEmpty()) {
-                log.error("Product {} is ACTIVE but has no ACTIVE variants", p.getId());
-                throw new BusinessException(CatalogErrorCode.CATALOG_DATA_INVALID,
-                        "Product " + p.getId() + " is ACTIVE but has no ACTIVE variants");
-            }
-
             int variantCount = variants.size();
             UUID defaultVariantId = variantCount == 1 ? variants.get(0).getId() : null;
 

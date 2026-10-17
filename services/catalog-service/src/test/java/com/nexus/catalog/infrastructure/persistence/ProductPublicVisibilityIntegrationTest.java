@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -294,6 +296,36 @@ class ProductPublicVisibilityIntegrationTest {
         assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).containsExactly(ownStoreFallback);
         assertThat(firstPage.getContent()).extracting(ProductJpaEntity::getId).doesNotContain(crossSellerOnly);
         assertThat(secondPage.getContent()).extracting(ProductJpaEntity::getId).doesNotContain(crossSellerOnly);
+    }
+
+    @Test
+    void genericPublicListFiltersOutProductsWithoutActiveVariantsBeforeCountAndPagination() {
+        UUID sellerId = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Listing global", 1, "ACTIVE", null);
+        UUID noVariant = insertProductWithoutVariants(globalCategory, sellerId, "No active variant",
+                Instant.parse("2026-10-10T14:00:00Z"));
+        UUID inactiveOnly = insertProductWithoutVariants(globalCategory, sellerId, "Inactive variant only",
+                Instant.parse("2026-10-10T13:00:00Z"));
+        UUID firstEligible = insertProductForSeller(globalCategory, sellerId, "First eligible",
+                Instant.parse("2026-10-10T12:00:00Z"));
+        UUID secondEligible = insertProductForSeller(globalCategory, sellerId, "Second eligible",
+                Instant.parse("2026-10-10T11:00:00Z"));
+
+        addMembership(noVariant, globalCategory);
+        addMembership(inactiveOnly, globalCategory);
+        addMembership(firstEligible, globalCategory);
+        addMembership(secondEligible, globalCategory);
+        insertVariant(inactiveOnly, "INACTIVE");
+        insertVariant(secondEligible, "ACTIVE");
+
+        ProductListEnvelope firstPage = productService.getProductCards(1, 1, "newest");
+        ProductListEnvelope secondPage = productService.getProductCards(2, 1, "newest");
+
+        assertThat(firstPage.data().pagination().total()).isEqualTo(2);
+        assertThat(firstPage.data().items()).extracting(item -> item.id()).containsExactly(firstEligible);
+        assertThat(secondPage.data().items()).extracting(item -> item.id()).containsExactly(secondEligible);
+        assertThat(firstPage.data().items().get(0).variantCount()).isEqualTo(1);
+        assertThat(secondPage.data().items().get(0).variantCount()).isEqualTo(2);
     }
 
     @Test
@@ -673,6 +705,59 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     @Test
+    void publicProductDetailScopesRecursiveVisibilityToTheRequestedProduct() {
+        UUID sellerId = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Detail global", 1, "ACTIVE", null);
+        UUID storeCategory = insertStoreCategoryWithMapping(
+                null, "Detail store", 1, "ACTIVE", sellerId, globalCategory, "APPROVED");
+        UUID targetProduct = insertProductForSeller(globalCategory, sellerId, "Detail target",
+                Instant.parse("2026-10-10T15:00:00Z"));
+        addRawMembership(targetProduct, storeCategory);
+
+        jdbcTemplate.update("""
+                WITH unrelated_products AS (
+                    INSERT INTO catalog_svc.products
+                        (id, category_id, seller_id, name, condition, display_price, currency, status)
+                    SELECT gen_random_uuid(), ?, ?, 'Unrelated detail candidate ' || sequence,
+                           'NEW', 10, 'VND', 'ACTIVE'
+                    FROM generate_series(1, 4096) AS series(sequence)
+                    RETURNING id
+                )
+                INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
+                SELECT id, ?
+                FROM unrelated_products
+                """, globalCategory, sellerId, storeCategory);
+        jdbcTemplate.execute("ANALYZE catalog_svc.product_category_memberships");
+
+        assertThat(productService.getProductById(targetProduct).id()).isEqualTo(targetProduct);
+
+        String genericPlan = explainDetailQuery(
+                PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                        SELECT p.id
+                        FROM catalog_svc.products p
+                        JOIN effective_public_products visible ON visible.product_id = p.id
+                        WHERE p.id = :productId
+                        """,
+                targetProduct);
+        String scopedPlan = explainDetailQuery(
+                PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCT_BY_ID_CTE + """
+                        SELECT p.id
+                        FROM catalog_svc.products p
+                        JOIN effective_public_products visible ON visible.product_id = p.id
+                        WHERE p.id = :productId
+                        """,
+                targetProduct);
+
+        double genericExecutionMillis = executionTimeMillis(genericPlan);
+        double scopedExecutionMillis = executionTimeMillis(scopedPlan);
+        assertThat(genericPlan).doesNotContain("CTE detail_product");
+        assertThat(scopedPlan).contains("CTE detail_product");
+        assertThat(scopedExecutionMillis).isLessThan(genericExecutionMillis);
+        System.out.printf("%nDETAIL_VISIBILITY_EXPLAIN generic_ms=%.3f scoped_ms=%.3f%n",
+                genericExecutionMillis, scopedExecutionMillis);
+    }
+
+    @Test
     void individualHideAndUnhideAreAppliedToEveryPublicProductSurface() {
         UUID sellerId = UUID.randomUUID();
         UUID globalCategory = insertCategory(null, "Visible global", 1, "ACTIVE", null);
@@ -799,6 +884,12 @@ class ProductPublicVisibilityIntegrationTest {
         assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).isEmpty();
         assertThat(searchService.searchProducts(new SearchProductQuery(
                 null, globalCategory, null, null, null, null, "newest", 1, 20)).data().items()).isEmpty();
+        for (UUID productId : List.of(pendingProduct, rejectedProduct, foreignProduct, legacyGlobalProduct)) {
+            assertThatThrownBy(() -> productService.getProductById(productId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(error -> assertThat(((BusinessException) error).getErrorCode())
+                            .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        }
     }
 
     private UUID insertCategory(UUID parentId, String name, int level, String status, Instant deletedAt) {
@@ -852,6 +943,11 @@ class ProductPublicVisibilityIntegrationTest {
                 ProductCurrencyPolicy.VND, createdAt, id);
     }
 
+    private UUID insertProductWithoutVariants(UUID legacyCategoryId, UUID sellerId, String name, Instant createdAt) {
+        return insertProductWithAttributes(legacyCategoryId, sellerId, name, "NEW", BigDecimal.TEN,
+                ProductCurrencyPolicy.VND, createdAt, UUID.randomUUID(), false);
+    }
+
     private UUID insertProductWithAttributes(
             UUID legacyCategoryId,
             UUID sellerId,
@@ -875,12 +971,30 @@ class ProductPublicVisibilityIntegrationTest {
             Instant createdAt,
             UUID id
     ) {
+        return insertProductWithAttributes(legacyCategoryId, sellerId, name, condition, displayPrice, currency,
+                createdAt, id, true);
+    }
+
+    private UUID insertProductWithAttributes(
+            UUID legacyCategoryId,
+            UUID sellerId,
+            String name,
+            String condition,
+            BigDecimal displayPrice,
+            String currency,
+            Instant createdAt,
+            UUID id,
+            boolean createActiveVariant
+    ) {
         jdbcTemplate.update("""
                 INSERT INTO catalog_svc.products
                     (id, category_id, seller_id, name, condition, display_price, currency, status, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
                 """, id, legacyCategoryId, sellerId, name, condition, displayPrice, currency,
                 OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
+        if (createActiveVariant) {
+            insertVariant(id, "ACTIVE");
+        }
         return id;
     }
 
@@ -914,6 +1028,31 @@ class ProductPublicVisibilityIntegrationTest {
                 INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
                 VALUES (?, ?)
                 """, productId, categoryId);
+    }
+
+    private void insertVariant(UUID productId, String status) {
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.product_variants
+                    (id, product_id, sku, variant_name, price, status)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), productId, "SKU-" + UUID.randomUUID(), "Fixture variant",
+                BigDecimal.TEN, status);
+    }
+
+    private String explainDetailQuery(String sql, UUID productId) {
+        NamedParameterJdbcTemplate namedJdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
+        return String.join(System.lineSeparator(), namedJdbc.query(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + sql,
+                Map.of("productId", productId, "maxDepth", CategoryHierarchyPolicy.maxDepth()),
+                (resultSet, rowNum) -> resultSet.getString(1)
+        ));
+    }
+
+    private double executionTimeMillis(String explainPlan) {
+        String marker = "Execution Time: ";
+        int start = explainPlan.lastIndexOf(marker);
+        int end = explainPlan.indexOf(" ms", start);
+        return Double.parseDouble(explainPlan.substring(start + marker.length(), end));
     }
 
     private UUID firstOrCreateGlobalRoot() {
