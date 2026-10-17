@@ -14,6 +14,7 @@ import com.nexus.catalog.application.dto.response.CategoryDetailResponse;
 import com.nexus.catalog.application.dto.response.CategoryNavigationItemResponse;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.dto.request.CategoryProductFilter;
+import com.nexus.catalog.application.service.CategoryManagementService;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
@@ -40,6 +41,12 @@ class CategoryControllerSecurityTest {
 
     @MockBean
     private CategoryNavigationService categoryNavigationService;
+
+    @MockBean
+    private CategoryManagementService categoryManagementService;
+
+    @MockBean
+    private CategoryManagementActorResolver actorResolver;
 
     @Test
     void guestCanReadGlobalCategoriesWithoutJwt() throws Exception {

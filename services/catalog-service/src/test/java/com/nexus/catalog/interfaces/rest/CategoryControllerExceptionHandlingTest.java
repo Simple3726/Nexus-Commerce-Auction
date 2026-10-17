@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexus.catalog.application.service.CategoryNavigationService;
+import com.nexus.catalog.application.service.CategoryManagementService;
 import com.nexus.common.api.GlobalExceptionHandler;
 import com.nexus.common.logging.TraceIdFilter;
 import java.util.UUID;
@@ -28,6 +29,12 @@ class CategoryControllerExceptionHandlingTest {
 
     @MockBean
     private CategoryNavigationService categoryNavigationService;
+
+    @MockBean
+    private CategoryManagementService categoryManagementService;
+
+    @MockBean
+    private CategoryManagementActorResolver actorResolver;
 
     @Test
     void storeScopeRequiresSellerId() throws Exception {
