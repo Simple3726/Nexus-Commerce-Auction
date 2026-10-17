@@ -1,9 +1,11 @@
 package com.nexus.catalog.infrastructure.persistence;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -663,4 +665,12 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
     Page<ProductJpaEntity> findByDeletedAtIsNull(Pageable pageable);
 
     Optional<ProductJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    /**
+     * Serializes Product moderation transitions. This deliberately includes
+     * soft-deleted Products because Hide is independent from lifecycle state.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT product FROM ProductJpaEntity product WHERE product.id = :productId")
+    Optional<ProductJpaEntity> findByIdForModerationUpdate(@Param("productId") UUID productId);
 }

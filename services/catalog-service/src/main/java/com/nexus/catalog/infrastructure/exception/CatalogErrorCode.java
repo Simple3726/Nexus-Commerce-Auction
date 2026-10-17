@@ -18,6 +18,8 @@ public enum CatalogErrorCode implements ErrorCode {
     CATEGORY_SCOPE_UNCLASSIFIED("CAT_CATEGORY_SCOPE_UNCLASSIFIED", HttpStatus.CONFLICT, "Category scope has not been classified"),
     STORE_CATEGORY_OWNER_MISMATCH("CAT_STORE_CATEGORY_OWNER_MISMATCH", HttpStatus.FORBIDDEN, "Product seller does not own the store category"),
     PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT("CAT_PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT", HttpStatus.CONFLICT, "Product category membership conflict"),
+    PRODUCT_HIDE_CONFLICT("CAT_PRODUCT_HIDE_CONFLICT", HttpStatus.CONFLICT,
+            "Product Hide state does not allow this transition"),
     TARGET_SELLER_NOT_FOUND("CAT_TARGET_SELLER_NOT_FOUND", HttpStatus.NOT_FOUND, "Target seller not found"),
     TARGET_SELLER_INVALID("CAT_TARGET_SELLER_INVALID", HttpStatus.BAD_REQUEST, "Target user is not an active seller"),
     SELLER_VERIFICATION_UNAVAILABLE("CAT_SELLER_VERIFICATION_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Seller verification is temporarily unavailable"),
@@ -29,7 +31,11 @@ public enum CatalogErrorCode implements ErrorCode {
     UNAUTHORIZED_CATEGORY_ACCESS("CAT_CATEGORY_UNAUTHORIZED", HttpStatus.FORBIDDEN,
             "You do not have permission to manage this category"),
     UNAUTHENTICATED_PRODUCT_ACCESS("CAT_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED, "A valid JWT is required to modify products"),
-    UNAUTHORIZED_PRODUCT_ACCESS("CAT_UNAUTHORIZED_ACCESS", HttpStatus.FORBIDDEN, "You do not have permission to modify this product");
+    UNAUTHORIZED_PRODUCT_ACCESS("CAT_UNAUTHORIZED_ACCESS", HttpStatus.FORBIDDEN, "You do not have permission to modify this product"),
+    UNAUTHENTICATED_PRODUCT_MODERATION_ACCESS("CAT_PRODUCT_MODERATION_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED,
+            "A valid JWT is required to moderate products"),
+    UNAUTHORIZED_PRODUCT_MODERATION_ACCESS("CAT_PRODUCT_MODERATION_UNAUTHORIZED", HttpStatus.FORBIDDEN,
+            "Only an administrator may moderate products");
 
     private final String code;
     private final HttpStatus status;
