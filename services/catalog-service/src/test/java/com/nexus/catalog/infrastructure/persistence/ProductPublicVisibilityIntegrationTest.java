@@ -6,14 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.nexus.catalog.application.dto.response.CategoryProductResponse;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.dto.command.ProductHideCommand;
 import com.nexus.catalog.application.dto.request.CategoryProductFilter;
 import com.nexus.catalog.application.dto.request.CategoryProductSort;
 import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.application.security.CategoryManagementActor;
 import com.nexus.catalog.application.service.CategoryNavigationService;
 import com.nexus.catalog.application.service.CategoryNavigationServiceImpl;
+import com.nexus.catalog.application.service.ProductModerationService;
+import com.nexus.catalog.application.service.ProductModerationServiceImpl;
 import com.nexus.catalog.application.service.ProductServiceImpl;
 import com.nexus.catalog.application.service.SearchServiceImpl;
+import com.nexus.catalog.domain.model.CatalogActorRole;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
@@ -42,7 +47,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @DataJpaTest
-@Import(CategoryNavigationServiceImpl.class)
+@Import({CategoryNavigationServiceImpl.class, ProductModerationServiceImpl.class})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers(disabledWithoutDocker = true)
 class ProductPublicVisibilityIntegrationTest {
@@ -84,6 +89,9 @@ class ProductPublicVisibilityIntegrationTest {
 
     @Autowired
     private CategoryNavigationService categoryNavigationService;
+
+    @Autowired
+    private ProductModerationService moderationService;
 
     private ProductServiceImpl productService;
 
@@ -148,11 +156,11 @@ class ProductPublicVisibilityIntegrationTest {
                 .containsExactly(ownStoreFallback)
                 .doesNotContain(crossSellerOnly);
         assertThat(firstPage.data().items().get(0).category().id()).isEqualTo(globalCategory);
-        assertThat(secondPage.data().items().get(0).category().id()).isEqualTo(storeCategoryA);
+        assertThat(secondPage.data().items().get(0).category().id()).isEqualTo(globalCategory);
     }
 
     @Test
-    void unifiedSearchCategoryFilterIncludesDirectAndDescendantMembershipsOnlyInSelectedContext() {
+    void unifiedSearchCategoryFilterUsesGlobalTargetsAndDoesNotOpenStoreScopedSearch() {
         UUID sellerA = UUID.randomUUID();
         UUID globalRoot = insertCategory(null, "Global root", 1, "ACTIVE", null);
         UUID globalChild = insertCategory(globalRoot, "Global child", 2, "ACTIVE", null);
@@ -170,9 +178,8 @@ class ProductPublicVisibilityIntegrationTest {
                 new SearchProductQuery(null, storeRoot, null, null, null, null, "newest", 1, 20));
 
         assertThat(globalResult.data().items()).extracting(item -> item.id())
-                .containsExactly(globalDirect, globalDescendant)
-                .doesNotContain(storeOnly);
-        assertThat(storeResult.data().items()).extracting(item -> item.id()).containsExactly(storeOnly);
+                .containsExactly(globalDirect, globalDescendant, storeOnly);
+        assertThat(storeResult.data().items()).isEmpty();
     }
 
     @Test
@@ -245,10 +252,13 @@ class ProductPublicVisibilityIntegrationTest {
                 PageRequest.of(0, 10)
         );
 
-        assertThat(result.getTotalElements()).isEqualTo(3);
+        // An OWN STORE membership mapped to an inactive GLOBAL lineage is a
+        // product-wide veto.  The otherwise eligible root membership cannot
+        // bypass that GLOBAL hide.
+        assertThat(result.getTotalElements()).isEqualTo(2);
         assertThat(result.getContent()).extracting(ProductJpaEntity::getId)
-                .containsExactly(fallbackProduct, parentAndChildProduct, directParentProduct);
-        assertThat(productRepository.findActivePublicById(fallbackProduct, CategoryHierarchyPolicy.maxDepth())).isPresent();
+                .containsExactly(parentAndChildProduct, directParentProduct);
+        assertThat(productRepository.findActivePublicById(fallbackProduct, CategoryHierarchyPolicy.maxDepth())).isEmpty();
         assertThat(productRepository.findActivePublicById(hiddenOnlyProduct, CategoryHierarchyPolicy.maxDepth())).isEmpty();
     }
 
@@ -632,8 +642,10 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(productId, globalCategory);
         addMembership(productId, storeCategoryA);
         addMembership(productId, legacyStoreCategoryB);
-        addMembership(productId, inactiveCategory);
-        addMembership(productId, deletedCategory);
+        // Retained direct-GLOBAL legacy links neither grant visibility nor
+        // participate in the STORE-to-GLOBAL hide veto.
+        addRawMembership(productId, inactiveCategory);
+        addRawMembership(productId, deletedCategory);
 
         PublicProductDetailResponse detail = productService.getProductById(productId);
 
@@ -660,6 +672,135 @@ class ProductPublicVisibilityIntegrationTest {
                         .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
     }
 
+    @Test
+    void individualHideAndUnhideAreAppliedToEveryPublicProductSurface() {
+        UUID sellerId = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Visible global", 1, "ACTIVE", null);
+        UUID storeCategory = insertStoreCategory(null, "Visible store", 1, "ACTIVE", sellerId);
+        UUID productId = insertProductForSeller(globalCategory, sellerId, "Moderated product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addMembership(productId, storeCategory);
+
+        assertThat(productRepository.findActivePublicProducts(CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20)))
+                .extracting(ProductJpaEntity::getId).contains(productId);
+        assertThat(productService.getProductById(productId).id()).isEqualTo(productId);
+        assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).contains(productId);
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, "newest", 1, 20)).data().items())
+                .extracting(item -> item.id()).contains(productId);
+
+        moderationService.hideProduct(admin(), new ProductHideCommand(productId, "public visibility moderation"));
+
+        assertThat(productRepository.findActivePublicProducts(CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20)))
+                .extracting(ProductJpaEntity::getId).doesNotContain(productId);
+        assertThatThrownBy(() -> productService.getProductById(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).doesNotContain(productId);
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, "newest", 1, 20)).data().items())
+                .extracting(item -> item.id()).doesNotContain(productId);
+
+        moderationService.unhideProduct(admin(), new ProductHideCommand(productId, "moderation cleared"));
+
+        assertThat(productService.getProductById(productId).id()).isEqualTo(productId);
+        assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).contains(productId);
+    }
+
+    @Test
+    void globalHideVetoAppliesAcrossListDetailCategoryProductsAndSearch() {
+        UUID sellerId = UUID.randomUUID();
+        UUID hiddenGlobal = insertCategory(null, "Global to hide", 1, "ACTIVE", null);
+        UUID activeGlobal = insertCategory(null, "Other global", 1, "ACTIVE", null);
+        UUID hiddenStore = insertStoreCategoryWithMapping(
+                null, "Store mapped to hidden global", 1, "ACTIVE", sellerId, hiddenGlobal, "APPROVED");
+        UUID activeStore = insertStoreCategoryWithMapping(
+                null, "Store mapped to active global", 1, "ACTIVE", sellerId, activeGlobal, "APPROVED");
+        UUID productId = insertProductForSeller(activeGlobal, sellerId, "Global veto product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addRawMembership(productId, hiddenStore);
+        addRawMembership(productId, activeStore);
+
+        jdbcTemplate.update("UPDATE catalog_svc.categories SET status = 'INACTIVE' WHERE id = ?", hiddenGlobal);
+
+        assertThat(productRepository.findActivePublicProducts(CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20)))
+                .extracting(ProductJpaEntity::getId).doesNotContain(productId);
+        assertThatThrownBy(() -> productService.getProductById(productId))
+                .isInstanceOf(BusinessException.class);
+        assertThat(ids(listGlobalProducts(activeGlobal, null, 0, 20))).doesNotContain(productId);
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                null, activeGlobal, null, null, null, null, "newest", 1, 20)).data().items())
+                .extracting(item -> item.id()).doesNotContain(productId);
+
+        jdbcTemplate.update("UPDATE catalog_svc.categories SET status = 'ACTIVE' WHERE id = ?", hiddenGlobal);
+
+        assertThat(productRepository.findActivePublicProducts(CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20)))
+                .extracting(ProductJpaEntity::getId).contains(productId);
+        assertThat(ids(listGlobalProducts(activeGlobal, null, 0, 20))).contains(productId);
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                null, activeGlobal, null, null, null, null, "newest", 1, 20)).data().items())
+                .extracting(item -> item.id()).contains(productId);
+    }
+
+    @Test
+    void publicStoreNavigationRequiresApprovedMappingAndAnActiveGlobalLineage() {
+        UUID sellerId = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Mapping target", 1, "ACTIVE", null);
+        UUID approved = insertStoreCategoryWithMapping(
+                null, "Approved store", 1, "ACTIVE", sellerId, globalCategory, "APPROVED");
+        UUID pending = insertStoreCategoryWithMapping(
+                null, "Pending store", 1, "ACTIVE", sellerId, globalCategory, "PENDING");
+        UUID rejected = insertStoreCategoryWithMapping(
+                null, "Rejected store", 1, "ACTIVE", sellerId, globalCategory, "REJECTED");
+
+        assertThat(categoryNavigationService.getPublicCategories(
+                CategoryScope.STORE, sellerId, null, PageRequest.of(0, 20)).getContent())
+                .extracting(item -> item.id()).containsExactly(approved);
+        assertThatThrownBy(() -> categoryNavigationService.getPublicCategoryDetail(
+                CategoryScope.STORE, sellerId, pending)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> categoryNavigationService.getPublicCategoryDetail(
+                CategoryScope.STORE, sellerId, rejected)).isInstanceOf(BusinessException.class);
+
+        jdbcTemplate.update("UPDATE catalog_svc.categories SET status = 'INACTIVE' WHERE id = ?", globalCategory);
+
+        assertThat(categoryNavigationService.getPublicCategories(
+                CategoryScope.STORE, sellerId, null, PageRequest.of(0, 20))).isEmpty();
+        assertThatThrownBy(() -> categoryNavigationService.getPublicCategoryDetail(
+                CategoryScope.STORE, sellerId, approved)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void publicPredicateFailsClosedForPendingRejectedForeignAndDirectGlobalMemberships() {
+        UUID sellerA = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+        UUID globalCategory = insertCategory(null, "Global", 1, "ACTIVE", null);
+        UUID pendingStore = insertStoreCategoryWithMapping(
+                null, "Pending", 1, "ACTIVE", sellerA, globalCategory, "PENDING");
+        UUID rejectedStore = insertStoreCategoryWithMapping(
+                null, "Rejected", 1, "ACTIVE", sellerA, globalCategory, "REJECTED");
+        UUID foreignStore = insertStoreCategoryWithMapping(
+                null, "Foreign", 1, "ACTIVE", sellerB, globalCategory, "APPROVED");
+        UUID pendingProduct = insertProductForSeller(globalCategory, sellerA, "Pending product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        UUID rejectedProduct = insertProductForSeller(globalCategory, sellerA, "Rejected product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        UUID foreignProduct = insertProductForSeller(globalCategory, sellerA, "Foreign product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        UUID legacyGlobalProduct = insertProductForSeller(globalCategory, sellerA, "Legacy global product",
+                Instant.parse("2026-10-10T10:00:00Z"));
+        addRawMembership(pendingProduct, pendingStore);
+        addRawMembership(rejectedProduct, rejectedStore);
+        addRawMembership(foreignProduct, foreignStore);
+        addRawMembership(legacyGlobalProduct, globalCategory);
+
+        assertThat(productRepository.findActivePublicProducts(CategoryHierarchyPolicy.maxDepth(), PageRequest.of(0, 20)))
+                .isEmpty();
+        assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).isEmpty();
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                null, globalCategory, null, null, null, null, "newest", 1, 20)).data().items()).isEmpty();
+    }
+
     private UUID insertCategory(UUID parentId, String name, int level, String status, Instant deletedAt) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -671,11 +812,25 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     private UUID insertStoreCategory(UUID parentId, String name, int level, String status, UUID sellerId) {
+        return insertStoreCategoryWithMapping(parentId, name, level, status, sellerId,
+                firstOrCreateGlobalRoot(), "APPROVED");
+    }
+
+    private UUID insertStoreCategoryWithMapping(
+            UUID parentId,
+            String name,
+            int level,
+            String status,
+            UUID sellerId,
+            UUID globalCategoryId,
+            String mappingStatus
+    ) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
                 VALUES (?, ?, ?, ?, ?, 'STORE', ?)
                 """, id, parentId, name, level, status, sellerId);
+        createStoreMapping(id, globalCategoryId, mappingStatus);
         return id;
     }
 
@@ -744,9 +899,70 @@ class ProductPublicVisibilityIntegrationTest {
     }
 
     private void addMembership(UUID productId, UUID categoryId) {
+        String scope = jdbcTemplate.queryForObject(
+                "SELECT scope FROM catalog_svc.categories WHERE id = ?", String.class, categoryId);
+        if ("GLOBAL".equals(scope)) {
+            UUID sellerId = jdbcTemplate.queryForObject(
+                    "SELECT seller_id FROM catalog_svc.products WHERE id = ?", UUID.class, productId);
+            categoryId = createApprovedStoreCategoryForGlobal(sellerId, categoryId);
+        }
+        addRawMembership(productId, categoryId);
+    }
+
+    private void addRawMembership(UUID productId, UUID categoryId) {
         jdbcTemplate.update("""
                 INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
                 VALUES (?, ?)
                 """, productId, categoryId);
+    }
+
+    private UUID firstOrCreateGlobalRoot() {
+        List<UUID> globalRoots = jdbcTemplate.query(
+                """
+                SELECT id FROM catalog_svc.categories
+                WHERE scope = 'GLOBAL' AND parent_id IS NULL AND status = 'ACTIVE' AND deleted_at IS NULL
+                ORDER BY id
+                LIMIT 1
+                """,
+                (resultSet, rowNum) -> resultSet.getObject(1, UUID.class));
+        return globalRoots.isEmpty()
+                ? insertCategory(null, "Fixture mapping root " + UUID.randomUUID(), 1, "ACTIVE", null)
+                : globalRoots.get(0);
+    }
+
+    private UUID createApprovedStoreCategoryForGlobal(UUID sellerId, UUID globalCategoryId) {
+        UUID storeCategoryId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.categories (id, name, level, status, scope, seller_id)
+                VALUES (?, ?, 1, 'ACTIVE', 'STORE', ?)
+                """, storeCategoryId, "Fixture mapped store " + UUID.randomUUID(), sellerId);
+        approveStoreMapping(storeCategoryId, globalCategoryId);
+        return storeCategoryId;
+    }
+
+    private void approveStoreMapping(UUID storeCategoryId, UUID globalCategoryId) {
+        createStoreMapping(storeCategoryId, globalCategoryId, "APPROVED");
+    }
+
+    private void createStoreMapping(UUID storeCategoryId, UUID globalCategoryId, String status) {
+        UUID reviewerId = UUID.randomUUID();
+        if ("PENDING".equals(status)) {
+            jdbcTemplate.update("""
+                    INSERT INTO catalog_svc.store_category_global_mappings (
+                        store_category_id, global_category_id, status, requested_by, requested_at
+                    ) VALUES (?, ?, 'PENDING', ?, CURRENT_TIMESTAMP)
+                    """, storeCategoryId, globalCategoryId, reviewerId);
+            return;
+        }
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.store_category_global_mappings (
+                    store_category_id, global_category_id, status,
+                    requested_by, requested_at, reviewed_by, reviewed_at, review_reason
+                ) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 'fixture review')
+                """, storeCategoryId, globalCategoryId, status, reviewerId, reviewerId);
+    }
+
+    private CategoryManagementActor admin() {
+        return new CategoryManagementActor(UUID.randomUUID(), CatalogActorRole.ADMIN, "test-jwt");
     }
 }

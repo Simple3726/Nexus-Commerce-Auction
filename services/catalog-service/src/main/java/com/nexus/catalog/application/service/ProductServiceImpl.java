@@ -76,10 +76,13 @@ public class ProductServiceImpl implements ProductService {
 
         List<ProductJpaEntity> products = productPage.getContent();
         List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
-        Set<UUID> categoryIds = products.stream().map(ProductJpaEntity::getCategoryId).collect(Collectors.toSet());
-
-        Map<UUID, CategoryJpaEntity> categoryMap = categoryRepository.findAllById(categoryIds).stream()
-                .collect(Collectors.toMap(CategoryJpaEntity::getId, c -> c));
+        Map<UUID, CategoryBriefResponse> categoryByProductId = productRepository
+                .findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
+                .stream()
+                .collect(Collectors.toMap(
+                        ProductPublicCategoryRow::productId,
+                        category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                ));
 
         Map<UUID, List<ProductVariantJpaEntity>> variantMap = variantRepository
                 .findByProductIdInAndDeletedAtIsNull(productIds).stream()
@@ -92,7 +95,7 @@ public class ProductServiceImpl implements ProductService {
         List<ProductCardResponse> items = new ArrayList<>();
 
         for (ProductJpaEntity p : products) {
-            CategoryBriefResponse categoryBrief = publicMarketplaceCategoryBrief(categoryMap.get(p.getCategoryId()));
+            CategoryBriefResponse categoryBrief = categoryByProductId.get(p.getId());
 
             List<ProductVariantJpaEntity> variants = variantMap.getOrDefault(p.getId(), Collections.emptyList())
                     .stream()
@@ -314,41 +317,6 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "target seller is required");
         }
         return targetSellerId;
-    }
-
-    /**
-     * The Marketplace card has a single legacy category brief for compatibility.
-     * It must not reveal a STORE, deleted, inactive, unclassified, or otherwise
-     * non-public anchor merely because another membership makes the Product public.
-     */
-    private CategoryBriefResponse publicMarketplaceCategoryBrief(CategoryJpaEntity anchor) {
-        if (!hasPublicGlobalLineage(anchor)) {
-            return null;
-        }
-        return new CategoryBriefResponse(anchor.getId(), anchor.getName());
-    }
-
-    private boolean hasPublicGlobalLineage(CategoryJpaEntity category) {
-        CategoryJpaEntity current = category;
-        Set<UUID> visitedCategoryIds = new HashSet<>();
-        int depth = 0;
-
-        while (current != null) {
-            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visitedCategoryIds.add(current.getId())) {
-                return false;
-            }
-            if (current.getDeletedAt() != null
-                    || !"ACTIVE".equalsIgnoreCase(current.getStatus())
-                    || current.getScope() != CategoryScope.GLOBAL
-                    || current.getSellerId() != null) {
-                return false;
-            }
-            if (current.getParentId() == null) {
-                return true;
-            }
-            current = categoryRepository.findById(current.getParentId()).orElse(null);
-        }
-        return false;
     }
 
     private Set<UUID> resolveCreateCategoryIds(CreateProductRequest request) {

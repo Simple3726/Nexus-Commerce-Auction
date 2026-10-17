@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Effective visibility for a Product under the v1.4 STORE-only placement
- * rules. It intentionally does not alter current public read queries; Phase 5
- * will apply the same contract in their set-based SQL.
+ * rules. Public read queries apply the same contract through shared,
+ * set-based effective-visibility SQL.
  */
 @Component
 @RequiredArgsConstructor
@@ -59,16 +59,17 @@ public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVis
 
             StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findById(storeCategory.getId())
                     .orElse(null);
-            if (mapping == null) {
-                continue;
-            }
-
-            if (globalLineageContainsInactiveOrDeleted(mapping.getGlobalCategoryId())) {
+            // A malformed or missing GLOBAL target must fail closed.  It is
+            // treated the same as a GLOBAL Hide veto so another otherwise
+            // eligible membership cannot make a corrupted Product public.
+            if (mapping == null || !hasActiveValidLineage(
+                    mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null)) {
                 hasGlobalHideVeto = true;
+                continue;
             }
             if (mapping.getStatus() == StoreCategoryGlobalMappingStatus.APPROVED
                     && hasActiveValidLineage(storeCategory.getId(), CategoryScope.STORE, product.getSellerId())
-                    && hasActiveValidLineage(mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null)) {
+            ) {
                 hasEligibleOwnStoreMembership = true;
             }
         }
@@ -122,33 +123,4 @@ public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVis
         return false;
     }
 
-    /**
-     * HIDE-04(5) is a Product-wide veto. It intentionally does not require an
-     * APPROVED mapping: PENDING/REJECTED mappings cannot grant visibility, but
-     * a current own-STORE mapping into an inactive/deleted GLOBAL branch still
-     * cannot be bypassed by another membership.
-     */
-    private boolean globalLineageContainsInactiveOrDeleted(UUID globalCategoryId) {
-        UUID currentId = globalCategoryId;
-        Set<UUID> visited = new HashSet<>();
-        int depth = 0;
-
-        while (currentId != null) {
-            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visited.add(currentId)) {
-                return false;
-            }
-            CategoryJpaEntity category = categoryRepository.findById(currentId).orElse(null);
-            if (category == null || category.getScope() != CategoryScope.GLOBAL || category.getSellerId() != null) {
-                return false;
-            }
-            if (category.getDeletedAt() != null || !ACTIVE_STATUS.equalsIgnoreCase(category.getStatus())) {
-                return true;
-            }
-            if (category.getParentId() == null) {
-                return false;
-            }
-            currentId = category.getParentId();
-        }
-        return false;
-    }
 }

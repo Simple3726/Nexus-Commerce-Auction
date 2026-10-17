@@ -15,6 +15,7 @@ import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductPublicCategoryRow;
 import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaRepository;
@@ -181,20 +182,21 @@ class ProductServiceImplTest {
     }
 
     @Test
-    void getProductCards_omitsUnsafeLegacyAnchorButRetainsPublicGlobalAnchor() {
+    void getProductCards_usesOnlyThePublicApprovedGlobalMappingBrief() {
         ProductJpaEntity globalProduct = product();
         globalProduct.setStatus(ProductStatus.ACTIVE);
         ProductJpaEntity storeAnchoredProduct = product();
         storeAnchoredProduct.setStatus(ProductStatus.ACTIVE);
 
-        CategoryJpaEntity globalCategory = activeCategory(globalProduct.getCategoryId(), null);
-        CategoryJpaEntity storeCategory = activeCategory(storeAnchoredProduct.getCategoryId(), null);
-        storeCategory.setScope(CategoryScope.STORE);
-        storeCategory.setSellerId(UUID.randomUUID());
+        CategoryJpaEntity globalCategory = activeCategory(UUID.randomUUID(), null);
 
         when(productRepository.findActivePublicProducts(anyInt(), any())).thenReturn(new PageImpl<>(
                 List.of(globalProduct, storeAnchoredProduct), PageRequest.of(0, 20), 2));
-        when(categoryRepository.findAllById(any())).thenReturn(List.of(globalCategory, storeCategory));
+        when(productRepository.findPublicCategoriesForProducts(
+                eq(List.of(globalProduct.getId(), storeAnchoredProduct.getId())),
+                eq(CategoryHierarchyPolicy.maxDepth())
+        )).thenReturn(List.of(new ProductPublicCategoryRow(
+                globalProduct.getId(), globalCategory.getId(), globalCategory.getName())));
         when(variantRepository.findByProductIdInAndDeletedAtIsNull(any())).thenReturn(List.of(
                 activeVariant(globalProduct.getId()), activeVariant(storeAnchoredProduct.getId())
         ));

@@ -5,119 +5,95 @@ import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Repository;
-
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Repository;
 
 @Repository
 public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRepository {
 
     /**
-     * A public category is one whose complete lineage reaches a root while
-     * remaining ACTIVE, non-deleted, and in exactly one GLOBAL/STORE context.
-     * The CTE intentionally starts from every category because unscoped Search
-     * has no client-supplied scope context. Product eligibility is still tied
-     * to its membership's category and (for STORE) to its seller.
+     * Marketplace Search is GLOBAL-only.  Category filtering therefore walks
+     * a selected GLOBAL public subtree and compares it with approved mapping
+     * targets, rather than reading legacy direct Product-to-GLOBAL links.
      */
-    private static final String PUBLIC_CATEGORY_CTE = """
-            WITH RECURSIVE category_lineage (
-                category_id, parent_id, category_scope, category_seller_id,
-                category_level, path_public, path, has_cycle
-            ) AS (
-                SELECT c.id,
-                       c.parent_id,
-                       c.scope,
-                       c.seller_id,
-                       c.level,
-                       c.status = 'ACTIVE'
-                           AND c.deleted_at IS NULL
-                           AND (
-                               (c.scope = 'GLOBAL' AND c.seller_id IS NULL)
-                               OR (c.scope = 'STORE' AND c.seller_id IS NOT NULL)
-                           ),
-                       ARRAY[c.id]::uuid[],
-                       FALSE
-                FROM catalog_svc.categories c
+    private static final String PUBLIC_SEARCH_CTE = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+            , selected_global_lineage (parent_id, path_public, path, has_cycle, traversal_depth) AS (
+                SELECT category.parent_id,
+                       category.status = 'ACTIVE' AND category.deleted_at IS NULL,
+                       ARRAY[category.id]::uuid[],
+                       FALSE,
+                       1
+                FROM catalog_svc.categories category
+                WHERE category.id = CAST(:categoryId AS uuid)
+                  AND category.scope = 'GLOBAL'
+                  AND category.seller_id IS NULL
                 UNION ALL
-                SELECT lineage.category_id,
-                       parent.parent_id,
-                       lineage.category_scope,
-                       lineage.category_seller_id,
-                       lineage.category_level,
+                SELECT parent.parent_id,
                        lineage.path_public
                            AND parent.status = 'ACTIVE'
                            AND parent.deleted_at IS NULL
-                           AND parent.scope = lineage.category_scope
-                           AND parent.seller_id IS NOT DISTINCT FROM lineage.category_seller_id,
+                           AND parent.scope = 'GLOBAL'
+                           AND parent.seller_id IS NULL,
                        lineage.path || parent.id,
-                       parent.id = ANY(lineage.path)
-                FROM category_lineage lineage
+                       parent.id = ANY(lineage.path),
+                       lineage.traversal_depth + 1
+                FROM selected_global_lineage lineage
                 JOIN catalog_svc.categories parent ON parent.id = lineage.parent_id
                 WHERE lineage.parent_id IS NOT NULL
                   AND lineage.path_public
                   AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < :maxDepth
+                  AND lineage.traversal_depth < :maxDepth
             ),
-            eligible_categories AS (
-                SELECT DISTINCT category_id, category_scope, category_seller_id, category_level
-                FROM category_lineage
+            valid_selected_global_category AS (
+                SELECT 1
+                FROM selected_global_lineage
                 WHERE parent_id IS NULL
                   AND path_public
                   AND NOT has_cycle
             ),
-            category_descendants (category_id, category_scope, category_seller_id, category_level, path, has_cycle) AS (
-                SELECT eligible.category_id,
-                       eligible.category_scope,
-                       eligible.category_seller_id,
-                       eligible.category_level,
-                       ARRAY[eligible.category_id]::uuid[],
+            selected_global_descendants (category_id, category_level, path, has_cycle) AS (
+                SELECT category.id,
+                       category.level,
+                       ARRAY[category.id]::uuid[],
                        FALSE
-                FROM eligible_categories eligible
-                WHERE eligible.category_id = CAST(:categoryId AS uuid)
+                FROM catalog_svc.categories category
+                WHERE category.id = CAST(:categoryId AS uuid)
+                  AND category.scope = 'GLOBAL'
+                  AND category.seller_id IS NULL
+                  AND category.status = 'ACTIVE'
+                  AND category.deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM valid_selected_global_category)
                 UNION ALL
-                SELECT eligible.category_id,
-                       eligible.category_scope,
-                       eligible.category_seller_id,
-                       eligible.category_level,
-                       descendants.path || eligible.category_id,
-                       eligible.category_id = ANY(descendants.path)
-                FROM category_descendants descendants
+                SELECT child.id,
+                       child.level,
+                       descendants.path || child.id,
+                       child.id = ANY(descendants.path)
+                FROM selected_global_descendants descendants
                 JOIN catalog_svc.categories child ON child.parent_id = descendants.category_id
-                    AND child.scope = descendants.category_scope
-                    AND child.seller_id IS NOT DISTINCT FROM descendants.category_seller_id
-                JOIN eligible_categories eligible ON eligible.category_id = child.id
-                    AND eligible.category_scope = descendants.category_scope
-                    AND eligible.category_seller_id IS NOT DISTINCT FROM descendants.category_seller_id
+                    AND child.scope = 'GLOBAL'
+                    AND child.seller_id IS NULL
+                    AND child.status = 'ACTIVE'
+                    AND child.deleted_at IS NULL
                 WHERE descendants.category_level < :maxDepth
                   AND NOT descendants.has_cycle
             ),
-            target_categories AS (
+            selected_global_categories AS (
                 SELECT DISTINCT category_id
-                FROM category_descendants
+                FROM selected_global_descendants
                 WHERE NOT has_cycle
-            ),
-            eligible_product_categories AS (
-                SELECT pcm.product_id,
-                       eligible.category_id,
-                       eligible.category_scope,
-                       eligible.category_seller_id,
-                       eligible.category_level
-                FROM catalog_svc.product_category_memberships pcm
-                JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
             )
             """;
 
     private static final String PUBLIC_PRODUCT_FILTER = """
-            WHERE p.status = 'ACTIVE'
-              AND p.deleted_at IS NULL
-              AND p.currency = :currency
+            JOIN effective_public_products visible ON visible.product_id = p.id
+            WHERE p.currency = :currency
               AND (CAST(:q AS varchar) IS NULL
                    OR catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
                    OR extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) >= 0.25
@@ -126,66 +102,13 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
               AND (CAST(:maxPrice AS numeric) IS NULL OR p.display_price <= CAST(:maxPrice AS numeric))
               AND (CAST(:condition AS varchar) IS NULL OR p.condition = CAST(:condition AS varchar))
               AND (CAST(:isAuction AS boolean) IS NULL OR p.is_auction_enabled = CAST(:isAuction AS boolean))
-              AND EXISTS (
+              AND (CAST(:categoryId AS uuid) IS NULL OR EXISTS (
                   SELECT 1
-                  FROM eligible_product_categories eligible
-                  WHERE eligible.product_id = p.id
-                    AND (CAST(:categoryId AS uuid) IS NULL
-                         OR eligible.category_id IN (SELECT category_id FROM target_categories))
-                    AND (
-                        eligible.category_scope = 'GLOBAL'
-                        OR (eligible.category_scope = 'STORE'
-                            AND eligible.category_seller_id = p.seller_id)
-                    )
-              )
-            """;
-
-    private static final String PUBLIC_CATEGORY_FOR_PRODUCTS_CTE = """
-            WITH RECURSIVE category_lineage (
-                category_id, parent_id, category_scope, category_seller_id,
-                category_level, path_public, path, has_cycle
-            ) AS (
-                SELECT c.id,
-                       c.parent_id,
-                       c.scope,
-                       c.seller_id,
-                       c.level,
-                       c.status = 'ACTIVE'
-                           AND c.deleted_at IS NULL
-                           AND (
-                               (c.scope = 'GLOBAL' AND c.seller_id IS NULL)
-                               OR (c.scope = 'STORE' AND c.seller_id IS NOT NULL)
-                           ),
-                       ARRAY[c.id]::uuid[],
-                       FALSE
-                FROM catalog_svc.categories c
-                UNION ALL
-                SELECT lineage.category_id,
-                       parent.parent_id,
-                       lineage.category_scope,
-                       lineage.category_seller_id,
-                       lineage.category_level,
-                       lineage.path_public
-                           AND parent.status = 'ACTIVE'
-                           AND parent.deleted_at IS NULL
-                           AND parent.scope = lineage.category_scope
-                           AND parent.seller_id IS NOT DISTINCT FROM lineage.category_seller_id,
-                       lineage.path || parent.id,
-                       parent.id = ANY(lineage.path)
-                FROM category_lineage lineage
-                JOIN catalog_svc.categories parent ON parent.id = lineage.parent_id
-                WHERE lineage.parent_id IS NOT NULL
-                  AND lineage.path_public
-                  AND NOT lineage.has_cycle
-                  AND cardinality(lineage.path) < :maxDepth
-            ),
-            eligible_categories AS (
-                SELECT DISTINCT category_id, category_scope, category_seller_id, category_level
-                FROM category_lineage
-                WHERE parent_id IS NULL
-                  AND path_public
-                  AND NOT has_cycle
-            )
+                  FROM visible_own_store_memberships membership
+                  JOIN selected_global_categories selected
+                    ON selected.category_id = membership.global_category_id
+                  WHERE membership.product_id = p.id
+              ))
             """;
 
     @PersistenceContext
@@ -200,7 +123,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
     ) {
         Map<String, Object> parameters = searchParameters(query, maxDepth);
 
-        String countSql = PUBLIC_CATEGORY_CTE
+        String countSql = PUBLIC_SEARCH_CTE
                 + "SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p "
                 + PUBLIC_PRODUCT_FILTER;
         Query countQuery = entityManager.createNativeQuery(countSql);
@@ -212,10 +135,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             return new PageImpl<>(List.of(), pageable, 0);
         }
 
-        String dataSql = PUBLIC_CATEGORY_CTE
-                // Eligibility is expressed through EXISTS, so this query has
-                // one row per product without PostgreSQL's DISTINCT/ORDER BY
-                // restriction on relevance and price expressions.
+        String dataSql = PUBLIC_SEARCH_CTE
                 + "SELECT p.* FROM catalog_svc.products p "
                 + PUBLIC_PRODUCT_FILTER
                 + """
@@ -248,25 +168,19 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         if (productIds.isEmpty()) {
             return List.of();
         }
-        String sql = PUBLIC_CATEGORY_FOR_PRODUCTS_CTE + """
-                SELECT DISTINCT ON (pcm.product_id)
-                       pcm.product_id AS product_id,
-                       category.id AS category_id,
-                       category.name AS category_name
-                FROM catalog_svc.product_category_memberships pcm
-                JOIN eligible_categories eligible ON eligible.category_id = pcm.category_id
-                JOIN catalog_svc.categories category ON category.id = eligible.category_id
-                JOIN catalog_svc.products p ON p.id = pcm.product_id
-                WHERE pcm.product_id IN (:productIds)
-                  AND (
-                      eligible.category_scope = 'GLOBAL'
-                      OR (eligible.category_scope = 'STORE'
-                          AND eligible.category_seller_id = p.seller_id)
-                  )
-                ORDER BY pcm.product_id,
-                         CASE WHEN eligible.category_scope = 'GLOBAL' THEN 0 ELSE 1 END,
-                         eligible.category_level DESC,
-                         eligible.category_id ASC
+        String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                SELECT DISTINCT ON (membership.product_id)
+                       membership.product_id AS product_id,
+                       global_category.id AS category_id,
+                       global_category.name AS category_name
+                FROM visible_own_store_memberships membership
+                JOIN effective_public_products visible ON visible.product_id = membership.product_id
+                JOIN catalog_svc.categories global_category
+                    ON global_category.id = membership.global_category_id
+                WHERE membership.product_id IN (:productIds)
+                ORDER BY membership.product_id,
+                         global_category.level DESC,
+                         global_category.id ASC
                 """;
         Query nativeQuery = entityManager.createNativeQuery(sql);
         nativeQuery.setParameter("productIds", productIds);
