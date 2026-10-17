@@ -2,15 +2,13 @@ package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
 import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.response.ManagedCategoryResponse;
 import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
 import com.nexus.catalog.application.security.CategoryManagementActor;
 
-/**
- * Internal category-management use cases. REST endpoints deliberately remain
- * outside this interface until their contract is approved.
- */
+/** Category-management use cases invoked by REST adapters with trusted actors. */
 public interface CategoryManagementService {
 
     ManagedCategoryResponse createGlobalCategory(
@@ -26,5 +24,10 @@ public interface CategoryManagementService {
     StoreCategoryMappingResponse reviewStoreCategoryMapping(
             CategoryManagementActor actor,
             ReviewStoreCategoryMappingCommand command
+    );
+
+    StoreCategoryMappingResponse resubmitStoreCategoryMapping(
+            CategoryManagementActor actor,
+            ResubmitStoreCategoryMappingCommand command
     );
 }

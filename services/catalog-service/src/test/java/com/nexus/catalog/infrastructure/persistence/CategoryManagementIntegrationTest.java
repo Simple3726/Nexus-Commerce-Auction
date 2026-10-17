@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
 import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.security.CategoryManagementActor;
@@ -14,6 +15,7 @@ import com.nexus.catalog.domain.model.CatalogActorRole;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.common.exception.BusinessException;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -217,6 +219,199 @@ class CategoryManagementIntegrationTest {
         }
     }
 
+    @Test
+    void resubmissionPersistsNewRequesterMetadataPreservesAuditAndAllowsAnotherAdminReview() throws Exception {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID originalGlobalId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Original global", null)).id();
+        UUID replacementGlobalId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Replacement global", null)).id();
+        UUID storeId = categoryManagementService.createStoreCategory(admin,
+                new CreateStoreCategoryCommand("Store", null, originalGlobalId, seller.userId())).id();
+
+        categoryManagementService.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeId, MappingReviewDecision.REJECT, "Needs correction"));
+        OffsetDateTime previousRequestedAt = queryOffsetDateTime("""
+                SELECT requested_at FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId);
+        Thread.sleep(2);
+        categoryManagementService.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeId, replacementGlobalId, "Corrected taxonomy"));
+
+        assertThat(queryString("""
+                SELECT status FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId)).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING.name());
+        assertThat(queryString("""
+                SELECT global_category_id::text FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId)).isEqualTo(replacementGlobalId.toString());
+        assertThat(queryUuid("""
+                SELECT requested_by FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId)).isEqualTo(seller.userId());
+        assertThat(queryOffsetDateTime("""
+                SELECT requested_at FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId)).isAfter(previousRequestedAt);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE' AND status = 'REJECTED'
+                  AND review_reason = 'Needs correction'
+                """, storeId)).isEqualTo(1);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE' AND status = 'PENDING'
+                  AND request_reason = 'Corrected taxonomy'
+                  AND reviewed_by IS NULL AND reviewed_at IS NULL AND review_reason IS NULL
+                """, storeId)).isEqualTo(1);
+
+        categoryManagementService.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeId, MappingReviewDecision.APPROVE, "Corrected mapping approved"));
+
+        assertThat(queryString("""
+                SELECT status FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId)).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED.name());
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE'
+                """, storeId)).isEqualTo(3);
+    }
+
+    @Test
+    void parentResubmissionAcceptsACompatibleExistingChildMapping() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID globalRootId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Global root", null)).id();
+        UUID candidateParentTargetId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Candidate parent target", globalRootId)).id();
+        UUID childTargetId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Compatible child target", candidateParentTargetId)).id();
+        UUID storeParentId = categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Store parent", null, globalRootId, null)).id();
+        categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Store child", storeParentId, childTargetId, null));
+        categoryManagementService.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeParentId, MappingReviewDecision.REJECT, "Needs correction"));
+
+        categoryManagementService.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(
+                        storeParentId, candidateParentTargetId, "Move parent to compatible branch"));
+
+        assertThat(queryString("""
+                SELECT status FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeParentId)).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING.name());
+        assertThat(queryUuid("""
+                SELECT global_category_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeParentId)).isEqualTo(candidateParentTargetId);
+    }
+
+    @Test
+    void parentResubmissionRejectsAnyIncompatibleChildWithoutAuditOrCurrentStateChanges() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID globalRootId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Global root", null)).id();
+        UUID candidateParentTargetId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Candidate parent target", globalRootId)).id();
+        UUID compatibleChildTargetId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Compatible child target", candidateParentTargetId)).id();
+        UUID incompatibleChildTargetId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Incompatible child target", globalRootId)).id();
+        UUID storeParentId = categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Store parent", null, globalRootId, null)).id();
+        categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Compatible child", storeParentId, compatibleChildTargetId, null));
+        categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Incompatible child", storeParentId, incompatibleChildTargetId, null));
+        categoryManagementService.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeParentId, MappingReviewDecision.REJECT, "Needs correction"));
+        long auditUpdatesBefore = count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE'
+                """, storeParentId);
+        long versionBefore = jdbcTemplate.queryForObject("""
+                SELECT version FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, Long.class, storeParentId);
+
+        assertThatThrownBy(() -> categoryManagementService.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(
+                        storeParentId, candidateParentTargetId, "Invalid parent move")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getErrorCode())
+                        .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
+
+        assertThat(queryString("""
+                SELECT status FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeParentId)).isEqualTo(StoreCategoryGlobalMappingStatus.REJECTED.name());
+        assertThat(queryUuid("""
+                SELECT global_category_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeParentId)).isEqualTo(globalRootId);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT version FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, Long.class, storeParentId)).isEqualTo(versionBefore);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE'
+                """, storeParentId)).isEqualTo(auditUpdatesBefore);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                WHERE store_category_id = ? AND event_type = 'UPDATE' AND status = 'PENDING'
+                """, storeParentId)).isZero();
+    }
+
+    @Test
+    void concurrentResubmissionAndReviewCannotLoseTheCurrentMappingState() throws Exception {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID globalId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Global", null)).id();
+        UUID storeId = categoryManagementService.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Store", null, globalId, null)).id();
+        categoryManagementService.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeId, MappingReviewDecision.REJECT, "Needs correction"));
+
+        CountDownLatch startTogether = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Throwable> resubmit = executor.submit(resubmitRejectedMapping(seller, storeId, globalId, startTogether));
+            Future<Throwable> review = executor.submit(reviewPendingMapping(
+                    admin, storeId, MappingReviewDecision.APPROVE, "Approved", startTogether));
+            startTogether.countDown();
+
+            Throwable resubmitResult = resubmit.get(10, TimeUnit.SECONDS);
+            Throwable reviewResult = review.get(10, TimeUnit.SECONDS);
+            assertThat(resubmitResult).isNull();
+            if (reviewResult != null) {
+                assertThat(reviewResult).isInstanceOf(BusinessException.class);
+                assertThat(((BusinessException) reviewResult).getErrorCode())
+                        .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+            }
+            String currentStatus = queryString("""
+                    SELECT status FROM catalog_svc.store_category_global_mappings
+                    WHERE store_category_id = ?
+                    """, storeId);
+            assertThat(currentStatus).isIn(
+                    StoreCategoryGlobalMappingStatus.PENDING.name(), StoreCategoryGlobalMappingStatus.APPROVED.name());
+            assertThat(count("""
+                    SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
+                    WHERE store_category_id = ? AND event_type = 'UPDATE'
+                    """, storeId)).isIn(2L, 3L);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private Callable<Throwable> reviewPendingMapping(
             CategoryManagementActor actor,
             UUID storeId,
@@ -238,6 +433,26 @@ class CategoryManagementIntegrationTest {
         };
     }
 
+    private Callable<Throwable> resubmitRejectedMapping(
+            CategoryManagementActor actor,
+            UUID storeId,
+            UUID globalId,
+            CountDownLatch startTogether
+    ) {
+        return () -> {
+            try {
+                if (!startTogether.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start mapping resubmission");
+                }
+                categoryManagementService.resubmitStoreCategoryMapping(actor,
+                        new ResubmitStoreCategoryMappingCommand(storeId, globalId, "Corrected mapping"));
+                return null;
+            } catch (Throwable throwable) {
+                return throwable;
+            }
+        };
+    }
+
     private CategoryManagementActor actor(CatalogActorRole role) {
         return new CategoryManagementActor(UUID.randomUUID(), role, "trusted-jwt");
     }
@@ -248,5 +463,13 @@ class CategoryManagementIntegrationTest {
 
     private String queryString(String sql, Object... parameters) {
         return jdbcTemplate.queryForObject(sql, String.class, parameters);
+    }
+
+    private UUID queryUuid(String sql, Object... parameters) {
+        return jdbcTemplate.queryForObject(sql, UUID.class, parameters);
+    }
+
+    private OffsetDateTime queryOffsetDateTime(String sql, Object... parameters) {
+        return jdbcTemplate.queryForObject(sql, OffsetDateTime.class, parameters);
     }
 }

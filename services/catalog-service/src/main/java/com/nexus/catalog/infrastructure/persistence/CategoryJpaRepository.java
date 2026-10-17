@@ -18,6 +18,12 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
     Optional<CategoryJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     /**
+     * Returns every direct child, including inactive or soft-deleted rows.
+     * V6 mapping invariants intentionally evaluate the same unfiltered set.
+     */
+    List<CategoryJpaEntity> findByParentId(UUID parentId);
+
+    /**
      * Fetches an in-context lineage in root-to-selected order. A missing,
      * cross-context, cyclic, or over-depth parent stops the CTE before a root
      * is reached so the caller can reject the hierarchy without exposing it.

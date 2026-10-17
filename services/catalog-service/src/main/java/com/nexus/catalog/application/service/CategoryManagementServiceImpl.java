@@ -2,6 +2,7 @@ package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
 import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.response.ManagedCategoryResponse;
 import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
@@ -146,6 +147,52 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         return toMappingResponse(mappingRepository.save(mapping));
     }
 
+    @Override
+    @Transactional
+    public StoreCategoryMappingResponse resubmitStoreCategoryMapping(
+            CategoryManagementActor actor,
+            ResubmitStoreCategoryMappingCommand command
+    ) {
+        requireSeller(actor);
+        requireCommand(command);
+        UUID storeCategoryId = requireId(command.storeCategoryId(), "storeCategoryId");
+        UUID globalCategoryId = requireId(command.globalCategoryId(), "globalCategoryId");
+        String reason = requireReason(command.reason());
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
+        CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        if (mappingSource.getScope() != CategoryScope.STORE || mappingSource.getSellerId() == null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Mapping source must be a STORE Category with a seller owner");
+        }
+        if (!actor.userId().equals(mappingSource.getSellerId())) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.REJECTED) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+        }
+
+        CategoryJpaEntity storeCategory = requireValidLineage(
+                mapping.getStoreCategoryId(), CategoryScope.STORE, actor.userId()).getFirst();
+        List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobalLineage(globalCategoryId);
+        validateStoreParentTargetCompatibility(
+                storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+        validateStoreChildTargetCompatibility(storeCategory.getId(), globalTargetLineage.getFirst().getId());
+
+        mapping.setGlobalCategoryId(globalTargetLineage.getFirst().getId());
+        mapping.setStatus(StoreCategoryGlobalMappingStatus.PENDING);
+        mapping.setRequestedBy(actor.userId());
+        mapping.setRequestedAt(Instant.now());
+        mapping.setRequestReason(reason);
+        mapping.setReviewedBy(null);
+        mapping.setReviewedAt(null);
+        mapping.setReviewReason(null);
+
+        return toMappingResponse(mappingRepository.save(mapping));
+    }
+
     private UUID resolveStoreOwner(CategoryManagementActor actor, UUID requestedSellerId) {
         requireAuthenticatedActor(actor);
         if (actor.role() == CatalogActorRole.SELLER) {
@@ -204,10 +251,46 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
     }
 
     /**
+     * Mirrors V6's reverse parent-to-child mapping invariant before changing
+     * a parent target. The database trigger remains the final backstop for
+     * concurrent child mapping updates after this read.
+     */
+    private void validateStoreChildTargetCompatibility(UUID storeCategoryId, UUID candidateGlobalCategoryId) {
+        List<UUID> directChildIds = categoryRepository.findByParentId(storeCategoryId).stream()
+                .map(CategoryJpaEntity::getId)
+                .toList();
+        if (directChildIds.isEmpty()) {
+            return;
+        }
+
+        for (StoreCategoryGlobalMappingJpaEntity childMapping
+                : mappingRepository.findByStoreCategoryIdIn(directChildIds)) {
+            boolean childIsSameOrDescendant = requireValidLineage(
+                    childMapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null).stream()
+                    .map(CategoryJpaEntity::getId)
+                    .anyMatch(candidateGlobalCategoryId::equals);
+            if (!childIsSameOrDescendant) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "STORE child mapping must target the parent GLOBAL Category or a descendant");
+            }
+        }
+    }
+
+    private List<CategoryJpaEntity> requireActiveGlobalLineage(UUID globalCategoryId) {
+        List<CategoryJpaEntity> lineage = requireValidLineage(globalCategoryId, CategoryScope.GLOBAL, null);
+        if (lineage.stream().anyMatch(category -> !ACTIVE_STATUS.equals(category.getStatus()))) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE,
+                    "GLOBAL mapping target and its ancestors must be ACTIVE");
+        }
+        return lineage;
+    }
+
+    /**
      * Traverses selected-to-root and rejects soft-deleted, malformed,
      * cross-context, cyclic, or over-depth ancestry. Status is intentionally
      * not an input here: an INACTIVE GLOBAL Category retains its mapping so
-     * effective-hide can be evaluated by later public-visibility work.
+     * effective public visibility can be evaluated without mutating mapping
+     * history.
      */
     private List<CategoryJpaEntity> requireValidLineage(
             UUID categoryId,
@@ -269,6 +352,13 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
     private void requireAdmin(CategoryManagementActor actor) {
         requireAuthenticatedActor(actor);
         if (actor.role() != CatalogActorRole.ADMIN) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+    }
+
+    private void requireSeller(CategoryManagementActor actor) {
+        requireAuthenticatedActor(actor);
+        if (actor.role() != CatalogActorRole.SELLER) {
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
         }
     }

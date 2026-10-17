@@ -1,5 +1,6 @@
 package com.nexus.catalog.interfaces.rest;
 
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
 import com.nexus.catalog.application.security.CategoryManagementActor;
@@ -7,6 +8,7 @@ import com.nexus.catalog.application.service.CategoryManagementService;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.interfaces.rest.dto.ReviewStoreCategoryMappingRequest;
+import com.nexus.catalog.interfaces.rest.dto.ResubmitStoreCategoryMappingRequest;
 import com.nexus.catalog.interfaces.rest.dto.StoreCategoryMappingReviewResponse;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
@@ -21,6 +23,7 @@ import org.slf4j.MDC;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +49,20 @@ public class CategoryMappingReviewController {
         StoreCategoryMappingResponse response = categoryManagementService.reviewStoreCategoryMapping(
                 actor,
                 new ReviewStoreCategoryMappingCommand(storeCategoryId, decision(request.decision()), request.reason()));
+        return ApiResponse.ok(toResponse(response), traceId());
+    }
+
+    @PatchMapping("/{storeCategoryId}")
+    @Operation(summary = "Resubmit a rejected STORE Category mapping")
+    public ApiResponse<StoreCategoryMappingReviewResponse> resubmitMapping(
+            @PathVariable UUID storeCategoryId,
+            @Valid @RequestBody ResubmitStoreCategoryMappingRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        StoreCategoryMappingResponse response = categoryManagementService.resubmitStoreCategoryMapping(
+                actor,
+                new ResubmitStoreCategoryMappingCommand(storeCategoryId, request.globalCategoryId(), request.reason()));
         return ApiResponse.ok(toResponse(response), traceId());
     }
 

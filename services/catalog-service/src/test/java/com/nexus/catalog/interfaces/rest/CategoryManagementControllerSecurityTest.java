@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -323,6 +324,105 @@ class CategoryManagementControllerSecurityTest {
 
         verify(categoryManagementService).createStoreCategory(any(),
                 argThat(command -> "Other".equals(command.name())));
+    }
+
+    @Test
+    void sellerCanResubmitOwnRejectedMappingWithoutSupplyingAnOwner() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCategoryId = UUID.randomUUID();
+        UUID globalCategoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        when(categoryManagementService.resubmitStoreCategoryMapping(any(), any()))
+                .thenReturn(mapping(storeCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING));
+
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"globalCategoryId":"%s","reason":"Corrected taxonomy"}
+                                """.formatted(globalCategoryId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.storeCategoryId").value(storeCategoryId.toString()))
+                .andExpect(jsonPath("$.data.globalCategoryId").value(globalCategoryId.toString()))
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.requestedBy").doesNotExist())
+                .andExpect(jsonPath("$.data.reviewReason").doesNotExist());
+
+        verify(categoryManagementService).resubmitStoreCategoryMapping(
+                argThat(actor -> actor.userId().equals(sellerId) && actor.role() == CatalogActorRole.SELLER),
+                argThat(command -> command.storeCategoryId().equals(storeCategoryId)
+                        && command.globalCategoryId().equals(globalCategoryId)
+                        && command.reason().equals("Corrected taxonomy")));
+    }
+
+    @Test
+    void nonOwnerOrNonRejectedResubmissionIsRejectedByTheServiceContract() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCategoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        doThrow(new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS))
+                .when(categoryManagementService).resubmitStoreCategoryMapping(any(), any());
+
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"globalCategoryId":"%s","reason":"Retry"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+
+        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT))
+                .when(categoryManagementService).resubmitStoreCategoryMapping(any(), any());
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"globalCategoryId":"%s","reason":"Retry"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_MAPPING_REVIEW_CONFLICT"));
+    }
+
+    @Test
+    void incompatibleChildHierarchyUsesTheBusinessValidationResponseRatherThanCommonInternal() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCategoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID))
+                .when(categoryManagementService).resubmitStoreCategoryMapping(any(), any());
+
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"globalCategoryId":"%s","reason":"Invalid parent move"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_HIERARCHY_INVALID"));
+    }
+
+    @Test
+    void guestCannotResubmitAndBlankReasonIsRejectedBeforeTheService() throws Exception {
+        UUID storeCategoryId = UUID.randomUUID();
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        UUID sellerId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        mockMvc.perform(patch("/api/v1/category-mappings/{storeCategoryId}", storeCategoryId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"globalCategoryId":"%s","reason":"   "}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+
+        verify(categoryManagementService, never()).resubmitStoreCategoryMapping(any(), any());
     }
 
     private void authenticate(String tokenValue, UUID userId, CatalogActorRole role) {

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
 import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.response.ManagedCategoryResponse;
 import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
@@ -239,6 +240,144 @@ class CategoryManagementServiceImplTest {
                 .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT));
         verify(mappingRepository, never()).save(mapping);
+    }
+
+    @Test
+    void sellerCanResubmitRejectedMappingToTheSameGlobalTargetAndClearsTheOldReview() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "Store");
+        StoreCategoryGlobalMappingJpaEntity mapping = mapping(
+                storeCategory.getId(), globalTarget.getId(), StoreCategoryGlobalMappingStatus.REJECTED);
+        mapping.setReviewedBy(UUID.randomUUID());
+        mapping.setReviewedAt(java.time.Instant.now());
+        mapping.setReviewReason("Original rejection");
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        StoreCategoryMappingResponse response = service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), globalTarget.getId(), "  Corrected evidence  "));
+
+        assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(response.globalCategoryId()).isEqualTo(globalTarget.getId());
+        assertThat(mapping.getRequestedBy()).isEqualTo(seller.userId());
+        assertThat(mapping.getRequestReason()).isEqualTo("Corrected evidence");
+        assertThat(mapping.getReviewedBy()).isNull();
+        assertThat(mapping.getReviewedAt()).isNull();
+        assertThat(mapping.getReviewReason()).isNull();
+        verify(mappingRepository).save(mapping);
+    }
+
+    @Test
+    void sellerCanResubmitRejectedMappingToAnotherValidGlobalTarget() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity originalGlobalTarget = globalRoot("Original global");
+        CategoryJpaEntity replacementGlobalTarget = globalRoot("Replacement global");
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "Store");
+        StoreCategoryGlobalMappingJpaEntity mapping = mapping(
+                storeCategory.getId(), originalGlobalTarget.getId(), StoreCategoryGlobalMappingStatus.REJECTED);
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        StoreCategoryMappingResponse response = service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), replacementGlobalTarget.getId(), "Use the new branch"));
+
+        assertThat(response.globalCategoryId()).isEqualTo(replacementGlobalTarget.getId());
+        assertThat(mapping.getGlobalCategoryId()).isEqualTo(replacementGlobalTarget.getId());
+        assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+    }
+
+    @Test
+    void sellerCannotResubmitAnotherSellersRejectedMapping() {
+        CategoryManagementActor owner = actor(CatalogActorRole.SELLER);
+        CategoryManagementActor foreignSeller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+        CategoryJpaEntity storeCategory = storeRoot(owner.userId(), "Store");
+        StoreCategoryGlobalMappingJpaEntity mapping = mapping(
+                storeCategory.getId(), globalTarget.getId(), StoreCategoryGlobalMappingStatus.REJECTED);
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(foreignSeller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), globalTarget.getId(), "Retry")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+        verify(mappingRepository, never()).save(mapping);
+    }
+
+    @Test
+    void onlyRejectedMappingsCanBeResubmitted() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "Store");
+        StoreCategoryGlobalMappingJpaEntity mapping = mapping(
+                storeCategory.getId(), globalTarget.getId(), StoreCategoryGlobalMappingStatus.PENDING);
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), globalTarget.getId(), "Retry")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT));
+        verify(mappingRepository, never()).save(mapping);
+    }
+
+    @Test
+    void missingCurrentMappingUsesTheExistingNotFoundConvention() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID storeCategoryId = UUID.randomUUID();
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategoryId, UUID.randomUUID(), "Retry")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
+    }
+
+    @Test
+    void resubmissionRejectsDeletedOrMissingGlobalTargetBeforeAnyWrite() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "Store");
+        UUID deletedGlobalTargetId = UUID.randomUUID();
+        StoreCategoryGlobalMappingJpaEntity mapping = mapping(
+                storeCategory.getId(), UUID.randomUUID(), StoreCategoryGlobalMappingStatus.REJECTED);
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), deletedGlobalTargetId, "Retry")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        verify(mappingRepository, never()).save(mapping);
+    }
+
+    @Test
+    void resubmissionRejectsInactiveGlobalTargetAndParentBranchMismatch() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity activeGlobal = globalRoot("Active global");
+        CategoryJpaEntity inactiveGlobal = globalRoot("Inactive global");
+        inactiveGlobal.setStatus("INACTIVE");
+        CategoryJpaEntity storeRoot = storeRoot(seller.userId(), "Store root");
+        StoreCategoryGlobalMappingJpaEntity rootMapping = mapping(
+                storeRoot.getId(), activeGlobal.getId(), StoreCategoryGlobalMappingStatus.APPROVED);
+        CategoryJpaEntity storeChild = category(storeRoot.getId(), "Store child", 2, CategoryScope.STORE, seller.userId());
+        StoreCategoryGlobalMappingJpaEntity childMapping = mapping(
+                storeChild.getId(), activeGlobal.getId(), StoreCategoryGlobalMappingStatus.REJECTED);
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeChild.getId())).thenReturn(Optional.of(childMapping));
+        when(mappingRepository.findById(storeRoot.getId())).thenReturn(Optional.of(rootMapping));
+
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeChild.getId(), inactiveGlobal.getId(), "Retry")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+
+        CategoryJpaEntity unrelatedGlobal = globalRoot("Unrelated global");
+        assertThatThrownBy(() -> service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeChild.getId(), unrelatedGlobal.getId(), "Wrong branch")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(exception -> assertThat(((BusinessException) exception).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
+        verify(mappingRepository, never()).save(childMapping);
     }
 
     private CategoryManagementActor actor(CatalogActorRole role) {

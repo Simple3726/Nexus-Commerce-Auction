@@ -45,10 +45,10 @@ public class StoreCategoryGlobalMappingJpaEntity {
     @Builder.Default
     private StoreCategoryGlobalMappingStatus status = StoreCategoryGlobalMappingStatus.PENDING;
 
-    @Column(name = "requested_by", nullable = false, updatable = false)
+    @Column(name = "requested_by", nullable = false)
     private UUID requestedBy;
 
-    @Column(name = "requested_at", nullable = false, updatable = false)
+    @Column(name = "requested_at", nullable = false)
     @Builder.Default
     private Instant requestedAt = Instant.now();
 
