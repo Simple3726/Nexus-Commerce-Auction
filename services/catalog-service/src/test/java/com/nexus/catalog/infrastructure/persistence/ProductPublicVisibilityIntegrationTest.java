@@ -74,6 +74,9 @@ class ProductPublicVisibilityIntegrationTest {
     private ProductCategoryMembershipJpaRepository membershipRepository;
 
     @Autowired
+    private StoreCategoryGlobalMappingJpaRepository mappingRepository;
+
+    @Autowired
     private ProductVariantJpaRepository variantRepository;
 
     @Autowired
@@ -102,6 +105,7 @@ class ProductPublicVisibilityIntegrationTest {
                 productRepository,
                 categoryRepository,
                 membershipRepository,
+                mappingRepository,
                 variantRepository,
                 imageRepository,
                 org.mockito.Mockito.mock(CatalogOutboxPublisher.class)
