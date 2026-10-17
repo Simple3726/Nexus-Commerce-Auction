@@ -45,17 +45,35 @@ class CategoryScopeMigrationIntegrationTest {
                 INSERT INTO catalog_svc.categories (id, name, level, status, scope)
                 VALUES ('10000000-0000-4000-8000-000000000002', 'Global root', 1, 'ACTIVE', 'GLOBAL')
                 """);
-        execute("""
+        executeInTransaction(
+                """
                 INSERT INTO catalog_svc.categories (id, name, level, status, scope, seller_id)
                 VALUES ('10000000-0000-4000-8000-000000000003', 'Store root', 1, 'ACTIVE', 'STORE',
                         '20000000-0000-4000-8000-000000000001')
-                """);
-        execute("""
+                """,
+                """
+                INSERT INTO catalog_svc.store_category_global_mappings
+                    (store_category_id, global_category_id, requested_by)
+                VALUES ('10000000-0000-4000-8000-000000000003',
+                        '10000000-0000-4000-8000-000000000002',
+                        '20000000-0000-4000-8000-000000000001')
+                """
+        );
+        executeInTransaction(
+                """
                 INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
                 VALUES ('10000000-0000-4000-8000-000000000004',
                         '10000000-0000-4000-8000-000000000003', 'Store child', 2, 'ACTIVE', 'STORE',
                         '20000000-0000-4000-8000-000000000001')
-                """);
+                """,
+                """
+                INSERT INTO catalog_svc.store_category_global_mappings
+                    (store_category_id, global_category_id, requested_by)
+                VALUES ('10000000-0000-4000-8000-000000000004',
+                        '10000000-0000-4000-8000-000000000002',
+                        '20000000-0000-4000-8000-000000000001')
+                """
+        );
 
         assertThatThrownBy(() -> execute("""
                 INSERT INTO catalog_svc.categories (id, parent_id, name, level, status, scope, seller_id)
@@ -70,6 +88,22 @@ class CategoryScopeMigrationIntegrationTest {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             connection.createStatement().execute(sql);
+        }
+    }
+
+    private void executeInTransaction(String... statements) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            connection.setAutoCommit(false);
+            try {
+                for (String statement : statements) {
+                    connection.createStatement().execute(statement);
+                }
+                connection.commit();
+            } catch (SQLException exception) {
+                connection.rollback();
+                throw exception;
+            }
         }
     }
 
