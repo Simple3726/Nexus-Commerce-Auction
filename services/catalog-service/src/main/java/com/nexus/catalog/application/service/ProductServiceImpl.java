@@ -7,6 +7,7 @@ import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
+import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.*;
 import com.nexus.common.exception.BusinessException;
@@ -32,6 +33,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductJpaRepository productRepository;
     private final CategoryJpaRepository categoryRepository;
     private final ProductCategoryMembershipJpaRepository membershipRepository;
+    private final StoreCategoryGlobalMappingJpaRepository mappingRepository;
     private final ProductVariantJpaRepository variantRepository;
     private final ProductImageJpaRepository imageRepository;
     private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
@@ -74,10 +76,13 @@ public class ProductServiceImpl implements ProductService {
 
         List<ProductJpaEntity> products = productPage.getContent();
         List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
-        Set<UUID> categoryIds = products.stream().map(ProductJpaEntity::getCategoryId).collect(Collectors.toSet());
-
-        Map<UUID, CategoryJpaEntity> categoryMap = categoryRepository.findAllById(categoryIds).stream()
-                .collect(Collectors.toMap(CategoryJpaEntity::getId, c -> c));
+        Map<UUID, CategoryBriefResponse> categoryByProductId = productRepository
+                .findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
+                .stream()
+                .collect(Collectors.toMap(
+                        ProductPublicCategoryRow::productId,
+                        category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                ));
 
         Map<UUID, List<ProductVariantJpaEntity>> variantMap = variantRepository
                 .findByProductIdInAndDeletedAtIsNull(productIds).stream()
@@ -90,18 +95,12 @@ public class ProductServiceImpl implements ProductService {
         List<ProductCardResponse> items = new ArrayList<>();
 
         for (ProductJpaEntity p : products) {
-            CategoryBriefResponse categoryBrief = publicMarketplaceCategoryBrief(categoryMap.get(p.getCategoryId()));
+            CategoryBriefResponse categoryBrief = categoryByProductId.get(p.getId());
 
             List<ProductVariantJpaEntity> variants = variantMap.getOrDefault(p.getId(), Collections.emptyList())
                     .stream()
                     .filter(v -> "ACTIVE".equalsIgnoreCase(v.getStatus()))
                     .toList();
-
-            if (variants.isEmpty()) {
-                log.error("Product {} is ACTIVE but has no ACTIVE variants", p.getId());
-                throw new BusinessException(CatalogErrorCode.CATALOG_DATA_INVALID,
-                        "Product " + p.getId() + " is ACTIVE but has no ACTIVE variants");
-            }
 
             int variantCount = variants.size();
             UUID defaultVariantId = variantCount == 1 ? variants.get(0).getId() : null;
@@ -161,7 +160,7 @@ public class ProductServiceImpl implements ProductService {
                 ? ProductCurrencyPolicy.defaultCurrency()
                 : request.currency());
         Set<UUID> categoryIds = resolveCreateCategoryIds(request);
-        categoryIds.forEach(categoryId -> validateEligibleCategoryForProduct(categoryId, verifiedTargetSellerId));
+        categoryIds.forEach(categoryId -> validateNewStoreMembershipForProduct(categoryId, verifiedTargetSellerId));
 
         ProductJpaEntity entity = ProductJpaEntity.builder()
                 .categoryId(request.categoryId())
@@ -314,41 +313,6 @@ public class ProductServiceImpl implements ProductService {
         return targetSellerId;
     }
 
-    /**
-     * The Marketplace card has a single legacy category brief for compatibility.
-     * It must not reveal a STORE, deleted, inactive, unclassified, or otherwise
-     * non-public anchor merely because another membership makes the Product public.
-     */
-    private CategoryBriefResponse publicMarketplaceCategoryBrief(CategoryJpaEntity anchor) {
-        if (!hasPublicGlobalLineage(anchor)) {
-            return null;
-        }
-        return new CategoryBriefResponse(anchor.getId(), anchor.getName());
-    }
-
-    private boolean hasPublicGlobalLineage(CategoryJpaEntity category) {
-        CategoryJpaEntity current = category;
-        Set<UUID> visitedCategoryIds = new HashSet<>();
-        int depth = 0;
-
-        while (current != null) {
-            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visitedCategoryIds.add(current.getId())) {
-                return false;
-            }
-            if (current.getDeletedAt() != null
-                    || !"ACTIVE".equalsIgnoreCase(current.getStatus())
-                    || current.getScope() != CategoryScope.GLOBAL
-                    || current.getSellerId() != null) {
-                return false;
-            }
-            if (current.getParentId() == null) {
-                return true;
-            }
-            current = categoryRepository.findById(current.getParentId()).orElse(null);
-        }
-        return false;
-    }
-
     private Set<UUID> resolveCreateCategoryIds(CreateProductRequest request) {
         if (request.categoryId() == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "categoryId is required");
@@ -412,7 +376,7 @@ public class ProductServiceImpl implements ProductService {
             return;
         }
 
-        validateEligibleCategoryForProduct(categoryId, product.getSellerId());
+        validateNewStoreMembershipForProduct(categoryId, product.getSellerId());
         membershipRepository.delete(currentMembership);
         membershipRepository.save(ProductCategoryMembershipJpaEntity.current(product.getId(), categoryId, currentUserId));
         product.setCategoryId(categoryId);
@@ -451,7 +415,7 @@ public class ProductServiceImpl implements ProductService {
 
         addCategoryIds.stream()
                 .filter(categoryId -> !currentCategoryIds.contains(categoryId))
-                .forEach(categoryId -> validateEligibleCategoryForProduct(categoryId, product.getSellerId()));
+                .forEach(categoryId -> validateNewStoreMembershipForProduct(categoryId, product.getSellerId()));
 
         List<ProductCategoryMembershipJpaEntity> membershipsToRemove = memberships.stream()
                 .filter(membership -> removeCategoryIds.contains(membership.getId().getCategoryId()))
@@ -483,16 +447,41 @@ public class ProductServiceImpl implements ProductService {
         return categoryIds == null ? List.of() : categoryIds;
     }
 
-    private void validateEligibleCategoryForProduct(UUID categoryId, UUID productSellerId) {
+    /**
+     * Validates a newly requested Product membership. Existing memberships are
+     * deliberately not revalidated by ordinary Product PATCH operations: a
+     * later mapping review or GLOBAL hide must not rewrite legacy data as a
+     * side effect of editing unrelated Product fields.
+     */
+    private void validateNewStoreMembershipForProduct(UUID storeCategoryId, UUID productSellerId) {
         if (productSellerId == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Product sellerId is required");
         }
+
+        validateCategoryLineageForNewMembership(
+                storeCategoryId, CategoryScope.STORE, productSellerId);
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findById(storeCategoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                        "STORE category must have an approved GLOBAL mapping"));
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.APPROVED) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "STORE category mapping must be APPROVED before Product membership can be added");
+        }
+
+        validateCategoryLineageForNewMembership(
+                mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
+    }
+
+    private void validateCategoryLineageForNewMembership(
+            UUID categoryId,
+            CategoryScope expectedScope,
+            UUID expectedSellerId
+    ) {
         UUID currentCategoryId = categoryId;
         Set<UUID> visitedCategoryIds = new HashSet<>();
-        boolean isDirectCategory = true;
+        boolean directCategory = true;
         int traversalDepth = 0;
-        CategoryScope lineageScope = null;
-        UUID lineageSellerId = null;
 
         while (currentCategoryId != null) {
             if (++traversalDepth > CategoryHierarchyPolicy.maxDepth()) {
@@ -504,11 +493,11 @@ public class ProductServiceImpl implements ProductService {
                         "Category hierarchy contains a cycle");
             }
 
-            boolean directCategory = isDirectCategory;
+            boolean isDirectCategory = directCategory;
             CategoryJpaEntity category = categoryRepository.findById(currentCategoryId)
                     .orElseThrow(() -> new BusinessException(
-                            directCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                            directCategory ? "Category not found" : "Category hierarchy contains a missing ancestor"
+                            isDirectCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                            isDirectCategory ? "Category not found" : "Category hierarchy contains a missing ancestor"
                     ));
             if (category.getDeletedAt() != null || !"ACTIVE".equalsIgnoreCase(category.getStatus())) {
                 throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE);
@@ -516,24 +505,24 @@ public class ProductServiceImpl implements ProductService {
             if (category.getScope() == null) {
                 throw new BusinessException(CatalogErrorCode.CATEGORY_SCOPE_UNCLASSIFIED);
             }
-            if (category.getScope() == CategoryScope.GLOBAL && category.getSellerId() != null) {
-                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                        "GLOBAL category cannot have a seller owner");
-            }
-            if (category.getScope() == CategoryScope.STORE
-                    && !productSellerId.equals(category.getSellerId())) {
-                throw new BusinessException(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH);
-            }
-            if (lineageScope != null && (category.getScope() != lineageScope
-                    || !Objects.equals(category.getSellerId(), lineageSellerId))) {
+            if (category.getScope() != expectedScope) {
+                if (isDirectCategory && expectedScope == CategoryScope.STORE
+                        && category.getScope() == CategoryScope.GLOBAL) {
+                    throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                            "Products cannot be directly assigned to GLOBAL categories");
+                }
                 throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
                         "Category hierarchy contains a context mismatch");
             }
-
-            lineageScope = category.getScope();
-            lineageSellerId = category.getSellerId();
+            if (expectedScope == CategoryScope.GLOBAL && category.getSellerId() != null) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "GLOBAL category cannot have a seller owner");
+            }
+            if (expectedScope == CategoryScope.STORE && !Objects.equals(expectedSellerId, category.getSellerId())) {
+                throw new BusinessException(CatalogErrorCode.STORE_CATEGORY_OWNER_MISMATCH);
+            }
             currentCategoryId = category.getParentId();
-            isDirectCategory = false;
+            directCategory = false;
         }
     }
 
