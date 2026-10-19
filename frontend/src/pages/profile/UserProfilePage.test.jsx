@@ -1,6 +1,25 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { UserProfilePage } from './UserProfilePage';
+
+vi.mock('../../api/user', async () => {
+  const { mockUserProfile } = await import('../../data/mockUserProfile');
+  return {
+    getUserProfile: vi.fn().mockResolvedValue({
+      success: true,
+      data: mockUserProfile,
+    }),
+    updateUserProfile: vi.fn().mockResolvedValue({
+      success: true,
+      data: mockUserProfile,
+    }),
+    changePassword: vi.fn().mockResolvedValue({ success: true }),
+    revokeSession: vi.fn().mockResolvedValue({ success: true }),
+    addAddress: vi.fn().mockResolvedValue({ success: true }),
+    deleteAddress: vi.fn().mockResolvedValue({ success: true }),
+    setDefaultAddress: vi.fn().mockResolvedValue({ success: true }),
+  };
+});
 
 describe('UserProfilePage', () => {
   it('renders collector profile and trust score correctly', async () => {

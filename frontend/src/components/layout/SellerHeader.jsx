@@ -71,6 +71,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         navigate('/seller')
       } else if (tabId === 'products') {
         navigate('/seller/products')
+      } else if (tabId === 'orders') {
+        navigate('/seller/orders')
       }
     }
   }

@@ -12,6 +12,18 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Nimbus Sans';
+  src: local('Nimbus Sans Bold'), local('NimbusSans-Bold'), local('Nimbus Sans L Bold');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+
 @theme {
   --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
   --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -58,6 +70,10 @@ body {
   color: #1b1c1a;
   font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+input, button, select, textarea, optgroup {
+  font-family: inherit;
 }
 
 .material-symbols-outlined {

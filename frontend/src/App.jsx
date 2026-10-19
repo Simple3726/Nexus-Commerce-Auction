@@ -10,6 +10,7 @@ import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
 import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
+import SellerOrdersPage from './pages/seller/SellerOrdersPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
@@ -166,6 +167,13 @@ function App() {
 
   if (currentPath === '/seller/product/create') {
     return <SellerCreateProductPage />
+  }
+
+  if (
+    currentPath === '/seller/orders' ||
+    currentPath === '/seller/order-management'
+  ) {
+    return <SellerOrdersPage />
   }
 
   if (
