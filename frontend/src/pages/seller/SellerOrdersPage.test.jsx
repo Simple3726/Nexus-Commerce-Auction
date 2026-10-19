@@ -6,10 +6,10 @@ describe('SellerOrdersPage', () => {
   it('renders order management hub title and metric statistics', () => {
     render(<SellerOrdersPage />);
 
-    expect(screen.getByText('Quản lý Đơn hàng & Xuất kho')).toBeInTheDocument();
+    expect(screen.getByText('Quản lý Đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Tổng đơn hàng')).toBeInTheDocument();
-    expect(screen.getByText('Tốc độ xuất kho')).toBeInTheDocument();
-    expect(screen.getByText('SLA 99.8% Chuẩn')).toBeInTheDocument();
+    expect(screen.getAllByText('Chờ xác nhận').length).toBeGreaterThan(0);
+    expect(screen.getByText('Doanh thu đơn')).toBeInTheDocument();
   });
 
   it('renders orders table with order items and buyer information', () => {
@@ -62,8 +62,8 @@ describe('SellerOrdersPage', () => {
     fireEvent.click(detailButtons[0]);
 
     // Drawer should show details
-    expect(screen.getByText('Thông tin Khách hàng & Giao nhận')).toBeInTheDocument();
-    expect(screen.getByText('Dòng tiền Escrow & Khấu trừ')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin người nhận')).toBeInTheDocument();
+    expect(screen.getByText('Chi tiết thanh toán')).toBeInTheDocument();
 
     // Click close button
     const closeBtn = screen.getByRole('button', { name: /Đóng/i });

@@ -1,5 +1,33 @@
 import Icon from '../../common/Icon';
 
+function BarcodeSVG({ code }) {
+  // Realistic vector barcode bars
+  const pattern = [
+    2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 2, 1, 1, 1, 3, 2, 2, 1, 1, 2, 2, 3, 1, 1,
+    1, 3, 2, 1, 2, 1, 1, 1, 2, 3, 2, 1, 2, 2, 1, 1, 1, 3, 1, 2, 3, 1, 2, 1,
+    2, 1, 1, 3, 1, 2, 1, 2, 2, 1, 3, 1, 3, 1, 1, 2, 2, 1, 1, 2, 3, 2, 1, 1
+  ];
+  let x = 10;
+
+  return (
+    <div className="flex flex-col items-center">
+      <svg viewBox="0 0 280 48" className="w-72 h-12 mx-auto" aria-label={`Barcode: ${code}`}>
+        {pattern.map((width, idx) => {
+          const isBar = idx % 2 === 0;
+          const currentX = x;
+          x += width * 3.2;
+          return isBar ? (
+            <rect key={idx} x={currentX} y="0" width={width * 3.2} height="48" fill="#000000" />
+          ) : null;
+        })}
+      </svg>
+      <span className="font-mono text-xs font-bold tracking-widest text-black mt-1">
+        {code}
+      </span>
+    </div>
+  );
+}
+
 export function PrintShippingLabelModal({ order, isOpen, onClose }) {
   if (!isOpen || !order) return null;
 
@@ -8,159 +36,135 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-[#DDD8CE] overflow-hidden flex flex-col my-8 animate-fadeIn">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-lg w-full shadow-xl border border-[#DDD8CE] overflow-hidden flex flex-col my-6">
         {/* Modal Toolbar Header */}
-        <div className="bg-[#FAF9F5] px-6 py-3.5 border-b border-[#E5E2DA] flex items-center justify-between">
+        <div className="bg-[#FAF9F5] px-5 py-3 border-b border-[#E5E2DA] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Icon name="print" className="size-5 text-[#E46E2E]" />
-            <h3 className="text-sm font-bold text-[#222222]">
-              Phiếu gửi hàng & Vận đơn (Shipping Label)
+            <Icon name="print" className="size-4 text-[#E46E2E]" />
+            <h3 className="text-sm font-semibold text-[#1A1A1A]">
+              Phiếu giao hàng bưu tá
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[#737373] hover:text-[#222222] rounded-md transition-colors cursor-pointer"
+            className="p-1 text-[#666666] hover:text-[#1A1A1A] rounded transition-colors cursor-pointer"
           >
-            <Icon name="close" className="size-5" />
+            <Icon name="close" className="size-4" />
           </button>
         </div>
 
         {/* Printable Label Canvas */}
-        <div className="p-6 overflow-y-auto max-h-[75vh]">
+        <div className="p-5 overflow-y-auto max-h-[75vh]">
           <div
             id="printable-shipping-label"
-            className="border-2 border-black rounded-lg p-5 font-sans text-black space-y-4 bg-white"
+            className="border border-black rounded p-4 font-sans text-black space-y-3 bg-white text-xs"
           >
-            {/* Header / Brand & Hub routing */}
-            <div className="border-b-2 border-black pb-3 flex items-start justify-between">
+            {/* Header: Carrier & Hub */}
+            <div className="border-b border-black pb-2.5 flex items-start justify-between">
               <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded bg-black text-white flex items-center justify-center font-black text-xs">
-                    N
-                  </span>
-                  <span className="font-black text-base tracking-tight">NEXUS LOGISTICS</span>
+                <div className="font-bold text-sm text-black tracking-tight">
+                  NEXUS DELIVERY
                 </div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 mt-0.5">
-                  Air Waybill (AWB) • {order.fulfillment.carrier}
+                <div className="text-[11px] text-neutral-600 mt-0.5">
+                  Đơn vị: {order.fulfillment.carrier}
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="border-2 border-black px-2 py-0.5 font-mono font-black text-sm uppercase">
-                  SGN-HUB-08
+                <span className="border border-black px-1.5 py-0.5 font-mono font-bold text-xs">
+                  SGN-HUB
                 </span>
-                <div className="text-[10px] font-bold text-neutral-600 mt-0.5">
-                  Phân vùng: TP.HCM
+                <div className="text-[10px] text-neutral-500 mt-0.5">
+                  Mã đơn: {order.orderNumber}
                 </div>
               </div>
             </div>
 
-            {/* Tracking Barcode simulation */}
-            <div className="py-2 text-center border-b-2 border-black space-y-1">
-              <div className="h-14 bg-[repeating-linear-gradient(90deg,#000_0px,#000_2px,#fff_2px,#fff_5px,#000_5px,#000_8px,#fff_8px,#fff_10px,#000_10px,#000_13px,#fff_13px,#fff_15px,#000_15px,#000_19px,#fff_19px,#fff_21px)] w-4/5 mx-auto"></div>
-              <div className="font-mono font-black text-base tracking-widest">
-                {order.fulfillment.trackingNumber}
-              </div>
-              <div className="text-[10px] text-neutral-600 font-mono">
-                Mã đơn hàng: {order.orderNumber} ({order.typeLabel})
-              </div>
+            {/* Tracking Barcode */}
+            <div className="py-1 text-center border-b border-black">
+              <BarcodeSVG code={order.fulfillment.trackingNumber} />
             </div>
 
             {/* Sender & Recipient addresses */}
-            <div className="grid grid-cols-2 gap-4 border-b-2 border-black pb-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 border-b border-black pb-2.5">
               {/* Sender */}
-              <div className="border-r border-black pr-3 space-y-1">
-                <span className="font-black uppercase text-[10px] tracking-wider block bg-black text-white px-1 py-0.2 w-max">
-                  NGƯỜI GỬI (FROM)
+              <div className="border-r border-black pr-2.5 space-y-0.5">
+                <span className="font-bold text-[10px] uppercase text-neutral-500 block">
+                  Người gửi:
                 </span>
-                <div className="font-bold">Aura Tech Official Store</div>
-                <div>SĐT: 028 7300 8899</div>
-                <div className="text-[11px] text-neutral-700">
-                  Kho tổng Nexus Hub, 102 Xa Lộ Hà Nội, P.Hiệp Phú, TP.Thủ Đức, TP.HCM
+                <div className="font-semibold text-xs">Aura Tech Official Store</div>
+                <div className="text-[11px] text-neutral-700">028 7300 8899</div>
+                <div className="text-[10px] text-neutral-600 leading-tight">
+                  Kho tổng Nexus, Xa Lộ Hà Nội, TP. Thủ Đức, TP.HCM
                 </div>
               </div>
 
               {/* Recipient */}
-              <div className="space-y-1">
-                <span className="font-black uppercase text-[10px] tracking-wider block bg-black text-white px-1 py-0.2 w-max">
-                  NGƯỜI NHẬN (TO)
+              <div className="space-y-0.5">
+                <span className="font-bold text-[10px] uppercase text-neutral-500 block">
+                  Người nhận:
                 </span>
-                <div className="font-bold text-sm">{order.buyer.name}</div>
-                <div className="font-mono font-bold text-xs">{order.buyer.phone}</div>
-                <div className="text-[11px] text-neutral-800 leading-snug">
+                <div className="font-semibold text-xs">{order.buyer.name}</div>
+                <div className="font-mono text-[11px] text-neutral-700">{order.buyer.phone}</div>
+                <div className="text-[10px] text-neutral-800 leading-tight">
                   {order.buyer.address}
                 </div>
               </div>
             </div>
 
             {/* Package Contents Checklist */}
-            <div className="border-b-2 border-black pb-3 space-y-2 text-xs">
-              <div className="flex justify-between items-center font-bold text-[11px] uppercase">
-                <span>Nội dung hàng hoá ({order.items.length} món)</span>
+            <div className="border-b border-black pb-2 space-y-1">
+              <div className="flex justify-between items-center text-[10px] font-bold uppercase text-neutral-500">
+                <span>Nội dung kiện hàng</span>
                 <span>SL</span>
               </div>
-              <div className="divide-y divide-neutral-200">
+              <div className="divide-y divide-neutral-100">
                 {order.items.map((item, idx) => (
                   <div key={idx} className="py-1 flex justify-between items-center text-[11px]">
-                    <span className="line-clamp-1 max-w-[360px]">
+                    <span className="line-clamp-1 max-w-[320px] text-neutral-800">
                       {item.title} ({item.variant})
                     </span>
-                    <span className="font-bold font-mono">× {item.quantity}</span>
+                    <span className="font-mono font-medium">×{item.quantity}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Payment & COD Section */}
-            <div className="flex items-center justify-between pt-1">
-              <div className="space-y-0.5">
-                <span className="text-[10px] uppercase font-bold text-neutral-600 block">
-                  TIỀN THU HỘ (COD):
-                </span>
-                <span className="font-black text-xl font-mono">0 VNĐ</span>
-                <span className="text-[10px] text-neutral-600 block">
-                  (Đã thanh toán 100% qua Nexus Escrow Vault)
-                </span>
+            {/* COD & Signature */}
+            <div className="flex items-center justify-between pt-0.5">
+              <div>
+                <span className="text-[10px] text-neutral-500 block">Tiền thu người nhận (COD):</span>
+                <span className="font-bold text-base font-mono">0 VNĐ</span>
+                <span className="text-[10px] text-emerald-700 block">(Đã thanh toán trực tuyến)</span>
               </div>
 
-              <div className="text-right border-2 border-dashed border-black p-2 rounded">
-                <span className="text-[10px] font-bold block uppercase">Chữ ký người nhận</span>
-                <div className="h-10 w-28"></div>
-                <span className="text-[9px] text-neutral-500 block">Xác nhận hàng nguyên vẹn</span>
+              <div className="text-right">
+                <span className="text-[10px] text-neutral-500 block">Chữ ký người nhận:</span>
+                <div className="h-7 w-24 border-b border-dashed border-neutral-400 mt-1"></div>
               </div>
-            </div>
-
-            {/* Note & Inspection Warning */}
-            <div className="border-t border-black pt-2 text-[10px] text-neutral-700 leading-tight">
-              <strong>LƯU Ý GIAO HÀNG:</strong> Cho khách hàng đồng kiểm tra ngoại quan. Quay video mở gói hàng làm bằng chứng nếu phát sinh khiếu nại.
             </div>
           </div>
         </div>
 
         {/* Modal Action Controls */}
-        <div className="bg-[#FAF9F5] px-6 py-3.5 border-t border-[#E5E2DA] flex items-center justify-between">
-          <span className="text-xs text-[#737373]">
-            Khổ in khuyến nghị: Decal A6 hoặc A5 nhiệt
-          </span>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 text-xs font-semibold text-[#737373] hover:text-[#222222] transition-colors cursor-pointer"
-            >
-              Đóng
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#222222] hover:bg-neutral-800 rounded-lg transition-all cursor-pointer shadow-sm"
-            >
-              <Icon name="print" className="size-4" />
-              <span>In ngay (Print)</span>
-            </button>
-          </div>
+        <div className="bg-[#FAF9F5] px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 text-xs font-medium text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1A1A1A] hover:bg-black rounded-lg transition-colors cursor-pointer shadow-xs"
+          >
+            <Icon name="print" className="size-4" />
+            <span>In phiếu</span>
+          </button>
         </div>
       </div>
     </div>
