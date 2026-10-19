@@ -77,15 +77,28 @@ export const CatalogHeader = ({
           <a
             href="/order-tracking"
             className={`pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
-              window.location.pathname.includes('order')
+              window.location.pathname.includes('order-tracking')
                 ? 'text-primary border-b-2 border-primary font-semibold'
                 : 'text-secondary hover:text-on-surface font-medium'
             }`}
           >
-            <span>Orders</span>
-            {window.location.pathname.includes('order') && (
+            <span>My Orders</span>
+            {window.location.pathname.includes('order-tracking') && (
               <span className="w-1.5 h-1.5 rounded-full bg-brand"></span>
             )}
+          </a>
+          <a
+            href="/seller/orders"
+            className={`pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
+              window.location.pathname.startsWith('/seller')
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface font-medium'
+            }`}
+          >
+            <span>Seller Hub</span>
+            <span className="px-1.5 py-0.2 text-[10px] bg-orange-100 text-[#E46E2E] rounded font-bold">
+              23
+            </span>
           </a>
           <a
             href="#private-sales"
@@ -94,7 +107,7 @@ export const CatalogHeader = ({
             Private Sales
           </a>
           <a
-            href="#consign"
+            href="/seller"
             className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
           >
             Consign
