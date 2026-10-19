@@ -4,7 +4,7 @@ import LoginForm from '../../components/auth/LoginForm'
 import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
-import { authApi } from '../../api/auth'
+import { authApi, setAuthCookies } from '../../api/auth'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -20,15 +20,8 @@ function LoginPage() {
         password,
       })
 
-      const maxAge = remember ? (result?.expiresIn || 7 * 86400) : ''
-      const maxAgeAttr = maxAge ? `; max-age=${maxAge}` : ''
-
-      if (result?.accessToken) {
-        document.cookie = `access_token=${result.accessToken}; path=/${maxAgeAttr}; SameSite=Lax`
-      }
-      if (result?.refreshToken) {
-        document.cookie = `refresh_token=${result.refreshToken}; path=/${maxAgeAttr}; SameSite=Lax`
-      }
+      // Store tokens into cookies matching backend TokenResponse DTO
+      setAuthCookies(result, { remember })
 
       // Smooth direct navigation to marketplace without the green alert box
       setTimeout(() => {

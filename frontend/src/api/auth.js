@@ -1,4 +1,44 @@
-import { request } from './client'
+import { request, getCookie } from './client'
+
+/**
+ * Store authentication tokens in cookies matching backend TokenResponse DTO.
+ * DTO: TokenResponse(String accessToken, String refreshToken, long expiresIn)
+ *
+ * @param {Object} tokenData - Token response object ({ accessToken, refreshToken, expiresIn })
+ * @param {Object} [options] - Cookie options
+ * @param {boolean} [options.remember=true] - Whether to persist cookies with max-age or keep as session cookies
+ */
+export function setAuthCookies(tokenData, { remember = true } = {}) {
+  if (!tokenData) return
+
+  const accessToken = tokenData.accessToken || tokenData.access_token
+  const refreshToken = tokenData.refreshToken || tokenData.refresh_token
+  const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
+
+  const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
+  const secureAttr = isSecure ? '; Secure' : ''
+
+  if (accessToken) {
+    const accessMaxAge = remember ? `; max-age=${expiresIn}` : ''
+    document.cookie = `access_token=${accessToken}; path=/; SameSite=Lax${accessMaxAge}${secureAttr}`
+  }
+
+  if (refreshToken) {
+    // Refresh token stays valid longer (default 7 days = 604800s when remember is enabled)
+    const refreshMaxAge = remember ? `; max-age=${7 * 86400}` : ''
+    document.cookie = `refresh_token=${refreshToken}; path=/; SameSite=Lax${refreshMaxAge}${secureAttr}`
+  }
+}
+
+/**
+ * Remove authentication cookies from browser.
+ */
+export function clearAuthCookies() {
+  const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
+  const secureAttr = isSecure ? '; Secure' : ''
+  document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+  document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+}
 
 /**
  * Authentication API module (user-service).
@@ -11,12 +51,28 @@ export const authApi = {
    * @param {Object} params - { identifier, password } (identifier: email or phone number)
    * @returns {Promise<{ accessToken: string, refreshToken: string, expiresIn: number }>}
    */
-  login({ identifier, password }) {//identifier: email or phone number
+  login({ identifier, password }) {
     return request('/auth/login', {
       method: 'POST',
       body: JSON.stringify({
         identifier,
         password,
+      }),
+    })
+  },
+
+  /**
+   * Log in via third-party OAuth2 provider (Google).
+   * Backend expects: { provider: 'GOOGLE', token: '<idToken>' }
+   * @param {Object} params - { provider, token, idToken }
+   * @returns {Promise<{ accessToken: string, refreshToken: string, expiresIn: number }>}
+   */
+  socialLogin({ provider = 'GOOGLE', token, idToken }) {
+    return request('/auth/social-login', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider: (provider || 'GOOGLE').toUpperCase(),
+        token: token || idToken,
       }),
     })
   },
@@ -36,14 +92,13 @@ export const authApi = {
   /**
    * Refresh expired access token.
    * Backend expects header: 'X-Refresh-Token: <token>'
-   * @param {string} refreshToken
+   * @param {string} [refreshToken]
    */
   refreshToken(refreshToken) {
+    const token = refreshToken || (typeof document !== 'undefined' ? getCookie('refresh_token') : null)
     return request('/auth/refresh', {
       method: 'POST',
-      headers: {
-        'X-Refresh-Token': refreshToken,
-      },
+      headers: token ? { 'X-Refresh-Token': token } : {},
     })
   },
 
@@ -53,9 +108,12 @@ export const authApi = {
    * @param {string} [refreshToken]
    */
   logout(refreshToken) {
+    const token = refreshToken || (typeof document !== 'undefined' ? getCookie('refresh_token') : null)
     return request('/auth/logout', {
       method: 'POST',
-      headers: refreshToken ? { 'X-Refresh-Token': refreshToken } : {},
+      headers: token ? { 'X-Refresh-Token': token } : {},
+    }).finally(() => {
+      clearAuthCookies()
     })
   },
 

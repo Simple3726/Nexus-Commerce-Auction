@@ -69,105 +69,12 @@ export async function changePassword({ currentPassword, newPassword }) {
 }
 
 /**
- * Revoke an active login session.
- * @param {string} sessionId
- */
-export async function revokeSession(sessionId) {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    mockUserProfile.activeSessions = mockUserProfile.activeSessions.filter(
-      (s) => s.id !== sessionId
-    )
-    return {
-      success: true,
-      message: 'Session revoked successfully',
-    }
-  }
-
-  return request(`/users/sessions/${sessionId}`, {
-    method: 'DELETE',
-  })
-}
-
-/**
- * Add a new saved shipping address.
- * @param {Object} addressData
- */
-export async function addAddress(addressData) {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    const newAddr = {
-      id: `addr-${Date.now()}`,
-      ...addressData,
-      isDefault: addressData.isDefault || false,
-    }
-    if (newAddr.isDefault) {
-      mockUserProfile.addresses.forEach((a) => (a.isDefault = false))
-    }
-    mockUserProfile.addresses.push(newAddr)
-    return {
-      success: true,
-      data: newAddr,
-    }
-  }
-
-  return request('/users/addresses', {
-    method: 'POST',
-    body: JSON.stringify(addressData),
-  })
-}
-
-/**
- * Delete a saved address.
- * @param {string} addressId
- */
-export async function deleteAddress(addressId) {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    mockUserProfile.addresses = mockUserProfile.addresses.filter((a) => a.id !== addressId)
-    return {
-      success: true,
-      message: 'Address removed successfully',
-    }
-  }
-
-  return request(`/users/addresses/${addressId}`, {
-    method: 'DELETE',
-  })
-}
-
-/**
- * Set an address as default.
- * @param {string} addressId
- */
-export async function setDefaultAddress(addressId) {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    mockUserProfile.addresses.forEach((a) => {
-      a.isDefault = a.id === addressId
-    })
-    return {
-      success: true,
-      message: 'Default address updated',
-    }
-  }
-
-  return request(`/users/addresses/${addressId}/default`, {
-    method: 'PUT',
-  })
-}
-
-/**
- * Unified userApi object providing backward-compatible methods.
+ * Unified userApi object providing real backend User Service methods.
  */
 export const userApi = {
   getProfile: getUserProfile,
   updateProfile: updateUserProfile,
   changePassword,
-  revokeSession,
-  addAddress,
-  deleteAddress,
-  setDefaultAddress,
 }
 
 export default userApi

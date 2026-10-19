@@ -104,12 +104,10 @@ function VerifyEmailPage() {
 
               <div className="relative z-10 my-auto flex flex-col justify-center">
                 <h1 className="text-2xl leading-tight font-bold tracking-tight text-on-surface lg:text-[26px]">
-                  Verify Your Email
+                  Account Verification
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
-                  To safeguard our marketplace community, NEXUS requires email
-                  verification before participating in live bidding or listing
-                  catalog items.
+                  Please enter the 6-digit verification code sent to your registered email address to verify your identity and securely reset your password.
                 </p>
               </div>
             </div>

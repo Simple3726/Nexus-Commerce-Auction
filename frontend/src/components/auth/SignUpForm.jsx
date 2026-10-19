@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import Icon from '../common/Icon'
 import SocialLoginButtons from './SocialLoginButtons'
 import NexusLoader from '../loading/NexusLoader'
-import { authApi } from '../../api/auth'
+import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
 function getPasswordStrength(password) {
@@ -99,15 +99,14 @@ function SignUpForm() {
         password: payload.password,
       })
 
-      if (loginResult?.accessToken) {
-        document.cookie = `access_token=${loginResult.accessToken}; path=/; max-age=${loginResult.expiresIn || 3600}; SameSite=Lax`
-      }
+      // Store tokens into cookies matching backend TokenResponse DTO (accessToken, refreshToken, expiresIn)
+      setAuthCookies(loginResult, { remember: true })
 
       setSuccessMessage('Account registered successfully! Redirecting to marketplace...')
 
       setTimeout(() => {
-        window.location.href = '/marketplace'
-      }, 1000)
+        navigate('/marketplace')
+      }, 700)
     } catch (err) {
       if (err.code === 'USR_EMAIL_ALREADY_EXISTS') {
         setErrorMessage('This email address is already in use. Please use a different email or log in.')
@@ -135,7 +134,7 @@ function SignUpForm() {
 
       {/* Social Registration Buttons */}
       <div className="mb-5">
-        <SocialLoginButtons />
+        <SocialLoginButtons onError={setErrorMessage} />
       </div>
 
       {/* Divider */}
@@ -330,11 +329,10 @@ function SignUpForm() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             {[
               { id: 'buyer', label: 'Buyer' },
               { id: 'seller', label: 'Seller' },
-              { id: 'admin', label: 'Administrator' },
             ].map((role) => (
               <label key={role.id} className="cursor-pointer">
                 <input
@@ -345,7 +343,7 @@ function SignUpForm() {
                   onChange={handleChange}
                   className="peer sr-only"
                 />
-                <div className="rounded-lg border border-[#E5E2DA] px-2.5 py-1.5 text-center text-xs font-medium text-[#434343] transition-all peer-checked:border-[#E46E2E] peer-checked:bg-[#E46E2E]/5 peer-checked:text-[#E46E2E]">
+                <div className="rounded-lg border border-[#E5E2DA] px-3 py-2 text-center text-xs font-semibold text-[#434343] transition-all peer-checked:border-[#E46E2E] peer-checked:bg-[#E46E2E]/5 peer-checked:text-[#E46E2E]">
                   {role.label}
                 </div>
               </label>
