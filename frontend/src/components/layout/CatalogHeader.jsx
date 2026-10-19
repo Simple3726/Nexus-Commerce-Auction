@@ -1,9 +1,43 @@
+function getStoredUser(propUser) {
+  if (propUser) return propUser;
+  if (typeof document === 'undefined') return null;
+
+  const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
+  const token = match ? decodeURIComponent(match[2]) : null;
+
+  if (token) {
+    try {
+      const savedUser = localStorage.getItem('nexus_user')
+        ? JSON.parse(localStorage.getItem('nexus_user'))
+        : null;
+      const base64Url = token.split('.')[1];
+      const payload = base64Url
+        ? JSON.parse(window.atob(base64Url.replace(/-/g, '+').replace(/_/g, '/')))
+        : {};
+
+      return {
+        name: savedUser?.name || payload.email?.split('@')[0] || 'User',
+        email: savedUser?.email || payload.email,
+        role: payload.role || 'SELLER',
+        avatar:
+          savedUser?.avatar ||
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export const CatalogHeader = ({
   searchTerm = '',
   onSearchChange,
   cartCount = 2,
   user = null,
 }) => {
+  const currentUser = getStoredUser(user);
+
   const handleNavigateCart = (e) => {
     e.preventDefault();
     window.history.pushState({}, '', '/cart');
@@ -13,6 +47,12 @@ export const CatalogHeader = ({
   const handleNavigateLogin = (e) => {
     e.preventDefault();
     window.history.pushState({}, '', '/login');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const handleNavigateProfile = (e) => {
+    e.preventDefault();
+    window.history.pushState({}, '', '/profile');
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
@@ -152,22 +192,23 @@ export const CatalogHeader = ({
           <div className="h-6 w-px bg-surface-container-high mx-1 hidden sm:block"></div>
 
           {/* User Profile / Authentication State */}
-          {user ? (
+          {currentUser ? (
             <a
               href="/profile"
+              onClick={handleNavigateProfile}
               className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high"
               title="Account Profile"
             >
               <img
                 src={
-                  user.avatar ||
+                  currentUser.avatar ||
                   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'
                 }
-                alt={user.name || 'User'}
+                alt={currentUser.name || 'User'}
                 className="w-7 h-7 rounded-full object-cover"
               />
               <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                {user.name}
+                {currentUser.name}
               </span>
             </a>
           ) : (
