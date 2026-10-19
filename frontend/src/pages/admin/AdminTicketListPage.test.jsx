@@ -1,0 +1,105 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, it, expect, vi } from 'vitest'
+import AdminTicketListPage from './AdminTicketListPage'
+
+describe('AdminTicketListPage', () => {
+  it('renders header, title, queue summary pills, and metrics cards', () => {
+    render(<AdminTicketListPage />)
+
+    // Title and breadcrumb
+    expect(
+      screen.getByRole('heading', { name: 'Support Tickets', level: 1 })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Support Portal')).toBeInTheDocument()
+    expect(screen.getByText('Operations & Queues')).toBeInTheDocument()
+
+    // Header queue stats
+    expect(screen.getByText(/Active Queue:/i)).toBeInTheDocument()
+    expect(screen.getByText('142 Tickets')).toBeInTheDocument()
+    expect(screen.getByText('98.6% On-Time')).toBeInTheDocument()
+    expect(screen.getByText('8 Cases')).toBeInTheDocument()
+
+    // Metric Cards
+    expect(screen.getByText('All Tickets')).toBeInTheDocument()
+    expect(screen.getByText('Open & In Progress')).toBeInTheDocument()
+    expect(screen.getByText('Avg First Response')).toBeInTheDocument()
+    expect(screen.getByText('Resolved Today')).toBeInTheDocument()
+
+    // Table Content
+    expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
+    expect(screen.getByText('#TCK-9425')).toBeInTheDocument()
+    expect(screen.getByText('Jonathan Vance')).toBeInTheDocument()
+
+    // SLA Banner
+    expect(
+      screen.getByText('High Priority VIP Escalation Active')
+    ).toBeInTheDocument()
+    expect(screen.getByText('SLA Guaranteed')).toBeInTheDocument()
+  })
+
+  it('filters tickets when searching by subject or ticket id', async () => {
+    const user = userEvent.setup()
+    render(<AdminTicketListPage />)
+
+    const searchInput = screen.getByPlaceholderText(
+      /Search tickets by ticket ID, subject, or customer email\.\.\./i
+    )
+    await user.type(searchInput, '9428')
+
+    expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
+    expect(screen.queryByText('#TCK-9425')).not.toBeInTheDocument()
+  })
+
+  it('handles row selection and select all checkboxes', async () => {
+    const user = userEvent.setup()
+    render(<AdminTicketListPage />)
+
+    expect(screen.getByText(/0 items/i)).toBeInTheDocument()
+
+    const selectAllCheckbox = screen.getByRole('checkbox', {
+      name: 'Select all tickets',
+    })
+    await user.click(selectAllCheckbox)
+
+    expect(screen.getByText(/8 items/i)).toBeInTheDocument()
+
+    // Unselect all
+    await user.click(selectAllCheckbox)
+    expect(screen.getByText(/0 items/i)).toBeInTheDocument()
+  })
+
+  it('opens and closes the ticket detail modal', async () => {
+    const user = userEvent.setup()
+    render(<AdminTicketListPage />)
+
+    const viewButtons = screen.getAllByTitle('View Ticket')
+    expect(viewButtons.length).toBeGreaterThan(0)
+
+    // Open modal on first ticket
+    await user.click(viewButtons[0])
+
+    expect(screen.getByText('Customer Account')).toBeInTheDocument()
+    expect(screen.getByText('Assigned Agent')).toBeInTheDocument()
+
+    // Close modal
+    const closeBtn = screen.getByRole('button', { name: 'Close' })
+    await user.click(closeBtn)
+
+    expect(screen.queryByText('Customer Account')).not.toBeInTheDocument()
+  })
+
+  it('navigates to create ticket page when Create Ticket button is clicked', async () => {
+    const user = userEvent.setup()
+    const navigateMock = vi.fn()
+    window.nexusNavigate = navigateMock
+
+    render(<AdminTicketListPage />)
+
+    const createBtn = screen.getByRole('button', { name: /Create Ticket/i })
+    await user.click(createBtn)
+
+    expect(navigateMock).toHaveBeenCalledWith('/admin/tickets/create')
+    delete window.nexusNavigate
+  })
+})
