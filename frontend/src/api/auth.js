@@ -111,6 +111,19 @@ export const authApi = {
       method: 'GET',
     })
   },
+
+  /**
+   * Authenticate via OAuth2 Identity Provider (Google, etc.)
+   * Backend endpoint: POST /api/v1/auth/social-login
+   * @param {Object} payload - { provider: 'GOOGLE', token: string }
+   */
+  socialLogin({ provider = 'GOOGLE', token }) {
+    return request('/auth/social-login', {
+      method: 'POST',
+      body: JSON.stringify({ provider, token }),
+    })
+  },
 }
+
 
 export default authApi
