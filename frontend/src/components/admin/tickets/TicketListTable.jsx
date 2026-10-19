@@ -1,0 +1,255 @@
+export default function TicketListTable({
+  tickets = [],
+  selectedIds = [],
+  onToggleSelectAll,
+  onToggleSelectRow,
+  onViewTicket,
+  onQuickReply,
+  onReassign,
+}) {
+  const isAllSelected =
+    tickets.length > 0 && selectedIds.length === tickets.length
+  const isIndeterminate =
+    selectedIds.length > 0 && selectedIds.length < tickets.length
+
+  return (
+    <div className="bg-white rounded-xl shadow-xs border border-[#E5E5E0] overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse min-w-[1080px]">
+          <thead>
+            <tr className="bg-[#f4f4f0] text-xs text-[#434343] select-none border-b border-[#E5E5E0]">
+              <th className="py-3 px-4 w-12 text-center">
+                <input
+                  id="select-all-tickets"
+                  type="checkbox"
+                  aria-label="Select all tickets"
+                  checked={isAllSelected}
+                  ref={(input) => {
+                    if (input) input.indeterminate = isIndeterminate
+                  }}
+                  onChange={onToggleSelectAll}
+                  className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer accent-[#E46E2E]"
+                />
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] w-44">
+                TICKET ID / DATE
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343]">
+                SUBJECT &amp; SUMMARY
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] w-52">
+                CUSTOMER / USER
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] w-32">
+                PRIORITY
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] w-36">
+                STATUS
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] w-48">
+                ASSIGNED AGENT
+              </th>
+              <th className="py-3 px-4 font-semibold text-[#434343] text-right w-28">
+                ACTIONS
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#efeeea] text-xs">
+            {tickets.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <span className="material-symbols-outlined text-4xl text-[#8b7267]/60">
+                      inbox
+                    </span>
+                    <span className="font-medium text-sm">
+                      No support tickets found
+                    </span>
+                    <span className="text-xs text-[#574239]">
+                      Try adjusting your search query or filter selections.
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              tickets.map((t) => {
+                const isSelected = selectedIds.includes(t.id)
+                return (
+                  <tr
+                    key={t.id}
+                    className={`hover:bg-[#f4f4f0]/70 transition-colors group ${
+                      isSelected ? 'bg-amber-50/40' : ''
+                    }`}
+                  >
+                    {/* Checkbox */}
+                    <td className="py-3.5 px-4 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => onToggleSelectRow(t.id)}
+                        className="ticket-row-cb w-4 h-4 rounded text-[#E46E2E] cursor-pointer accent-[#E46E2E]"
+                      />
+                    </td>
+
+                    {/* Ticket ID & Date */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex flex-col">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(
+                                `/admin/tickets/${t.id.replace('#', '')}`
+                              )
+                            } else if (onViewTicket) {
+                              onViewTicket(t)
+                            }
+                          }}
+                          className="font-bold text-[#222222] group-hover:text-[#E46E2E] transition-colors text-left cursor-pointer"
+                        >
+                          {t.id}
+                        </button>
+                        <span className="text-[#434343] text-[11px]">
+                          {t.timeAgo} • {t.date}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Subject & Summary */}
+                    <td className="py-3.5 px-4">
+                      <div className="flex flex-col gap-1 max-w-[420px]">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#efeeea] text-[#222222] tracking-wide uppercase">
+                            {t.category}
+                          </span>
+                          {t.urgencyDot && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span>
+                          )}
+                        </div>
+                        <span
+                          className="font-semibold text-[#222222] truncate hover:text-[#E46E2E] transition-colors cursor-pointer"
+                          title={t.subject}
+                          onClick={() => {
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(
+                                `/admin/tickets/${t.id.replace('#', '')}`
+                              )
+                            } else if (onViewTicket) {
+                              onViewTicket(t)
+                            }
+                          }}
+                        >
+                          {t.subject}
+                        </span>
+                        <span className="text-[#434343] text-[11px] truncate">
+                          {t.summary}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Customer Account */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex flex-col">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[#222222]">
+                            {t.customer.name}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${t.customer.roleColor}`}
+                          >
+                            {t.customer.roleBadge}
+                          </span>
+                        </div>
+                        <span className="text-[#434343] text-[11px]">
+                          {t.customer.id} • {t.customer.email}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Priority */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${t.priorityClass}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${t.dotColor}`}
+                        ></span>
+                        {t.priority}
+                      </span>
+                    </td>
+
+                    {/* Status */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${t.statusClass}`}
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+
+                    {/* Assigned Agent */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      {t.assignedAgent.isUnassigned ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#efeeea] text-[#434343] text-[11px] font-medium">
+                          <span className="material-symbols-outlined text-[14px]">
+                            person_off
+                          </span>
+                          Unassigned (Queue)
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-full bg-[#e3e2df] flex items-center justify-center font-bold text-[10px] text-[#222222]">
+                            {t.assignedAgent.initials}
+                          </div>
+                          <span className="text-[#222222] font-medium">
+                            {t.assignedAgent.name}
+                          </span>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Action Icons */}
+                    <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1 text-[#434343]">
+                        <button
+                          type="button"
+                          onClick={() => onViewTicket && onViewTicket(t)}
+                          className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
+                          title="View Ticket"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">
+                            visibility
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQuickReply && onQuickReply(t)}
+                          className="p-1 hover:text-[#E46E2E] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
+                          title="Quick Reply"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">
+                            chat_bubble_outline
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onReassign && onReassign(t)}
+                          className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
+                          title="Reassign"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">
+                            how_to_reg
+                          </span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

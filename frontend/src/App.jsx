@@ -18,7 +18,13 @@ import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage
 import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
 import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
 import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
+import AdminDisputeManagementPage from './pages/admin/AdminDisputeManagementPage'
+import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
+import AdminEventLogsPage from './pages/admin/AdminEventLogsPage'
 import { UserProfilePage } from './pages/profile/UserProfilePage'
+import AdminCreateTicketPage from './pages/admin/AdminCreateTicketPage'
+import AdminTicketListPage from './pages/admin/AdminTicketListPage'
+import AdminTicketDetailPage from './pages/admin/AdminTicketDetailPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -92,6 +98,65 @@ function App() {
     currentPath === '/admin/role-management'
   ) {
     return <AdminRoleManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/disputes' ||
+    currentPath === '/admin/dispute-management'
+  ) {
+    return <AdminDisputeManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/audit-logs' ||
+    currentPath === '/admin/audit'
+  ) {
+    return <AdminAuditLogsPage />
+  }
+
+  if (
+    currentPath === '/admin/event-logs' ||
+    currentPath === '/admin/events'
+  ) {
+    return <AdminEventLogsPage />
+  }
+
+  if (
+    currentPath === '/admin/tickets/create' ||
+    currentPath === '/admin/tickets/new'
+  ) {
+    return <AdminCreateTicketPage />
+  }
+
+  if (
+    currentPath.startsWith('/admin/tickets/') &&
+    currentPath !== '/admin/tickets'
+  ) {
+    const ticketId = currentPath.replace('/admin/tickets/', '')
+    return <AdminTicketDetailPage ticketId={ticketId} />
+  }
+
+  if (
+    currentPath.startsWith('/support/tickets/') &&
+    currentPath !== '/support/tickets'
+  ) {
+    const ticketId = currentPath.replace('/support/tickets/', '')
+    return <AdminTicketDetailPage ticketId={ticketId} />
+  }
+
+  if (
+    currentPath === '/admin/ticket-detail' ||
+    currentPath === '/support/ticket-detail'
+  ) {
+    return <AdminTicketDetailPage />
+  }
+
+  if (
+    currentPath === '/support/tickets' ||
+    currentPath === '/support' ||
+    currentPath === '/admin/tickets'
+  ) {
+    return <AdminTicketListPage />
   }
 
   if (currentPath === '/seller/products/create') {
