@@ -1,6 +1,7 @@
 package com.nexus.catalog.interfaces.rest;
 
 import com.nexus.catalog.application.service.ProductService;
+import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.GlobalExceptionHandler;
 import com.nexus.common.exception.BusinessException;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -22,7 +24,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = ProductController.class, excludeAutoConfiguration = SecurityAutoConfiguration.class)
+@WebMvcTest(controllers = ProductController.class, excludeAutoConfiguration = {
+        SecurityAutoConfiguration.class, OAuth2ResourceServerAutoConfiguration.class
+})
 @Import({GlobalExceptionHandler.class, TraceIdFilter.class})
 class ProductControllerExceptionHandlingTest {
 
@@ -31,6 +35,9 @@ class ProductControllerExceptionHandlingTest {
 
     @MockBean
     private ProductService productService;
+
+    @MockBean
+    private SellerVerificationService sellerVerificationService;
 
     @Test
     void invalidUuidReturnsValidationError() throws Exception {
