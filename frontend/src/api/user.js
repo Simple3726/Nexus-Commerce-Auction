@@ -5,6 +5,9 @@ import { request } from './client';
  * Fully integrated with backend user-service endpoints (/api/v1/users).
  */
 
+export const DEFAULT_USER_AVATAR =
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+
 /**
  * Get current user profile and reputation summary.
  * Calls Backend: GET /api/v1/users/profile
@@ -13,6 +16,17 @@ export async function getUserProfile() {
   const data = await request('/users/profile', {
     method: 'GET',
   });
+
+  // Check if a custom avatar was saved locally
+  let savedLocalAvatar = null;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      if (saved.avatar) savedLocalAvatar = saved.avatar;
+    } catch {
+      // ignore
+    }
+  }
 
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const profile = {
@@ -26,7 +40,8 @@ export async function getUserProfile() {
     gender: data?.gender || '',
     avatar:
       data?.avatar ||
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+      savedLocalAvatar ||
+      DEFAULT_USER_AVATAR,
     residences: data?.address || data?.residences || 'Hanoi, Vietnam',
     joinedDate: data?.joined_date || data?.joinedDate || 'March 2024',
     isOnline: true,
@@ -98,6 +113,21 @@ export async function getUserProfile() {
     ],
   };
 
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const updatedUser = {
+        name: profile.fullName || saved.name,
+        email: profile.email || saved.email,
+        avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+      };
+      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+    } catch {
+      // ignore
+    }
+  }
+
   return {
     success: true,
     data: profile,
@@ -107,7 +137,7 @@ export async function getUserProfile() {
 /**
  * Update current user profile.
  * Corresponds to Backend: PUT /api/v1/users/profile
- * @param {Object} updateData - { fullName, alias, dob, gender, bio, phone, address }
+ * @param {Object} updateData - { fullName, alias, dob, gender, bio, phone, address, avatar }
  */
 export async function updateUserProfile(updateData) {
   const payload = {
@@ -116,7 +146,24 @@ export async function updateUserProfile(updateData) {
     address: updateData.address,
     dob: updateData.dob,
     email: updateData.email,
+    ...(updateData.avatar ? { avatar: updateData.avatar } : {}),
   };
+
+  // Sync with localStorage & custom event immediately
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const updatedUser = {
+        ...saved,
+        name: payload.full_name || saved.name,
+        avatar: updateData.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+      };
+      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+    } catch {
+      // ignore
+    }
+  }
 
   const response = await request('/users/profile', {
     method: 'PUT',
