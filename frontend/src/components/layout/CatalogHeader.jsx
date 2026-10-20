@@ -327,7 +327,7 @@ export const CatalogHeader = ({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
-                    <span>Sign Out (Đăng xuất)</span>
+                    <span>Sign Out</span>
                   </button>
                 </div>
               )}

@@ -247,7 +247,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                 type="button"
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-rose-50 border border-rose-200 hover:border-rose-300 hover:bg-rose-100 rounded-md text-rose-700 active:bg-rose-200 focus-visible:ring-2 focus-visible:ring-rose-300 focus-visible:outline-none transition-colors duration-150 cursor-pointer"
-                title="Đăng xuất khỏi tài khoản"
+                title="Sign Out"
               >
                 <span className="material-symbols-outlined text-[15px] text-rose-600">logout</span>
                 <span>Sign Out</span>
