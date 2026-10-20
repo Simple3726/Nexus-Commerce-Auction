@@ -18,23 +18,38 @@ echo "SUCCESS: Both User Service and Notification Service are healthy (HTTP 200)
 echo "=== [2/10] Đăng ký User mới và lấy Bearer Token từ User Service ==="
 random_suffix=$(date +%s)
 email="notif_user_${random_suffix}@nexus.test"
+password="Password123!"
+
 reg_response=$(curl -fsS -X POST "$USER_URL/api/v1/auth/register" \
   -H "Content-Type: application/json" \
   -d "{
     \"fullName\": \"Notification Test User\",
     \"email\": \"$email\",
     \"phone\": \"0981112233\",
-    \"password\": \"Password123!\"
+    \"password\": \"$password\"
   }")
 
-token=$(echo "$reg_response" | grep -o '"accessToken":"[^"]*' | cut -d'"' -f4)
 userId=$(echo "$reg_response" | grep -o '"userId":"[^"]*' | cut -d'"' -f4)
-
-if [ -z "$token" ] || [ -z "$userId" ]; then
-  echo "FAIL: Failed to extract token or userId from registration"
+if [ -z "$userId" ]; then
+  echo "FAIL: Failed to extract userId from registration"
+  echo "Response: $reg_response"
   exit 1
 fi
-echo "SUCCESS: User registered [userId: $userId]"
+
+login_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"identifier\": \"$email\",
+    \"password\": \"$password\"
+  }")
+
+token=$(echo "$login_res" | grep -o '"accessToken":"[^"]*' | cut -d'"' -f4)
+if [ -z "$token" ]; then
+  echo "FAIL: Failed to extract token from login"
+  echo "Response: $login_res"
+  exit 1
+fi
+echo "SUCCESS: User registered and authenticated [userId: $userId]"
 
 echo "=== [3/10] Xin cấp WebSocket Ticket 1 lần (POST /api/v1/notifications/ws-ticket) ==="
 ticket_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/notifications/ws-ticket" \
@@ -46,10 +61,11 @@ if [ -z "$ticket" ]; then
   echo "FAIL: Failed to acquire WS ticket"
   exit 1
 fi
-echo "SUCCESS: Acquired valid WebSocket ticket: ${ticket:0:16}..."
+ticket_prefix=$(echo "$ticket" | cut -c 1-16)
+echo "SUCCESS: Acquired valid WebSocket ticket: ${ticket_prefix}..."
 
 echo "=== [4/10] Gửi Domain Event vào Internal Ingestion Endpoint (POST /api/v1/internal/events) ==="
-event_id="00000000-0000-0000-0000-00000000${random_suffix: -4}"
+event_id=$(printf "00000000-0000-0000-0000-%012d" "$random_suffix")
 auction_id="00000000-0000-0000-0000-111111111111"
 ingest_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
@@ -111,7 +127,7 @@ echo "$unread_after" | grep -q '"unreadCount":0' || { echo "FAIL: Expected unrea
 echo "SUCCESS: Notifications successfully marked as read!"
 
 echo "=== [8/10] Gửi Domain Event user.password-reset-requested.v1 (Forgot Password OTP) ==="
-pwd_reset_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}1"
+pwd_reset_event_id=$(printf "10000000-0000-0000-0000-%012d" "$random_suffix")
 ingest_pwd_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
   -H "Content-Type: application/json" \
@@ -129,7 +145,7 @@ echo "Password reset event ingestion response: $ingest_pwd_res"
 echo "$ingest_pwd_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
 
 echo "=== [9/10] Gửi Domain Event user.password-changed.v1 (Security Alert) ==="
-pwd_changed_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}2"
+pwd_changed_event_id=$(printf "20000000-0000-0000-0000-%012d" "$random_suffix")
 ingest_changed_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
   -H "Content-Type: application/json" \
@@ -146,7 +162,7 @@ echo "Password changed event ingestion response: $ingest_changed_res"
 echo "$ingest_changed_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
 
 echo "=== [10/10] Gửi Domain Event auction.won.v1 (Winning Bidder Alert) ==="
-auction_won_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}3"
+auction_won_event_id=$(printf "30000000-0000-0000-0000-%012d" "$random_suffix")
 ingest_won_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
   -H "Content-Type: application/json" \
