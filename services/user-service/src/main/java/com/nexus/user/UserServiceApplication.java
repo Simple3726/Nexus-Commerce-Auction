@@ -3,8 +3,10 @@ package com.nexus.user;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(scanBasePackages = {"com.nexus.user", "com.nexus.common"})
+@EnableScheduling
 public class UserServiceApplication {
     public static void main(String[] args) {
         // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối

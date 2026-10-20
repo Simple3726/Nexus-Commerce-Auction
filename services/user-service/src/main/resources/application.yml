@@ -52,6 +52,14 @@ nexus:
     facebook:
       app-id: ${FACEBOOK_APP_ID:}
       app-secret: ${FACEBOOK_APP_SECRET:}
+  internal:
+    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+  services:
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+  outbox:
+    relay-ms: ${USER_OUTBOX_RELAY_MS:2000}
+    relay-enabled: ${USER_OUTBOX_RELAY_ENABLED:true}
 
 management:
   endpoints:
