@@ -11,7 +11,7 @@ import OrdersAttentionCard from '../../components/seller/dashboard/OrdersAttenti
 import InventoryAlertsCard from '../../components/seller/dashboard/InventoryAlertsCard'
 import RecentActivityFeed from '../../components/seller/dashboard/RecentActivityFeed'
 import QuickActionsBar from '../../components/seller/dashboard/QuickActionsBar'
-import { TruckLoader } from '../../components/loading'
+import { NexusLoader } from '../../components/loading'
 import { navigate } from '../../utils/navigation'
 
 function SellerDashboardPage() {
@@ -36,7 +36,7 @@ function SellerDashboardPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#FAF9F5] flex flex-col items-center justify-center p-4">
-        <TruckLoader />
+        <NexusLoader />
       </div>
     )
   }

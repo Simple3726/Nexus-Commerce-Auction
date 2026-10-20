@@ -1,2 +1,2 @@
-export * from '../loading'
-export { default } from '../loading/TruckLoader'
+export * from '../../loading'
+export { default } from '../../loading/NexusLoader'

@@ -10,10 +10,6 @@ import {
   getUserProfile,
   updateUserProfile,
   changePassword,
-  revokeSession,
-  addAddress,
-  deleteAddress,
-  setDefaultAddress,
 } from '../../api/user';
 
 export const UserProfilePage = () => {
@@ -55,20 +51,46 @@ export const UserProfilePage = () => {
     return changePassword(passwords);
   };
 
+  // Local state operations for UI demonstration (Backend has no session/address table)
   const handleRevokeSession = async (sessionId) => {
-    return revokeSession(sessionId);
+    setProfile((prev) => ({
+      ...prev,
+      activeSessions: prev.activeSessions?.filter((s) => s.id !== sessionId) || [],
+    }));
+    return { success: true, message: 'Session revoked successfully' };
   };
 
   const handleAddAddress = async (newAddr) => {
-    return addAddress(newAddr);
+    const item = { id: `addr-${Date.now()}`, ...newAddr, isDefault: newAddr.isDefault || false };
+    setProfile((prev) => {
+      const addresses = [...(prev.addresses || [])];
+      if (item.isDefault) {
+        addresses.forEach((a) => (a.isDefault = false));
+      }
+      addresses.push(item);
+      return { ...prev, addresses };
+    });
+    return { success: true, data: item };
   };
 
   const handleDeleteAddress = async (addressId) => {
-    return deleteAddress(addressId);
+    setProfile((prev) => ({
+      ...prev,
+      addresses: prev.addresses?.filter((a) => a.id !== addressId) || [],
+    }));
+    return { success: true, message: 'Address removed successfully' };
   };
 
   const handleSetDefaultAddress = async (addressId) => {
-    return setDefaultAddress(addressId);
+    setProfile((prev) => ({
+      ...prev,
+      addresses:
+        prev.addresses?.map((a) => ({
+          ...a,
+          isDefault: a.id === addressId,
+        })) || [],
+    }));
+    return { success: true, message: 'Default address updated' };
   };
 
   if (isLoading || !profile) {

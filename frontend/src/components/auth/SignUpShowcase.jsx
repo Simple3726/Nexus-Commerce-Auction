@@ -3,18 +3,18 @@ import Icon from '../common/Icon'
 const TRUST_POINTS = [
   {
     icon: 'gavel',
-    title: 'Công nghệ Anti-Sniping',
-    desc: 'Bảo vệ đấu giá công bằng, minh bạch.',
+    title: 'Anti-Sniping Technology',
+    desc: 'Ensures fair, transparent bidding.',
   },
   {
     icon: 'verified_user',
-    title: '100% Sản phẩm kiểm định',
-    desc: 'Thẩm định nguồn gốc nghiêm ngặt.',
+    title: '100% Verified Authenticity',
+    desc: 'Strict provenance and origin inspection.',
   },
   {
     icon: 'shield_with_heart',
-    title: 'Bảo chứng NEXUS Escrow',
-    desc: 'Giải ngân an toàn khi nhận đúng mô tả.',
+    title: 'NEXUS Escrow Protection',
+    desc: 'Secure fund release upon verified delivery.',
   },
 ]
 
@@ -30,18 +30,18 @@ function SignUpShowcase() {
         <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full border border-[#E5E2DA]/80 bg-white px-3 py-1 shadow-sm">
           <span className="size-2 animate-pulse rounded-full bg-[#E46E2E]" />
           <span className="text-xs font-semibold tracking-wide text-[#222222]">
-            Sàn Thương Mại &amp; Đấu Giá
+            Live Auction &amp; Marketplace
           </span>
         </div>
 
         {/* Headline */}
         <h2 className="text-xl font-bold leading-snug tracking-tight text-[#222222] sm:text-2xl">
-          Khám phá ngàn ưu đãi &amp; phiên đấu giá trực tiếp
+          Discover exclusive deals &amp; live auctions
         </h2>
 
         {/* Subtitle */}
         <p className="mt-2.5 text-xs leading-relaxed text-[#434343] sm:text-sm">
-          Tạo tài khoản NEXUS miễn phí để tham gia đấu giá tài sản quý hiếm, kiểm định chính hãng và nhận ưu đãi độc quyền.
+          Create your free NEXUS account to bid on authenticated rare collectibles, premium items, and access exclusive member privileges.
         </p>
 
         {/* Trust Points List */}
@@ -78,7 +78,7 @@ function SignUpShowcase() {
                 +5k
               </div>
             </div>
-            <div className="text-[11px] font-medium text-[#222222]">5.000+ nhà sưu tập</div>
+            <div className="text-[11px] font-medium text-[#222222]">5,000+ collectors</div>
           </div>
           <div className="flex items-center text-[#E46E2E]">
             <Icon name="star" className="size-4" />

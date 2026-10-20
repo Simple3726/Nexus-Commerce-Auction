@@ -1,6 +1,7 @@
 import Icon from '../../components/common/Icon'
 import SignUpShowcase from '../../components/auth/SignUpShowcase'
 import SignUpForm from '../../components/auth/SignUpForm'
+import { navigate } from '../../utils/navigation'
 
 function SignUpPage() {
   return (
@@ -9,7 +10,11 @@ function SignUpPage() {
       <header className="sticky top-0 z-30 w-full border-b border-[#E5E2DA]/60 bg-[#FAF9F5]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-12">
           <a
-            href="/marketplace"
+            href="/login"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/login')
+            }}
             className="group flex items-center gap-1.5 text-sm font-medium text-[#434343] transition-colors hover:text-[#222222]"
           >
             <Icon
@@ -19,7 +24,14 @@ function SignUpPage() {
             <span>Back to Store</span>
           </a>
 
-          <a href="/marketplace" className="flex items-center gap-2">
+          <a
+            href="/marketplace"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/marketplace')
+            }}
+            className="flex items-center gap-2"
+          >
             <span className="text-base font-bold tracking-widest text-[#222222] uppercase">
               NEXUS
             </span>
@@ -31,7 +43,7 @@ function SignUpPage() {
 
           <div className="flex w-24 items-center justify-end gap-1.5 text-xs text-[#434343]">
             <Icon name="lock" className="size-[18px]" />
-            <span className="hidden font-medium sm:inline">Bảo mật</span>
+            <span className="hidden font-medium sm:inline">Secure</span>
           </div>
         </div>
       </header>

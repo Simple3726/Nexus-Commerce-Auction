@@ -2,19 +2,19 @@ import { useRef, useState } from 'react'
 import Icon from '../common/Icon'
 import TextField from '../common/TextField'
 import SocialLoginButtons from './SocialLoginButtons'
+import { navigate } from '../../utils/navigation'
 
 const ICON_BUTTON_CLASS =
   'absolute right-3 p-1 text-muted transition-colors hover:text-ink'
 
 /**
  * Login form. Pass `onSubmit({ email, password, remember })`, `isSubmitting`,
- * and optional `error` / `success` messages.
+ * and optional `error` message.
  */
 function LoginForm({
   onSubmit = () => { },
   isSubmitting = false,
   error = null,
-  success = null,
 }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -25,7 +25,8 @@ function LoginForm({
   const handleSubmit = (event) => {
     event.preventDefault()
     if (isSubmitting) return
-    onSubmit({ email, password, remember })
+    const trimmedIdentifier = email.trim()
+    onSubmit({ identifier: trimmedIdentifier, email: trimmedIdentifier, password, remember })
   }
 
   const clearEmail = () => {
@@ -50,12 +51,6 @@ function LoginForm({
         </div>
       )}
 
-      {success && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-          {success}
-        </div>
-      )}
-
       <SocialLoginButtons />
 
       <div className="relative flex items-center justify-center">
@@ -67,12 +62,12 @@ function LoginForm({
 
       <form className="space-y-4" onSubmit={handleSubmit}>
         <TextField
-          id="email"
-          type="email"
-          label="Email Address"
+          id="identifier"
+          type="text"
+          label="Email or Phone Number"
           icon="mail"
-          placeholder="name@example.com"
-          autoComplete="email"
+          placeholder="name@example.com or 0912 345 678"
+          autoComplete="username"
           required
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -82,7 +77,7 @@ function LoginForm({
               <button
                 type="button"
                 title="Clear input"
-                aria-label="Clear email"
+                aria-label="Clear identifier"
                 onClick={clearEmail}
                 className={ICON_BUTTON_CLASS}
               >
@@ -105,6 +100,10 @@ function LoginForm({
           labelAction={
             <a
               href="/forgot-password"
+              onClick={(e) => {
+                e.preventDefault()
+                navigate('/forgot-password')
+              }}
               className="text-xs font-medium text-brand hover:underline"
             >
               Forgot password?
@@ -148,36 +147,8 @@ function LoginForm({
             disabled={isSubmitting}
             className="flex w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-white shadow-md transition-all duration-300 hover:shadow-lg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-95"
           >
-            {isSubmitting ? (
-              <>
-                <svg
-                  className="size-4 animate-spin text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v8H4z"
-                  />
-                </svg>
-                <span>Verifying credentials...</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In to NEXUS</span>
-                <Icon name="arrow_forward" className="size-[18px]" />
-              </>
-            )}
+            <span>Sign In to NEXUS</span>
+            <Icon name="arrow_forward" className="size-[18px]" />
           </button>
         </div>
       </form>
@@ -193,6 +164,10 @@ function LoginForm({
         Don&apos;t have an account?
         <a
           href="/register"
+          onClick={(e) => {
+            e.preventDefault()
+            navigate('/signup')
+          }}
           className="ml-1 font-semibold text-brand hover:underline"
         >
           Sign up for free

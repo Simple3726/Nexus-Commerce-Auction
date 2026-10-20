@@ -31,9 +31,11 @@ function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
 
   const navigate = useCallback((path) => {
-    if (path !== window.location.pathname) {
+    const targetPath = path.split('?')[0].split('#')[0]
+    const currentFull = window.location.pathname + window.location.search + window.location.hash
+    if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setCurrentPath(path)
+      setCurrentPath(targetPath)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }, [])

@@ -162,8 +162,7 @@ export async function changePassword({ currentPassword, newPassword, confirmPass
 }
 
 /**
- * Revoke an active login session.
- * @param {string} sessionId
+ * Unified userApi object providing real backend User Service methods.
  */
 export async function revokeSession(sessionId) {
   return request(`/users/sessions/${sessionId}`, {
