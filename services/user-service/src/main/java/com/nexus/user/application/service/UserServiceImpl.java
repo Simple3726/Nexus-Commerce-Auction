@@ -49,11 +49,12 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdNotDeleted(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        if (request.email() != null && !request.email().equalsIgnoreCase(user.getEmail())) {
-            if (userRepository.existsByEmail(request.email())) {
+        if (request.email() != null && !request.email().isBlank() && !request.email().trim().equalsIgnoreCase(user.getEmail())) {
+            String cleanEmail = request.email().trim().toLowerCase();
+            if (userRepository.existsByEmail(cleanEmail)) {
                 throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
             }
-            user.setEmail(request.email());
+            user.setEmail(cleanEmail);
         }
 
         if (request.fullName() != null && !request.fullName().isBlank()) {
