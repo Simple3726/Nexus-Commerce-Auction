@@ -2,16 +2,21 @@ package com.nexus.notification.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.notification.application.dto.InternalEventRequest;
+import com.nexus.notification.application.port.EmailSenderPort;
+import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.application.port.WebSocketPushPort;
 import com.nexus.notification.domain.model.InboxEvent;
 import com.nexus.notification.domain.model.Notification;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.InboxEventRepository;
+import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationPreferenceRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.domain.repository.UserContactRepository;
+import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,9 +43,15 @@ class EventIngestionServiceTest {
     @Mock
     private UserContactRepository userContactRepository;
     @Mock
+    private NotificationChannelRepository channelRepository;
+    @Mock
     private EventLogSpringDataRepository eventLogRepository;
     @Mock
     private WebSocketPushPort webSocketPushPort;
+    @Mock
+    private EmailSenderPort emailSenderPort;
+    @Mock
+    private TemplateRendererPort templateRendererPort;
 
     private EventIngestionServiceImpl eventIngestionService;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -51,8 +63,11 @@ class EventIngestionServiceTest {
                 notificationRepository,
                 preferenceRepository,
                 userContactRepository,
+                channelRepository,
                 eventLogRepository,
                 webSocketPushPort,
+                emailSenderPort,
+                templateRendererPort,
                 objectMapper
         );
     }
@@ -125,5 +140,81 @@ class EventIngestionServiceTest {
         verify(notificationRepository).save(any(Notification.class));
         verify(webSocketPushPort).pushToUser(eq(userId), any());
         verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(any(InboxEvent.class));
+    }
+
+    @Test
+    void ingest_bidPlaced_withUserContact_shouldSendOutbidEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID previousBidderId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.bid.placed.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "bidderId", UUID.randomUUID().toString(),
+                        "previousBidderId", previousBidderId.toString(),
+                        "amount", 1500000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(previousBidderId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(previousBidderId)
+                        .email("bidder@nexus.vn")
+                        .fullName("Bidder One")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("outbid"), any(), any())).thenReturn("<p>Outbid</p>");
+        when(templateRendererPort.renderSubject(eq("outbid"), any(), any())).thenReturn("Bạn đã bị trả giá cao hơn");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(emailSenderPort).sendHtmlEmail(eq("bidder@nexus.vn"), eq("Bạn đã bị trả giá cao hơn"), eq("<p>Outbid</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
+
+    @Test
+    void ingest_bidPlaced_whenEmailSendFails_shouldRecordFailedAttemptAndRetrySchedule() {
+        UUID eventId = UUID.randomUUID();
+        UUID previousBidderId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.bid.placed.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "bidderId", UUID.randomUUID().toString(),
+                        "previousBidderId", previousBidderId.toString(),
+                        "amount", 1500000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(previousBidderId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(previousBidderId)
+                        .email("bidder@nexus.vn")
+                        .fullName("Bidder One")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("outbid"), any(), any())).thenReturn("<p>Outbid</p>");
+        when(templateRendererPort.renderSubject(eq("outbid"), any(), any())).thenReturn("Bạn đã bị trả giá cao hơn");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new RuntimeException("SMTP connection refused"))
+                .when(emailSenderPort).sendHtmlEmail(any(), any(), any());
+
+        eventIngestionService.ingest(request);
+
+        verify(emailSenderPort).sendHtmlEmail(any(), any(), any());
+        verify(channelRepository).recordAttempt(any());
     }
 }

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.notification.application.dto.InternalEventRequest;
 import com.nexus.notification.application.dto.NotificationResponse;
+import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.EventIngestionUseCase;
+import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.application.port.WebSocketPushPort;
 import com.nexus.notification.domain.model.ChannelType;
 import com.nexus.notification.domain.model.InboxEvent;
@@ -13,12 +15,18 @@ import com.nexus.notification.domain.model.NotificationPreference;
 import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.InboxEventRepository;
+import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationPreferenceRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.domain.repository.UserContactRepository;
 import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntity;
+import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
+import com.nexus.notification.infrastructure.persistence.entity.NotificationDeliveryAttemptJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -35,8 +43,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     private final NotificationRepository notificationRepository;
     private final NotificationPreferenceRepository preferenceRepository;
     private final UserContactRepository userContactRepository;
+    private final NotificationChannelRepository channelRepository;
     private final EventLogSpringDataRepository eventLogRepository;
     private final WebSocketPushPort webSocketPushPort;
+    private final EmailSenderPort emailSenderPort;
+    private final TemplateRendererPort templateRendererPort;
     private final ObjectMapper objectMapper;
 
     public EventIngestionServiceImpl(
@@ -44,16 +55,22 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             NotificationRepository notificationRepository,
             NotificationPreferenceRepository preferenceRepository,
             UserContactRepository userContactRepository,
+            NotificationChannelRepository channelRepository,
             EventLogSpringDataRepository eventLogRepository,
             WebSocketPushPort webSocketPushPort,
+            EmailSenderPort emailSenderPort,
+            TemplateRendererPort templateRendererPort,
             ObjectMapper objectMapper
     ) {
         this.inboxEventRepository = inboxEventRepository;
         this.notificationRepository = notificationRepository;
         this.preferenceRepository = preferenceRepository;
         this.userContactRepository = userContactRepository;
+        this.channelRepository = channelRepository;
         this.eventLogRepository = eventLogRepository;
         this.webSocketPushPort = webSocketPushPort;
+        this.emailSenderPort = emailSenderPort;
+        this.templateRendererPort = templateRendererPort;
         this.objectMapper = objectMapper;
     }
 
@@ -148,6 +165,15 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.IN_APP, false)) {
             webSocketPushPort.pushToUser(previousBidderId, NotificationResponse.from(saved));
         }
+
+        // Check preference and dispatch Email
+        if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.EMAIL, false)) {
+            Map<String, Object> emailVars = new HashMap<>();
+            emailVars.put("auctionTitle", payload.getOrDefault("auctionTitle", "Phiên đấu giá"));
+            emailVars.put("newAmount", amountStr);
+            emailVars.put("auctionId", payload.getOrDefault("auctionId", ""));
+            dispatchEmail(saved.getId(), previousBidderId, "outbid", emailVars);
+        }
     }
 
     private void handleUserRegistered(InternalEventRequest request, Map<String, Object> payload) {
@@ -180,6 +206,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
             Notification saved = notificationRepository.save(welcome);
             webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+            // Dispatch Welcome Email
+            dispatchEmail(saved.getId(), userId, "welcome", Map.of("fullName", fullName));
         }
     }
 
@@ -220,8 +249,79 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .build();
 
         Notification saved = notificationRepository.save(orderNotif);
-        // Mandatory notifications are always pushed
+        // Mandatory notifications are always pushed via WebSocket
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "order-paid", Map.of(
+                "orderId", orderId,
+                "totalAmount", amount
+        ));
+    }
+
+    private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
+        UserContact contact = userContactRepository.findByUserId(userId).orElse(null);
+        if (contact == null || !contact.isDeliverable()) {
+            log.info("User contact not deliverable or missing for [{}], skipping email dispatch", userId);
+            return;
+        }
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .notificationId(notificationId)
+                .channel("EMAIL")
+                .recipient(contact.getEmail())
+                .status("PENDING")
+                .retryCount(0)
+                .retryLimit(3)
+                .isRetryable(true)
+                .nextRetryAt(Instant.now())
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+
+        channel = channelRepository.save(channel);
+
+        Map<String, Object> fullVars = new HashMap<>(variables);
+        if (!fullVars.containsKey("fullName")) {
+            fullVars.put("fullName", contact.getFullName());
+        }
+
+        Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
+
+        try {
+            String html = templateRendererPort.renderHtml(templateName, fullVars, locale);
+            String subject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+
+            emailSenderPort.sendHtmlEmail(contact.getEmail(), subject, html);
+
+            channel.setStatus("SENT");
+            channel.setSentAt(Instant.now());
+            channelRepository.save(channel);
+
+            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                    .notificationChannelId(channel.getId())
+                    .attemptNo(1)
+                    .status("SENT")
+                    .startedAt(Instant.now())
+                    .finishedAt(Instant.now())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
+            channel.setStatus("PENDING");
+            channel.setRetryCount(1);
+            channel.setErrorMessage(e.getMessage());
+            channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
+            channelRepository.save(channel);
+
+            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                    .notificationChannelId(channel.getId())
+                    .attemptNo(1)
+                    .status("FAILED")
+                    .errorMessage(e.getMessage())
+                    .startedAt(Instant.now())
+                    .finishedAt(Instant.now())
+                    .build());
+        }
     }
 
     private void handleReputationPenalty(InternalEventRequest request, Map<String, Object> payload) {
