@@ -9,6 +9,40 @@ export const DEFAULT_USER_AVATAR =
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
 
 /**
+ * Get current authenticated user from cookie/localStorage if available.
+ */
+export function getStoredAuthUser() {
+  if (typeof document === 'undefined') return null;
+
+  const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
+  const token = match ? decodeURIComponent(match[2]) : null;
+
+  if (token) {
+    try {
+      const savedUser =
+        typeof window !== 'undefined' && window.localStorage && localStorage.getItem('nexus_user')
+          ? JSON.parse(localStorage.getItem('nexus_user'))
+          : null;
+      const base64Url = token.split('.')[1];
+      const payload = base64Url
+        ? JSON.parse(window.atob(base64Url.replace(/-/g, '+').replace(/_/g, '/')))
+        : {};
+
+      return {
+        name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
+        email: savedUser?.email || payload.email,
+        role: payload.role || 'SELLER',
+        storeName: savedUser?.storeName || 'Seller Partner',
+        avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
  * Get current user profile and reputation summary.
  * Calls Backend: GET /api/v1/users/profile
  */

@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import {
-  SELLER_PROFILE,
   NAVIGATION_TABS_DATA,
 } from '../../api/seller/dashboard.mock'
 import { navigate } from '../../utils/navigation'
+import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
+import { clearAuthCookies } from '../../api/auth'
 
 function getTabIconName(iconType) {
   switch (iconType) {
@@ -36,12 +37,69 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [currentTab, setCurrentTab] = useState(activeTab)
   const [searchQuery, setSearchQuery] = useState('')
   const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
+  const [syncedUser, setSyncedUser] = useState(null)
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const tabsRef = useRef({})
   const navRef = useRef(null)
+  const dropdownRef = useRef(null)
+
+  const currentUser = syncedUser || getStoredAuthUser()
 
   // Sync currentTab with activeTab prop when parent changes it
   const resolvedTab = activeTab && activeTab !== currentTab ? activeTab : currentTab
 
+  useEffect(() => {
+    const handleUserUpdate = (e) => {
+      const detail = e?.detail
+      if (detail) {
+        setSyncedUser((prev) => ({
+          ...prev,
+          name: detail.name || prev?.name,
+          avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
+          email: detail.email || prev?.email,
+          storeName: prev?.storeName || 'Seller Partner',
+        }))
+      } else {
+        setSyncedUser(getStoredAuthUser())
+      }
+    }
+
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsDropdownOpen(false)
+      }
+    }
+
+    window.addEventListener('nexus_user_updated', handleUserUpdate)
+    window.addEventListener('storage', handleUserUpdate)
+    document.addEventListener('mousedown', handleClickOutside)
+
+    if (typeof document !== 'undefined') {
+      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
+      const token = match ? decodeURIComponent(match[2]) : null
+      if (token) {
+        getUserProfile()
+          .then((res) => {
+            if (res?.success && res.data) {
+              setSyncedUser((prev) => ({
+                ...prev,
+                name: res.data.fullName,
+                email: res.data.email,
+                avatar: res.data.avatar || DEFAULT_USER_AVATAR,
+                storeName: 'Seller Partner',
+              }))
+            }
+          })
+          .catch(() => {})
+      }
+    }
+
+    return () => {
+      window.removeEventListener('nexus_user_updated', handleUserUpdate)
+      window.removeEventListener('storage', handleUserUpdate)
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [])
 
   useEffect(() => {
     const updateGlider = () => {
@@ -77,13 +135,48 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     }
   }
 
+  const handleGoBack = () => {
+    if (typeof window !== 'undefined') {
+      if (window.history.length > 1) {
+        window.history.back()
+      } else {
+        navigate('/products')
+      }
+    }
+  }
+
+  const handleLogout = () => {
+    setIsDropdownOpen(false)
+    clearAuthCookies()
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('nexus_user')
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
+    }
+    setSyncedUser(null)
+    navigate('/login')
+  }
+
   return (
     <header className="sticky top-0 z-50 bg-[#FAF9F5] border-b border-[#E5E2DA] shadow-sm backdrop-blur-md bg-opacity-95">
       <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Upper Nav Bar */}
         <div className="flex items-center justify-between h-16 gap-4">
-          {/* Brand Logo & Badge */}
-          <div className="flex items-center gap-6">
+          {/* Brand Logo & Back Button */}
+          <div className="flex items-center gap-3 sm:gap-4">
+            {/* Back button to return to previous page */}
+            <button
+              type="button"
+              onClick={handleGoBack}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] hover:border-[#D1CDC3] rounded-lg transition-all cursor-pointer shadow-xs group"
+              title="Quay về trang cũ"
+              aria-label="Quay về trang cũ"
+            >
+              <Icon name="arrow_back" className="size-4 text-[#737373] group-hover:text-[#222222] transition-colors" />
+              <span className="hidden sm:inline">Quay về trang cũ</span>
+            </button>
+
+            <div className="h-6 w-[1px] bg-[#E5E2DA] hidden sm:block"></div>
+
             <a
               aria-label="NEXUS Seller Portal Home"
               className="flex items-center gap-2 group cursor-pointer focus:outline-none"
@@ -108,7 +201,6 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                 </span>
               </div>
             </a>
-
           </div>
 
           {/* Global Search Bar with Hotkey */}
@@ -134,8 +226,6 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
-
-
             {/* Notification Bell */}
             <button
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
@@ -158,27 +248,87 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
             <div className="h-6 w-[1px] bg-[#E5E2DA] mx-1"></div>
 
-            {/* Merchant Account Profile Pill */}
-            <button
-              className="flex items-center gap-3 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
-              type="button"
-            >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#E46E2E] to-amber-500 text-white flex items-center justify-center font-semibold text-xs shadow-sm">
-                {SELLER_PROFILE.avatarInitials}
+            {/* Merchant Account Profile / Sign In */}
+            {currentUser ? (
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  className="flex items-center gap-3 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
+                  type="button"
+                  onClick={() => setIsDropdownOpen((prev) => !prev)}
+                  title="Tài khoản người bán"
+                >
+                  <img
+                    src={currentUser.avatar || DEFAULT_USER_AVATAR}
+                    alt={currentUser.name}
+                    className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E5E2DA]"
+                  />
+                  <div className="text-left hidden md:block">
+                    <div className="text-xs font-semibold text-[#222222] leading-tight">
+                      {currentUser.name}
+                    </div>
+                    <div className="text-[11px] text-[#737373] leading-tight">
+                      {currentUser.storeName || 'Seller Partner'}
+                    </div>
+                  </div>
+                  <Icon
+                    name="expand_more"
+                    className={`size-4 text-[#737373] group-hover:text-[#222222] transition-transform duration-150 ml-0.5 ${
+                      isDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {/* Dropdown Menu */}
+                {isDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
+                      <p className="text-xs font-semibold text-[#222222] truncate">{currentUser.name}</p>
+                      <p className="text-[11px] text-[#737373] truncate">{currentUser.email || 'seller@nexus.io'}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDropdownOpen(false)
+                        navigate('/profile')
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                    >
+                      <Icon name="person" className="size-4 text-[#737373]" />
+                      <span>Hồ sơ cá nhân</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDropdownOpen(false)
+                        navigate('/products')
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                    >
+                      <Icon name="storefront" className="size-4 text-[#737373]" />
+                      <span>Sàn mua sắm</span>
+                    </button>
+                    <div className="h-px bg-[#F0ECE1] my-1"></div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+                    >
+                      <Icon name="logout" className="size-4 text-rose-500" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  </div>
+                )}
               </div>
-              <div className="text-left hidden md:block">
-                <div className="text-xs font-semibold text-[#222222] leading-tight">
-                  {SELLER_PROFILE.name}
-                </div>
-                <div className="text-[11px] text-[#737373] leading-tight">
-                  {SELLER_PROFILE.storeName}
-                </div>
-              </div>
-              <Icon
-                name="expand_more"
-                className="size-4 text-[#737373] group-hover:text-[#222222] transition ml-0.5"
-              />
-            </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-lg shadow-sm transition-all cursor-pointer"
+              >
+                <Icon name="login" className="size-4" />
+                <span>Sign In</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -244,3 +394,4 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 }
 
 export default SellerHeader
+
