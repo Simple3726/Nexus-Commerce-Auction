@@ -168,11 +168,11 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               type="button"
               onClick={handleGoBack}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] hover:border-[#D1CDC3] rounded-lg transition-all cursor-pointer shadow-xs group"
-              title="Quay về trang cũ"
-              aria-label="Quay về trang cũ"
+              title="Back to Store"
+              aria-label="Back to Store"
             >
               <Icon name="arrow_back" className="size-4 text-[#737373] group-hover:text-[#222222] transition-colors" />
-              <span className="hidden sm:inline">Quay về trang cũ</span>
+              <span className="hidden sm:inline">Back to Store</span>
             </button>
 
             <div className="h-6 w-[1px] bg-[#E5E2DA] hidden sm:block"></div>
@@ -255,7 +255,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                   className="flex items-center gap-3 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
                   type="button"
                   onClick={() => setIsDropdownOpen((prev) => !prev)}
-                  title="Tài khoản người bán"
+                  title="Seller Account"
                 >
                   <img
                     src={currentUser.avatar || DEFAULT_USER_AVATAR}
@@ -294,7 +294,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
-                      <span>Hồ sơ cá nhân</span>
+                      <span>My Profile</span>
                     </button>
                     <button
                       type="button"
@@ -305,7 +305,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="storefront" className="size-4 text-[#737373]" />
-                      <span>Sàn mua sắm</span>
+                      <span>Marketplace</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
@@ -314,7 +314,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                     >
                       <Icon name="logout" className="size-4 text-rose-500" />
-                      <span>Đăng xuất</span>
+                      <span>Sign Out</span>
                     </button>
                   </div>
                 )}

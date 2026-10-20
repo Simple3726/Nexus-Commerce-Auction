@@ -11,13 +11,13 @@ describe('SellerHeader Component', () => {
     localStorage.clear()
   })
 
-  it('renders "Quay về trang cũ" button and navigates back or to /products', () => {
+  it('renders "Back to Store" button and navigates back or to /products', () => {
     const navigateSpy = vi.spyOn(navigation, 'navigate').mockImplementation(() => {})
     const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
 
     render(<SellerHeader />)
 
-    const backBtn = screen.getByRole('button', { name: /quay về trang cũ/i })
+    const backBtn = screen.getByRole('button', { name: /back to store/i })
     expect(backBtn).toBeDefined()
 
     fireEvent.click(backBtn)
