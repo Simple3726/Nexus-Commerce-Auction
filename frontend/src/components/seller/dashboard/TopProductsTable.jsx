@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { TOP_PRODUCTS_DATA } from '../../../api/seller/dashboard.mock'
+import { navigate } from '../../../utils/navigation'
 
 function TopProductsTable({ onEditProduct, onAddProduct }) {
   const { categories, totalCount, products } = TOP_PRODUCTS_DATA
@@ -43,12 +44,13 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                 <span>Add Product</span>
               </button>
             )}
-            <a
-              className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap"
-              href="#all-products"
+            <button
+              type="button"
+              onClick={() => navigate('/seller/products')}
+              className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap cursor-pointer"
             >
               View All ({totalCount}) →
-            </a>
+            </button>
           </div>
         </div>
 

@@ -58,6 +58,8 @@ function SellerDashboardPage() {
           setActiveTab(tabId)
           if (tabId === 'dashboard') {
             navigate('/seller')
+          } else if (tabId === 'products') {
+            navigate('/seller/products')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
           }
