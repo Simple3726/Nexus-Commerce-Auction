@@ -12,6 +12,18 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Nimbus Sans';
+  src: local('Nimbus Sans Bold'), local('NimbusSans-Bold'), local('Nimbus Sans L Bold');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+
 @theme {
   --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
   --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -56,8 +68,12 @@
 body {
   background-color: #faf9f5;
   color: #1b1c1a;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+input, button, select, textarea, optgroup {
+  font-family: inherit;
 }
 
 .material-symbols-outlined {
@@ -96,6 +112,16 @@ body {
 
 .animate-pulse-subtle {
   animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(228, 110, 46, 0.45); }
+  70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(228, 110, 46, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(228, 110, 46, 0); }
+}
+
+.active-beacon {
+  animation: pulse-ring 2s infinite cubic-bezier(0.45, 0, 0.2, 1);
 }
 
 @keyframes blob-a {

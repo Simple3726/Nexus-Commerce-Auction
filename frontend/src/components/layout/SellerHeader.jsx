@@ -4,6 +4,7 @@ import {
   SELLER_PROFILE,
   NAVIGATION_TABS_DATA,
 } from '../../api/seller/dashboard.mock'
+import { navigate } from '../../utils/navigation'
 
 function getTabIconName(iconType) {
   switch (iconType) {
@@ -54,10 +55,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
       }
     }
     updateGlider()
-    const timer = setTimeout(updateGlider, 60)
     window.addEventListener('resize', updateGlider)
     return () => {
-      clearTimeout(timer)
       window.removeEventListener('resize', updateGlider)
     }
   }, [resolvedTab])
@@ -67,6 +66,14 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     setCurrentTab(tabId)
     if (onTabChange) {
       onTabChange(tabId)
+    } else {
+      if (tabId === 'dashboard') {
+        navigate('/seller')
+      } else if (tabId === 'products') {
+        navigate('/seller/products')
+      } else if (tabId === 'orders') {
+        navigate('/seller/orders')
+      }
     }
   }
 
@@ -81,6 +88,10 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               aria-label="NEXUS Seller Portal Home"
               className="flex items-center gap-2 group cursor-pointer focus:outline-none"
               href="/seller"
+              onClick={(e) => {
+                e.preventDefault()
+                navigate('/seller')
+              }}
             >
               <span className="w-8 h-8 rounded-lg bg-[#E46E2E] flex items-center justify-center text-white font-black text-lg tracking-wider shadow-sm">
                 N
@@ -123,6 +134,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
+
+
             {/* Notification Bell */}
             <button
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
@@ -170,17 +183,17 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         </div>
 
         {/* Navigation Tabs Bar with Sliding Glider Animation */}
-        <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none">
+        <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none w-full">
           <nav
             ref={navRef}
             aria-label="Seller Portal Navigation"
-            className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0"
+            className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0 w-max max-w-full"
           >
-            {/* Sliding Glider Element with elevated floating shadow */}
+            {/* Sliding Glider Element with GPU-accelerated translate */}
             <span
-              className="absolute top-1 bottom-1 bg-white border border-[#FDBA74] rounded-full transition-all duration-300 ease-out pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.35),0_2px_6px_-1px_rgba(0,0,0,0.08)]"
+              className="absolute top-1 bottom-1 left-0 bg-white border border-[#FDBA74] rounded-full transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.3),0_2px_6px_-1px_rgba(0,0,0,0.06)]"
               style={{
-                left: `${gliderStyle.left}px`,
+                transform: `translateX(${gliderStyle.left}px)`,
                 width: `${gliderStyle.width}px`,
                 opacity: gliderStyle.opacity,
                 zIndex: 1,
@@ -195,25 +208,25 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                   ref={(el) => (tabsRef.current[item.id] = el)}
                   onClick={(e) => handleTabClick(item.id, e)}
                   type="button"
-                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs rounded-full transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                     isActive
-                      ? 'font-semibold text-[#E46E2E]'
-                      : 'font-medium text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/70 hover:shadow-[0_2px_6px_rgba(0,0,0,0.06)]'
+                      ? 'text-[#E46E2E]'
+                      : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
                   }`}
                   style={{ zIndex: 2 }}
                 >
                   <Icon
                     name={getTabIconName(item.iconType)}
-                    className={`size-4 transition-colors duration-200 ${
+                    className={`size-4 transition-colors duration-150 ${
                       isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
                     }`}
                   />
                   <span>{item.label}</span>
                   {item.badge && (
                     <span
-                      className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full transition-all duration-200 ${
+                      className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full transition-colors duration-150 ${
                         isActive
-                          ? 'bg-[#E46E2E] text-white shadow-[0_2px_6px_rgba(228,110,46,0.4)]'
+                          ? 'bg-[#E46E2E] text-white shadow-[0_2px_6px_rgba(228,110,46,0.35)]'
                           : 'bg-[#E5E2DA] text-[#666666]'
                       }`}
                     >

@@ -1,11 +1,24 @@
 import { useState } from 'react'
 import ResetPasswordForm from '../../components/auth/ResetPasswordForm'
 import Icon from '../../components/common/Icon'
+import NexusLoader from '../../components/loading/NexusLoader'
+import { authApi } from '../../api/auth'
 
 function ResetPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [successMessage, setSuccessMessage] = useState(null)
   const [errorMessage, setErrorMessage] = useState(null)
+
+  // Retrieve email and verification code from URL or session storage
+  const params = new URLSearchParams(window.location.search)
+  const email =
+    params.get('email') ||
+    sessionStorage.getItem('pending_verification_email') ||
+    ''
+  const code =
+    params.get('code') ||
+    sessionStorage.getItem('pending_verification_code') ||
+    ''
 
   // Dynamic live tracking for the left-side criteria checklist
   const [passwordValue, setPasswordValue] = useState('')
@@ -20,19 +33,54 @@ function ResetPasswordPage() {
     ) &&
     ruleLength
 
-  const handleResetSubmit = () => {
+  const handleResetSubmit = async ({ newPassword }) => {
     setIsSubmitting(true)
     setErrorMessage(null)
     setSuccessMessage(null)
 
-    // UI-only simulation for responsiveness & feedback
-    setTimeout(() => {
+    if (!email) {
+      setErrorMessage('Missing recovery email. Please restart the password recovery process.')
       setIsSubmitting(false)
-      setSuccessMessage('Password updated successfully! Redirecting to login...')
+      return
+    }
+
+    if (!code) {
+      setErrorMessage('Missing 6-digit verification code. Please restart the recovery process.')
+      setIsSubmitting(false)
+      return
+    }
+
+    try {
+      await authApi.resetPassword({
+        email: email.trim().toLowerCase(),
+        code: code.trim(),
+        newPassword,
+      })
+
+      setSuccessMessage('Password reset successfully! Redirecting to login...')
+      sessionStorage.removeItem('pending_verification_email')
+      sessionStorage.removeItem('pending_verification_code')
+
       setTimeout(() => {
-        window.location.href = '/login'
-      }, 1200)
-    }, 800)
+        if (window.nexusNavigate) {
+          window.nexusNavigate('/login')
+        } else {
+          window.location.href = '/login'
+        }
+      }, 1000)
+    } catch (err) {
+      if (err.code === 'USR_RESET_CODE_EXPIRED') {
+        setErrorMessage('Verification code has expired. Please request a new one.')
+      } else if (err.code === 'USR_RESET_CODE_INVALID') {
+        setErrorMessage('Invalid verification code. Please check your code or request a new one.')
+      } else if (err.code === 'USR_PASSWORD_SAME_AS_OLD') {
+        setErrorMessage('New password must be different from your old password.')
+      } else {
+        setErrorMessage(err.message || 'Failed to update password. Please try again.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const checklistItems = [
@@ -182,6 +230,10 @@ function ResetPasswordPage() {
           </nav>
         </div>
       </footer>
+
+      {isSubmitting && (
+        <NexusLoader fullScreen />
+      )}
     </div>
   )
 }

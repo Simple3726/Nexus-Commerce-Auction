@@ -1,5 +1,6 @@
 package com.nexus.catalog.infrastructure.persistence;
 
+import com.nexus.catalog.domain.model.CategoryScope;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
@@ -30,6 +31,15 @@ public class CategoryJpaEntity {
     @Column(nullable = false, length = 20)
     @Builder.Default
     private String status = "ACTIVE";
+
+    /** Null is reserved for a legacy Category awaiting explicit classification. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scope", length = 10)
+    private CategoryScope scope;
+
+    /** Store owner when scope is STORE; no cross-service foreign key exists. */
+    @Column(name = "seller_id")
+    private UUID sellerId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default

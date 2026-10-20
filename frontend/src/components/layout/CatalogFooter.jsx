@@ -66,7 +66,7 @@ export const CatalogFooter = () => {
 
         {/* Bottom Separator & Copyright */}
         <div className="pt-8 border-t border-surface-container-high flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-secondary">
-          <p>© 2025 NEXUS Auction House & Curated Marketplace. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} NEXUS Auction House &amp; Curated Marketplace. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <a className="hover:text-on-surface transition-colors" href="#audit">Security Audit</a>
             <a className="hover:text-on-surface transition-colors" href="#escrow">Escrow Ledger</a>

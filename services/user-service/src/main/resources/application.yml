@@ -31,6 +31,7 @@ spring:
     password: ${USER_DB_PASSWORD:${DB_PASSWORD:local_user_pw}}
     schemas: user_svc
     default-schema: user_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
 
@@ -45,6 +46,12 @@ server:
 nexus:
   jwt:
     access-token-ttl-seconds: 3600
+  oauth2:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+    facebook:
+      app-id: ${FACEBOOK_APP_ID:}
+      app-secret: ${FACEBOOK_APP_SECRET:}
 
 management:
   endpoints:
