@@ -425,4 +425,6 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT product FROM ProductJpaEntity product WHERE product.id = :productId")
     Optional<ProductJpaEntity> findByIdForModerationUpdate(@Param("productId") UUID productId);
+
+    boolean existsByCategoryId(UUID categoryId);
 }

@@ -42,6 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @DataJpaTest
 @Import({
         CategoryManagementServiceImpl.class,
+        PostgresCategoryHierarchyLockManager.class,
         ProductModerationServiceImpl.class,
         com.nexus.catalog.application.policy.EffectiveProductVisibilityPolicyImpl.class
 })

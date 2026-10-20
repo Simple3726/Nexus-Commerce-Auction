@@ -24,11 +24,12 @@ public interface StoreCategoryGlobalMappingJpaRepository
 
     boolean existsByStoreCategoryIdAndStatus(UUID storeCategoryId, StoreCategoryGlobalMappingStatus status);
 
-    /** Serializes review of one current mapping; {@code @Version} remains a second-line guard. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT mapping FROM StoreCategoryGlobalMappingJpaEntity mapping "
             + "WHERE mapping.storeCategoryId = :storeCategoryId")
     java.util.Optional<StoreCategoryGlobalMappingJpaEntity> findByStoreCategoryIdForUpdate(
             @Param("storeCategoryId") UUID storeCategoryId
     );
+
+    boolean existsByGlobalCategoryId(UUID globalCategoryId);
 }

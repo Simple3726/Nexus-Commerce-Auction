@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,6 +18,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, UUID> {
     Optional<CategoryJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT c FROM CategoryJpaEntity c WHERE c.id = :id")
+    Optional<CategoryJpaEntity> findByIdForShare(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CategoryJpaEntity c WHERE c.id = :id")
+    Optional<CategoryJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
     /**
      * Returns every direct child, including inactive or soft-deleted rows.
@@ -282,4 +292,8 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
     List<CategoryJpaEntity> findByParentIdAndStatusAndDeletedAtIsNull(UUID parentId, String status);
 
     List<CategoryJpaEntity> findByParentIdInAndStatusAndDeletedAtIsNull(Collection<UUID> parentIds, String status);
+
+    List<CategoryJpaEntity> findByParentIdAndDeletedAtIsNull(UUID parentId);
+
+    boolean existsByParentIdAndDeletedAtIsNull(UUID parentId);
 }
