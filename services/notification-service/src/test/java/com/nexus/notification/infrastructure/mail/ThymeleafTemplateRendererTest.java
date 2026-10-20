@@ -66,7 +66,7 @@ class ThymeleafTemplateRendererTest {
 
         assertNotNull(html);
         assertTrue(html.contains("Tran Thi B"));
-        assertTrue(html.contains("Khám Phá Nexus Ngay"));
+        assertTrue(html.contains("Explore Nexus Now"));
     }
 
     @Test

@@ -1,14 +1,14 @@
-<p>Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Quý khách'}">Quý khách</span>,</p>
+<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,</p>
 
-<p>Đơn hàng <b th:text="${'#' + orderId}">#ORDER</b> của bạn đã được thanh toán thành công!</p>
+<p>Your order <b th:text="${'#' + orderId}">#ORDER</b> has been paid successfully!</p>
 
 <div style="background: #f0fdf4; border-left: 4px solid #22c55e; padding: 16px; margin: 20px 0; border-radius: 4px;">
-    <p style="margin: 0; color: #166534; font-size: 14px;">Tổng số tiền đã thanh toán:</p>
+    <p style="margin: 0; color: #166534; font-size: 14px;">Total amount paid:</p>
     <p class="price" style="margin: 4px 0 0 0; color: #16a34a;"><span th:text="${totalAmount != null ? totalAmount : '0'}">0</span> VND</p>
 </div>
 
-<p>Người bán đang tiến hành đóng gói và chuẩn bị đơn hàng của bạn. Chúng tôi sẽ tiếp tục gửi thông báo khi kiện hàng được chuyển giao cho đơn vị vận chuyển.</p>
+<p>The seller is packing and preparing your order. We will notify you once your package is handed over to the shipping carrier.</p>
 
 <p style="text-align: center;">
-    <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">Xem Chi Tiết Đơn Hàng</a>
+    <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">View Order Details</a>
 </p>
