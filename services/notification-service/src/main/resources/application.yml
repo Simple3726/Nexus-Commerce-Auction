@@ -5,19 +5,23 @@ spring:
   application:
     name: notification-service
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:services/notification-service/.env[.properties]
   datasource:
-    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=notification_svc}
-    username: ${NOTIFICATION_DB_USER:notification_app.project_ref}
-    password: ${NOTIFICATION_DB_PASSWORD:password}
+    url: ${NOTIFICATION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=notification_svc}}
+    username: ${NOTIFICATION_DB_USER:${DB_USER:${DB_USERNAME:notification_app}}}
+    password: ${NOTIFICATION_DB_PASSWORD:${DB_PASSWORD:local_notification_pw}}
   jpa:
     hibernate.ddl-auto: validate
     open-in-view: false
   flyway:
     enabled: true
-    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
-    user: ${NOTIFICATION_DB_USER:notification_app.project_ref}
-    password: ${NOTIFICATION_DB_PASSWORD:password}
+    url: ${NOTIFICATION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=notification_svc}}
+    user: ${NOTIFICATION_DB_USER:${DB_USER:${DB_USERNAME:notification_app}}}
+    password: ${NOTIFICATION_DB_PASSWORD:${DB_PASSWORD:local_notification_pw}}
     schemas: notification_svc
     default-schema: notification_svc
     table: flyway_schema_history
