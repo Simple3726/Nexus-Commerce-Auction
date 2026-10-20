@@ -9,6 +9,7 @@ import OrganizationCard from '../../components/seller/create-product/Organizatio
 import ProductMediaCard from '../../components/seller/create-product/ProductMediaCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
+import { saveSellerProduct } from '../../api/seller/products.mock'
 
 /**
  * Initial form state mirrors the API payload shape for POST /seller/products
@@ -44,11 +45,12 @@ const INITIAL_FORM = {
       sku: 'NX-WHXM5-BLK',
       variant_name: 'Standard Black',
       price: 348.0,
+      stock: 15,
       status: 'ACTIVE',
       image_url:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuCn64vXG7AI1XMh7xHt02TACS17_EoPIwjT0mwmbpnlSXK6yg5Nn4o1Z0ShjpRklZmOIj7EanSwl6-ddcw6jnz1cvnu1dxln2RkBWGPa1hgoCBsmmG3HT7H1aGJmyaxITMJ4-eO7JSRJosMHOfoe1Tg1mfZnq58bjlkvGc5tLySgmG7ej0gGH0UfenhSfTNsFk5a1EQI8DYGxB2FSKddjVMfrBqN4WwZnx_wfKpwMdCdQNCh09heu0E',
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
       images: [
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuCn64vXG7AI1XMh7xHt02TACS17_EoPIwjT0mwmbpnlSXK6yg5Nn4o1Z0ShjpRklZmOIj7EanSwl6-ddcw6jnz1cvnu1dxln2RkBWGPa1hgoCBsmmG3HT7H1aGJmyaxITMJ4-eO7JSRJosMHOfoe1Tg1mfZnq58bjlkvGc5tLySgmG7ej0gGH0UfenhSfTNsFk5a1EQI8DYGxB2FSKddjVMfrBqN4WwZnx_wfKpwMdCdQNCh09heu0E',
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
       ],
       attributes: [
         { attribute_id: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
@@ -59,19 +61,16 @@ const INITIAL_FORM = {
   // ── Images ──────────────────────────────────────────────────
   images: [
     {
-      image_url: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCn64vXG7AI1XMh7xHt02TACS17_EoPIwjT0mwmbpnlSXK6yg5Nn4o1Z0ShjpRklZmOIj7EanSwl6-ddcw6jnz1cvnu1dxln2RkBWGPa1hgoCBsmmG3HT7H1aGJmyaxITMJ4-eO7JSRJosMHOfoe1Tg1mfZnq58bjlkvGc5tLySgmG7ej0gGH0UfenhSfTNsFk5a1EQI8DYGxB2FSKddjVMfrBqN4WwZnx_wfKpwMdCdQNCh09heu0E',
+      image_url:
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
       is_primary: true,
       sort_order: 0,
     },
     {
-      image_url: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDfv2vtLu2qX4FDHePyvWllHPFeDc7Ui98pa70Jmyh5NWtdm8l1cODWqEdpuHQTjSV1I7K47Xx1sWXSNVKwpVtJGDnpKiVxWXnLc6-WmiGUQN5QedIQRSSO3A014a-BRNiOhzBX7pnuQFscO_ytjzPSi6bLPBfsTOsLFyL3nfsCbDbWZa_bHmAeigC91N2eRZ4QIYOZB80Yx7XatTrdCeSohdxrJ_0WEl9cwBBmeDvu6pKq-TzLRF_8',
+      image_url:
+        'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=400&q=80',
       is_primary: false,
       sort_order: 1,
-    },
-    {
-      image_url: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCBmxEkDzZ0X4aqKP25ZkAJHPyOeHIn_A_dECgZYIXAuVCXQ7OWS7OlwTb4mN4n33gMOXhZUuSuDPUznQUSFqTxkjRSq8Z0seAYVA-ycYGMFinB6KNTTK5OqMFxMvxPPtBaku9u5dJhTUwoRtcLVf0W3v7mPdCU_PUepazK-kzfWvb62lwy6DN_USIJZjQz2X6P-HwO8ngnbndTSr49d57N_Oksi6W9jbpBem2ZkrfpTJ8vhDU7eNBX',
-      is_primary: false,
-      sort_order: 2,
     },
   ],
 }
@@ -80,6 +79,7 @@ function SellerCreateProductPage() {
   const [activeTab, setActiveTab] = useState('products')
   const [formData, setFormData] = useState(INITIAL_FORM)
   const [toast, setToast] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -91,25 +91,99 @@ function SellerCreateProductPage() {
   }
 
   const handleCancel = () => {
-    navigate('/seller')
+    navigate('/seller/products')
+  }
+
+  const validateForm = () => {
+    if (!formData.name || !formData.name.trim()) {
+      showToast('Vui lòng nhập Tên sản phẩm!')
+      return false
+    }
+    const price = parseFloat(formData.display_price)
+    if (isNaN(price) || price <= 0) {
+      showToast('Vui lòng nhập Giá bán hợp lệ lớn hơn 0!')
+      return false
+    }
+    return true
   }
 
   const handleSaveDraft = () => {
-    const payload = { ...formData, status: 'DRAFT' }
-    console.log('[CreateProduct] Save as Draft payload:', payload)
-    showToast('Draft saved successfully. Returning to dashboard...')
+    if (!formData.name || !formData.name.trim()) {
+      showToast('Vui lòng nhập ít nhất Tên sản phẩm để lưu bản nháp!')
+      return
+    }
+
+    setIsSubmitting(true)
+    const price = parseFloat(formData.display_price) || 0
+    const primaryImg =
+      formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.[0]?.image_url ||
+      formData.variants?.[0]?.image_url ||
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+
+    const newProduct = {
+      id: `prod-${Date.now()}`,
+      name: formData.name.trim(),
+      sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
+      category: 'Audio & Acoustics',
+      condition: formData.condition || 'NEW',
+      displayPrice: price,
+      compareAtPrice: parseFloat(formData.compare_at_price) || null,
+      stock: Number(formData.variants?.[0]?.stock || 0),
+      lowStockThreshold: 5,
+      status: 'DRAFT',
+      isAuctionEnabled: Boolean(formData.is_auction_enabled),
+      currentBid: formData.is_auction_enabled ? price : null,
+      bidCount: 0,
+      thumbnail: primaryImg,
+      salesCount: 0,
+      createdAt: new Date().toISOString(),
+      rating: 5.0,
+    }
+
+    saveSellerProduct(newProduct)
+    showToast('Bản nháp đã được lưu thành công! Đang chuyển hướng về danh sách...')
     setTimeout(() => {
-      navigate('/seller')
-    }, 1200)
+      navigate('/seller/products')
+    }, 1000)
   }
 
   const handlePublish = () => {
-    const payload = { ...formData, status: 'ACTIVE' }
-    console.log('[CreateProduct] Publish payload:', payload)
-    showToast('Product saved and published! Returning to dashboard...')
+    if (!validateForm()) return
+
+    setIsSubmitting(true)
+    const price = parseFloat(formData.display_price)
+    const primaryImg =
+      formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.[0]?.image_url ||
+      formData.variants?.[0]?.image_url ||
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+
+    const newProduct = {
+      id: `prod-${Date.now()}`,
+      name: formData.name.trim(),
+      sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
+      category: 'Audio & Acoustics',
+      condition: formData.condition || 'NEW',
+      displayPrice: price,
+      compareAtPrice: parseFloat(formData.compare_at_price) || null,
+      stock: Number(formData.variants?.[0]?.stock || 15),
+      lowStockThreshold: 5,
+      status: 'ACTIVE',
+      isAuctionEnabled: Boolean(formData.is_auction_enabled),
+      currentBid: formData.is_auction_enabled ? price : null,
+      bidCount: 0,
+      thumbnail: primaryImg,
+      salesCount: 0,
+      createdAt: new Date().toISOString(),
+      rating: 5.0,
+    }
+
+    saveSellerProduct(newProduct)
+    showToast('Sản phẩm đã được lưu và đăng bán thành công! Đang chuyển hướng...')
     setTimeout(() => {
-      navigate('/seller')
-    }, 1200)
+      navigate('/seller/products')
+    }, 1000)
   }
 
   return (
@@ -130,6 +204,8 @@ function SellerCreateProductPage() {
             navigate('/seller')
           } else if (tabId === 'products') {
             navigate('/seller/products')
+          } else if (tabId === 'orders') {
+            navigate('/seller/orders')
           } else {
             setActiveTab(tabId)
           }
@@ -146,7 +222,7 @@ function SellerCreateProductPage() {
               <nav className="flex items-center gap-2 text-xs font-medium text-[#434343]">
                 <button
                   type="button"
-                  onClick={() => navigate('/seller')}
+                  onClick={() => navigate('/seller/products')}
                   className="hover:text-[#222222] transition-colors flex items-center gap-1 cursor-pointer font-medium"
                 >
                   <Icon name="arrow_back" className="size-3.5" />
@@ -177,11 +253,11 @@ function SellerCreateProductPage() {
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Status: Draft
+                Status: {formData.status === 'ACTIVE' ? 'Active' : 'Draft'}
               </div>
               <div className="flex items-center gap-1 text-xs text-[#434343] font-medium bg-white px-3 py-1.5 rounded border border-[#E5E2DA] shadow-xs">
                 <Icon name="cloud_done" className="size-4 text-emerald-600" />
-                <span>Auto-saved 2 mins ago</span>
+                <span>Ready to publish</span>
               </div>
             </div>
           </div>
@@ -219,9 +295,11 @@ function SellerCreateProductPage() {
           {/* Left: hint */}
           <div className="flex items-center gap-2 text-xs text-[#434343]">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span className="font-medium text-[#222222]">Unsaved draft changes</span>
+            <span className="font-medium text-[#222222]">
+              {formData.name ? formData.name : 'Chưa đặt tên sản phẩm'}
+            </span>
             <span className="text-[#E5E2DA] hidden sm:inline">•</span>
-            <span className="hidden sm:inline">All essential fields validated</span>
+            <span className="hidden sm:inline">Kiểm tra thông tin trước khi đăng bán</span>
           </div>
 
           {/* Right: Actions */}
@@ -235,15 +313,17 @@ function SellerCreateProductPage() {
             </button>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleSaveDraft}
-              className="px-4 py-2 text-xs font-semibold text-[#222222] bg-white border border-[#222222] rounded hover:bg-stone-50 transition-colors shadow-xs cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#222222] bg-white border border-[#222222] rounded hover:bg-stone-50 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
             >
               Save as Draft
             </button>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handlePublish}
-              className="px-6 py-2.5 text-xs font-semibold text-white bg-[#E46E2E] rounded-lg hover:brightness-105 transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+              className="px-6 py-2.5 text-xs font-semibold text-white bg-[#E46E2E] rounded-lg hover:brightness-105 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <span>Save &amp; Publish Product</span>
               <Icon name="arrow_forward" className="size-4" />

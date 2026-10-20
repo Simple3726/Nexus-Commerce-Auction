@@ -5,11 +5,16 @@ import { ProductsSummaryHero } from '../../components/seller/products/ProductsSu
 import { ProductsFilterToolbar } from '../../components/seller/products/ProductsFilterToolbar'
 import { ProductsTable } from '../../components/seller/products/ProductsTable'
 import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
-import { INITIAL_SELLER_PRODUCTS } from '../../api/seller/products.mock'
+import {
+  getStoredSellerProducts,
+  updateStoredSellerProduct,
+  deleteStoredSellerProduct,
+  resetStoredSellerProducts,
+} from '../../api/seller/products.mock'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
-  const [products, setProducts] = useState(INITIAL_SELLER_PRODUCTS)
+  const [products, setProducts] = useState(() => getStoredSellerProducts())
   const [activeTab, setActiveTab] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All Categories')
@@ -116,6 +121,7 @@ export function SellerProductsPage() {
               newStatus === 'ACTIVE' ? 'Đang bán' : 'Bản nháp'
             }`
           )
+          updateStoredSellerProduct(id, { status: newStatus })
           return { ...item, status: newStatus }
         }
         return item
@@ -138,10 +144,12 @@ export function SellerProductsPage() {
       setProducts((prev) =>
         prev.filter((p) => !deletingTarget.includes(p.id))
       )
+      deleteStoredSellerProduct(deletingTarget)
       setSelectedIds([])
       showToast(`Đã xóa ${deletingTarget.length} sản phẩm thành công!`)
     } else if (deletingTarget) {
       setProducts((prev) => prev.filter((p) => p.id !== deletingTarget.id))
+      deleteStoredSellerProduct(deletingTarget.id)
       setSelectedIds((prev) => prev.filter((id) => id !== deletingTarget.id))
       showToast(`Đã xóa "${deletingTarget.name}" thành công!`)
     }
@@ -151,9 +159,13 @@ export function SellerProductsPage() {
 
   const handleBulkUpdateStatus = (ids, targetStatus) => {
     setProducts((prev) =>
-      prev.map((p) =>
-        ids.includes(p.id) ? { ...p, status: targetStatus } : p
-      )
+      prev.map((p) => {
+        if (ids.includes(p.id)) {
+          updateStoredSellerProduct(p.id, { status: targetStatus })
+          return { ...p, status: targetStatus }
+        }
+        return p
+      })
     )
     setSelectedIds([])
     showToast(
@@ -171,7 +183,8 @@ export function SellerProductsPage() {
   }
 
   const handleRefresh = () => {
-    setProducts(INITIAL_SELLER_PRODUCTS)
+    const refreshed = resetStoredSellerProducts()
+    setProducts(refreshed)
     setSelectedIds([])
     showToast('Đã làm mới dữ liệu sản phẩm!')
   }
