@@ -129,9 +129,80 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
+            case "auction.ended.v1", "auction.won.v1" -> handleAuctionWon(request, payload);
+            case "auction.cancelled.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
+        }
+    }
+
+    private void handleAuctionWon(InternalEventRequest request, Map<String, Object> payload) {
+        Object winnerObj = payload.get("winnerId") != null ? payload.get("winnerId") : payload.get("winningBidderId");
+        if (winnerObj == null) {
+            return;
+        }
+
+        UUID winnerId = parseUuid(winnerObj.toString());
+        if (winnerId == null) {
+            return;
+        }
+
+        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
+        String winningAmount = payload.getOrDefault("winningAmount", payload.getOrDefault("finalPrice", "0")).toString();
+
+        Notification wonNotif = Notification.builder()
+                .userId(winnerId)
+                .type(NotificationType.AUCTION_WON)
+                .title("Congratulations! You won the auction!")
+                .content("You are the winning bidder for '" + auctionTitle + "' with final bid " + winningAmount + " VND. Please proceed to payment.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification per plan
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(wonNotif);
+
+        // Mandatory notifications are always pushed via WebSocket
+        webSocketPushPort.pushToUser(winnerId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), winnerId, "auction-won", Map.of(
+                "auctionTitle", auctionTitle,
+                "winningAmount", winningAmount
+        ));
+    }
+
+    private void handleAuctionCancelled(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId") != null ? payload.get("userId") : payload.get("sellerId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
+        String reason = payload.getOrDefault("reason", "Administrative cancellation").toString();
+
+        Notification cancelNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.AUCTION_CANCELLED)
+                .title("Auction Cancelled")
+                .content("The auction '" + auctionTitle + "' has been cancelled. Reason: " + reason)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(cancelNotif);
+
+        if (isChannelEnabled(userId, "AUCTION", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
         }
     }
 

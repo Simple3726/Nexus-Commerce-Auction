@@ -292,4 +292,69 @@ class EventIngestionServiceTest {
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Security Alert: Password Changed"), eq("<p>Security Alert</p>"));
         verify(channelRepository).recordAttempt(any());
     }
+
+    @Test
+    void ingest_auctionWon_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        String email = "winner@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.won.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "winnerId", winnerId.toString(),
+                        "auctionTitle", "Vintage Watch",
+                        "winningAmount", 5000000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(winnerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(winnerId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("en")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("auction-won"), any(), any())).thenReturn("<p>Won</p>");
+        when(templateRendererPort.renderSubject(eq("auction-won"), any(), any())).thenReturn("Congratulations, You Won!");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(winnerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Congratulations, You Won!"), eq("<p>Won</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
+
+    @Test
+    void ingest_auctionCancelled_shouldCreateNotificationAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.cancelled.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "auctionTitle", "Vintage Watch",
+                        "reason", "Item damaged"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository).save(any(Notification.class));
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
 }
