@@ -42,8 +42,8 @@ public class JwtIssuerImpl implements JwtIssuer {
     private final StringRedisTemplate redisTemplate;      // Lưu trữ Refresh Token
     private final UserRepository      userRepository;     // Dùng khi refresh: kiểm tra user còn active
 
-    // Đọc TTL của Access Token từ application.yml → nexus.jwt.access-token-ttl-seconds: 3600
-    @Value("${nexus.jwt.access-token-ttl-seconds:3600}")
+    // Đọc TTL của Access Token từ application.yml → nexus.jwt.access-token-ttl-seconds: 1800 (30 phút)
+    @Value("${nexus.jwt.access-token-ttl-seconds:1800}")
     private long accessTokenTtlSeconds;
 
     public JwtIssuerImpl(JwtEncoder jwtEncoder,
