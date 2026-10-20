@@ -19,4 +19,10 @@ public interface ProductCategoryMembershipJpaRepository
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END "
             + "FROM ProductCategoryMembershipJpaEntity m WHERE m.id.categoryId = :categoryId")
     boolean existsByCategoryId(@Param("categoryId") UUID categoryId);
+
+    @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END "
+            + "FROM ProductCategoryMembershipJpaEntity m "
+            + "JOIN ProductJpaEntity p ON p.id = m.id.productId "
+            + "WHERE m.id.categoryId = :categoryId AND p.deletedAt IS NULL")
+    boolean existsByCategoryIdAndProductDeletedAtIsNull(@Param("categoryId") UUID categoryId);
 }

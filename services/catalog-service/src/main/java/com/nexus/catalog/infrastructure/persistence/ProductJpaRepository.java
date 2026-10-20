@@ -427,4 +427,6 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
     Optional<ProductJpaEntity> findByIdForModerationUpdate(@Param("productId") UUID productId);
 
     boolean existsByCategoryId(UUID categoryId);
+
+    boolean existsByCategoryIdAndDeletedAtIsNull(UUID categoryId);
 }

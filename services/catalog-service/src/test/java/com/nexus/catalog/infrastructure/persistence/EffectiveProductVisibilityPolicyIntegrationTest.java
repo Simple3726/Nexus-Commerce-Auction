@@ -86,6 +86,9 @@ class EffectiveProductVisibilityPolicyIntegrationTest {
     @MockBean
     private SellerVerificationService sellerVerificationService;
 
+    @MockBean
+    private com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
+
     @BeforeEach
     void resetCatalogData() {
         jdbcTemplate.execute("TRUNCATE TABLE catalog_svc.products, catalog_svc.categories RESTART IDENTITY CASCADE");
