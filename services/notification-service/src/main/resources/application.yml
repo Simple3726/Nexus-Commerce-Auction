@@ -27,6 +27,16 @@ spring:
     table: flyway_schema_history
     locations: classpath:db/migration
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
+
 management:
   endpoints:
     web:
@@ -36,5 +46,20 @@ management:
     health:
       probes:
         enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"
+
+nexus:
+  internal:
+    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+
+notification:
+  channels:
+    websocket:
+      enabled: ${NOTIFICATION_WS_ENABLED:true}
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:true}
 
 
