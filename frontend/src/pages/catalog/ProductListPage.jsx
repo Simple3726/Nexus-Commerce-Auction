@@ -29,7 +29,7 @@ export const ProductListPage = () => {
       try {
         setLoading(true);
         setError(null);
-        const res = await getProducts({ page, limit: 12, sort: 'newest' });
+        const res = await getProducts({ page, limit: 24, sort: 'newest' });
         if (res.success) {
           setProducts(res.data.items);
           setPagination(res.data.pagination);

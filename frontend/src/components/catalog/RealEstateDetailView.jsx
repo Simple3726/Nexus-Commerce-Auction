@@ -134,6 +134,38 @@ export const RealEstateDetailView = ({ product }) => {
     return `${price.toLocaleString('vi-VN')} đ`;
   };
 
+  const propertyHighlights = propertyDetails.highlights || [
+    `Vị trí: ${propertyDetails.address || 'Khu vực trung tâm đắc địa, kết nối giao thông thuận tiện.'}`,
+    `Thiết kế: ${propertyDetails.bedrooms ? `${propertyDetails.bedrooms} Phòng ngủ, ` : ''}${propertyDetails.bathrooms ? `${propertyDetails.bathrooms} Phòng tắm, ` : ''}diện tích ${propertyDetails.area}m² thoáng đãng.`,
+    `Nội thất bàn giao: ${propertyDetails.furniture_status || 'Đầy đủ nội thất cao cấp'}.`,
+    `Pháp lý: ${propertyDetails.legal_status || 'Sổ hồng chính chủ, sang tên công chứng ngay'}.`,
+    `Tiện ích dự án: ${propertyDetails.project_name || 'Khu dân cư hiện hữu'}, an ninh 24/7, hạ tầng đồng bộ.`,
+  ];
+
+  const defaultAmenities = [
+    { name: 'Hồ bơi tràn viền', icon: 'pool' },
+    { name: 'Công viên cây xanh & Thể thao', icon: 'park' },
+    { name: 'Trung tâm thương mại', icon: 'shopping_bag' },
+    { name: 'Phòng Gym & Yoga tiêu chuẩn', icon: 'fitness_center' },
+    { name: 'Trường học liên cấp quốc tế', icon: 'school' },
+    { name: 'Bệnh viện & Phòng khám', icon: 'local_hospital' },
+    { name: 'Hầm gửi xe thông minh', icon: 'local_parking' },
+    { name: 'An ninh bảo vệ 24/7', icon: 'security' },
+  ];
+  const amenitiesList = propertyDetails.amenities?.length ? propertyDetails.amenities : defaultAmenities;
+
+  const descriptionIntro =
+    product?.long_description ||
+    product?.description ||
+    'Thông tin bất động sản chính chủ, cam kết hình ảnh và pháp lý chuẩn xác 100%.';
+  const descriptionNote =
+    propertyDetails.note ||
+    'Liên hệ trực tiếp để xem nhà thực tế 24/7 (cam kết thông tin và hình ảnh thật 100%). Giá còn thương lượng cho khách thiện chí thanh toán nhanh.';
+  const loanEstimateAmount = Math.round((product?.display_price || 12500000000) * 0.7);
+  const loanFormatted = formatPriceVND(loanEstimateAmount);
+  const listingCode =
+    product?.sku || (product?.id ? `BDS-${product.id.slice(-5).toUpperCase()}` : 'BDS-88492');
+
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-[#222222] antialiased flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       <CatalogHeader />
@@ -332,7 +364,7 @@ export const RealEstateDetailView = ({ product }) => {
                 {/* Post Time & ID */}
                 <div className="text-right text-xs text-[#777777] space-y-0.5">
                   <div>Đăng 2 giờ trước</div>
-                  <div>Mã tin: <span className="font-mono font-medium text-[#222222]">BDS-88492</span></div>
+                  <div>Mã tin: <span className="font-mono font-medium text-[#222222]">{listingCode}</span></div>
                 </div>
               </div>
             </div>
@@ -479,41 +511,30 @@ export const RealEstateDetailView = ({ product }) => {
                   !isDescriptionExpanded ? 'max-h-48' : 'max-h-none'
                 }`}
               >
-                <p>
-                  Gia chủ cần vốn tái đầu tư mở rộng chuỗi sản xuất nên nhượng lại căn
-                  hộ Penthouse Duplex độc bản tại Landmark 81 - Tòa tháp biểu tượng của
-                  Việt Nam.
-                </p>
-                <ul className="list-disc pl-5 space-y-1.5 my-3">
-                  <li>
-                    <strong>Vị trí:</strong> Tầng cao 42, đón trọn tầm nhìn view sông Sài
-                    Gòn, ngắm trọn pháo hoa và toàn cảnh quận 1 lung linh về đêm.
-                  </li>
-                  <li>
-                    <strong>Thiết kế:</strong> 3 Phòng ngủ master lớn, phòng khách thông
-                    tầng cao 6.5m, phòng bếp đảo sang trọng, phòng thay đồ walk-in closet
-                    riêng.
-                  </li>
-                  <li>
-                    <strong>Nội thất bàn giao:</strong> Toàn bộ nội thất cao cấp nhập khẩu
-                    trực tiếp từ Ý (Poliform, Minotti, thiết bị vệ sinh Kohler mạ vàng,
-                    hệ thống smarthome điều khiển giọng nói).
-                  </li>
-                  <li>
-                    <strong>Pháp lý:</strong> Sổ hồng chính chủ, sang tên công chứng ngay
-                    trong ngày. Ngân hàng hỗ trợ vay 70% giá trị hợp đồng.
-                  </li>
-                  <li>
-                    <strong>Tiện ích cư dân:</strong> Sảnh lễ tân riêng biệt, thang máy
-                    siêu tốc chuyên dụng, bãi đỗ xe định danh, hồ bơi vô cực view mây trời,
-                    hầm rượu vang và cigar lounge dành riêng cho cư dân VIP.
-                  </li>
-                </ul>
-                <p>
-                  Liên hệ trực tiếp để xem nhà thực tế 24/7 (cam kết thông tin và hình
-                  ảnh thật 100%). Giá còn thương lượng cho khách thiện chí thanh toán
-                  nhanh.
-                </p>
+                <p>{descriptionIntro}</p>
+                {propertyHighlights.length > 0 && (
+                  <ul className="list-disc pl-5 space-y-1.5 my-3">
+                    {propertyHighlights.map((hl, i) => {
+                      if (typeof hl === 'string' && hl.includes(':')) {
+                        const colonIdx = hl.indexOf(':');
+                        const label = hl.slice(0, colonIdx);
+                        const rest = hl.slice(colonIdx + 1);
+                        return (
+                          <li key={i}>
+                            <strong>{label}:</strong>
+                            {rest}
+                          </li>
+                        );
+                      }
+                      return (
+                        <li key={i}>
+                          {typeof hl === 'string' ? hl : hl.text || hl.label}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <p>{descriptionNote}</p>
               </div>
 
               <button
@@ -537,21 +558,12 @@ export const RealEstateDetailView = ({ product }) => {
               </h2>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { name: 'Hồ bơi vô cực', icon: 'pool' },
-                  { name: 'Công viên ven sông 14ha', icon: 'park' },
-                  { name: 'TTTM Vincom Center', icon: 'shopping_bag' },
-                  { name: 'Phòng Gym & Yoga', icon: 'fitness_center' },
-                  { name: 'Trường học Vinschool', icon: 'school' },
-                  { name: 'Bệnh viện Vinmec', icon: 'local_hospital' },
-                  { name: 'Bến du thuyền', icon: 'directions_boat' },
-                  { name: 'An ninh camera 24/7', icon: 'security' },
-                ].map((amenity, i) => (
+                {amenitiesList.map((amenity, i) => (
                   <div
                     key={i}
                     className="flex items-center gap-2.5 p-2.5 rounded-xl bg-stone-50 border border-[#E5E2DA]/70 text-xs font-medium text-[#333333]"
                   >
-                    <Icon name={amenity.icon} className="size-4 text-[#E46E2E]" />
+                    <Icon name={amenity.icon || 'check_circle'} className="size-4 text-[#E46E2E]" />
                     <span className="truncate">{amenity.name}</span>
                   </div>
                 ))}
@@ -719,12 +731,12 @@ export const RealEstateDetailView = ({ product }) => {
               </div>
               <div className="p-3 bg-stone-50 rounded-xl border border-[#E5E2DA] text-xs space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-[#777777]">Số tiền vay dự kiến:</span>
-                  <span className="font-bold text-[#222222]">8,75 Tỷ đ</span>
+                  <span className="text-[#777777]">Số tiền vay dự kiến (70%):</span>
+                  <span className="font-bold text-[#222222]">{loanFormatted}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#777777]">Gốc + Lãi hàng tháng:</span>
-                  <span className="font-bold text-[#D9381E]">{propertyDetails.monthly_installment}</span>
+                  <span className="text-[#777777]">Gốc + Lãi ước tính hàng tháng:</span>
+                  <span className="font-bold text-[#D9381E]">{propertyDetails.monthly_installment || 'Đang cập nhật'}</span>
                 </div>
               </div>
             </div>
