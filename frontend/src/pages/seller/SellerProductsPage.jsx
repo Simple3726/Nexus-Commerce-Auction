@@ -210,6 +210,7 @@ export function SellerProductsPage() {
           if (tabId === 'dashboard') navigate('/seller')
           if (tabId === 'orders') navigate('/seller/orders')
           if (tabId === 'products') navigate('/seller/products')
+          if (tabId === 'auctions') navigate('/seller/auctions')
         }}
       />
 

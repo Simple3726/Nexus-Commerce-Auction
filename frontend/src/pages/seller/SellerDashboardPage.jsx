@@ -62,6 +62,8 @@ function SellerDashboardPage() {
             navigate('/seller/products')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
+          } else if (tabId === 'auctions') {
+            navigate('/seller/auctions')
           }
         }}
       />
@@ -71,7 +73,7 @@ function SellerDashboardPage() {
         {/* Welcome Section */}
         <WelcomeSection
           onAddProduct={() => navigate('/seller/product/create')}
-          onCreateAuction={() => showToast('Create Auction flow triggered (UI Mode)')}
+          onCreateAuction={() => navigate('/seller/auctions')}
           onExportReport={() => showToast('Exporting daily seller report...')}
         />
 
