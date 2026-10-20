@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-USER_URL="http://user-service:8081"
-NOTIF_URL="http://notification-service:8085"
+USER_URL="${USER_URL:-http://user-service:8081}"
+NOTIF_URL="${NOTIF_URL:-http://notification-service:8085}"
 INTERNAL_TOKEN="nexus-internal-secret-token"
 
-echo "=== [1/7] Kiểm tra Healthcheck Notification Service & User Service ==="
+echo "=== [1/10] Kiểm tra Healthcheck Notification Service & User Service ==="
 status_user=$(curl -s -o /dev/null -w "%{http_code}" "$USER_URL/actuator/health")
 status_notif=$(curl -s -o /dev/null -w "%{http_code}" "$NOTIF_URL/actuator/health")
 
@@ -15,7 +15,7 @@ if [ "$status_user" -ne 200 ] || [ "$status_notif" -ne 200 ]; then
 fi
 echo "SUCCESS: Both User Service and Notification Service are healthy (HTTP 200)"
 
-echo "=== [2/7] Đăng ký User mới và lấy Bearer Token từ User Service ==="
+echo "=== [2/10] Đăng ký User mới và lấy Bearer Token từ User Service ==="
 random_suffix=$(date +%s)
 email="notif_user_${random_suffix}@nexus.test"
 reg_response=$(curl -fsS -X POST "$USER_URL/api/v1/auth/register" \
@@ -36,7 +36,7 @@ if [ -z "$token" ] || [ -z "$userId" ]; then
 fi
 echo "SUCCESS: User registered [userId: $userId]"
 
-echo "=== [3/7] Xin cấp WebSocket Ticket 1 lần (POST /api/v1/notifications/ws-ticket) ==="
+echo "=== [3/10] Xin cấp WebSocket Ticket 1 lần (POST /api/v1/notifications/ws-ticket) ==="
 ticket_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/notifications/ws-ticket" \
   -H "Authorization: Bearer $token")
 
@@ -48,7 +48,7 @@ if [ -z "$ticket" ]; then
 fi
 echo "SUCCESS: Acquired valid WebSocket ticket: ${ticket:0:16}..."
 
-echo "=== [4/7] Gửi Domain Event vào Internal Ingestion Endpoint (POST /api/v1/internal/events) ==="
+echo "=== [4/10] Gửi Domain Event vào Internal Ingestion Endpoint (POST /api/v1/internal/events) ==="
 event_id="00000000-0000-0000-0000-00000000${random_suffix: -4}"
 auction_id="00000000-0000-0000-0000-111111111111"
 ingest_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
@@ -70,7 +70,7 @@ echo "Event ingestion response: $ingest_res"
 echo "$ingest_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
 echo "SUCCESS: Domain event ingested and processed into inbox_event!"
 
-echo "=== [5/7] Kiểm tra chống lặp Event (Idempotent Deduplication) ==="
+echo "=== [5/10] Kiểm tra chống lặp Event (Idempotent Deduplication) ==="
 dup_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
   -H "Content-Type: application/json" \
@@ -85,7 +85,7 @@ echo "Duplicate event response: $dup_res"
 echo "$dup_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Duplicate ingestion failed"; exit 1; }
 echo "SUCCESS: Duplicate event safely handled with idempotency!"
 
-echo "=== [6/7] Kiểm tra Unread Count và danh sách thông báo ==="
+echo "=== [6/10] Kiểm tra Unread Count và danh sách thông báo ==="
 unread_res=$(curl -fsS "$NOTIF_URL/api/v1/notifications/unread-count" \
   -H "Authorization: Bearer $token")
 
