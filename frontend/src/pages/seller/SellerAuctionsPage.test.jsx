@@ -89,34 +89,6 @@ describe('SellerAuctionsPage', () => {
     expect(screen.queryByText(/Bid History Timeline/i)).not.toBeInTheDocument()
   })
 
-  it('opens Argon 4 AI Auction Advisor modal and applies recommendations', () => {
-    render(<SellerAuctionsPage />)
-
-    // Click "AI Auction Advisor" CTA button
-    const aiButton = screen.getByRole('button', { name: /AI Auction Advisor/i })
-    fireEvent.click(aiButton)
-
-    // Argon 4 modal should be visible
-    expect(
-      screen.getByText('Argon 4 Deep Reasoning Model')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(/v4.2 Neural Auction Engine/i)
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(/Argon 4 Reasoning Rationale & Audit Trail/i)
-    ).toBeInTheDocument()
-
-    // Click "Apply Recommendations to Auction"
-    const applyButton = screen.getByRole('button', {
-      name: /Apply Recommendations to Auction/i,
-    })
-    fireEvent.click(applyButton)
-
-    // Create Auction modal should now be open
-    expect(screen.getByText('Create New Auction Lot')).toBeInTheDocument()
-  })
-
   it('opens Create Auction modal and submits a new lot', () => {
     render(<SellerAuctionsPage />)
 

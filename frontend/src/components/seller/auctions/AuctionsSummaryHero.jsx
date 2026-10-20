@@ -4,7 +4,6 @@ export function AuctionsSummaryHero({
   kpis,
   onRefresh,
   onCreateAuction,
-  onOpenAiAdvisor,
 }) {
   return (
     <div className="bg-white border border-[#E5E2DA] rounded-xl p-5 shadow-xs space-y-4">
@@ -27,17 +26,6 @@ export function AuctionsSummaryHero({
 
         {/* Global Action CTAs */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* AI Advisor Button powered by Argon 4 */}
-          <button
-            type="button"
-            onClick={onOpenAiAdvisor}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors cursor-pointer shadow-xs"
-            title="Argon 4 AI Pricing & Timing Advisor"
-          >
-            <Icon name="auto_awesome" className="size-4 text-purple-600" />
-            <span>AI Auction Advisor</span>
-          </button>
-
           <button
             type="button"
             onClick={onRefresh}

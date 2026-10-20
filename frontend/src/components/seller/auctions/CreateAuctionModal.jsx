@@ -2,18 +2,17 @@ import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { AUCTION_CATEGORIES } from '../../../api/seller/auctions.mock'
 
-export function CreateAuctionModal({ isOpen, onClose, onCreateAuction, initialValues = null }) {
-  const [title, setTitle] = useState(initialValues?.title || '')
-  const [sku, setSku] = useState(initialValues?.sku || '')
-  const [category, setCategory] = useState(initialValues?.category || 'Watches')
+export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
+  const [title, setTitle] = useState('')
+  const [sku, setSku] = useState('')
+  const [category, setCategory] = useState('Watches')
   const [image, setImage] = useState(
-    initialValues?.image ||
-      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
+    'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
   )
-  const [startingPrice, setStartingPrice] = useState(initialValues?.startingPrice ?? 50000000)
-  const [reservePrice, setReservePrice] = useState(initialValues?.reservePrice ?? 70000000)
-  const [bidIncrement, setBidIncrement] = useState(initialValues?.bidIncrement ?? 2000000)
-  const [durationHours, setDurationHours] = useState(initialValues?.durationHours ?? 24)
+  const [startingPrice, setStartingPrice] = useState(50000000)
+  const [reservePrice, setReservePrice] = useState(70000000)
+  const [bidIncrement, setBidIncrement] = useState(2000000)
+  const [durationHours, setDurationHours] = useState(24)
   const [antiSniping, setAntiSniping] = useState(true)
 
   if (!isOpen) return null

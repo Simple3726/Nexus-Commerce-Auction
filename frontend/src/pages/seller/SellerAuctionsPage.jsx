@@ -6,7 +6,6 @@ import { AuctionsFilterToolbar } from '../../components/seller/auctions/Auctions
 import { AuctionsTable } from '../../components/seller/auctions/AuctionsTable'
 import { AuctionBidHistoryDrawer } from '../../components/seller/auctions/AuctionBidHistoryDrawer'
 import { CreateAuctionModal } from '../../components/seller/auctions/CreateAuctionModal'
-import { AiAuctionAdvisorModal } from '../../components/seller/auctions/AiAuctionAdvisorModal'
 import {
   SELLER_AUCTIONS_DATA,
   getAuctionKPIs,
@@ -22,9 +21,7 @@ export function SellerAuctionsPage() {
 
   // Modals & Drawers
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [isAiAdvisorOpen, setIsAiAdvisorOpen] = useState(false)
   const [selectedLotForBidHistory, setSelectedLotForBidHistory] = useState(null)
-  const [aiPresetValues, setAiPresetValues] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = (msg) => {
@@ -107,7 +104,6 @@ export function SellerAuctionsPage() {
   // Create new auction
   const handleCreateAuction = (newLot) => {
     setAuctions((prev) => [newLot, ...prev])
-    setAiPresetValues(null)
     showToast(`Successfully launched ${newLot.lotNumber}: ${newLot.title}!`)
   }
 
@@ -132,13 +128,6 @@ export function SellerAuctionsPage() {
   const handleNavigateCockpit = (lot) => {
     showToast(`Entering Live Bidding Cockpit for ${lot.lotNumber}...`)
     navigate('/auction-live')
-  }
-
-  // Handle applying Argon 4 AI Recommendation
-  const handleApplyAiRecommendation = (rec) => {
-    setAiPresetValues(rec)
-    setIsCreateModalOpen(true)
-    showToast('Argon 4 valuation parameters applied to Create Auction form!')
   }
 
   return (
@@ -168,11 +157,7 @@ export function SellerAuctionsPage() {
         <AuctionsSummaryHero
           kpis={kpis}
           onRefresh={handleRefresh}
-          onCreateAuction={() => {
-            setAiPresetValues(null)
-            setIsCreateModalOpen(true)
-          }}
-          onOpenAiAdvisor={() => setIsAiAdvisorOpen(true)}
+          onCreateAuction={() => setIsCreateModalOpen(true)}
         />
 
         {/* 2. Status Tabs, Categories, Sort & Search Toolbar */}
@@ -206,21 +191,9 @@ export function SellerAuctionsPage() {
 
       {/* Create New Auction Modal */}
       <CreateAuctionModal
-        key={isCreateModalOpen ? (aiPresetValues?.title || 'open') : 'closed'}
         isOpen={isCreateModalOpen}
-        onClose={() => {
-          setIsCreateModalOpen(false)
-          setAiPresetValues(null)
-        }}
+        onClose={() => setIsCreateModalOpen(false)}
         onCreateAuction={handleCreateAuction}
-        initialValues={aiPresetValues}
-      />
-
-      {/* Argon 4 AI Pricing & Timing Advisor Modal */}
-      <AiAuctionAdvisorModal
-        isOpen={isAiAdvisorOpen}
-        onClose={() => setIsAiAdvisorOpen(false)}
-        onApplyRecommendation={handleApplyAiRecommendation}
       />
 
       {/* Footer */}
