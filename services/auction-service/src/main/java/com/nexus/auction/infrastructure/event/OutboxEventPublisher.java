@@ -19,14 +19,9 @@ public class OutboxEventPublisher implements DomainEventPublisher {
     public void publish(String aggregateType, String aggregateId, String eventType, Object payload) {
         try {
             jdbc.update("""
-                INSERT INTO outbox_event (id, event_type, aggregate_type, aggregate_id, payload, trace_id)
-                VALUES (?, ?, ?, ?::uuid, ?::jsonb, ?)""",
-                    UUID.randomUUID(),
-                    eventType,
-                    aggregateType,
-                    aggregateId,
-                    mapper.writeValueAsString(payload),
-                    org.slf4j.MDC.get(com.nexus.common.logging.TraceIdFilter.MDC_KEY));
+                INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, payload, status)
+                VALUES (?, ?, ?, ?, ?::jsonb, 'PENDING')""",
+                    UUID.randomUUID(), aggregateType, aggregateId, eventType, mapper.writeValueAsString(payload));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot serialize event " + eventType, e);
         }
