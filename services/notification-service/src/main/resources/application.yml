@@ -40,6 +40,9 @@ spring:
           auth: false
           starttls:
             enable: false
+          connectiontimeout: 3000
+          timeout: 3000
+          writetimeout: 3000
   security:
     oauth2:
       resourceserver:
@@ -55,6 +58,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    mail:
+      enabled: false
 
 logging:
   pattern:
