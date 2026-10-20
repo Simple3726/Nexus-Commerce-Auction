@@ -217,4 +217,42 @@ class EventIngestionServiceTest {
         verify(emailSenderPort).sendHtmlEmail(any(), any(), any());
         verify(channelRepository).recordAttempt(any());
     }
+
+    @Test
+    void ingest_passwordResetRequested_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+        String otpCode = "654321";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.password-reset-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "resetCode", otpCode
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("en")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("password-reset"), any(), any())).thenReturn("<p>OTP: 654321</p>");
+        when(templateRendererPort.renderSubject(eq("password-reset"), any(), any())).thenReturn("Nexus Password Reset Code");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Password Reset Code"), eq("<p>OTP: 654321</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
 }

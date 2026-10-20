@@ -127,6 +127,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "auction.bid.placed.v1", "auction.bid.placed" -> handleBidPlaced(request, payload);
             case "user.registered.v1" -> handleUserRegistered(request, payload);
             case "user.updated.v1" -> handleUserUpdated(request, payload);
+            case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
@@ -225,6 +226,54 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 userContactRepository.save(contact);
             });
         }
+    }
+
+    private void handlePasswordResetRequested(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        Object codeObj = payload.get("resetCode") != null ? payload.get("resetCode") : payload.get("code");
+        String otpCode = codeObj != null ? codeObj.toString() : "";
+
+        if (email != null) {
+            UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                    UserContact.builder()
+                            .userId(userId)
+                            .email(email)
+                            .emailStatus("VALID")
+                            .locale("en")
+                            .build()
+            );
+            contact.setEmail(email);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        }
+
+        Notification resetNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PASSWORD_RESET)
+                .title("Nexus Password Reset Verification Code")
+                .content("Your verification OTP code for password reset is: " + otpCode + ". Valid for 10 minutes.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(resetNotif);
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "password-reset", Map.of(
+                "otpCode", otpCode
+        ));
     }
 
     private void handleOrderPaid(InternalEventRequest request, Map<String, Object> payload) {
