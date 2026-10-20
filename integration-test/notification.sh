@@ -99,7 +99,7 @@ echo "Notification list response: $list_res"
 echo "$list_res" | grep -q 'OUTBID' || { echo "FAIL: Expected OUTBID notification in list"; exit 1; }
 echo "SUCCESS: Outbid notification verified in user inbox!"
 
-echo "=== [7/7] Đánh dấu tất cả thông báo đã đọc (PUT /api/v1/notifications/read-all) ==="
+echo "=== [7/10] Đánh dấu tất cả thông báo đã đọc (PUT /api/v1/notifications/read-all) ==="
 read_all_res=$(curl -fsS -X PUT "$NOTIF_URL/api/v1/notifications/read-all" \
   -H "Authorization: Bearer $token")
 
@@ -110,4 +110,67 @@ echo "Unread count after mark all read: $unread_after"
 echo "$unread_after" | grep -q '"unreadCount":0' || { echo "FAIL: Expected unreadCount: 0 after mark read"; exit 1; }
 echo "SUCCESS: Notifications successfully marked as read!"
 
+echo "=== [8/10] Gửi Domain Event user.password-reset-requested.v1 (Forgot Password OTP) ==="
+pwd_reset_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}1"
+ingest_pwd_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
+  -H "X-Internal-Token: $INTERNAL_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"eventId\": \"$pwd_reset_event_id\",
+    \"eventType\": \"user.password-reset-requested.v1\",
+    \"sourceService\": \"user-service\",
+    \"payload\": {
+      \"userId\": \"$userId\",
+      \"email\": \"$email\",
+      \"resetCode\": \"654321\"
+    }
+  }")
+echo "Password reset event ingestion response: $ingest_pwd_res"
+echo "$ingest_pwd_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
+
+echo "=== [9/10] Gửi Domain Event user.password-changed.v1 (Security Alert) ==="
+pwd_changed_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}2"
+ingest_changed_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
+  -H "X-Internal-Token: $INTERNAL_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"eventId\": \"$pwd_changed_event_id\",
+    \"eventType\": \"user.password-changed.v1\",
+    \"sourceService\": \"user-service\",
+    \"payload\": {
+      \"userId\": \"$userId\",
+      \"email\": \"$email\"
+    }
+  }")
+echo "Password changed event ingestion response: $ingest_changed_res"
+echo "$ingest_changed_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
+
+echo "=== [10/10] Gửi Domain Event auction.won.v1 (Winning Bidder Alert) ==="
+auction_won_event_id="00000000-0000-0000-0000-00000000${random_suffix: -3}3"
+ingest_won_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
+  -H "X-Internal-Token: $INTERNAL_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"eventId\": \"$auction_won_event_id\",
+    \"eventType\": \"auction.won.v1\",
+    \"sourceService\": \"auction-service\",
+    \"payload\": {
+      \"auctionId\": \"$auction_id\",
+      \"winnerId\": \"$userId\",
+      \"auctionTitle\": \"Rare Collectible Watch\",
+      \"winningAmount\": 12000000
+    }
+  }")
+echo "Auction won event ingestion response: $ingest_won_res"
+echo "$ingest_won_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
+
+final_list=$(curl -fsS "$NOTIF_URL/api/v1/notifications" \
+  -H "Authorization: Bearer $token")
+echo "Final notification list response: $final_list"
+echo "$final_list" | grep -q 'PASSWORD_RESET' || { echo "FAIL: Expected PASSWORD_RESET in list"; exit 1; }
+echo "$final_list" | grep -q 'PASSWORD_CHANGED' || { echo "FAIL: Expected PASSWORD_CHANGED in list"; exit 1; }
+echo "$final_list" | grep -q 'AUCTION_WON' || { echo "FAIL: Expected AUCTION_WON in list"; exit 1; }
+
+echo "SUCCESS: All domain events (forgot password, password changed, auction won) verified in notification inbox!"
 echo ">>> WORKFLOW NOTIFICATION TEST PASSED! <<<"
+
