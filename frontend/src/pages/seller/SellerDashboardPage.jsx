@@ -58,6 +58,8 @@ function SellerDashboardPage() {
           setActiveTab(tabId)
           if (tabId === 'dashboard') {
             navigate('/seller')
+          } else if (tabId === 'orders') {
+            navigate('/seller/orders')
           }
         }}
       />
@@ -81,7 +83,7 @@ function SellerDashboardPage() {
         >
           <RevenueAnalyticsCard />
           <OrdersOverviewCard
-            onProcessOrders={() => showToast('Batch processing next 8 orders initiated')}
+            onProcessOrders={() => navigate('/seller/orders')}
           />
         </section>
 
@@ -119,6 +121,8 @@ function SellerDashboardPage() {
           onAction={(actId) => {
             if (actId === 'add-product') {
               navigate('/seller/product/create')
+            } else if (actId === 'orders') {
+              navigate('/seller/orders')
             } else {
               showToast(`Quick action triggered: ${actId}`)
             }

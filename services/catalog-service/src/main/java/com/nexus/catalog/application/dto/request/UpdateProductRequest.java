@@ -5,6 +5,7 @@ import com.nexus.catalog.domain.model.ProductStatus;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 public record UpdateProductRequest(
@@ -24,5 +25,22 @@ public record UpdateProductRequest(
 
     Boolean isAuctionEnabled,
 
-    ProductStatus status
-) {}
+    ProductStatus status,
+
+    List<@jakarta.validation.constraints.NotNull(message = "Category ID cannot be null") UUID> addCategoryIds,
+
+    List<@jakarta.validation.constraints.NotNull(message = "Category ID cannot be null") UUID> removeCategoryIds
+) {
+    public UpdateProductRequest(
+            UUID categoryId,
+            String name,
+            String description,
+            ProductCondition condition,
+            BigDecimal displayPrice,
+            String currency,
+            Boolean isAuctionEnabled,
+            ProductStatus status
+    ) {
+        this(categoryId, name, description, condition, displayPrice, currency, isAuctionEnabled, status, null, null);
+    }
+}
