@@ -7,10 +7,19 @@ spring:
   config:
     import:
       - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:services/catalog-service/.env[.properties]
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # User Service exposes the RS256 public keys at /.well-known/jwks.json.
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
   datasource:
-    url: ${CATALOG_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog_db}?options=-c%20TimeZone=UTC}}
-    username: ${CATALOG_DB_USER:${DB_USERNAME:catalog}}
-    password: ${CATALOG_DB_PASSWORD:${DB_PASSWORD:catalogservice123}}
+    url: ${CATALOG_DB_URL:${USER_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=catalog_svc}}}
+    username: ${CATALOG_DB_USER:${USER_DB_USER:${DB_USER:${DB_USERNAME:catalog_app}}}}
+    password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
