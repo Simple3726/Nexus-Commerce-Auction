@@ -89,9 +89,10 @@ function SocialLoginButtons({ onError = null }) {
             theme: 'outline',
             size: 'large',
             type: 'standard',
-            text: 'continue_with',
+            text: 'signin_with',
             shape: 'rectangular',
             logo_alignment: 'left',
+            locale: 'vi',
             width: googleBtnContainerRef.current.offsetWidth || 380,
           })
           setIsGsiLoaded(true)
@@ -106,7 +107,7 @@ function SocialLoginButtons({ onError = null }) {
     if (!script) {
       script = document.createElement('script')
       script.id = scriptId
-      script.src = 'https://accounts.google.com/gsi/client'
+      script.src = 'https://accounts.google.com/gsi/client?hl=vi'
       script.async = true
       script.defer = true
       script.onload = initializeGsi
@@ -148,7 +149,7 @@ function SocialLoginButtons({ onError = null }) {
           ) : (
             <GoogleIcon />
           )}
-          <span>{isLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+          <span>{isLoading ? 'Đang kết nối tới Google...' : 'Đăng nhập bằng Google'}</span>
         </button>
       )}
 

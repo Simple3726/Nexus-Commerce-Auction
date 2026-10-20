@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { DEFAULT_USER_AVATAR } from '../../api/user';
+import { clearAuthCookies } from '../../api/auth';
 
 const PRESET_AVATARS = [
   {
@@ -34,6 +35,16 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleLogout = () => {
+    clearAuthCookies();
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('nexus_user');
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleDownloadCertificate = () => {
@@ -213,7 +224,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             </div>
 
             {/* Action Buttons */}
-            <div className="flex items-center gap-2.5 pt-1.5">
+            <div className="flex items-center gap-2.5 pt-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={handleOpenModal}
@@ -230,6 +241,16 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               >
                 <span className="material-symbols-outlined text-[15px] text-slate-500">description</span>
                 <span>Download Verification PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-rose-50 border border-rose-200 hover:border-rose-300 hover:bg-rose-100 rounded-md text-rose-700 active:bg-rose-200 focus-visible:ring-2 focus-visible:ring-rose-300 focus-visible:outline-none transition-colors duration-150 cursor-pointer"
+                title="Đăng xuất khỏi tài khoản"
+              >
+                <span className="material-symbols-outlined text-[15px] text-rose-600">logout</span>
+                <span>Sign Out</span>
               </button>
             </div>
           </div>

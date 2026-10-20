@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { DEFAULT_USER_AVATAR, getUserProfile } from '../../api/user';
+import { clearAuthCookies } from '../../api/auth';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -43,6 +44,8 @@ export const CatalogHeader = ({
   user = null,
 }) => {
   const [syncedUser, setSyncedUser] = useState(null);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
 
   const currentUser = user
     ? { ...user, avatar: user.avatar || DEFAULT_USER_AVATAR }
@@ -63,8 +66,15 @@ export const CatalogHeader = ({
       }
     };
 
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsDropdownOpen(false);
+      }
+    };
+
     window.addEventListener('nexus_user_updated', handleUserUpdate);
     window.addEventListener('storage', handleUserUpdate);
+    document.addEventListener('mousedown', handleClickOutside);
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
     if (typeof document !== 'undefined') {
@@ -92,6 +102,7 @@ export const CatalogHeader = ({
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
       window.removeEventListener('storage', handleUserUpdate);
+      document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
 
@@ -108,8 +119,21 @@ export const CatalogHeader = ({
   };
 
   const handleNavigateProfile = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     window.history.pushState({}, '', '/profile');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const handleLogout = (e) => {
+    e?.preventDefault();
+    setIsDropdownOpen(false);
+    clearAuthCookies();
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('nexus_user');
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+    }
+    setSyncedUser(null);
+    window.history.pushState({}, '', '/login');
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
@@ -237,25 +261,77 @@ export const CatalogHeader = ({
 
           {/* User Profile / Authentication State */}
           {currentUser ? (
-            <a
-              href="/profile"
-              onClick={handleNavigateProfile}
-              className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high"
-              title="Account Profile"
-            >
-              <img
-                src={currentUser.avatar || DEFAULT_USER_AVATAR}
-                alt={currentUser.name || 'User'}
-                className="w-7 h-7 rounded-full object-cover border border-slate-200"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = DEFAULT_USER_AVATAR;
-                }}
-              />
-              <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                {currentUser.name}
-              </span>
-            </a>
+            <div className="relative" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsDropdownOpen((prev) => !prev)}
+                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high group"
+                title="Account Menu"
+              >
+                <img
+                  src={currentUser.avatar || DEFAULT_USER_AVATAR}
+                  alt={currentUser.name || 'User'}
+                  className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = DEFAULT_USER_AVATAR;
+                  }}
+                />
+                <span className="text-sm font-semibold text-on-surface hidden md:inline">
+                  {currentUser.name}
+                </span>
+                <span
+                  className={`material-symbols-outlined text-[1.125rem] text-secondary group-hover:text-on-surface transition-transform duration-150 ${
+                    isDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                >
+                  expand_more
+                </span>
+              </button>
+
+              {/* Account Dropdown Menu */}
+              {isDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="px-3.5 py-2 border-b border-slate-100">
+                    <p className="text-xs font-semibold text-slate-800 truncate">{currentUser.name}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{currentUser.email || 'user@nexus.io'}</p>
+                  </div>
+                  <a
+                    href="/profile"
+                    onClick={(e) => {
+                      setIsDropdownOpen(false);
+                      handleNavigateProfile(e);
+                    }}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
+                    <span>My Profile</span>
+                  </a>
+                  <a
+                    href="/seller"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setIsDropdownOpen(false);
+                      window.history.pushState({}, '', '/seller');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
+                    <span>Seller Hub</span>
+                  </a>
+                  <div className="h-px bg-slate-100 my-1"></div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+                  >
+                    <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
+                    <span>Sign Out (Đăng xuất)</span>
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <a
               href="/login"
@@ -272,3 +348,4 @@ export const CatalogHeader = ({
     </header>
   );
 };
+
