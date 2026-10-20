@@ -37,4 +37,15 @@ management:
       probes:
         enabled: true
 
+nexus:
+  services:
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+  internal:
+    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+  outbox:
+    relay-ms: ${COMMERCE_OUTBOX_RELAY_MS:2000}
+    relay-enabled: ${COMMERCE_OUTBOX_RELAY_ENABLED:true}
+
+
 
