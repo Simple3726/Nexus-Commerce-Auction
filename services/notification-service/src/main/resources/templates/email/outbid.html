@@ -1,0 +1,14 @@
+<p>Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Quý khách'}">Quý khách</span>,</p>
+
+<p>Giá thầu của bạn cho phiên đấu giá <b th:text="${auctionTitle != null ? auctionTitle : 'Sản phẩm đấu giá'}">Sản phẩm</b> đã bị vượt qua.</p>
+
+<div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px; margin: 20px 0; border-radius: 4px;">
+    <p style="margin: 0; color: #991b1b; font-size: 14px;">Mức giá thầu cao nhất hiện tại:</p>
+    <p class="price" style="margin: 4px 0 0 0;"><span th:text="${#numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT')}">1,000,000</span> VND</p>
+</div>
+
+<p>Đừng bỏ lỡ cơ hội sở hữu sản phẩm! Hãy đặt mức giá mới ngay để tiếp tục dẫn đầu phiên đấu giá.</p>
+
+<p style="text-align: center;">
+    <a th:href="${auctionLink != null ? auctionLink : 'http://localhost:5173/auctions/' + auctionId}" class="button">Đặt Giá Lại Ngay</a>
+</p>
