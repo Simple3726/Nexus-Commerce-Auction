@@ -87,4 +87,44 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText('Nộp hồ sơ ứng tuyển')).toBeInTheDocument()
     expect(screen.getByText('Xác nhận nộp hồ sơ')).toBeInTheDocument()
   })
+
+  it('renders tailored Job description and pure NEXUS warning banner for Real Estate Consultant job', () => {
+    render(<ProductDetailPage productId="prod_job_02" />)
+
+    // Job title & Company
+    expect(
+      screen.getAllByText(/Chuyên Viên Tư Vấn Bất Động Sản Cao Cấp/i).length
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('NEXUS REAL ESTATE CORP').length
+    ).toBeGreaterThanOrEqual(1)
+
+    // Salary range
+    expect(
+      screen.getByText('15.000.000 đ - 50.000.000 đ/tháng')
+    ).toBeInTheDocument()
+
+    // Real estate consultant specific JD (Not Frontend!)
+    expect(
+      screen.getByText(/Tìm kiếm, mở rộng và khai thác mạng lưới khách hàng tiềm năng/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tư vấn chuyên sâu về thị trường bất động sản/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Kỹ năng giao tiếp, đàm phán và thuyết phục tốt/i)
+    ).toBeInTheDocument()
+
+    // Frontend keywords should NOT be in this job
+    expect(screen.queryByText(/React, TypeScript, Next\.js/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Macbook Pro M3 Max/i)).not.toBeInTheDocument()
+
+    // Warning banner should say NEXUS only (no Chợ Tốt)
+    expect(
+      screen.getByText('Cảnh báo an toàn tìm việc từ NEXUS')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Cảnh báo an toàn tìm việc từ NEXUS & Chợ Tốt/i)
+    ).not.toBeInTheDocument()
+  })
 })

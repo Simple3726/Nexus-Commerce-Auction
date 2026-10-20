@@ -35,7 +35,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
           </div>
           <div>
             <h2 className="text-sm font-bold text-[#222222]">
-              Thông Tin Bất Động Sản (Chuẩn Nhà Tốt / Chợ Tốt)
+              Thông Tin Chi Tiết Bất Động Sản
             </h2>
             <p className="text-[11px] text-[#777777]">
               Cung cấp các thông số kỹ thuật để người mua dễ dàng tra cứu và định giá

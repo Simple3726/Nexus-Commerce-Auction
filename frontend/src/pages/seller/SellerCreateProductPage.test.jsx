@@ -80,7 +80,7 @@ describe('SellerCreateProductPage', () => {
 
     // Expect Real Estate specs card to appear
     expect(
-      screen.getByText('Thông Tin Bất Động Sản (Chuẩn Nhà Tốt / Chợ Tốt)')
+      screen.getByText('Thông Tin Chi Tiết Bất Động Sản')
     ).toBeInTheDocument()
     expect(screen.getByText('Chuyên mục BĐS')).toBeInTheDocument()
     expect(screen.getByText(/Diện tích \(m²\)/i)).toBeInTheDocument()
@@ -102,7 +102,7 @@ describe('SellerCreateProductPage', () => {
 
     // Expect Job specs card to appear
     expect(
-      screen.getByText('Thông Tin Tuyển Dụng (Chuẩn Việc Làm Tốt / Chợ Tốt)')
+      screen.getByText('Thông Tin Tuyển Dụng & Đãi Ngộ')
     ).toBeInTheDocument()
     expect(screen.getByText('Chuyên mục Việc làm')).toBeInTheDocument()
     expect(screen.getByText(/Mức lương \/ Thu nhập dự kiến/i)).toBeInTheDocument()

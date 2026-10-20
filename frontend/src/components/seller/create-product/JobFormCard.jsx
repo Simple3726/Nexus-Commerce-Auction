@@ -37,7 +37,7 @@ export default function JobFormCard({ formData, onChange }) {
           </div>
           <div>
             <h2 className="text-sm font-bold text-[#222222]">
-              Thông Tin Tuyển Dụng (Chuẩn Việc Làm Tốt / Chợ Tốt)
+              Thông Tin Tuyển Dụng &amp; Đãi Ngộ
             </h2>
             <p className="text-[11px] text-[#777777]">
               Cung cấp mức lương, yêu cầu kinh nghiệm và chế độ đãi ngộ để thu hút ứng viên

@@ -109,6 +109,31 @@ export const JobDetailView = ({ product }) => {
     setChatMessage('');
   };
 
+  const responsibilities = jobDetails.responsibilities || [
+    'Phát triển và tối ưu hóa các ứng dụng Web Frontend hiện đại sử dụng React, TypeScript, Next.js và Tailwind CSS.',
+    'Tham gia thiết kế kiến trúc UI/UX nhất quán, tối ưu tốc độ tải trang (Core Web Vitals) và trải nghiệm người dùng trên mọi thiết bị di động.',
+    'Tích hợp các API RESTful / GraphQL, kết nối hệ thống đấu giá trực tiếp (Real-time WebSockets auction) với độ trễ thấp.',
+    'Phối hợp chặt chẽ với đội ngũ Backend, Product Owner và UI/UX Designer để đưa tính năng ra thị trường đúng tiến độ sprint.',
+    'Review mã nguồn (Code Review), viết Unit Test và duy trì chuẩn chất lượng phần mềm cao nhất.',
+  ];
+
+  const requirements = jobDetails.requirements || [
+    'Tối thiểu 3 năm kinh nghiệm thực chiến với React.js, Next.js, JavaScript ES6+ và TypeScript.',
+    'Nắm vững State Management (Redux Toolkit, Zustand hoặc React Query).',
+    'Thành thạo cắt layout Responsive HTML5, CSS3, Tailwind CSS và tối ưu hiệu năng render component.',
+    'Có kinh nghiệm làm việc với WebSocket / Socket.io hoặc hệ thống xử lý thời gian thực là một lợi thế lớn.',
+    'Tư duy logic tốt, khả năng tự học công nghệ mới nhanh và kỹ năng làm việc nhóm (Agile/Scrum).',
+  ];
+
+  const benefits = jobDetails.benefits || [
+    { label: 'Lương thưởng cạnh tranh: 25 - 40 triệu + Thưởng KPI', icon: 'payments' },
+    { label: 'Tháng lương 13 + Thưởng hiệu quả kinh doanh cuối năm', icon: 'savings' },
+    { label: 'Cấp Macbook Pro M3 Max / Màn hình 4K cho nhân viên', icon: 'laptop_mac' },
+    { label: 'Đóng full 100% BHXH theo lương thực nhận + Bảo hiểm PVI', icon: 'health_and_safety' },
+    { label: 'Du lịch công ty hàng năm (Resort 5 sao trong/ngoài nước)', icon: 'flight' },
+    { label: 'Trà, cà phê, snack miễn phí tại văn phòng Landmark/Bitexco', icon: 'coffee' },
+  ];
+
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-[#222222] antialiased flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       <CatalogHeader />
@@ -209,7 +234,7 @@ export const JobDetailView = ({ product }) => {
                 </div>
               </div>
 
-              {/* 2. Highlighted Salary Banner (Chợ Tốt / Việc Làm Tốt signature) */}
+              {/* 2. Highlighted Salary Banner */}
               <div className="bg-gradient-to-r from-orange-500 to-amber-500 rounded-xl p-4 sm:p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="text-xs uppercase tracking-wider font-semibold text-orange-100 flex items-center gap-1.5">
@@ -231,7 +256,7 @@ export const JobDetailView = ({ product }) => {
                 </div>
               </div>
 
-              {/* 3. Three Summary Pills (Chợ Tốt signature icons & labels) */}
+              {/* 3. Three Summary Pills */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 {/* Pill 1: Pay Period */}
                 <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]">
@@ -294,7 +319,7 @@ export const JobDetailView = ({ product }) => {
               </div>
             </div>
 
-            {/* 4. Action Buttons Bar (Prominent Chợ Tốt CTA) */}
+            {/* 4. Action Buttons Bar */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-center gap-3">
               {/* Primary Apply Button */}
               <button
@@ -363,27 +388,15 @@ export const JobDetailView = ({ product }) => {
                   <Icon name="assignment" className="size-5 text-[#E46E2E]" />
                   <span>Mô tả công việc</span>
                 </h2>
+                {product?.long_description && (
+                  <p className="text-xs sm:text-sm text-[#555555] leading-relaxed italic bg-stone-50 p-3 rounded-xl border border-[#E5E2DA]/60">
+                    {product.long_description}
+                  </p>
+                )}
                 <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-[#444444] leading-relaxed">
-                  <li>
-                    Phát triển và tối ưu hóa các ứng dụng Web Frontend hiện đại sử dụng
-                    <strong> React, TypeScript, Next.js và Tailwind CSS</strong>.
-                  </li>
-                  <li>
-                    Tham gia thiết kế kiến trúc UI/UX nhất quán, tối ưu tốc độ tải trang
-                    (Core Web Vitals) và trải nghiệm người dùng trên mọi thiết bị di động.
-                  </li>
-                  <li>
-                    Tích hợp các API RESTful / GraphQL, kết nối hệ thống đấu giá trực tiếp
-                    (Real-time WebSockets auction) với độ trễ thấp.
-                  </li>
-                  <li>
-                    Phối hợp chặt chẽ với đội ngũ Backend, Product Owner và UI/UX Designer
-                    để đưa tính năng ra thị trường đúng tiến độ sprint.
-                  </li>
-                  <li>
-                    Review mã nguồn (Code Review), viết Unit Test và duy trì chuẩn chất
-                    lượng phần mềm cao nhất.
-                  </li>
+                  {responsibilities.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
                 </ul>
               </div>
 
@@ -394,25 +407,9 @@ export const JobDetailView = ({ product }) => {
                   <span>Yêu cầu ứng viên</span>
                 </h2>
                 <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-[#444444] leading-relaxed">
-                  <li>
-                    Tối thiểu <strong>3 năm kinh nghiệm</strong> thực chiến với React.js,
-                    Next.js, JavaScript ES6+ và TypeScript.
-                  </li>
-                  <li>
-                    Nắm vững State Management (Redux Toolkit, Zustand hoặc React Query).
-                  </li>
-                  <li>
-                    Thành thạo cắt layout Responsive HTML5, CSS3, Tailwind CSS và tối ưu
-                    hiệu năng render component.
-                  </li>
-                  <li>
-                    Có kinh nghiệm làm việc với WebSocket / Socket.io hoặc hệ thống xử lý
-                    thời gian thực là một lợi thế lớn.
-                  </li>
-                  <li>
-                    Tư duy logic tốt, khả năng tự học công nghệ mới nhanh và kỹ năng làm
-                    việc nhóm (Agile/Scrum).
-                  </li>
+                  {requirements.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
                 </ul>
               </div>
 
@@ -423,19 +420,12 @@ export const JobDetailView = ({ product }) => {
                   <span>Quyền lợi &amp; Chế độ đãi ngộ</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#333333]">
-                  {[
-                    { label: 'Lương thưởng cạnh tranh: 25 - 40 triệu + Thưởng KPI', icon: 'payments' },
-                    { label: 'Tháng lương 13 + Thưởng hiệu quả kinh doanh cuối năm', icon: 'savings' },
-                    { label: 'Cấp Macbook Pro M3 Max / Màn hình 4K cho nhân viên', icon: 'laptop_mac' },
-                    { label: 'Đóng full 100% BHXH theo lương thực nhận + Bảo hiểm PVI', icon: 'health_and_safety' },
-                    { label: 'Du lịch công ty hàng năm (Resort 5 sao trong/ngoài nước)', icon: 'flight' },
-                    { label: 'Trà, cà phê, snack miễn phí tại văn phòng Landmark/Bitexco', icon: 'coffee' },
-                  ].map((perk, i) => (
+                  {benefits.map((perk, i) => (
                     <div
                       key={i}
                       className="flex items-center gap-2.5 p-3 rounded-xl bg-stone-50 border border-[#E5E2DA]/70 font-medium"
                     >
-                      <Icon name={perk.icon} className="size-4 text-[#E46E2E] shrink-0" />
+                      <Icon name={perk.icon || 'star'} className="size-4 text-[#E46E2E] shrink-0" />
                       <span>{perk.label}</span>
                     </div>
                   ))}
@@ -456,18 +446,18 @@ export const JobDetailView = ({ product }) => {
                     <strong>Địa điểm làm việc:</strong> {jobDetails.work_address}
                   </div>
                   <div className="text-xs text-[#777777] italic pt-1">
-                    (Văn phòng hạng A, môi trường làm việc trẻ trung, năng động, view toàn thành phố)
+                    (Văn phòng hạng A, môi trường làm việc chuyên nghiệp, năng động, view toàn thành phố)
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Anti-scam Safety Warning Banner (Chợ Tốt Việc Làm Tốt) */}
+            {/* Anti-scam Safety Warning Banner */}
             <div className="bg-rose-50/70 rounded-2xl border border-rose-200 p-5 flex items-start gap-3.5 text-xs text-rose-950">
               <Icon name="warning" className="size-5 text-rose-600 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="font-bold text-rose-900">
-                  Cảnh báo an toàn tìm việc từ NEXUS &amp; Chợ Tốt
+                  Cảnh báo an toàn tìm việc từ NEXUS
                 </div>
                 <p className="leading-relaxed text-rose-800">
                   Người tìm việc tuyệt đối <strong>KHÔNG ĐÓNG BẤT KỲ KHOẢN TIỀN NÀO</strong>{' '}
