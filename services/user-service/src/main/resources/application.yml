@@ -45,7 +45,7 @@ server:
 
 nexus:
   jwt:
-    access-token-ttl-seconds: 3600
+    access-token-ttl-seconds: 1800 # 30 phút (1800s)
   oauth2:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
