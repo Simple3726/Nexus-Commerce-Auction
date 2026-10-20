@@ -6,14 +6,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "bids", uniqueConstraints = @UniqueConstraint(columnNames = {"auction_id", "idempotency_key"}))
+@Table(name = "bids", uniqueConstraints = @UniqueConstraint(columnNames = {"auction_id", "bidder_id", "idempotency_key"}))
 public class BidEntity {
     @Id private UUID id;
     @Column(name = "auction_id", nullable = false) private UUID auctionId;
     @Column(name = "bidder_id", nullable = false) private UUID bidderId;
-    @Column(nullable = false) private BigDecimal amount;
+    @Column(name = "bid_amount", nullable = false) private BigDecimal amount;
     @Column(name = "idempotency_key", nullable = false) private String idempotencyKey;
-    @Column(name = "placed_at", nullable = false) private Instant placedAt;
+    @Column(name = "bid_time", nullable = false) private Instant placedAt;
 
     protected BidEntity() {}
 

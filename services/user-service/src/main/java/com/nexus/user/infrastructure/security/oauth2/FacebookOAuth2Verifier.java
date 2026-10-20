@@ -25,6 +25,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class FacebookOAuth2Verifier implements OAuth2UserVerifier {
 
+    public static final String FB_PLACEHOLDER_DOMAIN = "@facebook.placeholder";
+
     private static final String FB_GRAPH_ME_URL =
             "https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.type(large)&access_token={token}";
 
@@ -65,10 +67,17 @@ public class FacebookOAuth2Verifier implements OAuth2UserVerifier {
                 throw new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN);
             }
 
-            // Facebook có thể không trả về email nếu tài khoản tạo bằng SĐT hoặc người dùng bỏ chọn quyền email
+            // Facebook có thể không trả về email nếu tài khoản tạo bằng SĐT hoặc người dùng không cấp quyền email.
+            // Thay vì reject hard, tạo placeholder email để user vẫn có thể đăng nhập.
+            // emailVerified = false -> Frontend sẽ hướng dẫn user cập nhật email để hoàn tất hồ sơ.
+            boolean emailVerified;
             if (email == null || email.isBlank()) {
-                log.warn("Facebook account {} has no email or email permission was declined", sub);
-                throw new BusinessException(UserErrorCode.USR_OAUTH2_EMAIL_NOT_VERIFIED);
+                log.warn("Facebook account {} has no email. Generating placeholder email for login.", sub);
+                email = sub + FB_PLACEHOLDER_DOMAIN;
+                emailVerified = false;
+            } else {
+                email = email.toLowerCase().trim();
+                emailVerified = true;
             }
 
             // Lấy avatar an toàn từ picture.data.url
@@ -82,10 +91,10 @@ public class FacebookOAuth2Verifier implements OAuth2UserVerifier {
             return new OAuth2UserInfo(
                     AuthProvider.FACEBOOK,
                     sub,
-                    email.toLowerCase().trim(),
-                    name != null ? name.trim() : email.split("@")[0],
+                    email,
+                    name != null ? name.trim() : "Facebook User",
                     pictureUrl,
-                    true
+                    emailVerified
             );
 
         } catch (HttpStatusCodeException ex) {

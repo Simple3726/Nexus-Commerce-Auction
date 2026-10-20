@@ -86,9 +86,9 @@ class FacebookOAuth2VerifierTest {
     }
 
     @Test
-    @DisplayName("Facebook Graph API không có email (hoặc email null) -> Ném USR_OAUTH2_EMAIL_NOT_VERIFIED")
+    @DisplayName("Facebook Graph API không có email -> Tạo placeholder email và emailVerified=false")
     @SuppressWarnings("unchecked")
-    void verify_MissingEmail_ThrowsException() {
+    void verify_MissingEmail_ReturnsPlaceholderEmail() {
         Map<String, Object> body = new HashMap<>();
         body.put("id", "facebook-id-1660038452178129");
         body.put("name", "Nguyen Van A");
@@ -98,8 +98,14 @@ class FacebookOAuth2VerifierTest {
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), isNull(), any(ParameterizedTypeReference.class), eq("no-email-token")))
                 .thenReturn(response);
 
-        BusinessException ex = assertThrows(BusinessException.class, () -> verifier.verify("no-email-token"));
-        assertEquals(UserErrorCode.USR_OAUTH2_EMAIL_NOT_VERIFIED, ex.getErrorCode());
+        OAuth2UserInfo info = verifier.verify("no-email-token");
+
+        assertNotNull(info);
+        assertEquals(AuthProvider.FACEBOOK, info.provider());
+        assertEquals("facebook-id-1660038452178129", info.providerUserId());
+        assertEquals("facebook-id-1660038452178129" + FacebookOAuth2Verifier.FB_PLACEHOLDER_DOMAIN, info.email());
+        assertEquals("Nguyen Van A", info.name());
+        assertFalse(info.emailVerified());
     }
 
     @Test

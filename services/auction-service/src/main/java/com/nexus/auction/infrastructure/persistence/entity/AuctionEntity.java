@@ -18,12 +18,12 @@ public class AuctionEntity {
     @Column(name = "highest_bidder_id") private UUID highestBidderId;
     @Column(name = "start_time", nullable = false) private Instant startTime;
     @Column(name = "end_time", nullable = false) private Instant endTime;
-    @Version private long version;
+    @Version private int version;
 
     protected AuctionEntity() {}
 
     public AuctionEntity(UUID id, UUID sellerId, AuctionStatus status, BigDecimal startingPrice, BigDecimal bidIncrement,
-                         BigDecimal currentPrice, UUID highestBidderId, Instant startTime, Instant endTime, long version) {
+                         BigDecimal currentPrice, UUID highestBidderId, Instant startTime, Instant endTime, int version) {
         this.id = id; this.sellerId = sellerId; this.status = status; this.startingPrice = startingPrice;
         this.bidIncrement = bidIncrement; this.currentPrice = currentPrice; this.highestBidderId = highestBidderId;
         this.startTime = startTime; this.endTime = endTime; this.version = version;
@@ -38,5 +38,5 @@ public class AuctionEntity {
     public UUID getHighestBidderId() { return highestBidderId; }
     public Instant getStartTime() { return startTime; }
     public Instant getEndTime() { return endTime; }
-    public long getVersion() { return version; }
+    public int getVersion() { return version; }
 }

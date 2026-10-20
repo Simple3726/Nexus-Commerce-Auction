@@ -68,73 +68,44 @@ CREATE SCHEMA IF NOT EXISTS notification_svc;
 
 ---
 
-## 📁 4. Hướng dẫn thiết lập `.env` cho từng thành viên
+## 📁 4. Hướng dẫn thiết lập `.env` cho toàn bộ dự án
 
-Mỗi microservice hỗ trợ đọc biến môi trường từ file `.env` đặt ngay tại thư mục gốc của service đó (nhờ cấu hình `spring.config.import: optional:file:.env[.properties]`).
+Dự án sử dụng mô hình **1 Database chung, phân tách qua Isolated Schemas** và cấu hình kế thừa thông minh: **Cả team chỉ cần tạo đúng 1 file `.env` duy nhất tại thư mục gốc của project**.
 
-Mỗi dev phụ trách service nào thì tạo file `.env` trong thư mục `services/<tên-service>/.env`:
+Bạn chỉ cần tạo file `.env` ngay tại thư mục gốc repository (`nexus-ecommerce-auction/.env`) từ file template mẫu `.env.example`:
 
-### 🔹 4.1. User Service (`services/user-service/.env`)
 ```properties
+# ==============================================================================
+# CẤU HÌNH DATABASE CHUNG (SUPABASE SESSION POOLER)
+# ==============================================================================
 DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-USER_DB_USER=postgres.zxxapddrmwygyqthokzy
-USER_DB_PASSWORD=your_password_here
-USER_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=user_svc
-USER_FLYWAY_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=user_svc
+DB_PORT=5432
+DB_NAME=postgres
+DB_USER=postgres.zxxapddrmwygyqthokzy
+DB_PASSWORD=your_password_here
+DB_SSLMODE=require
 ```
 
-### 🔹 4.2. Catalog Service (`services/catalog-service/.env`)
-```properties
-DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-CATALOG_DB_USER=postgres.zxxapddrmwygyqthokzy
-CATALOG_DB_PASSWORD=your_password_here
-CATALOG_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=catalog_svc
-```
-
-### 🔹 4.3. Auction Service (`services/auction-service/.env`)
-```properties
-DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-AUCTION_DB_USER=postgres.zxxapddrmwygyqthokzy
-AUCTION_DB_PASSWORD=your_password_here
-AUCTION_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=auction_svc
-```
-
-### 🔹 4.4. Commerce Service (`services/commerce-service/.env`)
-```properties
-DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-COMMERCE_DB_USER=postgres.zxxapddrmwygyqthokzy
-COMMERCE_DB_PASSWORD=your_password_here
-COMMERCE_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=commerce_svc
-```
-
-### 🔹 4.5. Fulfillment Service (`services/fulfillment-service/.env`)
-```properties
-DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-FULFILLMENT_DB_USER=postgres.zxxapddrmwygyqthokzy
-FULFILLMENT_DB_PASSWORD=your_password_here
-FULFILLMENT_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=fulfillment_svc
-```
-
-### 🔹 4.6. Notification Service (`services/notification-service/.env`)
-```properties
-DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
-NOTIFICATION_DB_USER=postgres.zxxapddrmwygyqthokzy
-NOTIFICATION_DB_PASSWORD=your_password_here
-NOTIFICATION_DB_URL=jdbc:postgresql://aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require&currentSchema=notification_svc
-```
+> [!TIP]
+> **Hệ thống tự động phân tách Schema như thế nào?**  
+> Bạn **không cần** tạo 6 file `.env` riêng hay đổi tiền tố biến cho từng service! Mỗi microservice trong thư mục `services/` đã được cấu hình tự động kế thừa `DB_HOST`, `DB_USER`, `DB_PASSWORD` và tự động gắn đúng schema của chính nó:
+> - `user-service` $\rightarrow$ tự kết nối `currentSchema=user_svc`
+> - `catalog-service` $\rightarrow$ tự kết nối `currentSchema=catalog_svc`
+> - `auction-service` $\rightarrow$ tự kết nối `currentSchema=auction_svc`
+> - `commerce-service` $\rightarrow$ tự kết nối `currentSchema=commerce_svc`
+> - `fulfillment-service` $\rightarrow$ tự kết nối `currentSchema=fulfillment_svc`
+> - `notification-service` $\rightarrow$ tự kết nối `currentSchema=notification_svc`
 
 ---
 
 ## 💻 5. Cấu hình Chạy trên IntelliJ IDEA
 
-Để Spring Boot tìm thấy file `.env`:
+Tất cả các service đã được cấu hình tự động nhận diện file `.env` từ thư mục gốc repository:
 
-1. Mở cửa sổ **Run/Debug Configurations** trong IntelliJ IDEA.
-2. Chọn Application bạn muốn chạy (ví dụ `UserServiceApplication` hoặc `CatalogServiceApplication`).
-3. Kiểm tra mục **Working directory**:
-   - Nếu để `$MODULE_WORKING_DIR$` hoặc đường dẫn đến thư mục service (ví dụ `.../services/user-service`), Spring Boot sẽ tự động nạp file `.env` trong thư mục đó.
-   - Hoặc bạn có thể dùng plugin **EnvFile** trên IntelliJ IDEA để trỏ trực tiếp đến file `.env`.
-4. Bấm **Run** hoặc **Debug**.
+1. Mở cửa sổ **Run/Debug Configurations** trong IntelliJ IDEA (hoặc mở trực tiếp file `...Application.java`).
+2. Chọn Service bạn muốn chạy (ví dụ `UserServiceApplication`, `CatalogServiceApplication`, `AuctionServiceApplication`,...).
+3. Bấm nút **Run** ▶️ hoặc **Debug** 🪲.
+4. Ứng dụng sẽ tự động nạp file `.env` chung, kết nối vào đúng Schema và chạy Flyway migration. Không cần cài thêm plugin hay cấu hình thêm tham số nào!
 
 ---
 
