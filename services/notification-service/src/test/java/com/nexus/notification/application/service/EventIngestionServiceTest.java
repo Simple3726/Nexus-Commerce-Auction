@@ -255,4 +255,41 @@ class EventIngestionServiceTest {
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Password Reset Code"), eq("<p>OTP: 654321</p>"));
         verify(channelRepository).recordAttempt(any());
     }
+
+    @Test
+    void ingest_passwordChanged_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.password-changed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("en")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("password-changed"), any(), any())).thenReturn("<p>Security Alert</p>");
+        when(templateRendererPort.renderSubject(eq("password-changed"), any(), any())).thenReturn("Nexus Security Alert: Password Changed");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Security Alert: Password Changed"), eq("<p>Security Alert</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
 }

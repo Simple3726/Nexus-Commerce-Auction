@@ -128,10 +128,57 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.registered.v1" -> handleUserRegistered(request, payload);
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
+            case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
             case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
         }
+    }
+
+    private void handlePasswordChanged(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        if (email != null) {
+            UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                    UserContact.builder()
+                            .userId(userId)
+                            .email(email)
+                            .emailStatus("VALID")
+                            .locale("en")
+                            .build()
+            );
+            contact.setEmail(email);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        }
+
+        Notification changedNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PASSWORD_CHANGED)
+                .title("Nexus Security Alert: Password Changed")
+                .content("The password for your Nexus account has been updated successfully. If you did not make this change, please contact support or reset your password immediately.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory security alert
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(changedNotif);
+
+        // Mandatory notifications are always pushed via WebSocket
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "password-changed", Map.of());
     }
 
     private void handleBidPlaced(InternalEventRequest request, Map<String, Object> payload) {

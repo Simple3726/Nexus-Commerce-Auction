@@ -74,6 +74,6 @@ class ThymeleafTemplateRendererTest {
         when(templateRepository.findSubject("OUTBID", "EMAIL", "vi")).thenReturn(Optional.empty());
 
         String subject = renderer.renderSubject("outbid", Map.of(), Locale.forLanguageTag("vi"));
-        assertTrue(subject.contains("Bạn đã bị trả giá cao hơn"));
+        assertTrue(subject.contains("You have been outbid"));
     }
 }
