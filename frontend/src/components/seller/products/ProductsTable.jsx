@@ -1,0 +1,387 @@
+import { useState } from 'react'
+import Icon from '../../common/Icon'
+import { formatVND } from '../../../utils/currency'
+import { navigate } from '../../../utils/navigation'
+
+export function ProductsTable({
+  products,
+  selectedIds,
+  onToggleSelect,
+  onSelectAll,
+  onToggleStatus,
+  onDeleteProduct,
+  onBulkDelete,
+  onBulkUpdateStatus,
+  onClearFilters,
+}) {
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 8
+
+  const totalPages = Math.ceil(products.length / itemsPerPage) || 1
+  const paginatedProducts = products.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
+
+  const isAllSelected =
+    paginatedProducts.length > 0 &&
+    paginatedProducts.every((p) => selectedIds.includes(p.id))
+
+  const handleSelectAllOnPage = () => {
+    if (isAllSelected) {
+      onSelectAll(
+        selectedIds.filter((id) => !paginatedProducts.some((p) => p.id === id))
+      )
+    } else {
+      const merged = Array.from(
+        new Set([...selectedIds, ...paginatedProducts.map((p) => p.id)])
+      )
+      onSelectAll(merged)
+    }
+  }
+
+  // Stock status styling
+  const getStockBadge = (stock, threshold) => {
+    if (stock === 0) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+          Hết hàng (0)
+        </span>
+      )
+    }
+    if (stock <= threshold) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          Sắp hết ({stock})
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        Còn {stock} món
+      </span>
+    )
+  }
+
+  return (
+    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden flex flex-col">
+      {/* Bulk Selection Action Floating Bar */}
+      {selectedIds.length > 0 && (
+        <div className="bg-[#222222] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[#E46E2E]">
+              {selectedIds.length}
+            </span>
+            <span>sản phẩm đã được chọn</span>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => onBulkUpdateStatus(selectedIds, 'ACTIVE')}
+              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition cursor-pointer"
+            >
+              Chuyển thành Đang bán
+            </button>
+            <button
+              type="button"
+              onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
+              className="px-3 py-1 bg-[#444444] hover:bg-[#555555] text-white rounded-lg font-medium transition cursor-pointer"
+            >
+              Lưu thành Bản nháp
+            </button>
+            <button
+              type="button"
+              onClick={() => onBulkDelete(selectedIds)}
+              className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition cursor-pointer"
+            >
+              Xóa ({selectedIds.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectAll([])}
+              className="px-2 py-1 text-neutral-400 hover:text-white underline cursor-pointer"
+            >
+              Bỏ chọn
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+              <th className="py-3.5 px-4 w-10 text-center">
+                <input
+                  type="checkbox"
+                  aria-label="Chọn tất cả sản phẩm trong trang"
+                  checked={isAllSelected}
+                  onChange={handleSelectAllOnPage}
+                  className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
+                />
+              </th>
+              <th className="py-3.5 px-3 min-w-[280px]">Sản phẩm</th>
+              <th className="py-3.5 px-3">Hình thức</th>
+              <th className="py-3.5 px-3">Giá bán / Giá thầu</th>
+              <th className="py-3.5 px-3">Tồn kho</th>
+              <th className="py-3.5 px-3">Trạng thái</th>
+              <th className="py-3.5 px-4 text-right">Thao tác</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-[#EFECE6]">
+            {paginatedProducts.length === 0 ? (
+              <tr>
+                <td colSpan="7" className="py-14 px-4 text-center">
+                  <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                    <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-[#888888] mb-3">
+                      <Icon name="inventory_2" className="size-6" />
+                    </div>
+                    <h3 className="text-base font-bold text-[#222222]">
+                      Không tìm thấy sản phẩm nào
+                    </h3>
+                    <p className="text-xs text-[#777777] mt-1 mb-4">
+                      Thử điều chỉnh từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ danh mục sản phẩm.
+                    </p>
+                    {onClearFilters && (
+                      <button
+                        type="button"
+                        onClick={onClearFilters}
+                        className="px-4 py-2 text-xs font-semibold bg-[#222222] hover:bg-[#333333] text-white rounded-lg transition cursor-pointer"
+                      >
+                        Xóa tất cả bộ lọc
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              paginatedProducts.map((product) => {
+                const isSelected = selectedIds.includes(product.id)
+                return (
+                  <tr
+                    key={product.id}
+                    className={`transition-colors hover:bg-[#FAF9F5]/70 ${
+                      isSelected ? 'bg-orange-50/40' : ''
+                    }`}
+                  >
+                    {/* Checkbox */}
+                    <td className="py-3.5 px-4 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn sản phẩm ${product.name}`}
+                        checked={isSelected}
+                        onChange={() => onToggleSelect(product.id)}
+                        className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
+                      />
+                    </td>
+
+                    {/* Product Info */}
+                    <td className="py-3.5 px-3">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={product.thumbnail}
+                          alt={product.name}
+                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
+                        />
+                        <div className="flex flex-col min-w-0">
+                          <span
+                            onClick={() => navigate(`/products/${product.id}`)}
+                            className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
+                            title={product.name}
+                          >
+                            {product.name}
+                          </span>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#737373]">
+                            <span className="font-mono bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
+                              {product.sku}
+                            </span>
+                            <span>•</span>
+                            <span>{product.category}</span>
+                            <span>•</span>
+                            <span className="font-medium text-[#444444]">
+                              {product.condition}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Type Badge */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {product.isAuctionEnabled ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-orange-100 text-[#C85A1B] border border-orange-200">
+                          <Icon name="gavel" className="size-3.5" />
+                          Đấu giá Live
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#F0EDE6] text-[#444444]">
+                          <Icon name="storefront" className="size-3.5" />
+                          Giá cố định
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Price / Bidding */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {product.isAuctionEnabled ? (
+                        <div className="flex flex-col">
+                          <span className="font-bold text-[#E46E2E]">
+                            {formatVND(product.currentBid || product.displayPrice)}
+                          </span>
+                          <span className="text-[11px] text-[#888888]">
+                            Khởi điểm: {formatVND(product.displayPrice)} ({product.bidCount || 0} lượt trả)
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col">
+                          <span className="font-bold text-[#1A1A1A]">
+                            {formatVND(product.displayPrice)}
+                          </span>
+                          {product.compareAtPrice && (
+                            <span className="text-[11px] text-[#999999] line-through">
+                              {formatVND(product.compareAtPrice)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Stock status */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {getStockBadge(product.stock, product.lowStockThreshold)}
+                    </td>
+
+                    {/* Status Pill */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {product.status === 'ACTIVE' ? (
+                        <button
+                          type="button"
+                          onClick={() => onToggleStatus(product.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+                          title="Click để chuyển thành Bản nháp"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                          Đang bán
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onToggleStatus(product.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 transition cursor-pointer"
+                          title="Click để kích hoạt Đang bán"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                          Bản nháp
+                        </button>
+                      )}
+                    </td>
+
+                    {/* Action buttons */}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        {/* View in Storefront */}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/products/${product.id}`)}
+                          className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
+                          title="Xem trên sàn Nexus"
+                        >
+                          <Icon name="visibility" className="size-4" />
+                        </button>
+
+                        {/* Edit Product */}
+                        <button
+                          type="button"
+                          onClick={() => navigate('/seller/product/create')}
+                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          title="Chỉnh sửa sản phẩm"
+                        >
+                          <Icon name="edit" className="size-4" />
+                        </button>
+
+                        {/* Delete Product */}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteProduct(product)}
+                          className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                          title="Xóa sản phẩm"
+                        >
+                          <Icon name="delete" className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination Bar */}
+      {products.length > 0 && (
+        <div className="px-5 py-3.5 border-t border-[#E5E2DA] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
+          <span>
+            Hiển thị{' '}
+            <span className="font-semibold text-[#222222]">
+              {Math.min((currentPage - 1) * itemsPerPage + 1, products.length)}
+            </span>{' '}
+            -{' '}
+            <span className="font-semibold text-[#222222]">
+              {Math.min(currentPage * itemsPerPage, products.length)}
+            </span>{' '}
+            trên tổng số{' '}
+            <span className="font-semibold text-[#222222]">
+              {products.length}
+            </span>{' '}
+            sản phẩm
+          </span>
+
+          <div className="flex items-center gap-1 self-center sm:self-auto">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+            >
+              Trước
+            </button>
+
+            {Array.from({ length: totalPages }).map((_, i) => {
+              const pageNum = i + 1
+              return (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`w-8 h-8 rounded-lg font-semibold transition cursor-pointer ${
+                    currentPage === pageNum
+                      ? 'bg-[#E46E2E] text-white shadow-xs'
+                      : 'border border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#444444]'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              )
+            })}
+
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+            >
+              Sau
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
