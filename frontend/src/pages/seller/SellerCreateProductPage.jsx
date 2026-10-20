@@ -7,6 +7,8 @@ import PricingCard from '../../components/seller/create-product/PricingCard'
 import ProductStatusCard from '../../components/seller/create-product/ProductStatusCard'
 import OrganizationCard from '../../components/seller/create-product/OrganizationCard'
 import ProductMediaCard from '../../components/seller/create-product/ProductMediaCard'
+import RealEstateFormCard from '../../components/seller/create-product/RealEstateFormCard'
+import JobFormCard from '../../components/seller/create-product/JobFormCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
 import { saveSellerProduct } from '../../api/seller/products.mock'
@@ -121,11 +123,18 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
 
+    let categoryName = 'Audio & Acoustics'
+    if (formData.category_id === 'cat_real_estate') {
+      categoryName = 'Bất động sản & Nhà đất'
+    } else if (formData.category_id === 'cat_jobs') {
+      categoryName = 'Việc làm & Tuyển dụng'
+    }
+
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
       sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
-      category: 'Audio & Acoustics',
+      category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
@@ -139,6 +148,8 @@ function SellerCreateProductPage() {
       salesCount: 0,
       createdAt: new Date().toISOString(),
       rating: 5.0,
+      property_details: formData.property_details || null,
+      job_details: formData.job_details || null,
     }
 
     saveSellerProduct(newProduct)
@@ -159,11 +170,18 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
 
+    let categoryName = 'Audio & Acoustics'
+    if (formData.category_id === 'cat_real_estate') {
+      categoryName = 'Bất động sản & Nhà đất'
+    } else if (formData.category_id === 'cat_jobs') {
+      categoryName = 'Việc làm & Tuyển dụng'
+    }
+
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
       sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
-      category: 'Audio & Acoustics',
+      category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
@@ -177,6 +195,8 @@ function SellerCreateProductPage() {
       salesCount: 0,
       createdAt: new Date().toISOString(),
       rating: 5.0,
+      property_details: formData.property_details || null,
+      job_details: formData.job_details || null,
     }
 
     saveSellerProduct(newProduct)
@@ -270,8 +290,23 @@ function SellerCreateProductPage() {
             <div className="lg:col-span-8 flex flex-col gap-6">
               {/* 1. Basic Info */}
               <BasicInfoCard formData={formData} onChange={handleChange} />
+
+              {/* Specialized Real Estate Form Card */}
+              {formData.category_id === 'cat_real_estate' && (
+                <RealEstateFormCard formData={formData} onChange={handleChange} />
+              )}
+
+              {/* Specialized Job Form Card */}
+              {formData.category_id === 'cat_jobs' && (
+                <JobFormCard formData={formData} onChange={handleChange} />
+              )}
+
               {/* 2. Variants (SKU, price, color attributes) */}
-              <InventoryCard formData={formData} onChange={handleChange} />
+              {formData.category_id !== 'cat_real_estate' &&
+                formData.category_id !== 'cat_jobs' && (
+                  <InventoryCard formData={formData} onChange={handleChange} />
+                )}
+
               {/* 3. Pricing & Auction */}
               <PricingCard formData={formData} onChange={handleChange} />
             </div>

@@ -66,4 +66,45 @@ describe('SellerCreateProductPage', () => {
       )
     ).toBeInTheDocument()
   })
+
+  it('renders specialized Real Estate card and hides variants when Real Estate category is selected', () => {
+    render(<SellerCreateProductPage />)
+
+    // Open category dropdown
+    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
+    fireEvent.click(categoryBtn)
+
+    // Select Real Estate category
+    const realEstateOption = screen.getByText(/Bất động sản > Mua bán Nhà đất & Căn hộ/i)
+    fireEvent.click(realEstateOption)
+
+    // Expect Real Estate specs card to appear
+    expect(
+      screen.getByText('Thông Tin Bất Động Sản (Chuẩn Nhà Tốt / Chợ Tốt)')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Chuyên mục BĐS')).toBeInTheDocument()
+    expect(screen.getByText(/Diện tích \(m²\)/i)).toBeInTheDocument()
+
+    // Variants section should be hidden for real estate
+    expect(screen.queryByText('Variants')).not.toBeInTheDocument()
+  })
+
+  it('renders specialized Job card when Jobs category is selected', () => {
+    render(<SellerCreateProductPage />)
+
+    // Open category dropdown
+    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
+    fireEvent.click(categoryBtn)
+
+    // Select Job category
+    const jobOption = screen.getByText(/Việc làm > Tuyển dụng & Nghề nghiệp/i)
+    fireEvent.click(jobOption)
+
+    // Expect Job specs card to appear
+    expect(
+      screen.getByText('Thông Tin Tuyển Dụng (Chuẩn Việc Làm Tốt / Chợ Tốt)')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Chuyên mục Việc làm')).toBeInTheDocument()
+    expect(screen.getByText(/Mức lương \/ Thu nhập dự kiến/i)).toBeInTheDocument()
+  })
 })

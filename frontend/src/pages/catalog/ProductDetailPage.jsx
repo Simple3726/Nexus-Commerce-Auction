@@ -4,6 +4,8 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
 import { ProductTabs } from '../../components/catalog/ProductTabs';
+import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
+import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { MOCK_PRODUCT_LIST } from '../../api/catalog';
 
 const ProductDetailContent = ({ product }) => {
@@ -146,6 +148,38 @@ export const ProductDetailPage = ({ productId }) => {
       MOCK_PRODUCT_LIST.data.items[0]
     );
   }, [productId]);
+
+  const isRealEstate = useMemo(() => {
+    const catId = product?.category?.id?.toLowerCase() || '';
+    const catName = product?.category?.name?.toLowerCase() || '';
+    return (
+      catId === 'cat_real_estate' ||
+      catName.includes('bất động sản') ||
+      catName.includes('nhà đất') ||
+      catName.includes('real estate') ||
+      Boolean(product?.property_details)
+    );
+  }, [product]);
+
+  const isJob = useMemo(() => {
+    const catId = product?.category?.id?.toLowerCase() || '';
+    const catName = product?.category?.name?.toLowerCase() || '';
+    return (
+      catId === 'cat_jobs' ||
+      catName.includes('việc làm') ||
+      catName.includes('tuyển dụng') ||
+      catName.includes('job') ||
+      Boolean(product?.job_details)
+    );
+  }, [product]);
+
+  if (isRealEstate) {
+    return <RealEstateDetailView key={product?.id} product={product} />;
+  }
+
+  if (isJob) {
+    return <JobDetailView key={product?.id} product={product} />;
+  }
 
   return <ProductDetailContent key={product?.id} product={product} />;
 };

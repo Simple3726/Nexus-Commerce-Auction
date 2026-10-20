@@ -29,6 +29,26 @@ export const FilterSidebar = ({
     { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
     { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
     { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
+    {
+      id: 'cat_real_estate',
+      name: 'Bất động sản & Nhà đất',
+      count: 24,
+      subcategories: [
+        { name: 'Căn hộ chung cư', count: 12 },
+        { name: 'Nhà phố / Biệt thự', count: 8 },
+        { name: 'Đất nền & Mặt bằng', count: 4 },
+      ],
+    },
+    {
+      id: 'cat_jobs',
+      name: 'Việc làm & Tuyển dụng',
+      count: 36,
+      subcategories: [
+        { name: 'Công nghệ thông tin', count: 18 },
+        { name: 'Kinh doanh & BĐS', count: 10 },
+        { name: 'Dịch vụ & Bán lẻ', count: 8 },
+      ],
+    },
   ];
 
   return (

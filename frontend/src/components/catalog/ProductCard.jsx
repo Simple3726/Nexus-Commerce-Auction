@@ -17,6 +17,29 @@ export const ProductCard = ({ product }) => {
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
+  const isRealEstate =
+    category?.id === 'cat_real_estate' ||
+    category?.name?.toLowerCase().includes('bất động sản') ||
+    category?.name?.toLowerCase().includes('nhà đất') ||
+    Boolean(product?.property_details);
+
+  const isJob =
+    category?.id === 'cat_jobs' ||
+    category?.name?.toLowerCase().includes('việc làm') ||
+    category?.name?.toLowerCase().includes('tuyển dụng') ||
+    Boolean(product?.job_details);
+
+  const formatCardPrice = (price) => {
+    if (!price) return '0 đ';
+    if (isRealEstate && price >= 1000000000) {
+      return `${(price / 1000000000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ đ`;
+    }
+    if (isJob) {
+      return `${(price / 1000000).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} Tr/tháng`;
+    }
+    return `${display_price?.toLocaleString('vi-VN')} ${currency === 'VND' ? 'đ' : currency}`;
+  };
+
   return (
     <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
       <div>
@@ -32,7 +55,17 @@ export const ProductCard = ({ product }) => {
 
           {/* Top-left Badges */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
-            {is_auction_enabled ? (
+            {isRealEstate ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px]">verified</span>
+                Nhà Tốt
+              </span>
+            ) : isJob ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px]">work</span>
+                Việc Làm Tốt
+              </span>
+            ) : is_auction_enabled ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
                 Live Auction
@@ -43,7 +76,7 @@ export const ProductCard = ({ product }) => {
               </span>
             )}
 
-            {condition && (
+            {condition && !isRealEstate && !isJob && (
               <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
                 {condition.replace('_', ' ')}
               </span>
@@ -77,7 +110,9 @@ export const ProductCard = ({ product }) => {
           <div className="flex items-center gap-1.5 text-xs pt-0.5">
             <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
             <span className="font-bold text-on-surface tabular-nums">{rating}</span>
-            <span className="text-secondary tabular-nums">({review_count} reviews)</span>
+            <span className="text-secondary tabular-nums">
+              ({review_count} {isJob ? 'lượt nộp' : 'đánh giá'})
+            </span>
           </div>
         </div>
       </div>
@@ -86,10 +121,16 @@ export const ProductCard = ({ product }) => {
       <div className="p-4 pt-0 space-y-3">
         <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
           <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
-            {is_auction_enabled ? 'CURRENT BID' : 'FIXED PRICE'}
+            {isRealEstate
+              ? 'GIÁ BÁN'
+              : isJob
+              ? 'MỨC LƯƠNG'
+              : is_auction_enabled
+              ? 'CURRENT BID'
+              : 'FIXED PRICE'}
           </span>
           <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
-            {display_price?.toLocaleString('en-US')} {currency === 'VND' ? 'đ' : currency}
+            {formatCardPrice(display_price)}
           </span>
         </div>
 
@@ -97,6 +138,11 @@ export const ProductCard = ({ product }) => {
           type="button"
           onClick={(e) => {
             e.preventDefault();
+            if (isRealEstate || isJob) {
+              window.history.pushState({}, '', `/products/${product.id}`);
+              window.dispatchEvent(new PopStateEvent('popstate'));
+              return;
+            }
             window.history.pushState(
               {},
               '',
@@ -104,12 +150,30 @@ export const ProductCard = ({ product }) => {
             );
             window.dispatchEvent(new PopStateEvent('popstate'));
           }}
-          className="w-full bg-primary-container hover:bg-primary text-on-primary py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+          className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
+            isRealEstate
+              ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
+              : isJob
+              ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
+              : 'bg-primary-container hover:bg-primary text-on-primary'
+          }`}
         >
           <span className="material-symbols-outlined text-[1.15rem]">
-            {is_auction_enabled ? 'gavel' : 'shopping_bag'}
+            {isRealEstate
+              ? 'apartment'
+              : isJob
+              ? 'work'
+              : is_auction_enabled
+              ? 'gavel'
+              : 'shopping_bag'}
           </span>
-          {is_auction_enabled ? 'Place Bid' : 'Add to Cart'}
+          {isRealEstate
+            ? 'Xem Chi Tiết BĐS'
+            : isJob
+            ? 'Ứng Tuyển Ngay'
+            : is_auction_enabled
+            ? 'Place Bid'
+            : 'Add to Cart'}
         </button>
       </div>
     </article>

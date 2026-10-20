@@ -47,6 +47,32 @@ const CATEGORY_OPTIONS = [
       'AirPlay / Cast',
     ],
   },
+  {
+    id: 'cat_real_estate',
+    label: 'Bất động sản > Mua bán Nhà đất & Căn hộ',
+    icon: 'apartment',
+    suggestedTypes: [
+      'Căn hộ chung cư',
+      'Nhà riêng / Nhà phố',
+      'Biệt thự / Villa',
+      'Đất nền dự án',
+      'Penthouse / Duplex',
+      'Văn phòng / Mặt bằng',
+    ],
+  },
+  {
+    id: 'cat_jobs',
+    label: 'Việc làm > Tuyển dụng & Nghề nghiệp',
+    icon: 'work',
+    suggestedTypes: [
+      'Công nghệ thông tin',
+      'Kinh doanh / Bán hàng',
+      'Bất động sản',
+      'Marketing / Truyền thông',
+      'Hành chính / Nhân sự',
+      'Dịch vụ / Bán lẻ',
+    ],
+  },
 ]
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
