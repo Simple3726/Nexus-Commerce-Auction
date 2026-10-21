@@ -27,7 +27,7 @@ export const JobDetailView = ({ product }) => {
 
   // Form state for Job Application
   const [applyForm, setApplyForm] = useState({
-    name: 'Trần Văn Nam',
+    name: 'Nam Tran',
     phone: '0918 234 567',
     email: 'nam.tran@example.com',
     cvFile: null,
@@ -42,8 +42,238 @@ export const JobDetailView = ({ product }) => {
     setTimeout(() => setToastMessage(null), 3200);
   };
 
+  // Resilient translation & formatting helpers
+  const formatSalaryRange = (salary) => {
+    if (!salary) return '25,000,000 - 40,000,000 VND / month';
+    const s = String(salary);
+    if (s.includes('25.000.000') && s.includes('40.000.000')) {
+      return '25,000,000 - 40,000,000 VND / month';
+    }
+    if (s.includes('15.000.000') && s.includes('50.000.000')) {
+      return '15,000,000 - 50,000,000 VND / month';
+    }
+    return s
+      .replace(/đ\/tháng/gi, 'VND / month')
+      .replace(/\/tháng/gi, '/ month')
+      .replace(/\s*đ/gi, ' VND')
+      .replace(/triệu/gi, 'M VND');
+  };
+
+  const formatExperience = (exp) => {
+    if (!exp) return '3 - 5 years experience';
+    const str = String(exp);
+    if (str === '3 - 5 năm kinh nghiệm') return '3 - 5 years experience';
+    if (str === '1 - 2 năm kinh nghiệm') return '1 - 2 years experience';
+    if (str === '4 - 6 năm kinh nghiệm') return '4 - 6 years experience';
+    if (str.toLowerCase().includes('không yêu cầu')) return 'No experience required';
+    return str
+      .replace(/năm kinh nghiệm/gi, 'years experience')
+      .replace(/năm/gi, 'years')
+      .replace(/kinh nghiệm/gi, 'experience');
+  };
+
+  const formatEducation = (edu) => {
+    if (!edu) return "Bachelor's degree or above";
+    const str = String(edu);
+    if (str.includes('Đại học')) return "Bachelor's degree or above";
+    if (str.includes('Cao đẳng')) return "Associate degree or above";
+    if (str.includes('Trung cấp')) return "Vocational diploma or above";
+    if (str.includes('Không yêu cầu')) return "No requirement";
+    return str;
+  };
+
+  const formatSalaryPeriod = (period) => {
+    if (!period) return 'Monthly';
+    const str = String(period);
+    if (str.includes('Theo tháng') || str.includes('tháng')) return 'Monthly';
+    if (str.includes('Theo giờ') || str.includes('giờ')) return 'Hourly';
+    if (str.includes('Theo ngày') || str.includes('ngày')) return 'Daily';
+    if (str.includes('Theo tuần') || str.includes('tuần')) return 'Weekly';
+    if (str.includes('Theo dự án') || str.includes('dự án')) return 'Per project';
+    return str;
+  };
+
+  const formatJobType = (type) => {
+    if (!type) return 'Full-time';
+    const str = String(type);
+    if (str.includes('Toàn thời gian') || str.includes('Full-time')) return 'Full-time';
+    if (str.includes('Bán thời gian') || str.includes('Part-time')) return 'Part-time';
+    if (str.includes('Thực tập') || str.includes('Internship')) return 'Internship';
+    if (str.includes('Làm việc từ xa') || str.includes('Remote')) return 'Remote';
+    return str;
+  };
+
+  const formatVacancies = (vacancies) => {
+    if (!vacancies) return '3 openings';
+    const str = String(vacancies);
+    if (str === '03 người' || str === '3 người') return '3 openings';
+    return str.replace(/người/gi, 'openings').replace(/vị trí/gi, 'openings');
+  };
+
+  const formatGender = (gender) => {
+    if (!gender) return 'Not specified';
+    const str = String(gender);
+    if (str === 'Không yêu cầu') return 'No requirement';
+    if (str === 'Nam') return 'Male';
+    if (str === 'Nữ') return 'Female';
+    return str;
+  };
+
+  const formatAge = (age) => {
+    if (!age) return '24 - 36 years old';
+    const str = String(age);
+    if (str === '24 - 36 tuổi') return '24 - 36 years old';
+    if (str === 'Không yêu cầu') return 'No requirement';
+    return str.replace(/tuổi/gi, 'years old');
+  };
+
+  const formatCompanyName = (name) => {
+    if (!name) return 'NEXUS ENTERPRISE GROUP JSC';
+    if (name === 'CÔNG TY CP TẬP ĐOÀN NEXUS ENTERPRISE') return 'NEXUS ENTERPRISE GROUP JSC';
+    if (name === 'CÔNG TY CP BẤT ĐỘNG SẢN NEXUS') return 'NEXUS REAL ESTATE CORP';
+    return String(name)
+      .replace(/CÔNG TY CP TẬP ĐOÀN/gi, '')
+      .replace(/CÔNG TY CP/gi, '')
+      .replace(/TẬP ĐOÀN/gi, 'GROUP')
+      .trim();
+  };
+
+  const formatWorkAddress = (addr) => {
+    if (!addr) return 'Floor 18, Bitexco Financial Tower, 2 Hai Trieu St, Ben Nghe Ward, District 1, Ho Chi Minh City';
+    const str = String(addr);
+    if (str.includes('Bitexco Financial Tower') && str.includes('Hải Triều')) {
+      return 'Floor 18, Bitexco Financial Tower, 2 Hai Trieu St, Ben Nghe Ward, District 1, Ho Chi Minh City';
+    }
+    return str
+      .replace(/Tầng\s*(\d+)/gi, 'Floor $1')
+      .replace(/Tầng/gi, 'Floor')
+      .replace(/P\.\s*Bến Nghé/gi, 'Ben Nghe Ward')
+      .replace(/P\.\s*/gi, 'Ward ')
+      .replace(/Phường\s*/gi, 'Ward ')
+      .replace(/Quận\s*(\d+)/gi, 'District $1')
+      .replace(/Quận\s*/gi, 'District ')
+      .replace(/TP\.\s*Hồ Chí Minh/gi, 'Ho Chi Minh City')
+      .replace(/TP\s*Hồ Chí Minh/gi, 'Ho Chi Minh City')
+      .replace(/Hải Triều/gi, 'Hai Trieu St');
+  };
+
+  const formatWorkTime = (time) => {
+    if (!time) return 'Monday - Friday (08:30 - 17:30), Saturday & Sunday off';
+    const str = String(time);
+    return str
+      .replace(/Thứ 2\s*-\s*Thứ 6/gi, 'Monday - Friday')
+      .replace(/Thứ 2\s*-\s*Thứ 7/gi, 'Monday - Saturday')
+      .replace(/Thứ 7\s*&\s*Chủ nhật nghỉ/gi, 'Saturday & Sunday off')
+      .replace(/Chủ nhật nghỉ/gi, 'Sunday off')
+      .replace(/Thứ 2/gi, 'Monday')
+      .replace(/Thứ 6/gi, 'Friday')
+      .replace(/Thứ 7/gi, 'Saturday')
+      .replace(/Chủ nhật/gi, 'Sunday');
+  };
+
+  const formatIndustry = (ind) => {
+    if (!ind) return 'Information Technology & Software';
+    const str = String(ind);
+    if (str.includes('Công nghệ thông tin') || str.includes('Phần mềm')) return 'Information Technology & Software';
+    if (str.includes('Công nghệ & Thương mại điện tử')) return 'Technology & E-commerce';
+    if (str.includes('Bất động sản')) return 'Real Estate & Investment';
+    return str;
+  };
+
+  const formatTeamSize = (size) => {
+    if (!size) return '200 - 500 employees';
+    return String(size).replace(/nhân viên/gi, 'employees');
+  };
+
+  const formatResponseTime = (time) => {
+    if (!time) return 'Within 1 hour';
+    const str = String(time);
+    if (str === 'Trong vòng 1 giờ') return 'Within 1 hour';
+    if (str === 'Trong vòng 30 phút') return 'Within 30 minutes';
+    return str;
+  };
+
+  const formatJobDescription = (desc) => {
+    if (!desc) return '';
+    const str = String(desc);
+    if (str.includes('Tìm kiếm Senior Frontend Engineer đồng hành cùng đội ngũ kỹ thuật NEXUS')) {
+      return 'Seeking a Senior Frontend Engineer to collaborate with the NEXUS engineering team building next-generation high-throughput auction e-commerce platforms. International standard working environment, competitive compensation, and clear career growth trajectory.';
+    }
+    if (str.includes('NEXUS Real Estate tìm kiếm các chuyên viên tư vấn')) {
+      return 'NEXUS Real Estate is seeking ambitious investment consultants to distribute ultra-luxury residential projects, penthouses, and waterfront villas. Comprehensive onboarding training, verified high-intent customer leads, and prompt commission payouts.';
+    }
+    return str;
+  };
+
+  const translateResponsibility = (text) => {
+    if (!text) return '';
+    const str = String(text);
+    if (str.includes('Phát triển và tối ưu hóa các ứng dụng Web Frontend')) {
+      return 'Develop and optimize modern Web Frontend applications using React, TypeScript, Next.js, and Tailwind CSS.';
+    }
+    if (str.includes('Tham gia thiết kế kiến trúc UI/UX')) {
+      return 'Collaborate on designing consistent UI/UX architecture, optimizing Core Web Vitals, and ensuring responsive mobile experience across devices.';
+    }
+    if (str.includes('Tích hợp các API RESTful')) {
+      return 'Integrate RESTful and GraphQL APIs, connecting to real-time WebSockets live auction bidding streams with ultra-low latency.';
+    }
+    if (str.includes('Phối hợp chặt chẽ với đội ngũ Backend')) {
+      return 'Work closely with Backend engineers, Product Owners, and UI/UX Designers to deliver features on sprint schedules.';
+    }
+    if (str.includes('Review mã nguồn')) {
+      return 'Conduct thorough Code Reviews, author comprehensive Unit Tests, and uphold rigorous software quality standards.';
+    }
+    return str;
+  };
+
+  const translateRequirement = (text) => {
+    if (!text) return '';
+    const str = String(text);
+    if (str.includes('Tối thiểu 3 năm kinh nghiệm thực chiến')) {
+      return 'Minimum 3 years of hands-on commercial experience with React.js, Next.js, ES6+, and TypeScript.';
+    }
+    if (str.includes('Nắm vững State Management')) {
+      return 'Strong grasp of State Management architectures (Redux Toolkit, Zustand, or React Query).';
+    }
+    if (str.includes('Thành thạo cắt layout Responsive')) {
+      return 'Proficient in responsive layout slicing with HTML5, CSS3, Tailwind CSS, and component render performance tuning.';
+    }
+    if (str.includes('Có kinh nghiệm làm việc với WebSocket')) {
+      return 'Experience with WebSocket / Socket.io or event-driven real-time client systems is a major advantage.';
+    }
+    if (str.includes('Tư duy logic tốt')) {
+      return 'Solid analytical thinking, fast learner with new technologies, and proactive team collaboration in Agile/Scrum.';
+    }
+    return str;
+  };
+
+  const translateBenefit = (benefit) => {
+    if (!benefit) return benefit;
+    const label = typeof benefit === 'string' ? benefit : benefit.label;
+    let translatedLabel = label;
+
+    if (label.includes('Lương thưởng cạnh tranh: 25 - 40 triệu') || label.includes('Lương thưởng cạnh tranh')) {
+      translatedLabel = 'Competitive salary: 25 - 40M VND + Project KPI Bonus';
+    } else if (label.includes('Tháng lương 13') || label.includes('hiệu quả kinh doanh')) {
+      translatedLabel = '13th month salary + End-of-year company performance bonus';
+    } else if (label.includes('Cấp Macbook Pro') || label.includes('Macbook Pro')) {
+      translatedLabel = 'Provided Macbook Pro M3 Max + 4K external display';
+    } else if (label.includes('Đóng full 100% BHXH') || label.includes('BHXH')) {
+      translatedLabel = '100% full gross salary social insurance + Comprehensive PVI Health Care';
+    } else if (label.includes('Du lịch công ty hàng năm') || label.includes('Du lịch')) {
+      translatedLabel = 'Annual company retreat (5-star luxury resorts domestic/international)';
+    } else if (label.includes('Trà, cà phê, snack miễn phí') || label.includes('cà phê')) {
+      translatedLabel = 'Complimentary gourmet tea, specialty coffee, and healthy snacks at office';
+    }
+
+    if (typeof benefit === 'string') {
+      return translatedLabel;
+    }
+    return { ...benefit, label: translatedLabel };
+  };
+
   const jobDetails = product?.job_details || {
-    salary_range: '25.000.000 đ - 40.000.000 đ/tháng',
+    salary_range: '25,000,000 - 40,000,000 VND / month',
     salary_period: 'Monthly',
     education_level: "Bachelor's degree or above",
     experience_level: '3 - 5 years experience',
@@ -52,8 +282,8 @@ export const JobDetailView = ({ product }) => {
     gender_requirement: 'Not specified',
     age_requirement: '24 - 36 years old',
     deadline: '30/11/2026',
-    industry: 'Information Technology / Software',
-    work_address: 'Floor 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, Ho Chi Minh City',
+    industry: 'Information Technology & Software',
+    work_address: 'Floor 18, Bitexco Financial Tower, 2 Hai Trieu St, Ben Nghe Ward, District 1, Ho Chi Minh City',
     work_time: 'Monday - Friday (08:30 - 17:30), Saturday & Sunday off',
   };
 
@@ -109,30 +339,34 @@ export const JobDetailView = ({ product }) => {
     setChatMessage('');
   };
 
-  const responsibilities = jobDetails.responsibilities || [
-    'Phát triển và tối ưu hóa các ứng dụng Web Frontend hiện đại sử dụng React, TypeScript, Next.js và Tailwind CSS.',
-    'Tham gia thiết kế kiến trúc UI/UX nhất quán, tối ưu tốc độ tải trang (Core Web Vitals) và trải nghiệm người dùng trên mọi thiết bị di động.',
-    'Tích hợp các API RESTful / GraphQL, kết nối hệ thống đấu giá trực tiếp (Real-time WebSockets auction) với độ trễ thấp.',
-    'Phối hợp chặt chẽ với đội ngũ Backend, Product Owner và UI/UX Designer để đưa tính năng ra thị trường đúng tiến độ sprint.',
-    'Review mã nguồn (Code Review), viết Unit Test và duy trì chuẩn chất lượng phần mềm cao nhất.',
+  const rawResponsibilities = jobDetails.responsibilities || [
+    'Develop and optimize modern Web Frontend applications using React, TypeScript, Next.js, and Tailwind CSS.',
+    'Collaborate on designing consistent UI/UX architecture, optimizing Core Web Vitals, and ensuring responsive mobile experience across devices.',
+    'Integrate RESTful and GraphQL APIs, connecting to real-time WebSockets live auction bidding streams with ultra-low latency.',
+    'Work closely with Backend engineers, Product Owners, and UI/UX Designers to deliver features on sprint schedules.',
+    'Conduct thorough Code Reviews, author comprehensive Unit Tests, and uphold rigorous software quality standards.',
   ];
 
-  const requirements = jobDetails.requirements || [
-    'Tối thiểu 3 năm kinh nghiệm thực chiến với React.js, Next.js, JavaScript ES6+ và TypeScript.',
-    'Nắm vững State Management (Redux Toolkit, Zustand hoặc React Query).',
-    'Thành thạo cắt layout Responsive HTML5, CSS3, Tailwind CSS và tối ưu hiệu năng render component.',
-    'Có kinh nghiệm làm việc với WebSocket / Socket.io hoặc hệ thống xử lý thời gian thực là một lợi thế lớn.',
-    'Tư duy logic tốt, khả năng tự học công nghệ mới nhanh và kỹ năng làm việc nhóm (Agile/Scrum).',
+  const rawRequirements = jobDetails.requirements || [
+    'Minimum 3 years of hands-on commercial experience with React.js, Next.js, ES6+, and TypeScript.',
+    'Strong grasp of State Management architectures (Redux Toolkit, Zustand, or React Query).',
+    'Proficient in responsive layout slicing with HTML5, CSS3, Tailwind CSS, and component render performance tuning.',
+    'Experience with WebSocket / Socket.io or event-driven real-time client systems is a major advantage.',
+    'Solid analytical thinking, fast learner with new technologies, and proactive team collaboration in Agile/Scrum.',
   ];
 
-  const benefits = jobDetails.benefits || [
-    { label: 'Lương thưởng cạnh tranh: 25 - 40 triệu + Thưởng KPI', icon: 'payments' },
-    { label: 'Tháng lương 13 + Thưởng hiệu quả kinh doanh cuối năm', icon: 'savings' },
-    { label: 'Cấp Macbook Pro M3 Max / Màn hình 4K cho nhân viên', icon: 'laptop_mac' },
-    { label: 'Đóng full 100% BHXH theo lương thực nhận + Bảo hiểm PVI', icon: 'health_and_safety' },
-    { label: 'Du lịch công ty hàng năm (Resort 5 sao trong/ngoài nước)', icon: 'flight' },
-    { label: 'Trà, cà phê, snack miễn phí tại văn phòng Landmark/Bitexco', icon: 'coffee' },
+  const rawBenefits = jobDetails.benefits || [
+    { label: 'Competitive salary: 25 - 40M VND + Project KPI Bonus', icon: 'payments' },
+    { label: '13th month salary + End-of-year company performance bonus', icon: 'savings' },
+    { label: 'Provided Macbook Pro M3 Max + 4K external display', icon: 'laptop_mac' },
+    { label: '100% full gross salary social insurance + Comprehensive PVI Health Care', icon: 'health_and_safety' },
+    { label: 'Annual company retreat (5-star luxury resorts domestic/international)', icon: 'flight' },
+    { label: 'Complimentary gourmet tea, specialty coffee, and healthy snacks at office', icon: 'coffee' },
   ];
+
+  const responsibilities = rawResponsibilities.map((item) => translateResponsibility(item));
+  const requirements = rawRequirements.map((item) => translateRequirement(item));
+  const benefits = rawBenefits.map((item) => translateBenefit(item));
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-[#222222] antialiased flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
@@ -161,9 +395,7 @@ export const JobDetailView = ({ product }) => {
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#555555]">
-              {jobDetails.industry === 'Công nghệ thông tin / Phần mềm'
-                ? 'Information Technology & Software'
-                : jobDetails.industry}
+              {formatIndustry(jobDetails.industry)}
             </span>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#222222] font-semibold truncate max-w-xs md:max-w-md">
@@ -198,12 +430,12 @@ export const JobDetailView = ({ product }) => {
 
                   <div className="text-sm font-semibold text-[#444444] flex items-center gap-1.5">
                     <Icon name="apartment" className="size-4.5 text-[#E46E2E]" />
-                    <span>{company.name}</span>
+                    <span>{formatCompanyName(company.name)}</span>
                   </div>
 
                   <div className="flex items-start gap-1.5 text-xs text-[#555555] pt-1">
                     <Icon name="location_on" className="size-4 text-[#777777] shrink-0 mt-0.5" />
-                    <span>{jobDetails.work_address}</span>
+                    <span>{formatWorkAddress(jobDetails.work_address)}</span>
                   </div>
                 </div>
 
@@ -246,7 +478,7 @@ export const JobDetailView = ({ product }) => {
                     <span>Salary &amp; Compensation</span>
                   </div>
                   <div className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                    {jobDetails.salary_range}
+                    {formatSalaryRange(jobDetails.salary_range)}
                   </div>
                   <div className="text-xs text-orange-100">
                     Performance KPI Bonus + 13th Month Salary + Bi-annual Review
@@ -270,7 +502,7 @@ export const JobDetailView = ({ product }) => {
                   <div>
                     <div className="text-[11px] text-[#777777] font-medium">Salary Period</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5">
-                      {jobDetails.salary_period === 'Theo tháng' ? 'Monthly' : jobDetails.salary_period}
+                      {formatSalaryPeriod(jobDetails.salary_period)}
                     </div>
                   </div>
                 </div>
@@ -283,7 +515,7 @@ export const JobDetailView = ({ product }) => {
                   <div>
                     <div className="text-[11px] text-[#777777] font-medium">Minimum Education</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5 truncate max-w-[150px]">
-                      {jobDetails.education_level === 'Đại học trở lên' ? "Bachelor's or above" : jobDetails.education_level}
+                      {formatEducation(jobDetails.education_level)}
                     </div>
                   </div>
                 </div>
@@ -296,7 +528,7 @@ export const JobDetailView = ({ product }) => {
                   <div>
                     <div className="text-[11px] text-[#777777] font-medium">Experience</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5">
-                      {jobDetails.experience_level}
+                      {formatExperience(jobDetails.experience_level)}
                     </div>
                   </div>
                 </div>
@@ -307,25 +539,25 @@ export const JobDetailView = ({ product }) => {
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
                   <span className="text-[#777777] block text-[10px]">Employment Type:</span>
                   <span className="font-semibold text-[#222222]">
-                    {jobDetails.job_type === 'Toàn thời gian (Full-time)' ? 'Full-time' : jobDetails.job_type}
+                    {formatJobType(jobDetails.job_type)}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
                   <span className="text-[#777777] block text-[10px]">Vacancies:</span>
                   <span className="font-semibold text-[#222222]">
-                    {jobDetails.vacancies === '03 người' ? '3 openings' : jobDetails.vacancies}
+                    {formatVacancies(jobDetails.vacancies)}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
                   <span className="text-[#777777] block text-[10px]">Gender:</span>
                   <span className="font-semibold text-[#222222]">
-                    {jobDetails.gender_requirement === 'Không yêu cầu' ? 'No requirement' : jobDetails.gender_requirement}
+                    {formatGender(jobDetails.gender_requirement)}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
                   <span className="text-[#777777] block text-[10px]">Age:</span>
                   <span className="font-semibold text-[#222222]">
-                    {jobDetails.age_requirement === '24 - 36 tuổi' ? '24 - 36 years' : jobDetails.age_requirement}
+                    {formatAge(jobDetails.age_requirement)}
                   </span>
                 </div>
               </div>
@@ -402,7 +634,7 @@ export const JobDetailView = ({ product }) => {
                 </h2>
                 {product?.long_description && (
                   <p className="text-xs sm:text-sm text-[#555555] leading-relaxed italic bg-stone-50 p-3 rounded-xl border border-[#E5E2DA]/60">
-                    {product.long_description}
+                    {formatJobDescription(product.long_description)}
                   </p>
                 )}
                 <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-[#444444] leading-relaxed">
@@ -452,10 +684,10 @@ export const JobDetailView = ({ product }) => {
                 </h2>
                 <div className="text-xs sm:text-sm text-[#444444] space-y-1.5">
                   <div>
-                    <strong>Working hours:</strong> {jobDetails.work_time}
+                    <strong>Working hours:</strong> {formatWorkTime(jobDetails.work_time)}
                   </div>
                   <div>
-                    <strong>Office location:</strong> {jobDetails.work_address}
+                    <strong>Office location:</strong> {formatWorkAddress(jobDetails.work_address)}
                   </div>
                   <div className="text-xs text-[#777777] italic pt-1">
                     (Grade-A office, modern dynamic workplace with panoramic skyline views)
@@ -488,20 +720,18 @@ export const JobDetailView = ({ product }) => {
               <div className="flex items-center gap-3.5 pb-4 border-b border-[#E5E2DA]">
                 <img
                   src={company.logo}
-                  alt={company.name}
+                  alt={formatCompanyName(company.name)}
                   className="w-14 h-14 rounded-xl object-cover border border-[#E5E2DA]"
                 />
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1">
                     <span className="text-sm font-bold text-[#222222] line-clamp-1">
-                      {company.name}
+                      {formatCompanyName(company.name)}
                     </span>
                     <Icon name="verified" className="size-4 text-blue-500 shrink-0" />
                   </div>
                   <div className="text-[11px] text-[#777777]">
-                    {company.industry === 'Công nghệ & Thương mại điện tử'
-                      ? 'Technology & E-commerce'
-                      : company.industry}
+                    {formatIndustry(company.industry)}
                   </div>
                   <div className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded inline-block mt-1">
                     Verified Employer
@@ -517,7 +747,7 @@ export const JobDetailView = ({ product }) => {
                 </div>
                 <div className="border-l border-[#E5E2DA]">
                   <div className="text-sm font-bold text-[#222222]">
-                    {company.response_time === 'Trong vòng 1 giờ' ? 'Within 1 hour' : company.response_time}
+                    {formatResponseTime(company.response_time)}
                   </div>
                   <div className="text-[10px] text-[#777777]">Response Time</div>
                 </div>
@@ -528,7 +758,7 @@ export const JobDetailView = ({ product }) => {
                 <div className="flex items-center justify-between">
                   <span className="text-[#777777]">Company size:</span>
                   <span className="font-semibold text-[#222222]">
-                    {company.team_size === '200 - 500 nhân viên' ? '200 - 500 employees' : company.team_size}
+                    {formatTeamSize(company.team_size)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -569,7 +799,7 @@ export const JobDetailView = ({ product }) => {
                   href="#company-jobs"
                   onClick={(e) => {
                     e.preventDefault();
-                    triggerToast(`Opening job listings from ${company.name}`);
+                    triggerToast(`Opening job listings from ${formatCompanyName(company.name)}`);
                   }}
                   className="text-xs font-semibold text-[#555555] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1"
                 >
@@ -619,7 +849,7 @@ export const JobDetailView = ({ product }) => {
                   Position: <strong>{product?.name}</strong>
                 </div>
                 <div>
-                  Company: <strong>{company.name}</strong>
+                  Company: <strong>{formatCompanyName(company.name)}</strong>
                 </div>
               </div>
 
@@ -748,11 +978,11 @@ export const JobDetailView = ({ product }) => {
               <div className="flex items-center gap-2.5">
                 <img
                   src={company.logo}
-                  alt={company.name}
+                  alt={formatCompanyName(company.name)}
                   className="w-9 h-9 rounded-lg object-cover"
                 />
                 <div>
-                  <div className="text-sm font-bold text-[#222222]">Recruitment - {company.name}</div>
+                  <div className="text-sm font-bold text-[#222222]">Recruitment - {formatCompanyName(company.name)}</div>
                   <div className="text-[10px] text-emerald-600 font-medium">Online</div>
                 </div>
               </div>

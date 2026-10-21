@@ -63,19 +63,19 @@ describe('ProductDetailPage', () => {
       screen.getAllByText('Senior Frontend Engineer (React/TypeScript & Next.js)').length
     ).toBeGreaterThanOrEqual(1)
     expect(
-      screen.getAllByText('CÔNG TY CP TẬP ĐOÀN NEXUS ENTERPRISE').length
+      screen.getAllByText('NEXUS ENTERPRISE GROUP JSC').length
     ).toBeGreaterThanOrEqual(1)
 
     // Salary Banner (Chợ Tốt signature)
     expect(
-      screen.getByText('25.000.000 đ - 40.000.000 đ/tháng')
+      screen.getByText('25,000,000 - 40,000,000 VND / month')
     ).toBeInTheDocument()
 
     // 3 Summary Pills
     expect(screen.getByText('Salary Period')).toBeInTheDocument()
     expect(screen.getByText('Minimum Education')).toBeInTheDocument()
     expect(screen.getByText('Experience')).toBeInTheDocument()
-    expect(screen.getByText('3 - 5 năm kinh nghiệm')).toBeInTheDocument()
+    expect(screen.getByText('3 - 5 years experience')).toBeInTheDocument()
 
     // Actions: "APPLY NOW" & "Show phone"
     const applyBtns = screen.getAllByText('APPLY NOW')
@@ -93,7 +93,7 @@ describe('ProductDetailPage', () => {
 
     // Job title & Company
     expect(
-      screen.getAllByText(/Chuyên Viên Tư Vấn Bất Động Sản Cao Cấp/i).length
+      screen.getAllByText(/Senior Real Estate Investment Consultant/i).length
     ).toBeGreaterThanOrEqual(1)
     expect(
       screen.getAllByText('NEXUS REAL ESTATE CORP').length
@@ -101,18 +101,18 @@ describe('ProductDetailPage', () => {
 
     // Salary range
     expect(
-      screen.getByText('15.000.000 đ - 50.000.000 đ/tháng')
+      screen.getByText('15,000,000 - 50,000,000 VND / month')
     ).toBeInTheDocument()
 
     // Real estate consultant specific JD (Not Frontend!)
     expect(
-      screen.getByText(/Tìm kiếm, mở rộng và khai thác mạng lưới khách hàng tiềm năng/i)
+      screen.getByText(/Identify, expand, and cultivate prospective client networks/i)
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Tư vấn chuyên sâu về thị trường bất động sản/i)
+      screen.getByText(/Provide in-depth real estate market consultations/i)
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Kỹ năng giao tiếp, đàm phán và thuyết phục tốt/i)
+      screen.getByText(/Excellent communication, negotiation, and persuasion skills/i)
     ).toBeInTheDocument()
 
     // Frontend keywords should NOT be in this job
