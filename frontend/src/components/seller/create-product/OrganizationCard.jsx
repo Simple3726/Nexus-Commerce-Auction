@@ -78,8 +78,53 @@ const CATEGORY_OPTIONS = [
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
-function OrganizationCard({ formData, onChange }) {
+function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const attributes = formData.attributes || []
+
+  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
+  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
+
+  const cardTitle = isRE
+    ? 'Developer & Classification'
+    : isJB
+    ? 'Company & Industry Classification'
+    : 'Organization'
+
+  const brandLabel = isRE
+    ? 'Project Developer / Investor'
+    : isJB
+    ? 'Company / Employer Name'
+    : 'Brand'
+
+  const brandPlaceholder = isRE
+    ? 'e.g., Masterise Homes, Vinhomes, Direct Owner...'
+    : isJB
+    ? 'e.g., NEXUS Enterprise, FPT Software, Google...'
+    : 'e.g., Sony, Apple...'
+
+  const typeLabel = isRE
+    ? 'Property Classification'
+    : isJB
+    ? 'Industry / Career Sector'
+    : 'Type'
+
+  const typePlaceholder = isRE
+    ? 'Select property classification...'
+    : isJB
+    ? 'Select career sector...'
+    : 'Select types from dropdown...'
+
+  const addCustomTypePlaceholder = isRE
+    ? 'Add new classification...'
+    : isJB
+    ? 'Add new sector...'
+    : 'Add new type...'
+
+  const availableTypesLabel = isRE
+    ? 'Available property types:'
+    : isJB
+    ? 'Available career sectors:'
+    : 'Available types:'
 
   // Category dropdown state
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -189,7 +234,7 @@ function OrganizationCard({ formData, onChange }) {
   return (
     <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
       <h2 className="text-base font-semibold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
-        Organization
+        {cardTitle}
       </h2>
 
       <div className="space-y-4">
@@ -277,12 +322,12 @@ function OrganizationCard({ formData, onChange }) {
             {/* Brand */}
             <div>
               <label className="block text-[11px] font-semibold text-[#434343] mb-1">
-                Brand
+                {brandLabel}
               </label>
               <input
                 className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
                 type="text"
-                placeholder="e.g., Sony, Apple..."
+                placeholder={brandPlaceholder}
                 value={brandValue}
                 onChange={(e) => handleBrandChange(e.target.value)}
               />
@@ -292,7 +337,7 @@ function OrganizationCard({ formData, onChange }) {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-semibold text-[#434343]">
-                  Type
+                  {typeLabel}
                 </label>
                 {selectedTypes.length > 0 && (
                   <span className="text-[10px] text-[#737373]">
@@ -321,7 +366,7 @@ function OrganizationCard({ formData, onChange }) {
                   >
                     {selectedTypes.length === 0 ? (
                       <span className="text-xs text-[#9ca3af] select-none">
-                        Select types from dropdown...
+                        {typePlaceholder}
                       </span>
                     ) : (
                       selectedTypes.map((type) => (
@@ -368,7 +413,7 @@ function OrganizationCard({ formData, onChange }) {
                     <div className="p-2 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-1.5">
                       <input
                         type="text"
-                        placeholder="Add new type..."
+                        placeholder={addCustomTypePlaceholder}
                         value={newTypeDropdownInput}
                         onChange={(e) => setNewTypeDropdownInput(e.target.value)}
                         onKeyDown={(e) => {
@@ -390,7 +435,7 @@ function OrganizationCard({ formData, onChange }) {
                     </div>
 
                     <div className="px-2.5 py-1 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
-                      Available types:
+                      {availableTypesLabel}
                     </div>
 
                     <div className="py-1 max-h-48 overflow-y-auto">

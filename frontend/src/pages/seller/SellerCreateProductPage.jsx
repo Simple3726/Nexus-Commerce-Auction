@@ -13,6 +13,75 @@ import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
 import { saveSellerProduct } from '../../api/seller/products.mock'
 
+const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
+const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
+
+const PRODUCT_ATTRIBUTES = [
+  { attribute_id: BRAND_ATTR_ID, value: 'Sony' },
+  { attribute_id: TYPE_ATTR_ID, value: 'Noise-Cancelling, Wireless' },
+]
+
+const REAL_ESTATE_ATTRIBUTES = [
+  { attribute_id: BRAND_ATTR_ID, value: 'Masterise Homes' },
+  { attribute_id: TYPE_ATTR_ID, value: 'Apartment / Condominium' },
+]
+
+const JOB_ATTRIBUTES = [
+  { attribute_id: BRAND_ATTR_ID, value: 'NEXUS ENTERPRISE GROUP INC.' },
+  { attribute_id: TYPE_ATTR_ID, value: 'Information Technology' },
+]
+
+const PRODUCT_IMAGES = [
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
+    is_primary: true,
+    sort_order: 0,
+  },
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=400&q=80',
+    is_primary: false,
+    sort_order: 1,
+  },
+]
+
+const REAL_ESTATE_IMAGES = [
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+    is_primary: true,
+    sort_order: 0,
+  },
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
+    is_primary: false,
+    sort_order: 1,
+  },
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
+    is_primary: false,
+    sort_order: 2,
+  },
+]
+
+const JOB_IMAGES = [
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
+    is_primary: true,
+    sort_order: 0,
+  },
+  {
+    image_url:
+      'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
+    is_primary: false,
+    sort_order: 1,
+  },
+]
+
 /**
  * Initial form state mirrors the API payload shape for POST /seller/products
  * @see API schema: CreateProductRequest
@@ -36,10 +105,7 @@ const INITIAL_FORM = {
 
   // ── Organization ────────────────────────────────────────────
   category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
-  attributes: [
-    { attribute_id: 'a1111111-2222-3333-4444-555555555555', value: 'Sony' },
-    { attribute_id: 'a2222222-3333-4444-5555-666666666666', value: 'Noise-Cancelling' },
-  ],
+  attributes: PRODUCT_ATTRIBUTES,
 
   // ── Variants ────────────────────────────────────────────────
   variants: [
@@ -61,20 +127,7 @@ const INITIAL_FORM = {
   ],
 
   // ── Images ──────────────────────────────────────────────────
-  images: [
-    {
-      image_url:
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-      is_primary: true,
-      sort_order: 0,
-    },
-    {
-      image_url:
-        'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=400&q=80',
-      is_primary: false,
-      sort_order: 1,
-    },
-  ],
+  images: PRODUCT_IMAGES,
 }
 
 function SellerCreateProductPage() {
@@ -87,7 +140,90 @@ function SellerCreateProductPage() {
   const isJob = formData.category_id === 'cat_jobs'
 
   const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+    setFormData((prev) => {
+      const next = { ...prev, [field]: value }
+
+      // When user changes category in dropdown (e.g. from OrganizationCard)
+      if (field === 'category_id') {
+        if (value === 'cat_real_estate') {
+          if (next.name === INITIAL_FORM.name || next.name.includes('Engineer')) {
+            next.name = 'Masteri Centre Point 2BR Luxury Apartment - 36ha Grand Park View'
+            next.description =
+              '<h3>Luxury Apartment with Panoramic View</h3><p>Relocating family transferring modern 2-bedroom apartment with full luxury imported furnishings. Transparent title deed, ready for immediate transfer.</p>'
+            next.currency = 'VND'
+            next.display_price = 3850000000
+          }
+          next.is_auction_enabled = false
+          next.attributes = REAL_ESTATE_ATTRIBUTES
+          next.images = REAL_ESTATE_IMAGES
+          if (!next.property_details) {
+            next.property_details = {
+              property_type: 'Apartment / Condominium',
+              project_name: 'Masteri Centre Point',
+              address: 'Nguyen Xien St, Long Binh Ward, Thu Duc City, Ho Chi Minh City',
+              area: 72,
+              bedrooms: '2',
+              bathrooms: '2',
+              main_direction: 'Southeast',
+              balcony_direction: 'Southeast',
+              legal_status: 'Ownership Certificate (Pink Book / Title Deed)',
+              furniture_status: 'Fully Furnished (Luxury)',
+              floor: 'Floor 18',
+              seller_role: 'Direct Owner',
+              contact_name: 'Alex Nguyen',
+              contact_phone: '+84 909 888 777',
+            }
+          }
+        } else if (value === 'cat_jobs') {
+          if (next.name === INITIAL_FORM.name || next.name.includes('Masteri')) {
+            next.name = 'Senior Frontend Engineer (React/TypeScript & Next.js)'
+            next.description =
+              '<h3>Job Overview</h3><p>Join our core engineering team building the high-throughput NEXUS marketplace and auction platform. Global remote-friendly culture, competitive equity, and modern tech stack.</p>'
+            next.currency = 'USD'
+            next.display_price = 3500
+          }
+          next.is_auction_enabled = false
+          next.attributes = JOB_ATTRIBUTES
+          next.images = JOB_IMAGES
+          if (!next.job_details) {
+            next.job_details = {
+              company_name: 'NEXUS ENTERPRISE GROUP INC.',
+              salary_range: '$2,500 - $4,000 / month',
+              salary_period: 'Monthly',
+              education_level: "Bachelor's Degree or Higher",
+              experience_level: '3 - 5 years of experience',
+              job_type: 'Full-time',
+              vacancies: '02 positions',
+              gender_requirement: 'No preference',
+              age_requirement: '24 - 36 years old',
+              deadline: '30/11/2026',
+              industry: 'Information Technology / Software',
+              work_address:
+                'Level 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, HCMC',
+              work_time: 'Mon - Fri (08:30 - 17:30)',
+              contact_name: 'NEXUS Talent Acquisition',
+              contact_phone: '+84 988 776 655',
+              contact_email: 'careers@nexus.vn',
+            }
+          }
+        } else {
+          // Switching back from real estate or jobs to standard product category
+          if (prev.category_id === 'cat_real_estate' || prev.category_id === 'cat_jobs') {
+            if (next.name.includes('Masteri') || next.name.includes('Engineer')) {
+              next.name = INITIAL_FORM.name
+              next.description = INITIAL_FORM.description
+              next.currency = 'USD'
+              next.display_price = 349.0
+            }
+            next.is_auction_enabled = true
+            next.attributes = PRODUCT_ATTRIBUTES
+            next.images = PRODUCT_IMAGES
+          }
+        }
+      }
+
+      return next
+    })
   }
 
   const handleSelectListingType = (type, catId) => {
@@ -95,14 +231,16 @@ function SellerCreateProductPage() {
       const next = { ...prev, category_id: catId }
 
       if (type === 'REAL_ESTATE') {
-        if (next.name === INITIAL_FORM.name) {
+        if (next.name === INITIAL_FORM.name || next.name.includes('Engineer')) {
           next.name = 'Masteri Centre Point 2BR Luxury Apartment - 36ha Grand Park View'
           next.description =
             '<h3>Luxury Apartment with Panoramic View</h3><p>Relocating family transferring modern 2-bedroom apartment with full luxury imported furnishings. Transparent title deed, ready for immediate transfer.</p>'
         }
         next.currency = 'VND'
-        next.display_price = next.display_price === 349 ? 3850000000 : next.display_price
+        next.display_price = (next.display_price === 349 || next.display_price === 3500) ? 3850000000 : next.display_price
         next.is_auction_enabled = false
+        next.attributes = REAL_ESTATE_ATTRIBUTES
+        next.images = REAL_ESTATE_IMAGES
         if (!next.property_details) {
           next.property_details = {
             property_type: 'Apartment / Condominium',
@@ -128,8 +266,10 @@ function SellerCreateProductPage() {
             '<h3>Job Overview</h3><p>Join our core engineering team building the high-throughput NEXUS marketplace and auction platform. Global remote-friendly culture, competitive equity, and modern tech stack.</p>'
         }
         next.currency = 'USD'
-        next.display_price = next.display_price === 349 ? 3500 : next.display_price
+        next.display_price = (next.display_price === 349 || next.display_price === 3850000000) ? 3500 : next.display_price
         next.is_auction_enabled = false
+        next.attributes = JOB_ATTRIBUTES
+        next.images = JOB_IMAGES
         if (!next.job_details) {
           next.job_details = {
             company_name: 'NEXUS ENTERPRISE GROUP INC.',
@@ -159,6 +299,8 @@ function SellerCreateProductPage() {
         next.currency = 'USD'
         next.display_price = 349.0
         next.is_auction_enabled = true
+        next.attributes = PRODUCT_ATTRIBUTES
+        next.images = PRODUCT_IMAGES
       }
 
       return next
@@ -501,11 +643,26 @@ function SellerCreateProductPage() {
             {/* RIGHT COLUMN ~30% */}
             <div className="lg:col-span-4 flex flex-col gap-6">
               {/* 4. Status */}
-              <ProductStatusCard formData={formData} onChange={handleChange} />
+              <ProductStatusCard
+                formData={formData}
+                onChange={handleChange}
+                isRealEstate={isRealEstate}
+                isJob={isJob}
+              />
               {/* 5. Category & Attributes */}
-              <OrganizationCard formData={formData} onChange={handleChange} />
+              <OrganizationCard
+                formData={formData}
+                onChange={handleChange}
+                isRealEstate={isRealEstate}
+                isJob={isJob}
+              />
               {/* 6. Images */}
-              <ProductMediaCard formData={formData} onChange={handleChange} />
+              <ProductMediaCard
+                formData={formData}
+                onChange={handleChange}
+                isRealEstate={isRealEstate}
+                isJob={isJob}
+              />
             </div>
           </div>
         </div>
