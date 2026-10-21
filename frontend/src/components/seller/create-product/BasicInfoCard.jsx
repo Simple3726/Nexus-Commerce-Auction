@@ -146,59 +146,92 @@ function BasicInfoCard({ formData, onChange }) {
     lastGroup = btn.group
   })
 
+  const isRealEstate = formData?.category_id === 'cat_real_estate'
+  const isJob = formData?.category_id === 'cat_jobs'
+
+  const cardTitle = isRealEstate
+    ? 'Thông Tin Cơ Bản Bất Động Sản'
+    : isJob
+    ? 'Thông Tin Cơ Bản Vị Trí Tuyển Dụng'
+    : 'Basic Information'
+
+  const cardSubtitle = isRealEstate
+    ? 'Cung cấp tiêu đề bài đăng hấp dẫn và phần mô tả tổng quan về bất động sản'
+    : isJob
+    ? 'Cung cấp tiêu đề vị trí việc làm và phần giới thiệu tổng quan doanh nghiệp'
+    : 'Provide essential identity details for your listing'
+
+  const nameLabel = isRealEstate
+    ? 'Tiêu đề tin đăng Bất Động Sản'
+    : isJob
+    ? 'Tiêu đề vị trí tuyển dụng'
+    : 'Product Name'
+
+  const namePlaceholder = isRealEstate
+    ? 'Ví dụ: Bán Căn Hộ Penthouse Duplex Landmark 81 View Sông 360°, Full Nội Thất Ý'
+    : isJob
+    ? 'Ví dụ: Senior Frontend Engineer (React/TypeScript & Next.js) - Lương tới 40M'
+    : 'e.g., Sony WH-1000XM5 Wireless Noise Cancelling Headphones'
+
+  const descLabel = isRealEstate
+    ? 'Mô tả tổng quan & Điểm nổi bật BĐS'
+    : isJob
+    ? 'Giới thiệu chung về vị trí công việc'
+    : 'Product Description'
+
   return (
     <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5">
-        <h2 className="text-lg font-semibold text-[#222222]">Basic Information</h2>
-        <p className="text-xs text-[#434343] mt-0.5">
-          Provide essential identity details for your listing
-        </p>
+        <h2 className="text-lg font-semibold text-[#222222]">{cardTitle}</h2>
+        <p className="text-xs text-[#434343] mt-0.5">{cardSubtitle}</p>
       </div>
 
       <div className="space-y-4">
         {/* Product Name */}
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Product Name <span className="text-red-500">*</span>
+            {nameLabel} <span className="text-red-500">*</span>
           </label>
           <input
             className="w-full text-sm text-[#222222] bg-white border border-[#E5E2DA] rounded px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all placeholder:text-[#9ca3af]"
-            placeholder="e.g., Sony WH-1000XM5 Wireless Noise Cancelling Headphones"
+            placeholder={namePlaceholder}
             type="text"
             value={formData.name || ''}
             onChange={(e) => onChange('name', e.target.value)}
           />
         </div>
 
-        {/* Condition */}
-        <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Condition <span className="text-red-500">*</span>
-          </label>
-          <div className="flex items-center gap-2">
-            {CONDITION_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onChange('condition', opt.value)}
-                className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
-                  formData.condition === opt.value
-                    ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E]'
-                    : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {/* Condition - Hidden for Real Estate & Jobs */}
+        {!isRealEstate && !isJob && (
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Condition <span className="text-red-500">*</span>
+            </label>
+            <div className="flex items-center gap-2">
+              {CONDITION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onChange('condition', opt.value)}
+                  className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
+                    formData.condition === opt.value
+                      ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E]'
+                      : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Product Description */}
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-[#222222]">
-              Product Description <span className="text-red-500">*</span>
+              {descLabel} <span className="text-red-500">*</span>
             </label>
             <span className="text-[11px] text-[#737373]">
               Rich formatting enabled • Max {MAX_WORDS.toLocaleString()} words
