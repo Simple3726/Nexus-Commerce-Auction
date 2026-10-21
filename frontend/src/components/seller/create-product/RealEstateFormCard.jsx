@@ -2,20 +2,20 @@ import Icon from '../../common/Icon'
 
 export default function RealEstateFormCard({ formData, onChange }) {
   const property = formData.property_details || {
-    property_type: 'Căn hộ chung cư',
+    property_type: 'Apartment / Condominium',
     project_name: '',
     address: '',
     area: '',
     bedrooms: '2',
     bathrooms: '2',
-    main_direction: 'Đông Nam',
-    balcony_direction: 'Đông Bắc',
-    legal_status: 'Sổ hồng riêng (Đã có sổ)',
-    furniture_status: 'Cao cấp đầy đủ',
+    main_direction: 'Southeast',
+    balcony_direction: 'Northeast',
+    legal_status: 'Ownership Certificate (Pink Book / Title Deed)',
+    furniture_status: 'Fully Furnished (Luxury Imported)',
     floor: '',
-    seller_role: 'Môi giới chuyên nghiệp',
-    contact_phone: '0909 888 777',
-    contact_name: 'Nguyễn Văn A',
+    seller_role: 'Certified Real Estate Agent',
+    contact_phone: '+84 909 888 777',
+    contact_name: 'Alex Nguyen',
   }
 
   const updateProp = (field, val) => {
@@ -35,56 +35,56 @@ export default function RealEstateFormCard({ formData, onChange }) {
           </div>
           <div>
             <h2 className="text-sm font-bold text-[#222222]">
-              Thông Tin Chi Tiết Bất Động Sản
+              Property Specifications &amp; Details
             </h2>
             <p className="text-[11px] text-[#777777]">
-              Cung cấp các thông số kỹ thuật để người mua dễ dàng tra cứu và định giá
+              Provide structural specifications for prospective buyers to evaluate
             </p>
           </div>
         </div>
         <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-          Chuyên mục BĐS
+          Real Estate
         </span>
       </div>
 
-      {/* Row 1: Loại hình & Dự án */}
+      {/* Row 1: Property Type & Project */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Loại hình bất động sản <span className="text-red-500">*</span>
+            Property Type <span className="text-red-500">*</span>
           </label>
           <select
             value={property.property_type}
             onChange={(e) => updateProp('property_type', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>Căn hộ chung cư</option>
-            <option>Nhà riêng / Nhà phố</option>
-            <option>Biệt thự / Villa sân vườn</option>
-            <option>Penthouse / Duplex cao cấp</option>
-            <option>Đất nền dự án</option>
-            <option>Văn phòng / Mặt bằng thương mại</option>
+            <option>Apartment / Condominium</option>
+            <option>Private House / Townhouse</option>
+            <option>Villa / Garden Residence</option>
+            <option>Penthouse / Duplex Suite</option>
+            <option>Land Plot / Land Project</option>
+            <option>Commercial Space / Office</option>
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Tên dự án / Khu đô thị (nếu có)
+            Project / Community Name (Optional)
           </label>
           <input
             type="text"
             value={property.project_name}
             onChange={(e) => updateProp('project_name', e.target.value)}
-            placeholder="Ví dụ: Vinhomes Central Park, Masteri Thảo Điền..."
+            placeholder="e.g., Vinhomes Central Park, Masteri Thao Dien..."
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
           />
         </div>
       </div>
 
-      {/* Row 2: Địa chỉ chi tiết */}
+      {/* Row 2: Detailed Address */}
       <div>
         <label className="block text-xs font-semibold text-[#333333] mb-1">
-          Địa chỉ tài sản / Bất động sản <span className="text-red-500">*</span>
+          Property Address <span className="text-red-500">*</span>
         </label>
         <div className="relative">
           <Icon
@@ -95,17 +95,17 @@ export default function RealEstateFormCard({ formData, onChange }) {
             type="text"
             value={property.address}
             onChange={(e) => updateProp('address', e.target.value)}
-            placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành..."
+            placeholder="Street number, street, ward, district, city..."
             className="w-full text-xs pl-9 pr-3 py-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
           />
         </div>
       </div>
 
-      {/* Row 3: Diện tích, Phòng ngủ, Phòng WC, Tầng */}
+      {/* Row 3: Area, Bedrooms, Bathrooms, Floor */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Diện tích (m²) <span className="text-red-500">*</span>
+            Usable Area (m²) <span className="text-red-500">*</span>
           </label>
           <input
             type="number"
@@ -118,153 +118,152 @@ export default function RealEstateFormCard({ formData, onChange }) {
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Số phòng ngủ
+            Bedrooms
           </label>
           <select
             value={property.bedrooms}
             onChange={(e) => updateProp('bedrooms', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>1 Phòng</option>
-            <option>2 Phòng</option>
-            <option>3 Phòng</option>
-            <option>4 Phòng</option>
-            <option>5+ Phòng</option>
+            <option>1 Bedroom</option>
+            <option>2 Bedrooms</option>
+            <option>3 Bedrooms</option>
+            <option>4 Bedrooms</option>
+            <option>5+ Bedrooms</option>
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Số phòng vệ sinh (WC)
+            Bathrooms / Restrooms
           </label>
           <select
             value={property.bathrooms}
             onChange={(e) => updateProp('bathrooms', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>1 WC</option>
-            <option>2 WC</option>
-            <option>3 WC</option>
-            <option>4+ WC</option>
+            <option>1 Bathroom</option>
+            <option>2 Bathrooms</option>
+            <option>3 Bathrooms</option>
+            <option>4+ Bathrooms</option>
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Tầng số
+            Floor Level
           </label>
           <input
             type="text"
             value={property.floor}
             onChange={(e) => updateProp('floor', e.target.value)}
-            placeholder="Tầng 15"
+            placeholder="Floor 15"
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
           />
         </div>
       </div>
 
-      {/* Row 4: Hướng cửa & Ban công */}
+      {/* Row 4: Directions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Hướng cửa chính
+            Main Door Direction
           </label>
           <select
             value={property.main_direction}
             onChange={(e) => updateProp('main_direction', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>Đông</option>
-            <option>Tây</option>
-            <option>Nam</option>
-            <option>Bắc</option>
-            <option>Đông Nam</option>
-            <option>Đông Bắc</option>
-            <option>Tây Nam</option>
-            <option>Tây Bắc</option>
+            <option>East</option>
+            <option>West</option>
+            <option>South</option>
+            <option>North</option>
+            <option>Southeast</option>
+            <option>Northeast</option>
+            <option>Southwest</option>
+            <option>Northwest</option>
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Hướng ban công / Cửa sổ
+            Balcony / Window Direction
           </label>
           <select
             value={property.balcony_direction}
             onChange={(e) => updateProp('balcony_direction', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>Đông Nam</option>
-            <option>Đông Bắc</option>
-            <option>Nam</option>
-            <option>Bắc</option>
-            <option>Đông</option>
-            <option>Tây</option>
-            <option>Tây Nam</option>
-            <option>Tây Bắc</option>
+            <option>Southeast</option>
+            <option>Northeast</option>
+            <option>South</option>
+            <option>North</option>
+            <option>East</option>
+            <option>West</option>
+            <option>Southwest</option>
+            <option>Northwest</option>
           </select>
         </div>
       </div>
 
-      {/* Row 5: Pháp lý & Nội thất */}
+      {/* Row 5: Legal & Furnishing */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Tình trạng pháp lý <span className="text-red-500">*</span>
+            Legal Ownership Status <span className="text-red-500">*</span>
           </label>
           <select
             value={property.legal_status}
             onChange={(e) => updateProp('legal_status', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>Sổ hồng riêng (Đã có sổ)</option>
-            <option>Sổ đỏ chính chủ</option>
-            <option>Hợp đồng mua bán (HĐMB)</option>
-            <option>Đang chờ cấp sổ</option>
-            <option>Giấy tờ hợp lệ khác</option>
+            <option>Ownership Certificate (Pink Book / Title Deed)</option>
+            <option>Sales &amp; Purchase Agreement (SPA)</option>
+            <option>Certificate In Progress</option>
+            <option>Valid Project Documentation</option>
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#333333] mb-1">
-            Tình trạng nội thất bàn giao
+            Furnishing Condition
           </label>
           <select
             value={property.furniture_status}
             onChange={(e) => updateProp('furniture_status', e.target.value)}
             className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
           >
-            <option>Cao cấp đầy đủ (Full nội thất nhập khẩu)</option>
-            <option>Đầy đủ nội thất cơ bản</option>
-            <option>Nhà trống / Bàn giao thô</option>
-            <option>Nội thất theo thỏa thuận</option>
+            <option>Fully Furnished (Luxury Imported)</option>
+            <option>Standard Furnished (Basic)</option>
+            <option>Unfurnished / Bare Shell</option>
+            <option>Negotiable Furnishing</option>
           </select>
         </div>
       </div>
 
-      {/* Row 6: Thông tin liên hệ người đăng */}
+      {/* Row 6: Contact Info */}
       <div className="pt-3 border-t border-[#E5E2DA] space-y-3">
         <div className="text-xs font-bold text-[#222222]">
-          Thông tin liên hệ hiển thị cho khách xem nhà:
+          Contact details displayed on listing:
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-[11px] font-medium text-[#555555] mb-1">
-              Bạn là:
+              Posting As:
             </label>
             <select
               value={property.seller_role}
               onChange={(e) => updateProp('seller_role', e.target.value)}
               className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
             >
-              <option>Chính chủ đăng bán</option>
-              <option>Môi giới chuyên nghiệp</option>
-              <option>Đại lý phân phối F1</option>
+              <option>Direct Owner</option>
+              <option>Certified Real Estate Agent</option>
+              <option>Official Distribution Agency</option>
             </select>
           </div>
           <div>
             <label className="block text-[11px] font-medium text-[#555555] mb-1">
-              Họ tên người liên hệ:
+              Contact Person Name:
             </label>
             <input
               type="text"
@@ -275,7 +274,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-[#555555] mb-1">
-              Số điện thoại hiện trên tin:
+              Contact Phone Number:
             </label>
             <input
               type="tel"

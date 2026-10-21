@@ -96,63 +96,63 @@ function SellerCreateProductPage() {
 
       if (type === 'REAL_ESTATE') {
         if (next.name === INITIAL_FORM.name) {
-          next.name = 'Căn Hộ Masteri Centre Point 2PN Full Nội Thất Cao Cấp - View Công Viên 36ha'
+          next.name = 'Masteri Centre Point 2BR Luxury Apartment - 36ha Grand Park View'
           next.description =
-            '<h3>Bán Căn Hộ Cao Cấp View Thoáng Mát</h3><p>Gia đình chuyển công tác cần nhượng lại căn hộ 2 phòng ngủ thiết kế hiện đại, đầy đủ nội thất cao cấp. Pháp lý minh bạch, sổ hồng sang tên ngay trong ngày.</p>'
+            '<h3>Luxury Apartment with Panoramic View</h3><p>Relocating family transferring modern 2-bedroom apartment with full luxury imported furnishings. Transparent title deed, ready for immediate transfer.</p>'
         }
         next.currency = 'VND'
         next.display_price = next.display_price === 349 ? 3850000000 : next.display_price
         next.is_auction_enabled = false
         if (!next.property_details) {
           next.property_details = {
-            property_type: 'Căn hộ chung cư',
+            property_type: 'Apartment / Condominium',
             project_name: 'Masteri Centre Point',
-            address: 'Đường Nguyễn Xiển, Phường Long Bình, TP. Thủ Đức, TP. Hồ Chí Minh',
+            address: 'Nguyen Xien St, Long Binh Ward, Thu Duc City, Ho Chi Minh City',
             area: 72,
             bedrooms: '2',
             bathrooms: '2',
-            main_direction: 'Đông Nam',
-            balcony_direction: 'Đông Nam',
-            legal_status: 'Sổ hồng riêng (Đã có sổ)',
-            furniture_status: 'Cao cấp đầy đủ',
-            floor: 'Tầng 18',
-            seller_role: 'Chính chủ đăng bán',
-            contact_name: 'Nguyễn Hoàng Nam',
-            contact_phone: '0909 888 777',
+            main_direction: 'Southeast',
+            balcony_direction: 'Southeast',
+            legal_status: 'Ownership Certificate (Pink Book / Title Deed)',
+            furniture_status: 'Fully Furnished (Luxury)',
+            floor: 'Floor 18',
+            seller_role: 'Direct Owner',
+            contact_name: 'Alex Nguyen',
+            contact_phone: '+84 909 888 777',
           }
         }
       } else if (type === 'JOB') {
-        if (next.name === INITIAL_FORM.name || next.name.includes('Căn Hộ')) {
+        if (next.name === INITIAL_FORM.name || next.name.includes('Masteri') || next.name.includes('Căn Hộ')) {
           next.name = 'Senior Frontend Engineer (React/TypeScript & Next.js)'
           next.description =
-            '<h3>Mô Tả Công Việc</h3><p>Tham gia phát triển hệ thống sàn thương mại điện tử & đấu giá công nghệ cao NEXUS. Môi trường làm việc chuẩn quốc tế, đãi ngộ cạnh tranh, cơ hội thăng tiến rõ ràng.</p>'
+            '<h3>Job Overview</h3><p>Join our core engineering team building the high-throughput NEXUS marketplace and auction platform. Global remote-friendly culture, competitive equity, and modern tech stack.</p>'
         }
-        next.currency = 'VND'
-        next.display_price = next.display_price === 349 ? 35000000 : next.display_price
+        next.currency = 'USD'
+        next.display_price = next.display_price === 349 ? 3500 : next.display_price
         next.is_auction_enabled = false
         if (!next.job_details) {
           next.job_details = {
-            company_name: 'CÔNG TY CP TẬP ĐOÀN NEXUS ENTERPRISE',
-            salary_range: '25.000.000 đ - 40.000.000 đ/tháng',
-            salary_period: 'Theo tháng',
-            education_level: 'Đại học trở lên',
-            experience_level: '3 - 5 năm kinh nghiệm',
-            job_type: 'Toàn thời gian (Full-time)',
-            vacancies: '02 người',
-            gender_requirement: 'Không yêu cầu',
-            age_requirement: '24 - 36 tuổi',
+            company_name: 'NEXUS ENTERPRISE GROUP INC.',
+            salary_range: '$2,500 - $4,000 / month',
+            salary_period: 'Monthly',
+            education_level: "Bachelor's Degree or Higher",
+            experience_level: '3 - 5 years of experience',
+            job_type: 'Full-time',
+            vacancies: '02 positions',
+            gender_requirement: 'No preference',
+            age_requirement: '24 - 36 years old',
             deadline: '30/11/2026',
-            industry: 'Công nghệ thông tin / Phần mềm',
+            industry: 'Information Technology / Software',
             work_address:
-              'Tầng 18, Bitexco Financial Tower, 2 Hải Triều, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-            work_time: 'Thứ 2 - Thứ 6 (08:30 - 17:30)',
-            contact_name: 'Phòng Nhân Sự NEXUS',
-            contact_phone: '0988 776 655',
-            contact_email: 'tuyendung@nexus.vn',
+              'Level 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, HCMC',
+            work_time: 'Mon - Fri (08:30 - 17:30)',
+            contact_name: 'NEXUS Talent Acquisition',
+            contact_phone: '+84 988 776 655',
+            contact_email: 'careers@nexus.vn',
           }
         }
       } else {
-        if (next.name.includes('Căn Hộ') || next.name.includes('Engineer')) {
+        if (next.name.includes('Masteri') || next.name.includes('Engineer') || next.name.includes('Căn Hộ')) {
           next.name = INITIAL_FORM.name
           next.description = INITIAL_FORM.description
         }
@@ -178,17 +178,17 @@ function SellerCreateProductPage() {
     if (!formData.name || !formData.name.trim()) {
       showToast(
         isRealEstate
-          ? 'Vui lòng nhập Tiêu đề tin đăng Bất động sản!'
+          ? 'Please enter property listing title!'
           : isJob
-          ? 'Vui lòng nhập Tiêu đề vị trí tuyển dụng!'
-          : 'Vui lòng nhập Tên sản phẩm!'
+          ? 'Please enter job position title!'
+          : 'Please enter product name!'
       )
       return false
     }
     if (!isJob) {
       const price = parseFloat(formData.display_price)
       if (isNaN(price) || price <= 0) {
-        showToast('Vui lòng nhập Giá bán hợp lệ lớn hơn 0!')
+        showToast('Please enter a valid price greater than 0!')
         return false
       }
     }
@@ -197,7 +197,7 @@ function SellerCreateProductPage() {
 
   const handleSaveDraft = () => {
     if (!formData.name || !formData.name.trim()) {
-      showToast('Vui lòng nhập ít nhất Tiêu đề để lưu bản nháp!')
+      showToast('Please enter at least a title to save draft!')
       return
     }
 
@@ -211,9 +211,9 @@ function SellerCreateProductPage() {
 
     let categoryName = 'Audio & Acoustics'
     if (isRealEstate) {
-      categoryName = 'Bất động sản & Nhà đất'
+      categoryName = 'Real Estate & Properties'
     } else if (isJob) {
-      categoryName = 'Việc làm & Tuyển dụng'
+      categoryName = 'Jobs & Recruitment'
     }
 
     const newProduct = {
@@ -241,10 +241,10 @@ function SellerCreateProductPage() {
     saveSellerProduct(newProduct)
     showToast(
       isRealEstate
-        ? 'Bản nháp BĐS đã được lưu thành công! Đang chuyển hướng về danh sách...'
+        ? 'Real estate draft saved successfully! Redirecting to products list...'
         : isJob
-        ? 'Bản nháp tuyển dụng đã được lưu thành công! Đang chuyển hướng về danh sách...'
-        : 'Bản nháp đã được lưu thành công! Đang chuyển hướng về danh sách...'
+        ? 'Job draft saved successfully! Redirecting to products list...'
+        : 'Draft saved successfully! Redirecting to products list...'
     )
     setTimeout(() => {
       navigate('/seller/products')
@@ -264,9 +264,9 @@ function SellerCreateProductPage() {
 
     let categoryName = 'Audio & Acoustics'
     if (isRealEstate) {
-      categoryName = 'Bất động sản & Nhà đất'
+      categoryName = 'Real Estate & Properties'
     } else if (isJob) {
-      categoryName = 'Việc làm & Tuyển dụng'
+      categoryName = 'Jobs & Recruitment'
     }
 
     const newProduct = {
@@ -294,10 +294,10 @@ function SellerCreateProductPage() {
     saveSellerProduct(newProduct)
     showToast(
       isRealEstate
-        ? 'Đăng tin Bất động sản thành công! Đang chuyển hướng...'
+        ? 'Real estate listing published successfully! Redirecting...'
         : isJob
-        ? 'Đăng bài Tuyển dụng thành công! Đang chuyển hướng...'
-        : 'Sản phẩm đã được lưu và đăng bán thành công! Đang chuyển hướng...'
+        ? 'Job posting published successfully! Redirecting...'
+        : 'Product saved and published successfully! Redirecting...'
     )
     setTimeout(() => {
       navigate('/seller/products')
@@ -305,33 +305,33 @@ function SellerCreateProductPage() {
   }
 
   const pageTitle = isRealEstate
-    ? 'Đăng Tin Bất Động Sản & Nhà Đất'
+    ? 'Create Real Estate Listing'
     : isJob
-    ? 'Đăng Tin Tuyển Dụng Việc Làm'
+    ? 'Create Job & Recruitment Listing'
     : 'Create New Product'
 
   const pageSubtitle = isRealEstate
-    ? 'Cung cấp thông số căn hộ, biệt thự, nhà phố, pháp lý và hình ảnh thực tế để tiếp cận người mua'
+    ? 'Configure property specifications, floor plans, pricing, and contact information'
     : isJob
-    ? 'Tạo bài đăng tuyển dụng nhân sự chất lượng cao, tiếp cận ứng viên tiềm năng nhanh chóng'
+    ? 'Configure job vacancy details, compensation package, candidate requirements, and recruiter contact'
     : 'Configure product details, variants, pricing, and auction parameters'
 
   const breadcrumbCurrent = isRealEstate
-    ? 'Đăng Tin BĐS'
+    ? 'Real Estate Listing'
     : isJob
-    ? 'Đăng Tin Tuyển Dụng'
+    ? 'Job Posting'
     : 'Create Product'
 
   const publishButtonLabel = isRealEstate
-    ? 'Đăng Tin Bất Động Sản'
+    ? 'Publish Listing'
     : isJob
-    ? 'Đăng Bài Tuyển Dụng'
+    ? 'Publish Job Opening'
     : 'Save & Publish Product'
 
   const draftButtonLabel = isRealEstate
-    ? 'Lưu Nháp Tin BĐS'
+    ? 'Save Draft'
     : isJob
-    ? 'Lưu Nháp Tuyển Dụng'
+    ? 'Save Draft'
     : 'Save as Draft'
 
   return (
@@ -407,14 +407,14 @@ function SellerCreateProductPage() {
           </div>
         </div>
 
-        {/* Listing Type Switcher (Phân loại tin đăng thông minh - Phương án 1) */}
+        {/* Listing Type Switcher (Adaptive Multi-Category Form) */}
         <div className="w-full bg-[#FAF9F5] border-b border-[#E5E2DA] px-6 sm:px-8 py-3.5">
           <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold text-[#434343]">
               <Icon name="tune" className="size-4 text-[#E46E2E]" />
-              <span>LOẠI HÌNH ĐĂNG TIN:</span>
+              <span>LISTING TYPE:</span>
               <span className="text-[11px] font-normal text-[#777777] hidden sm:inline">
-                (Chọn phân loại để tự động tối ưu hóa form biểu mẫu)
+                (Select category to adapt form layout)
               </span>
             </div>
 
@@ -423,21 +423,21 @@ function SellerCreateProductPage() {
                 {
                   id: 'PRODUCT',
                   catId: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
-                  label: 'Sản phẩm & Đấu giá',
+                  label: 'Products & Auctions',
                   icon: 'inventory_2',
                   activeStyle: 'bg-amber-50 text-amber-900 border-amber-300 shadow-xs',
                 },
                 {
                   id: 'REAL_ESTATE',
                   catId: 'cat_real_estate',
-                  label: 'Bất động sản & Nhà đất',
+                  label: 'Real Estate & Properties',
                   icon: 'apartment',
                   activeStyle: 'bg-orange-50 text-[#E46E2E] border-orange-300 shadow-xs',
                 },
                 {
                   id: 'JOB',
                   catId: 'cat_jobs',
-                  label: 'Việc làm & Tuyển dụng',
+                  label: 'Jobs & Careers',
                   icon: 'work',
                   activeStyle: 'bg-blue-50 text-blue-800 border-blue-300 shadow-xs',
                 },
@@ -518,10 +518,10 @@ function SellerCreateProductPage() {
           <div className="flex items-center gap-2 text-xs text-[#434343]">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
             <span className="font-medium text-[#222222] truncate max-w-[200px] sm:max-w-xs">
-              {formData.name ? formData.name : 'Chưa đặt tên sản phẩm'}
+              {formData.name ? formData.name : 'Untitled Listing'}
             </span>
             <span className="text-[#E5E2DA] hidden sm:inline">•</span>
-            <span className="hidden sm:inline">Kiểm tra thông tin trước khi đăng bán</span>
+            <span className="hidden sm:inline">Review information before publishing</span>
           </div>
 
           {/* Right: Actions */}

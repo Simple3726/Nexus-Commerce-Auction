@@ -150,33 +150,33 @@ function BasicInfoCard({ formData, onChange }) {
   const isJob = formData?.category_id === 'cat_jobs'
 
   const cardTitle = isRealEstate
-    ? 'Thông Tin Cơ Bản Bất Động Sản'
+    ? 'Property Information'
     : isJob
-    ? 'Thông Tin Cơ Bản Vị Trí Tuyển Dụng'
+    ? 'Job Position Information'
     : 'Basic Information'
 
   const cardSubtitle = isRealEstate
-    ? 'Cung cấp tiêu đề bài đăng hấp dẫn và phần mô tả tổng quan về bất động sản'
+    ? 'Provide a compelling listing title and comprehensive description for the property'
     : isJob
-    ? 'Cung cấp tiêu đề vị trí việc làm và phần giới thiệu tổng quan doanh nghiệp'
+    ? 'Provide the job title and comprehensive description for the vacancy'
     : 'Provide essential identity details for your listing'
 
   const nameLabel = isRealEstate
-    ? 'Tiêu đề tin đăng Bất Động Sản'
+    ? 'Property Listing Title'
     : isJob
-    ? 'Tiêu đề vị trí tuyển dụng'
+    ? 'Job Position Title'
     : 'Product Name'
 
   const namePlaceholder = isRealEstate
-    ? 'Ví dụ: Bán Căn Hộ Penthouse Duplex Landmark 81 View Sông 360°, Full Nội Thất Ý'
+    ? 'e.g., Luxury 2BR Penthouse at Landmark 81 with River View, Fully Furnished'
     : isJob
-    ? 'Ví dụ: Senior Frontend Engineer (React/TypeScript & Next.js) - Lương tới 40M'
+    ? 'e.g., Senior Frontend Engineer (React/TypeScript & Next.js)'
     : 'e.g., Sony WH-1000XM5 Wireless Noise Cancelling Headphones'
 
   const descLabel = isRealEstate
-    ? 'Mô tả tổng quan & Điểm nổi bật BĐS'
+    ? 'Property Overview & Highlights'
     : isJob
-    ? 'Giới thiệu chung về vị trí công việc'
+    ? 'Job Description & Overview'
     : 'Product Description'
 
   return (

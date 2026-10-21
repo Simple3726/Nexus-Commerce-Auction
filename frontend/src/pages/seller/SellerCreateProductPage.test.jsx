@@ -38,7 +38,7 @@ describe('SellerCreateProductPage', () => {
     const publishButton = screen.getByText('Save & Publish Product')
     fireEvent.click(publishButton)
 
-    expect(screen.getByText('Vui lòng nhập Tên sản phẩm!')).toBeInTheDocument()
+    expect(screen.getByText('Please enter product name!')).toBeInTheDocument()
   })
 
   it('saves product as draft when clicking Save as Draft button', () => {
@@ -49,7 +49,7 @@ describe('SellerCreateProductPage', () => {
 
     expect(
       screen.getByText(
-        'Bản nháp đã được lưu thành công! Đang chuyển hướng về danh sách...'
+        'Draft saved successfully! Redirecting to products list...'
       )
     ).toBeInTheDocument()
   })
@@ -62,7 +62,7 @@ describe('SellerCreateProductPage', () => {
 
     expect(
       screen.getByText(
-        'Sản phẩm đã được lưu và đăng bán thành công! Đang chuyển hướng...'
+        'Product saved and published successfully! Redirecting...'
       )
     ).toBeInTheDocument()
   })
@@ -75,15 +75,15 @@ describe('SellerCreateProductPage', () => {
     fireEvent.click(categoryBtn)
 
     // Select Real Estate category
-    const realEstateOption = screen.getByText(/Bất động sản > Mua bán Nhà đất & Căn hộ/i)
+    const realEstateOption = screen.getByText(/Real Estate > Properties & Apartments/i)
     fireEvent.click(realEstateOption)
 
     // Expect Real Estate specs card to appear
     expect(
-      screen.getByText('Thông Tin Chi Tiết Bất Động Sản')
+      screen.getByText('Property Specifications & Details')
     ).toBeInTheDocument()
-    expect(screen.getByText('Chuyên mục BĐS')).toBeInTheDocument()
-    expect(screen.getByText(/Diện tích \(m²\)/i)).toBeInTheDocument()
+    expect(screen.getByText('Real Estate')).toBeInTheDocument()
+    expect(screen.getByText(/Usable Area \(m²\)/i)).toBeInTheDocument()
 
     // Variants section should be hidden for real estate
     expect(screen.queryByText('Variants')).not.toBeInTheDocument()
@@ -97,14 +97,14 @@ describe('SellerCreateProductPage', () => {
     fireEvent.click(categoryBtn)
 
     // Select Job category
-    const jobOption = screen.getByText(/Việc làm > Tuyển dụng & Nghề nghiệp/i)
+    const jobOption = screen.getByText(/Jobs & Careers > Recruitment & Employment/i)
     fireEvent.click(jobOption)
 
     // Expect Job specs card to appear
     expect(
-      screen.getByText('Thông Tin Tuyển Dụng & Đãi Ngộ')
+      screen.getByText('Job & Compensation Details')
     ).toBeInTheDocument()
-    expect(screen.getByText('Chuyên mục Việc làm')).toBeInTheDocument()
-    expect(screen.getByText(/Mức lương \/ Thu nhập dự kiến/i)).toBeInTheDocument()
+    expect(screen.getByText('Careers & Recruitment')).toBeInTheDocument()
+    expect(screen.getByText(/Salary Range \/ Compensation/i)).toBeInTheDocument()
   })
 })
