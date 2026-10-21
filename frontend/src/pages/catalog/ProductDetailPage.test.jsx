@@ -25,21 +25,21 @@ describe('ProductDetailPage', () => {
 
     // Header and property title
     expect(
-      screen.getAllByText(/Căn Hộ Penthouse Duplex Landmark 81 View Sông 360°/i).length
+      screen.getAllByText(/Penthouse Duplex Landmark 81 Panoramic 360° River View/i).length
     ).toBeGreaterThanOrEqual(1)
 
     // Chợ Tốt badges & specs
     expect(screen.getByText('Verified Legal Listing')).toBeInTheDocument()
     expect(screen.getByText('Property Specifications')).toBeInTheDocument()
     expect(screen.getByText('185 m²')).toBeInTheDocument()
-    expect(screen.getAllByText('67.5 triệu/m²').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('67.5M VND/m²').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('3 Bedrooms')).toBeInTheDocument()
     expect(screen.getByText('3 Bathrooms')).toBeInTheDocument()
-    expect(screen.getByText('Đông Nam')).toBeInTheDocument()
-    expect(screen.getByText('Sổ hồng riêng (Đã có sổ)')).toBeInTheDocument()
+    expect(screen.getByText('Southeast')).toBeInTheDocument()
+    expect(screen.getByText('Individual Pink Book (Completed)')).toBeInTheDocument()
 
     // Broker card & Action buttons
-    expect(screen.getByText('Nguyễn Hoàng Nam')).toBeInTheDocument()
+    expect(screen.getByText('Nguyen Hoang Nam')).toBeInTheDocument()
     expect(screen.getByText(/Show phone 0909 888 \*\*\*/i)).toBeInTheDocument()
     expect(screen.getByText('Chat with Seller')).toBeInTheDocument()
     expect(screen.getByText('Schedule a Viewing')).toBeInTheDocument()

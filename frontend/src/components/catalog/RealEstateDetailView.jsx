@@ -122,25 +122,341 @@ export const RealEstateDetailView = ({ product }) => {
   };
 
   const formatPriceVND = (price) => {
-    if (!price) return '12.5 Tỷ đ';
+    if (!price) return '12.5B VND';
     if (price >= 1000000000) {
       const billions = price / 1000000000;
-      return `${billions.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ đ`;
+      return `${billions.toLocaleString('en-US', { maximumFractionDigits: 1 })}B VND`;
     }
     if (price >= 1000000) {
       const millions = price / 1000000;
-      return `${millions.toLocaleString('vi-VN', { maximumFractionDigits: 0 })} Triệu đ`;
+      return `${millions.toLocaleString('en-US', { maximumFractionDigits: 0 })}M VND`;
     }
-    return `${price.toLocaleString('vi-VN')} đ`;
+    return `${price.toLocaleString('en-US')} VND`;
   };
 
-  const propertyHighlights = propertyDetails.highlights || [
-    `Vị trí: ${propertyDetails.address || 'Khu vực trung tâm đắc địa, kết nối giao thông thuận tiện.'}`,
-    `Thiết kế: ${propertyDetails.bedrooms ? `${propertyDetails.bedrooms} Phòng ngủ, ` : ''}${propertyDetails.bathrooms ? `${propertyDetails.bathrooms} Phòng tắm, ` : ''}diện tích ${propertyDetails.area}m² thoáng đãng.`,
-    `Nội thất bàn giao: ${propertyDetails.furniture_status || 'Đầy đủ nội thất cao cấp'}.`,
-    `Pháp lý: ${propertyDetails.legal_status || 'Sổ hồng chính chủ, sang tên công chứng ngay'}.`,
-    `Tiện ích dự án: ${propertyDetails.project_name || 'Khu dân cư hiện hữu'}, an ninh 24/7, hạ tầng đồng bộ.`,
+  const formatPricePerM2 = (val) => {
+    if (!val) return '67.5M VND/m²';
+    return String(val)
+      .replace(/triệu\/m²/gi, 'M VND/m²')
+      .replace(/tỷ\/m²/gi, 'B VND/m²')
+      .replace(/đ\/m²/gi, ' VND/m²');
+  };
+
+  const formatMonthlyInstallment = (val) => {
+    if (!val) return '34.5M VND / month';
+    return String(val)
+      .replace(/triệu\/tháng/gi, 'M VND / month')
+      .replace(/triệu/gi, 'M VND')
+      .replace(/,/g, '.');
+  };
+
+  const formatDirection = (val) => {
+    if (!val) return 'Southeast';
+    const str = String(val);
+    if (str.includes('Đông Nam')) return 'Southeast';
+    if (str.includes('Đông Bắc')) return 'Northeast';
+    if (str.includes('Tây Nam')) return 'Southwest';
+    if (str.includes('Tây Bắc')) return 'Northwest';
+    if (str.includes('Đông')) return 'East';
+    if (str.includes('Tây')) return 'West';
+    if (str.includes('Nam')) return 'South';
+    if (str.includes('Bắc')) return 'North';
+    return str;
+  };
+
+  const formatLegalStatus = (val) => {
+    if (!val) return 'Individual Pink Book (Completed)';
+    const str = String(val);
+    if (str.includes('Sổ hồng riêng (Đã có sổ)') || str.includes('Sổ hồng riêng')) return 'Individual Pink Book (Completed)';
+    if (str.includes('hoàn công đầy đủ') || str.includes('hoàn công')) return 'Individual Pink Book, fully completed certification';
+    if (str.includes('Sổ đỏ cá nhân') || str.includes('Sổ đỏ')) return 'Individual Red Book title, immediate construction approval';
+    if (str.includes('sang tên ngay')) return 'Individual Pink Book, immediate title transfer';
+    if (str.includes('Sổ hồng lâu dài')) return 'Long-term ownership title (Initial issuance phase)';
+    if (str.includes('Sở hữu lâu dài')) return 'Completed Individual Pink Book (Freehold)';
+    return str.replace(/Sổ hồng/gi, 'Pink Book').replace(/Sổ đỏ/gi, 'Red Book');
+  };
+
+  const formatFurniture = (val) => {
+    if (!val) return 'Fully furnished with luxury Italian imports';
+    const str = String(val);
+    if (str.includes('Full nội thất Ý') || str.includes('nội thất Ý')) return 'Fully furnished with luxury Italian imports';
+    if (str.includes('nội thất gỗ')) return 'Fully furnished with premium natural hardwood';
+    if (str.includes('Hafele & Kohler')) return 'Fully fitted with imported Hafele & Kohler amenities';
+    if (str.includes('Thang máy Mitsubishi')) return 'High-end basic handover + Mitsubishi elevator';
+    if (str.includes('Indochine')) return 'Full bespoke Indochine luxury furnishings';
+    if (str.includes('Đất trống')) return 'Vacant land parcel with demarcated boundaries';
+    if (str.includes('Đầy đủ nội thất')) return 'Fully furnished with luxury imports';
+    return str;
+  };
+
+  const formatFloor = (val) => {
+    if (!val) return '42nd Floor (High floor, 360° river view)';
+    const str = String(val);
+    if (str.includes('Tầng 42')) return '42nd Floor (High floor, 360° river view)';
+    if (str.includes('3 tầng + Sân thượng')) return '3 Floors + Rooftop Terrace';
+    if (str.includes('Tầng 18')) return '18th Floor (Tower A, 36ha park view)';
+    if (str.includes('1 Hầm + Trệt + 3 Lầu')) return '1 Basement + Ground + 3 Upper Floors + Attic';
+    if (str.includes('Tầng 8')) return '8th Floor (Keycard elevator access)';
+    if (str.includes('Được phép xây 1 Hầm + 3 Tầng')) return 'Permitted building height: 1 Basement + 3 Upper Levels';
+    return str.replace(/Tầng\s*(\d+)/gi, 'Floor $1').replace(/Tầng/gi, 'Floor');
+  };
+
+  const formatPropertyType = (val) => {
+    if (!val) return 'Penthouse Duplex Apartment';
+    const str = String(val);
+    if (str.includes('Penthouse')) return 'Penthouse Duplex Apartment';
+    if (str.includes('Biệt thự đơn lập') || str.includes('Biệt thự')) return 'Detached Luxury Villa';
+    if (str.includes('Căn hộ chung cư') || str.includes('chung cư')) return 'Condominium Apartment';
+    if (str.includes('Shophouse') || str.includes('Nhà phố')) return 'Commercial Townhouse / Shophouse';
+    if (str.includes('Căn hộ dịch vụ')) return 'Luxury Serviced Apartment';
+    if (str.includes('Đất nền')) return 'Residential Villa Land Plot';
+    return str;
+  };
+
+  const formatAddress = (addr) => {
+    if (!addr) return '208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City';
+    const s = String(addr);
+    if (s.includes('208') && s.includes('Nguyễn Hữu Cảnh')) {
+      return '208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City';
+    }
+    return s
+      .replace(/Đường Nguyễn Văn Hưởng/gi, 'Nguyen Van Huong St')
+      .replace(/Đường Nguyễn Xiển/gi, 'Nguyen Xien St')
+      .replace(/Mặt tiền Mai Chí Thọ/gi, 'Mai Chi Tho Blvd Frontage')
+      .replace(/Đường Đồng Khởi/gi, 'Dong Khoi St')
+      .replace(/Đường số 10/gi, 'Street No. 10')
+      .replace(/Đường\s+/gi, '')
+      .replace(/Phường Thảo Điền/gi, 'Thao Dien Ward')
+      .replace(/Phường Long Bình/gi, 'Long Binh Ward')
+      .replace(/Phường An Lợi Đông/gi, 'An Loi Dong Ward')
+      .replace(/Phường Bến Nghé/gi, 'Ben Nghe Ward')
+      .replace(/Phường Tân Phong/gi, 'Tan Phong Ward')
+      .replace(/Phường\s*(\d+)/gi, 'Ward $1')
+      .replace(/Phường\s+/gi, 'Ward ')
+      .replace(/P\.\s*(\d+)/gi, 'Ward $1')
+      .replace(/P\.\s*/gi, 'Ward ')
+      .replace(/Quận Bình Thạnh/gi, 'Binh Thanh District')
+      .replace(/Quận 1/gi, 'District 1')
+      .replace(/Quận 2/gi, 'District 2')
+      .replace(/Quận 7/gi, 'District 7')
+      .replace(/Quận\s*(\d+)/gi, 'District $1')
+      .replace(/Quận\s+/gi, 'District ')
+      .replace(/TP\.\s*Thủ Đức/gi, 'Thu Duc City')
+      .replace(/TP\.\s*Hồ Chí Minh/gi, 'Ho Chi Minh City')
+      .replace(/TP\s*Hồ Chí Minh/gi, 'Ho Chi Minh City')
+      .replace(/\(Quận 2 cũ\)/gi, '(Former District 2)');
+  };
+
+  const formatSellerName = (name) => {
+    if (!name) return 'Nguyen Hoang Nam';
+    const s = String(name);
+    if (s.includes('Nguyễn Hoàng Nam')) return 'Nguyen Hoang Nam';
+    if (s.includes('Trần Minh Quang')) return 'Tran Minh Quang';
+    if (s.includes('Lê Minh Tuấn')) return 'Le Minh Tuan';
+    if (s.includes('Võ Quốc Cường')) return 'Vo Quoc Cuong';
+    if (s.includes('Đặng Thùy Dung')) return 'Dang Thuy Dung';
+    if (s.includes('Ngô Thanh Phong')) return 'Ngo Thanh Phong';
+    return s;
+  };
+
+  const formatSellerRole = (role) => {
+    if (!role) return 'Professional Broker';
+    const s = String(role);
+    if (s.includes('Môi giới chuyên nghiệp')) return 'Professional Broker';
+    if (s.includes('Chủ nhà đăng bán')) return 'Direct Property Owner';
+    if (s.includes('Chuyên viên tư vấn Masterise')) return 'Masterise Property Consultant';
+    if (s.includes('Chuyên viên BĐS Thủ Thiêm')) return 'Thu Thiem Prime Property Specialist';
+    if (s.includes('Chủ sở hữu đăng tin')) return 'Direct Owner';
+    if (s.includes('Chủ đất trực tiếp giao dịch') || s.includes('Chủ đất')) return 'Direct Landowner';
+    return s;
+  };
+
+  const formatActiveStatus = (status) => {
+    if (!status) return 'Active 12 mins ago';
+    const s = String(status);
+    return s
+      .replace(/Hoạt động\s*(\d+)\s*phút trước/gi, 'Active $1 mins ago')
+      .replace(/Hoạt động\s*(\d+)\s*giờ trước/gi, 'Active $1 hour ago')
+      .replace(/Hoạt động/gi, 'Active');
+  };
+
+  const formatTitle = (title) => {
+    if (!title) return 'Penthouse Duplex Landmark 81 Panoramic 360° River View Fully Furnished with Italian Imports';
+    const s = String(title);
+    if (s.includes('Căn Hộ Penthouse Duplex Landmark 81')) {
+      return 'Penthouse Duplex Landmark 81 Panoramic 360° River View Fully Furnished with Italian Imports';
+    }
+    if (s.includes('Biệt Thự Đơn Lập Thảo Điền Quận 2')) {
+      return 'Thao Dien Riverfront Luxury Villa District 2 - Private Swimming Pool & Tropical Garden';
+    }
+    if (s.includes('Căn Hộ Masteri Centre Point')) {
+      return 'Masteri Centre Point 2BR Luxury Apartment - Panoramic View of 36ha Light Park & White Sand Lake';
+    }
+    if (s.includes('Shophouse Mặt Tiền Đại Lộ Mai Chí Thọ')) {
+      return 'Prime Mai Chi Tho Boulevard Shophouse - Sala Dai Quang Minh Thu Thiem Urban Area';
+    }
+    if (s.includes('Căn Hộ Dịch Vụ Cao Cấp Trung Tâm Bến Nghé')) {
+      return 'Luxury Serviced Boutique Apartment Ben Nghe Central District 1 - 65M VND/Month Rental Revenue';
+    }
+    if (s.includes('Đất Nền Biệt Thự Ven Sông Sài Gòn')) {
+      return 'Saigon Riverfront Villa Land Plot - Sadeco Tan Phong Gated Compound District 7';
+    }
+    return s;
+  };
+
+  const formatDescription = (desc) => {
+    if (!desc) return '';
+    const s = String(desc);
+    if (s.includes('Gia chủ cần vốn tái đầu tư nhượng lại căn hộ Penthouse Duplex')) {
+      return 'Owner seeks capital reallocation and offers this exclusive Duplex Penthouse at Landmark 81. Situated on the 42nd floor, offering uninterrupted 360° Saigon River views, prime fireworks vantage, and the dazzling District 1 skyline at night. Features 3 expansive master suites, 6.5m soaring double-height living room, luxury island kitchen, and custom walk-in closet. Complete with premium imported Italian furnishings.';
+    }
+    if (s.includes('Cơ hội sở hữu biệt thự đơn lập sân vườn hồ bơi')) {
+      return 'Rare opportunity to acquire a secluded detached garden villa with private swimming pool in central Thao Dien Ward. Open-concept tropical architecture, 5 en-suite bedrooms, spacious indoor multi-car garage, and luxurious natural hardwood appointments. Completed ownership title deeds.';
+    }
+    if (s.includes('Cần bán căn hộ 2 phòng ngủ tại phân khu compound khép kín Masteri Centre Point')) {
+      return 'For sale: 2-bedroom residence inside the exclusive gated compound of Masteri Centre Point at Vinhomes Grand Park. 18th floor Tower A, commanding unobstructed panoramic vistas toward the 36-hectare central park and white-sand lake. Optimized spatial efficiency, fully equipped with international 5-star furnishings.';
+    }
+    if (s.includes('Bán shophouse thương mại thuộc khu đô thị sinh thái kiểu mẫu Sala Đại Quang Minh')) {
+      return 'Commercial shophouse for sale in the premier eco-urban community of Sala Dai Quang Minh, Thu Thiem. Situated directly on bustling Mai Chi Tho Boulevard with an 8-meter sidewalk, ideal for banking branches, luxury showrooms, or multinational corporate headquarters. Includes an active, stable long-term tenancy contract.';
+    }
+    if (s.includes('Bán căn hộ dịch vụ cao cấp ngay lõi trung tâm Bến Nghé')) {
+      return 'High-end boutique serviced apartment located in the prime core of Ben Nghe Ward, District 1. Coveted address just 200m from Nguyen Hue Walking Street and the Saigon Opera House. Styled with timeless Indochine aesthetic, maintaining over 92% continuous occupancy across international booking platforms.';
+    }
+    if (s.includes('Cần chuyển nhượng nền biệt thự ven sông thuộc khu compound khép kín tại Phường Tân Phong')) {
+      return 'Prime riverfront villa plot available in the prestigious Sadeco Tan Phong gated compound, Tan Phong Ward, District 7. Prime feng-shui riverfront orientation on the Rach Dia River with 100% completed underground utilities, 16m paved roadway, and lush tree-lined sidewalks. Free design construction permitted according to master planning (1 basement, 1 ground floor, 2 upper floors).';
+    }
+    return s;
+  };
+
+  const formatNote = (note) => {
+    if (!note) return '';
+    const s = String(note);
+    if (s.includes('Liên hệ trực tiếp để xem nhà thực tế 24/7')) {
+      return 'Contact directly for 24/7 in-person viewings (guaranteed 100% genuine photos & title deeds). Price negotiable for serious buyers with immediate settlement.';
+    }
+    if (s.includes('Chủ nhà định cư nước ngoài')) {
+      return 'Owner relocating abroad and motivated to settle with qualified buyers. Complimentary inclusion of mature bonsai collection and bespoke interior decor.';
+    }
+    if (s.includes('Nhà mới 100% chưa qua sử dụng')) {
+      return 'Brand new 100% turnkey condition, pristine Japandi aesthetic decor transferred directly with sale.';
+    }
+    if (s.includes('Giá bán có thương lượng trực tiếp')) {
+      return 'Direct price discussion available for well-capitalized buyers. Seamless transfer of current corporate lease agreement.';
+    }
+    if (s.includes('Chủ nhà định cư châu Âu cần bán gấp')) {
+      return 'Owner relocating to Europe and offering full operational handoff plus 3 months complimentary business mentorship.';
+    }
+    if (s.includes('Giá tốt nhất khu vực, chủ đất thiện chí bán nhanh')) {
+      return 'Best competitive price in the area, motivated seller. Brokerage commission provided for introduction.';
+    }
+    return s;
+  };
+
+  const formatHighlight = (hl) => {
+    if (!hl) return '';
+    const s = typeof hl === 'string' ? hl : hl.text || hl.label || '';
+    if (s.includes('Tầng cao 42 Landmark 81')) {
+      return 'Location: High 42nd floor of Landmark 81, unobstructed Saigon River and vibrant fireworks panorama.';
+    }
+    if (s.includes('3 Phòng ngủ master lớn, phòng khách thông tầng')) {
+      return 'Architecture: 3 grand master bedrooms, 6.5m soaring double-height ceiling living room, designer island kitchen.';
+    }
+    if (s.includes('Toàn bộ nội thất cao cấp nhập khẩu trực tiếp từ Ý')) {
+      return 'Furnishings: Fully appointed with ultra-luxury Italian imports (Poliform, Minotti, Kohler).';
+    }
+    if (s.includes('Sổ hồng chính chủ, sang tên công chứng ngay trong ngày')) {
+      return 'Legal: Verified individual ownership certificate (Pink Book), immediate notarized title transfer, up to 70% bank mortgage support.';
+    }
+    if (s.includes('Sảnh lễ tân riêng biệt, thang máy siêu tốc')) {
+      return 'Exclusive Amenities: Private VIP reception lounge, dedicated high-speed elevators, and designated valet parking.';
+    }
+    return s
+      .replace(/^Vị trí:\s*/i, 'Location: ')
+      .replace(/^Thiết kế:\s*/i, 'Design: ')
+      .replace(/^Nội thất bàn giao:\s*/i, 'Handover Furnishings: ')
+      .replace(/^Pháp lý:\s*/i, 'Legal Status: ')
+      .replace(/^Tiện ích cư dân:\s*/i, 'Resident Amenities: ')
+      .replace(/^Tiện ích dự án:\s*/i, 'Project Amenities: ')
+      .replace(/^Tiện ích riêng:\s*/i, 'Private Amenities: ')
+      .replace(/^Tầm view:\s*/i, 'View: ')
+      .replace(/^Bàn giao:\s*/i, 'Handover: ')
+      .replace(/^Chính sách hỗ trợ:\s*/i, 'Financing Support: ')
+      .replace(/^Dịch vụ đặc quyền:\s*/i, 'Privileged Services: ')
+      .replace(/^Quy mô:\s*/i, 'Dimensions & Scale: ')
+      .replace(/^Trang bị:\s*/i, 'Equipment: ')
+      .replace(/^Dòng tiền:\s*/i, 'Cash Flow: ')
+      .replace(/^Mô hình khai thác:\s*/i, 'Operating Model: ')
+      .replace(/^Tặng kèm:\s*/i, 'Inclusions: ')
+      .replace(/^Nội thất:\s*/i, 'Interior Finishes: ')
+      .replace(/^Kích thước:\s*/i, 'Dimensions: ')
+      .replace(/^Hạ tầng:\s*/i, 'Infrastructure: ')
+      .replace(/^Môi trường sống:\s*/i, 'Neighborhood Community: ');
+  };
+
+  const formatAmenityName = (name) => {
+    if (!name) return '';
+    const s = String(name);
+    const mapping = {
+      'Hồ bơi vô cực': 'Infinity Swimming Pool',
+      'Công viên ven sông 14ha': '14-Hectare Riverside Central Park',
+      'TTTM Vincom Center': 'Vincom Center Shopping Mall',
+      'Phòng Gym & Yoga': 'Gym & Yoga Fitness Center',
+      'Trường học Vinschool': 'Vinschool International Campus',
+      'Bệnh viện Vinmec': 'Vinmec International Hospital',
+      'Bến du thuyền 5 sao': '5-Star Marina Yacht Club',
+      'An ninh camera 24/7': '24/7 Security & High-Tech CCTV',
+      'Hồ bơi riêng muối khoáng': 'Private Mineral Salt Pool',
+      'Sân vườn nhiệt đới': 'Tropical Landscaped Garden',
+      'Gara ô tô trong nhà': 'Enclosed Indoor Car Garage',
+      'Hệ thống điện thông minh': 'Smart Home Automation',
+      'Trường quốc tế BIS & ISHCMC': 'BIS & ISHCMC International Schools',
+      'Nhà hàng ven sông The Deck': 'The Deck Riverside Dining',
+      'Bến đậu cano cá nhân': 'Private Speedboat Dock',
+      'Bảo vệ tuần tra 24/7': '24/7 Gated Security Patrol',
+      'Hồ bơi phi thuyền 2 tầng': '2-Tier Spaceship Swimming Pool',
+      'Công viên ánh sáng 36ha': '36-Hectare Grand Light Park',
+      'Vincom Mega Mall': 'Vincom Mega Mall',
+      'Xe buýt điện VinBus': 'VinBus Electric Transit',
+      'Khu vui chơi trẻ em': "Children's Creative Playground",
+      'Sân thể thao pickleball & tennis': 'Pickleball & Tennis Courts',
+      'Phòng gym chuẩn quốc tế': 'World-Class Fitness Center',
+      'Kiểm soát ra vào FaceID': 'FaceID Access Control',
+      'Tuyến phố thương mại sầm uất': 'Vibrant Commercial Boulevard',
+      'Công viên sinh thái Sala 5ha': '5-Hectare Sala Eco Park',
+      'Hầm để xe thông suốt': 'Seamless Underground Parking',
+      'Hệ thống thang máy riêng': 'Private Internal Elevator',
+      'PCCC kiểm định tiêu chuẩn': 'Certified Fire Safety System',
+      'Bảo vệ KĐT Sala tuần tra': 'Dedicated 24/7 Security Patrol',
+      'Trường quốc tế Việt Úc (VAS)': 'Vietnam Australia International School (VAS)',
+      'Liền kề cầu Thủ Thiêm 1 & 2': 'Adjacent to Thu Thiem Bridges 1 & 2',
+      'Phố đi bộ Nguyễn Huệ 200m': 'Nguyen Hue Walking Street (200m)',
+      'TTTM Vincom Đồng Khởi': 'Vincom Dong Khoi Shopping Mall',
+      'Khóa cửa thông minh vân tay': 'Biometric Smart Door Locks',
+      'Thang máy thẻ từ phân tầng': 'Keycard-Secured Elevator Access',
+      'Rooftop cafe ngắm thành phố': 'Rooftop City Skyline Cafe',
+      'Camera giám sát hành lang': 'Corridor Surveillance Cameras',
+      'Dịch vụ dọn phòng hàng ngày': 'Daily Housekeeping Service',
+      'Lễ tân hỗ trợ 24/7': '24/7 Concierge Support',
+      'Công viên bờ kè ven sông': 'Riverfront Promenade Park',
+      'Bến du thuyền nội khu': 'Internal Yacht Marina',
+      'TTTM Crescent Mall 5 phút': 'Crescent Mall (5 mins)',
+      'Bệnh viện FV & Tâm Đức': 'FV & Tam Duc International Hospitals',
+      'Trường Quốc tế Nam Sài Gòn (SSIS)': 'Saigon South International School (SSIS)',
+      'Sân thể thao tennis & golf': 'Tennis & Golf Training Center',
+      'Chốt bảo vệ kiểm soát 24/7': '24/7 Guarded Gated Checkpoint',
+      'Hệ thống camera an ninh vòng ngoài': 'Perimeter Security Camera System',
+    };
+    return mapping[s] || s;
+  };
+
+  const rawHighlights = propertyDetails.highlights || [
+    `Location: ${propertyDetails.address || 'Prime central location with convenient arterial transit connectivity.'}`,
+    `Architecture: ${propertyDetails.bedrooms ? `${propertyDetails.bedrooms} Bedrooms, ` : ''}${propertyDetails.bathrooms ? `${propertyDetails.bathrooms} Bathrooms, ` : ''}airy and expansive ${propertyDetails.area}m² usable area.`,
+    `Handover Furnishings: ${propertyDetails.furniture_status || 'Fully furnished with luxury imports'}.`,
+    `Legal Status: ${propertyDetails.legal_status || 'Verified title deed, immediate notarized conveyance'}.`,
+    `Project Amenities: ${propertyDetails.project_name || 'Established residential community'}, 24/7 security, comprehensive modern infrastructure.`,
   ];
+  const propertyHighlights = rawHighlights.map((hl) => formatHighlight(hl));
 
   const defaultAmenities = [
     { name: 'Infinity Swimming Pool', icon: 'pool' },
@@ -193,11 +509,11 @@ export const RealEstateDetailView = ({ product }) => {
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#555555]">
-              {propertyDetails.property_type || 'Apartments & Condos'}
+              {formatPropertyType(propertyDetails.property_type) || 'Apartments & Condos'}
             </span>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#222222] font-semibold truncate max-w-xs md:max-w-md">
-              {product?.name || 'Penthouse Duplex Apartment'}
+              {formatTitle(product?.name) || 'Penthouse Duplex Apartment'}
             </span>
           </nav>
         </div>
@@ -213,7 +529,7 @@ export const RealEstateDetailView = ({ product }) => {
               <div className="relative aspect-[16/10] sm:aspect-[16/9] bg-stone-900 group">
                 <img
                   src={images[activeImageIndex]}
-                  alt={`${product?.name} - Photo ${activeImageIndex + 1}`}
+                  alt={`${formatTitle(product?.name)} - Photo ${activeImageIndex + 1}`}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
 
@@ -319,7 +635,7 @@ export const RealEstateDetailView = ({ product }) => {
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-6 shadow-xs space-y-4">
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-[#222222] tracking-tight leading-snug">
-                  {product?.name ||
+                  {formatTitle(product?.name) ||
                     'Penthouse Duplex Apartment Landmark 81 Panoramic 360° River View'}
                 </h1>
 
@@ -330,8 +646,8 @@ export const RealEstateDetailView = ({ product }) => {
                     className="size-4.5 text-[#E46E2E] shrink-0 mt-0.5"
                   />
                   <span>
-                    {propertyDetails.address ||
-                      '208 Nguyen Huu Canh, Ward 22, Binh Thanh District, Ho Chi Minh City'}
+                    {formatAddress(propertyDetails.address) ||
+                      '208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City'}
                   </span>
                 </div>
               </div>
@@ -344,7 +660,7 @@ export const RealEstateDetailView = ({ product }) => {
                       {formatPriceVND(product?.display_price || 12500000000)}
                     </span>
                     <span className="text-xs sm:text-sm font-semibold text-[#555555] bg-stone-100 px-2.5 py-1 rounded-md border border-[#E5E2DA]">
-                      {propertyDetails.price_per_m2}
+                      {formatPricePerM2(propertyDetails.price_per_m2)}
                     </span>
                   </div>
 
@@ -354,7 +670,7 @@ export const RealEstateDetailView = ({ product }) => {
                     <span>
                       Est. monthly mortgage ~
                       <strong className="font-bold underline">
-                        {propertyDetails.monthly_installment}
+                        {formatMonthlyInstallment(propertyDetails.monthly_installment)}
                       </strong>{' '}
                       (70% loan over 20 yrs)
                     </span>
@@ -390,7 +706,7 @@ export const RealEstateDetailView = ({ product }) => {
                   },
                   {
                     label: 'Price / m²',
-                    value: propertyDetails.price_per_m2 || 'Updating',
+                    value: formatPricePerM2(propertyDetails.price_per_m2) || 'Updating',
                     icon: 'payments',
                     bg: 'bg-red-100 text-[#D9381E]',
                   },
@@ -412,31 +728,31 @@ export const RealEstateDetailView = ({ product }) => {
                   },
                   {
                     label: 'Main Door Direction',
-                    value: propertyDetails.main_direction || 'Updating',
+                    value: formatDirection(propertyDetails.main_direction) || 'Updating',
                     icon: 'explore',
                     bg: 'bg-emerald-100 text-emerald-700',
                   },
                   {
                     label: 'Balcony Direction',
-                    value: propertyDetails.balcony_direction || 'Updating',
+                    value: formatDirection(propertyDetails.balcony_direction) || 'Updating',
                     icon: 'wb_sunny',
                     bg: 'bg-amber-100 text-amber-700',
                   },
                   {
                     label: 'Legal Ownership Status',
-                    value: propertyDetails.legal_status || 'Updating',
+                    value: formatLegalStatus(propertyDetails.legal_status) || 'Updating',
                     icon: 'verified_user',
                     bg: 'bg-indigo-100 text-indigo-700',
                   },
                   {
                     label: 'Furnishing Condition',
-                    value: propertyDetails.furniture_status || 'Updating',
+                    value: formatFurniture(propertyDetails.furniture_status) || 'Updating',
                     icon: 'chair',
                     bg: 'bg-purple-100 text-purple-700',
                   },
                   {
                     label: 'Floor Level / Type',
-                    value: propertyDetails.floor || 'Updating',
+                    value: formatFloor(propertyDetails.floor) || 'Updating',
                     icon: 'apartment',
                     bg: 'bg-stone-200 text-stone-700',
                   },
@@ -476,7 +792,7 @@ export const RealEstateDetailView = ({ product }) => {
                   !isDescriptionExpanded ? 'max-h-48' : 'max-h-none'
                 }`}
               >
-                <p>{descriptionIntro}</p>
+                <p>{formatDescription(descriptionIntro)}</p>
                 {propertyHighlights.length > 0 && (
                   <ul className="list-disc pl-5 space-y-1.5 my-3">
                     {propertyHighlights.map((hl, i) => {
@@ -499,7 +815,7 @@ export const RealEstateDetailView = ({ product }) => {
                     })}
                   </ul>
                 )}
-                <p>{descriptionNote}</p>
+                <p>{formatNote(descriptionNote)}</p>
               </div>
 
               <button
@@ -529,7 +845,7 @@ export const RealEstateDetailView = ({ product }) => {
                     className="flex items-center gap-2.5 p-2.5 rounded-xl bg-stone-50 border border-[#E5E2DA]/70 text-xs font-medium text-[#333333]"
                   >
                     <Icon name={amenity.icon || 'check_circle'} className="size-4 text-[#E46E2E]" />
-                    <span className="truncate">{amenity.name}</span>
+                    <span className="truncate">{formatAmenityName(amenity.name)}</span>
                   </div>
                 ))}
               </div>
@@ -560,7 +876,7 @@ export const RealEstateDetailView = ({ product }) => {
                 <div className="relative">
                   <img
                     src={seller.avatar}
-                    alt={seller.name}
+                    alt={formatSellerName(seller.name)}
                     className="w-14 h-14 rounded-full object-cover border-2 border-orange-200"
                   />
                   <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center">
@@ -571,16 +887,16 @@ export const RealEstateDetailView = ({ product }) => {
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5">
                     <span className="text-base font-bold text-[#222222]">
-                      {seller.name}
+                      {formatSellerName(seller.name)}
                     </span>
                     <Icon name="verified" className="size-4 text-blue-500" />
                   </div>
                   <div className="text-xs font-semibold text-[#E46E2E] bg-orange-50 px-2 py-0.5 rounded inline-block">
-                    {seller.role === 'Môi giới chuyên nghiệp' ? 'Professional Broker' : seller.role}
+                    {formatSellerRole(seller.role)}
                   </div>
                   <div className="text-[11px] text-[#777777] flex items-center gap-1 pt-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{seller.active_status === 'Hoạt động 12 phút trước' ? 'Active 12 mins ago' : seller.active_status}</span>
+                    <span>{formatActiveStatus(seller.active_status)}</span>
                   </div>
                 </div>
               </div>
@@ -673,7 +989,7 @@ export const RealEstateDetailView = ({ product }) => {
                   href="#seller-listings"
                   onClick={(e) => {
                     e.preventDefault();
-                    triggerToast(`Navigating to profile of ${seller.name}`);
+                    triggerToast(`Navigating to profile of ${formatSellerName(seller.name)}`);
                   }}
                   className="text-xs font-semibold text-[#555555] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1"
                 >
@@ -700,7 +1016,7 @@ export const RealEstateDetailView = ({ product }) => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#777777]">Est. monthly principal & interest:</span>
-                  <span className="font-bold text-[#D9381E]">{propertyDetails.monthly_installment || 'Updating'}</span>
+                  <span className="font-bold text-[#D9381E]">{formatMonthlyInstallment(propertyDetails.monthly_installment) || 'Updating'}</span>
                 </div>
               </div>
             </div>
@@ -728,7 +1044,7 @@ export const RealEstateDetailView = ({ product }) => {
 
             <form onSubmit={handleScheduleSubmit} className="space-y-4">
               <div className="text-xs text-[#555555] bg-orange-50 p-3 rounded-xl border border-orange-200">
-                Property: <strong className="text-[#222222]">{product?.name}</strong>
+                Property: <strong className="text-[#222222]">{formatTitle(product?.name)}</strong>
               </div>
 
               <div>
@@ -837,11 +1153,11 @@ export const RealEstateDetailView = ({ product }) => {
               <div className="flex items-center gap-2.5">
                 <img
                   src={seller.avatar}
-                  alt={seller.name}
+                  alt={formatSellerName(seller.name)}
                   className="w-9 h-9 rounded-full object-cover"
                 />
                 <div>
-                  <div className="text-sm font-bold text-[#222222]">{seller.name}</div>
+                  <div className="text-sm font-bold text-[#222222]">{formatSellerName(seller.name)}</div>
                   <div className="text-[10px] text-emerald-600 font-medium">Online</div>
                 </div>
               </div>
