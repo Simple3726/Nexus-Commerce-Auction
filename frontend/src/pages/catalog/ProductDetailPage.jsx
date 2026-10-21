@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
@@ -6,7 +6,7 @@ import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel'
 import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
-import { MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { MOCK_PRODUCT_LIST, getProductById } from '../../api/catalog';
 
 const ProductDetailContent = ({ product }) => {
   const primaryOptions = product?.variant_types?.primary?.options || [];
@@ -138,7 +138,7 @@ const ProductDetailContent = ({ product }) => {
 };
 
 export const ProductDetailPage = ({ productId }) => {
-  const product = useMemo(() => {
+  const initialProduct = useMemo(() => {
     if (productId) {
       const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
       if (found) return found;
@@ -147,6 +147,31 @@ export const ProductDetailPage = ({ productId }) => {
       MOCK_PRODUCT_LIST.data.items.find((p) => p.id.includes('0003')) ||
       MOCK_PRODUCT_LIST.data.items[0]
     );
+  }, [productId]);
+
+  const [product, setProduct] = useState(initialProduct);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (!productId) return;
+
+    const fetchProduct = async () => {
+      try {
+        const data = await getProductById(productId);
+        if (!isCancelled && data) {
+          setProduct(data);
+        }
+      } catch (err) {
+        console.warn('Failed to load product by ID:', err);
+      }
+    };
+
+    fetchProduct();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [productId]);
 
   const isRealEstate = useMemo(() => {

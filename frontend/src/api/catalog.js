@@ -1668,3 +1668,124 @@ export const searchProducts = async (params = {}) => {
 export const getProducts = async (params = {}) => {
   return searchProducts(params);
 };
+
+/**
+ * Public Category Navigation API
+ * Connects directly to Backend catalog-service: GET /api/v1/categories
+ */
+export const getCategories = async (params = {}) => {
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page);
+    if (params.limit) queryParams.append('limit', params.limit || 50);
+    if (params.scope) queryParams.append('scope', params.scope);
+    if (params.sellerId) queryParams.append('sellerId', params.sellerId);
+    if (params.parentId) queryParams.append('parentId', params.parentId);
+
+    const qs = queryParams.toString();
+    const endpoint = `/categories${qs ? `?${qs}` : ''}`;
+    const res = await request(endpoint, { method: 'GET' });
+
+    const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
+    if (Array.isArray(items) && items.length > 0) {
+      return {
+        success: true,
+        data: items.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          parentId: cat.parentId || null,
+          level: cat.level || 1,
+          count: cat.productCount || cat.count || 0,
+        })),
+      };
+    }
+  } catch (err) {
+    console.info(
+      'Backend category API /api/v1/categories not reachable, using fallback category tree:',
+      err?.message || err
+    );
+  }
+
+  // Fallback category navigation items
+  return {
+    success: true,
+    data: [
+      { id: 'all', name: 'All Categories', count: 480 },
+      { id: 'cat_01', name: 'Haute Horology & Timepieces', count: 142 },
+      { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
+      { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
+      { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
+      { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
+      { id: 'cat_real_estate', name: 'Real Estate & Properties', count: 24 },
+      { id: 'cat_jobs', name: 'Jobs & Careers', count: 36 },
+    ],
+  };
+};
+
+/**
+ * Public Product Detail API
+ * Connects directly to Backend catalog-service: GET /api/v1/products/{id}
+ * Falls back to MOCK_PRODUCT_LIST when ID is a mock ID or when backend is offline.
+ */
+export const getProductById = async (id) => {
+  if (!id) return null;
+
+  // Check mock product list first for specialized mock IDs
+  const mockFound = MOCK_PRODUCT_LIST.data.items.find(
+    (item) => item.id === id || (typeof id === 'string' && item.id.includes(id))
+  );
+
+  // If it's a known non-UUID mock ID (e.g. prod_real_estate_01, prod_job_01), return mock immediately
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid && mockFound) {
+    return mockFound;
+  }
+
+  // Attempt to fetch from real backend
+  try {
+    const res = await request(`/products/${id}`, { method: 'GET' });
+    const productData = res?.data || res;
+    if (productData && (productData.id || productData.name)) {
+      return {
+        id: productData.id,
+        name: productData.name,
+        description: productData.description,
+        long_description:
+          productData.longDescription || productData.long_description || productData.description,
+        display_price: Number(productData.displayPrice ?? productData.display_price ?? 0),
+        currency: productData.currency || 'VND',
+        condition: productData.condition || 'NEW',
+        status: productData.status || 'ACTIVE',
+        is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        thumbnail:
+          productData.thumbnail ||
+          mockFound?.thumbnail ||
+          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
+        images: productData.images || mockFound?.images || [],
+        category: productData.category || mockFound?.category || {
+          id: 'cat_general',
+          name: 'Curated General',
+        },
+        seller_id: productData.sellerId || productData.seller_id,
+        rating: productData.rating || 4.9,
+        review_count: productData.reviewCount || productData.review_count || 18,
+        sku: productData.sku || `NX-${String(productData.id).slice(0, 8).toUpperCase()}`,
+        specs: productData.specs || mockFound?.specs || [],
+        variant_types:
+          productData.variantTypes || productData.variant_types || mockFound?.variant_types,
+        property_details: productData.property_details || mockFound?.property_details,
+        job_details: productData.job_details || mockFound?.job_details,
+        seller_info: productData.seller_info || mockFound?.seller_info,
+        company_info: productData.company_info || mockFound?.company_info,
+      };
+    }
+  } catch (err) {
+    console.info(
+      `Backend product detail API /api/v1/products/${id} unreachable, using fallback product:`,
+      err?.message || err
+    );
+  }
+
+  // Fallback to mock product
+  return mockFound || MOCK_PRODUCT_LIST.data.items[0];
+};
