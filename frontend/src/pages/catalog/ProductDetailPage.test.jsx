@@ -29,7 +29,7 @@ describe('ProductDetailPage', () => {
     ).toBeGreaterThanOrEqual(1)
 
     // Chợ Tốt badges & specs
-    expect(screen.getByText('Tin đã xác thực pháp lý')).toBeInTheDocument()
+    expect(screen.getByText('Verified Legal Listing')).toBeInTheDocument()
     expect(screen.getByText('Property Specifications')).toBeInTheDocument()
     expect(screen.getByText('185 m²')).toBeInTheDocument()
     expect(screen.getAllByText('67.5 triệu/m²').length).toBeGreaterThanOrEqual(1)
@@ -40,19 +40,19 @@ describe('ProductDetailPage', () => {
 
     // Broker card & Action buttons
     expect(screen.getByText('Nguyễn Hoàng Nam')).toBeInTheDocument()
-    expect(screen.getByText(/Hiện số 0909 888 \*\*\*/i)).toBeInTheDocument()
-    expect(screen.getByText('Chat với người bán')).toBeInTheDocument()
-    expect(screen.getByText('Đặt lịch xem nhà trực tiếp')).toBeInTheDocument()
+    expect(screen.getByText(/Show phone 0909 888 \*\*\*/i)).toBeInTheDocument()
+    expect(screen.getByText('Chat with Seller')).toBeInTheDocument()
+    expect(screen.getByText('Schedule a Viewing')).toBeInTheDocument()
 
     // Test phone reveal toggle
-    const phoneBtn = screen.getByText(/Hiện số 0909 888 \*\*\*/i)
+    const phoneBtn = screen.getByText(/Show phone 0909 888 \*\*\*/i)
     fireEvent.click(phoneBtn)
     expect(screen.getByText('0909 888 777')).toBeInTheDocument()
 
     // Test open appointment modal
-    const scheduleBtn = screen.getByText('Đặt lịch xem nhà trực tiếp')
+    const scheduleBtn = screen.getByText('Schedule a Viewing')
     fireEvent.click(scheduleBtn)
-    expect(screen.getByText('Xác nhận đặt lịch')).toBeInTheDocument()
+    expect(screen.getByText('Confirm Schedule')).toBeInTheDocument()
   })
 
   it('renders specialized Jobs (Việc Làm Tốt / Chợ Tốt) detail view when viewing recruitment item', () => {
@@ -72,20 +72,20 @@ describe('ProductDetailPage', () => {
     ).toBeInTheDocument()
 
     // 3 Summary Pills
-    expect(screen.getByText('Hình thức trả lương')).toBeInTheDocument()
-    expect(screen.getByText('Học vấn tối thiểu')).toBeInTheDocument()
-    expect(screen.getByText('Kinh nghiệm')).toBeInTheDocument()
+    expect(screen.getByText('Salary Period')).toBeInTheDocument()
+    expect(screen.getByText('Minimum Education')).toBeInTheDocument()
+    expect(screen.getByText('Experience')).toBeInTheDocument()
     expect(screen.getByText('3 - 5 năm kinh nghiệm')).toBeInTheDocument()
 
-    // Actions: "ỨNG TUYỂN NGAY" & "Hiện số"
-    const applyBtns = screen.getAllByText('ỨNG TUYỂN NGAY')
+    // Actions: "APPLY NOW" & "Show phone"
+    const applyBtns = screen.getAllByText('APPLY NOW')
     expect(applyBtns.length).toBeGreaterThan(0)
-    expect(screen.getByText(/Hiện số 0988 776 \*\*\*/i)).toBeInTheDocument()
+    expect(screen.getByText(/Show phone 0988 776 \*\*\*/i)).toBeInTheDocument()
 
     // Test opening Apply Modal
     fireEvent.click(applyBtns[0])
-    expect(screen.getByText('Nộp hồ sơ ứng tuyển')).toBeInTheDocument()
-    expect(screen.getByText('Xác nhận nộp hồ sơ')).toBeInTheDocument()
+    expect(screen.getByText('Submit Job Application')).toBeInTheDocument()
+    expect(screen.getByText('Confirm Application')).toBeInTheDocument()
   })
 
   it('renders tailored Job description and pure NEXUS warning banner for Real Estate Consultant job', () => {
@@ -121,10 +121,10 @@ describe('ProductDetailPage', () => {
 
     // Warning banner should say NEXUS only (no Chợ Tốt)
     expect(
-      screen.getByText('Cảnh báo an toàn tìm việc từ NEXUS')
+      screen.getByText('NEXUS Job Safety Advisory')
     ).toBeInTheDocument()
     expect(
-      screen.queryByText(/Cảnh báo an toàn tìm việc từ NEXUS & Chợ Tốt/i)
+      screen.queryByText(/Cảnh báo an toàn/i)
     ).not.toBeInTheDocument()
   })
 })

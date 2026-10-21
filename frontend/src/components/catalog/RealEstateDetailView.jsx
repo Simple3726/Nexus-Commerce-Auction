@@ -39,8 +39,8 @@ export const RealEstateDetailView = ({ product }) => {
   // Form states for scheduling
   const [scheduleData, setScheduleData] = useState({
     date: '2026-10-21',
-    timeSlot: '14:00 - 16:00 (Chiều)',
-    name: 'Nguyễn Văn A',
+    timeSlot: '14:00 - 16:30 (Afternoon)',
+    name: 'Alex Johnson',
     phone: '0901234567',
     note: '',
   });
@@ -54,39 +54,39 @@ export const RealEstateDetailView = ({ product }) => {
 
   const propertyDetails = product?.property_details || {
     area: 185,
-    price_per_m2: '67.5 triệu/m²',
+    price_per_m2: '67.5M VND/m²',
     bedrooms: 3,
     bathrooms: 3,
-    main_direction: 'Đông Nam',
-    balcony_direction: 'Đông Bắc',
-    legal_status: 'Sổ hồng riêng (Đã có sổ)',
-    furniture_status: 'Cao cấp đầy đủ (Full nội thất nhập khẩu)',
-    floor: 'Tầng 42 (Tầng cao, view sông 360°)',
-    property_type: 'Căn hộ Penthouse Duplex',
+    main_direction: 'Southeast',
+    balcony_direction: 'Northeast',
+    legal_status: 'Individual Pink Book (Completed)',
+    furniture_status: 'Fully furnished with luxury Italian imports',
+    floor: '42nd Floor (High floor, 360° river view)',
+    property_type: 'Penthouse Duplex Apartment',
     project_name: 'Vinhomes Central Park',
-    address: '208 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh',
-    monthly_installment: '34,5 triệu/tháng',
+    address: '208 Nguyen Huu Canh, Ward 22, Binh Thanh District, Ho Chi Minh City',
+    monthly_installment: '34.5M VND/month',
   };
 
   const seller = product?.seller_info || {
-    name: product?.seller_name || 'Nguyễn Hoàng Nam',
-    role: 'Môi giới chuyên nghiệp',
+    name: product?.seller_name || 'Nguyen Hoang Nam',
+    role: 'Professional Broker',
     phone: '0909 888 777',
     masked_phone: '0909 888 ***',
     rating: 4.9,
     review_count: 86,
-    active_status: 'Hoạt động 12 phút trước',
+    active_status: 'Active 12 mins ago',
     response_rate: '99%',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     total_listings: 18,
-    join_year: '4 năm trước',
+    join_year: '4 years ago',
   };
 
   const quickChips = [
-    'Nhà này còn không ạ?',
-    'Giá có thương lượng bớt lộc không anh/chị?',
-    'Pháp lý sổ hồng đã hoàn công chưa?',
-    'Hẹn xem nhà chiều nay được không?',
+    'Is this property still available?',
+    'Is the price negotiable?',
+    'Are ownership documents verified?',
+    'Can I schedule a viewing this afternoon?',
   ];
 
   const handleCopyPhone = () => {
@@ -95,7 +95,7 @@ export const RealEstateDetailView = ({ product }) => {
     }
     navigator.clipboard?.writeText(seller.phone);
     setCopiedPhone(true);
-    triggerToast(`Đã sao chép số điện thoại: ${seller.phone}`);
+    triggerToast(`Copied phone number: ${seller.phone}`);
     setTimeout(() => setCopiedPhone(false), 2500);
   };
 
@@ -109,7 +109,7 @@ export const RealEstateDetailView = ({ product }) => {
     e.preventDefault();
     setShowScheduleModal(false);
     triggerToast(
-      `Đã đặt lịch xem nhà thành công vào ngày ${scheduleData.date} (${scheduleData.timeSlot})!`
+      `Viewing scheduled successfully for ${scheduleData.date} (${scheduleData.timeSlot})!`
     );
   };
 
@@ -117,7 +117,7 @@ export const RealEstateDetailView = ({ product }) => {
     e.preventDefault();
     if (!chatMessage.trim()) return;
     setShowChatModal(false);
-    triggerToast('Đã gửi tin nhắn đến người bán thành công!');
+    triggerToast('Message sent to seller successfully!');
     setChatMessage('');
   };
 
@@ -143,24 +143,24 @@ export const RealEstateDetailView = ({ product }) => {
   ];
 
   const defaultAmenities = [
-    { name: 'Hồ bơi tràn viền', icon: 'pool' },
-    { name: 'Công viên cây xanh & Thể thao', icon: 'park' },
-    { name: 'Trung tâm thương mại', icon: 'shopping_bag' },
-    { name: 'Phòng Gym & Yoga tiêu chuẩn', icon: 'fitness_center' },
-    { name: 'Trường học liên cấp quốc tế', icon: 'school' },
-    { name: 'Bệnh viện & Phòng khám', icon: 'local_hospital' },
-    { name: 'Hầm gửi xe thông minh', icon: 'local_parking' },
-    { name: 'An ninh bảo vệ 24/7', icon: 'security' },
+    { name: 'Infinity Swimming Pool', icon: 'pool' },
+    { name: 'Green Park & Sports Area', icon: 'park' },
+    { name: 'Shopping Mall & Supermarket', icon: 'shopping_bag' },
+    { name: 'Gym & Yoga Fitness Center', icon: 'fitness_center' },
+    { name: 'International School System', icon: 'school' },
+    { name: 'Hospital & Healthcare Clinic', icon: 'local_hospital' },
+    { name: 'Smart Underground Parking', icon: 'local_parking' },
+    { name: '24/7 Security & CCTV', icon: 'security' },
   ];
   const amenitiesList = propertyDetails.amenities?.length ? propertyDetails.amenities : defaultAmenities;
 
   const descriptionIntro =
     product?.long_description ||
     product?.description ||
-    'Thông tin bất động sản chính chủ, cam kết hình ảnh và pháp lý chuẩn xác 100%.';
+    'Verified direct property listing with 100% genuine photos and authenticated legal ownership.';
   const descriptionNote =
     propertyDetails.note ||
-    'Liên hệ trực tiếp để xem nhà thực tế 24/7 (cam kết thông tin và hình ảnh thật 100%). Giá còn thương lượng cho khách thiện chí thanh toán nhanh.';
+    'Contact directly for 24/7 in-person viewings (guaranteed 100% genuine photos & title deeds). Price negotiable for serious buyers with immediate settlement.';
   const loanEstimateAmount = Math.round((product?.display_price || 12500000000) * 0.7);
   const loanFormatted = formatPriceVND(loanEstimateAmount);
   const listingCode =
@@ -185,19 +185,19 @@ export const RealEstateDetailView = ({ product }) => {
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#555555] overflow-x-auto whitespace-nowrap">
             <a href="/" className="hover:text-[#E46E2E] transition-colors flex items-center gap-1">
               <Icon name="home" className="size-3.5" />
-              <span>Trang chủ</span>
+              <span>Home</span>
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <a href="/products" className="hover:text-[#E46E2E] transition-colors">
-              Bất động sản
+              Real Estate
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#555555]">
-              {propertyDetails.property_type || 'Căn hộ chung cư'}
+              {propertyDetails.property_type || 'Apartments & Condos'}
             </span>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#222222] font-semibold truncate max-w-xs md:max-w-md">
-              {product?.name || 'Căn Hộ Penthouse Duplex'}
+              {product?.name || 'Penthouse Duplex Apartment'}
             </span>
           </nav>
         </div>
@@ -213,11 +213,11 @@ export const RealEstateDetailView = ({ product }) => {
               <div className="relative aspect-[16/10] sm:aspect-[16/9] bg-stone-900 group">
                 <img
                   src={images[activeImageIndex]}
-                  alt={`${product?.name} - Hình ${activeImageIndex + 1}`}
+                  alt={`${product?.name} - Photo ${activeImageIndex + 1}`}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
 
-                {/* Photo Counter Pill (Chợ Tốt signature: 1/8) */}
+                {/* Photo Counter Pill */}
                 <div className="absolute bottom-4 left-4 bg-black/70 backdrop-blur-md text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1.5 font-medium border border-white/20 shadow-md">
                   <Icon name="photo_camera" className="size-3.5 text-amber-400" />
                   <span>
@@ -228,7 +228,7 @@ export const RealEstateDetailView = ({ product }) => {
                 {/* Verified Listing Badge */}
                 <div className="absolute top-4 left-4 bg-emerald-600/95 backdrop-blur-md text-white text-xs px-3 py-1 rounded-full flex items-center gap-1.5 font-semibold shadow-md border border-emerald-400/30">
                   <Icon name="verified" className="size-3.5 text-white" />
-                  <span>Tin đã xác thực pháp lý</span>
+                  <span>Verified Legal Listing</span>
                 </div>
 
                 {/* Wishlist / Share top-right */}
@@ -238,7 +238,7 @@ export const RealEstateDetailView = ({ product }) => {
                     onClick={() => {
                       setIsSaved(!isSaved);
                       triggerToast(
-                        !isSaved ? 'Đã lưu tin bất động sản này' : 'Đã bỏ lưu tin'
+                        !isSaved ? 'Property saved to favorites' : 'Removed from favorites'
                       );
                     }}
                     className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors shadow-md cursor-pointer ${
@@ -246,7 +246,7 @@ export const RealEstateDetailView = ({ product }) => {
                         ? 'bg-rose-500 text-white'
                         : 'bg-black/50 text-white hover:bg-black/70'
                     }`}
-                    title="Lưu tin đăng"
+                    title="Save listing"
                   >
                     <Icon name="favorite" className="size-4" fill={isSaved} />
                   </button>
@@ -254,10 +254,10 @@ export const RealEstateDetailView = ({ product }) => {
                     type="button"
                     onClick={() => {
                       navigator.clipboard?.writeText(window.location.href);
-                      triggerToast('Đã sao chép liên kết chia sẻ!');
+                      triggerToast('Share link copied to clipboard!');
                     }}
                     className="w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors shadow-md cursor-pointer"
-                    title="Chia sẻ tin"
+                    title="Share listing"
                   >
                     <Icon name="share" className="size-4" />
                   </button>
@@ -320,7 +320,7 @@ export const RealEstateDetailView = ({ product }) => {
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-[#222222] tracking-tight leading-snug">
                   {product?.name ||
-                    'Bán Căn Hộ Penthouse Duplex Landmark 81 View Sông Trực Diện 360°'}
+                    'Penthouse Duplex Apartment Landmark 81 Panoramic 360° River View'}
                 </h1>
 
                 {/* Address line */}
@@ -331,7 +331,7 @@ export const RealEstateDetailView = ({ product }) => {
                   />
                   <span>
                     {propertyDetails.address ||
-                      '208 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh'}
+                      '208 Nguyen Huu Canh, Ward 22, Binh Thanh District, Ho Chi Minh City'}
                   </span>
                 </div>
               </div>
@@ -352,19 +352,19 @@ export const RealEstateDetailView = ({ product }) => {
                   <div className="flex items-center gap-1.5 text-xs text-[#E46E2E] font-medium pt-1">
                     <Icon name="calculate" className="size-4" />
                     <span>
-                      Ước tính trả góp ngân hàng ~
+                      Est. monthly mortgage ~
                       <strong className="font-bold underline">
                         {propertyDetails.monthly_installment}
                       </strong>{' '}
-                      (Vay 70% trong 20 năm)
+                      (70% loan over 20 yrs)
                     </span>
                   </div>
                 </div>
 
                 {/* Post Time & ID */}
                 <div className="text-right text-xs text-[#777777] space-y-0.5">
-                  <div>Đăng 2 giờ trước</div>
-                  <div>Mã tin: <span className="font-mono font-medium text-[#222222]">{listingCode}</span></div>
+                  <div>Posted 2 hours ago</div>
+                  <div>Listing ID: <span className="font-mono font-medium text-[#222222]">{listingCode}</span></div>
                 </div>
               </div>
             </div>
@@ -464,11 +464,11 @@ export const RealEstateDetailView = ({ product }) => {
               </div>
             </div>
 
-            {/* 4. Full Description (Mô tả chi tiết) */}
+            {/* 4. Full Description (Detailed Description) */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-6 shadow-xs space-y-4">
               <h2 className="text-base font-bold text-[#222222] pb-3 border-b border-[#E5E2DA] flex items-center gap-2">
                 <Icon name="description" className="size-5 text-[#E46E2E]" />
-                <span>Mô tả chi tiết</span>
+                <span>Detailed Description</span>
               </h2>
 
               <div
@@ -507,7 +507,7 @@ export const RealEstateDetailView = ({ product }) => {
                 onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
                 className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer pt-2"
               >
-                <span>{isDescriptionExpanded ? 'Thu gọn nội dung' : 'Xem thêm mô tả đầy đủ'}</span>
+                <span>{isDescriptionExpanded ? 'Show less' : 'Read full description'}</span>
                 <Icon
                   name={isDescriptionExpanded ? 'expand_less' : 'expand_more'}
                   className="size-4"
@@ -515,11 +515,11 @@ export const RealEstateDetailView = ({ product }) => {
               </button>
             </div>
 
-            {/* 5. Amenities & Facilities (Tiện ích khu vực) */}
+            {/* 5. Amenities & Facilities */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-6 shadow-xs space-y-4">
               <h2 className="text-base font-bold text-[#222222] pb-3 border-b border-[#E5E2DA] flex items-center gap-2">
                 <Icon name="pool" className="size-5 text-[#E46E2E]" />
-                <span>Tiện ích xung quanh &amp; Dự án</span>
+                <span>Surrounding Amenities & Facilities</span>
               </h2>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -535,18 +535,17 @@ export const RealEstateDetailView = ({ product }) => {
               </div>
             </div>
 
-            {/* 6. Safety Tips (Chợ Tốt safety advice) */}
+            {/* 6. Safety Tips */}
             <div className="bg-amber-50/70 rounded-2xl border border-amber-200 p-5 flex items-start gap-3.5 text-xs text-amber-900">
               <Icon name="shield" className="size-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="font-bold text-amber-950">
-                  Lưu ý an toàn giao dịch bất động sản từ NEXUS
+                  NEXUS Real Estate Safety Advisory
                 </div>
                 <p className="leading-relaxed text-amber-800">
-                  Không đặt cọc hay chuyển tiền trước khi gặp mặt trực tiếp chủ nhà hoặc
-                  đại diện môi giới có giấy ủy quyền. Hãy luôn kiểm tra kỹ bản gốc Sổ
-                  đỏ/Sổ hồng và đối chiếu thông tin quy hoạch tại văn phòng đăng ký đất
-                  đai địa phương.
+                  Never place a deposit or transfer funds prior to meeting the verified owner or
+                  authorized broker in person. Always verify original title deed documents (Red/Pink Book)
+                  and check official zoning plans at the local land registration office.
                 </p>
               </div>
             </div>
@@ -577,11 +576,11 @@ export const RealEstateDetailView = ({ product }) => {
                     <Icon name="verified" className="size-4 text-blue-500" />
                   </div>
                   <div className="text-xs font-semibold text-[#E46E2E] bg-orange-50 px-2 py-0.5 rounded inline-block">
-                    {seller.role}
+                    {seller.role === 'Môi giới chuyên nghiệp' ? 'Professional Broker' : seller.role}
                   </div>
                   <div className="text-[11px] text-[#777777] flex items-center gap-1 pt-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{seller.active_status}</span>
+                    <span>{seller.active_status === 'Hoạt động 12 phút trước' ? 'Active 12 mins ago' : seller.active_status}</span>
                   </div>
                 </div>
               </div>
@@ -593,21 +592,21 @@ export const RealEstateDetailView = ({ product }) => {
                     <span>{seller.rating}</span>
                     <Icon name="star" className="size-3.5 text-amber-500" fill />
                   </div>
-                  <div className="text-[10px] text-[#777777]">({seller.review_count} đánh giá)</div>
+                  <div className="text-[10px] text-[#777777]">({seller.review_count} reviews)</div>
                 </div>
                 <div className="border-x border-[#E5E2DA]">
                   <div className="text-xs font-bold text-[#222222]">{seller.response_rate}</div>
-                  <div className="text-[10px] text-[#777777]">Phản hồi</div>
+                  <div className="text-[10px] text-[#777777]">Response</div>
                 </div>
                 <div>
                   <div className="text-xs font-bold text-[#222222]">{seller.total_listings}</div>
-                  <div className="text-[10px] text-[#777777]">Tin đăng</div>
+                  <div className="text-[10px] text-[#777777]">Listings</div>
                 </div>
               </div>
 
               {/* Action Buttons */}
               <div className="space-y-2.5">
-                {/* 1. Reveal Phone Number (Chợ Tốt Style Orange Button) */}
+                {/* 1. Reveal Phone Number */}
                 <button
                   type="button"
                   onClick={handleCopyPhone}
@@ -615,11 +614,11 @@ export const RealEstateDetailView = ({ product }) => {
                 >
                   <Icon name="call" className="size-4.5" />
                   <span>
-                    {showPhone ? seller.phone : `Hiện số ${seller.masked_phone}`}
+                    {showPhone ? seller.phone : `Show phone ${seller.masked_phone}`}
                   </span>
                   {showPhone && (
                     <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded text-white font-normal ml-1">
-                      {copiedPhone ? 'Đã sao chép' : 'Sao chép'}
+                      {copiedPhone ? 'Copied' : 'Copy'}
                     </span>
                   )}
                 </button>
@@ -631,7 +630,7 @@ export const RealEstateDetailView = ({ product }) => {
                   className="w-full bg-white hover:bg-stone-50 text-[#222222] border-2 border-[#222222] font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
                 >
                   <Icon name="chat" className="size-4.5 text-[#222222]" />
-                  <span>Chat với người bán</span>
+                  <span>Chat with Seller</span>
                 </button>
 
                 {/* 3. Schedule Home Viewing Modal Button */}
@@ -641,14 +640,14 @@ export const RealEstateDetailView = ({ product }) => {
                   className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
                 >
                   <Icon name="calendar_month" className="size-4 text-emerald-700" />
-                  <span>Đặt lịch xem nhà trực tiếp</span>
+                  <span>Schedule a Viewing</span>
                 </button>
               </div>
 
-              {/* Quick Inquiry Chips (Chợ Tốt UX) */}
+              {/* Quick Inquiry Chips */}
               <div className="space-y-2 pt-2 border-t border-[#E5E2DA]">
                 <div className="text-xs font-semibold text-[#555555]">
-                  Hỏi nhanh người bán:
+                  Quick questions for seller:
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {quickChips.map((chip, idx) => (
@@ -674,11 +673,11 @@ export const RealEstateDetailView = ({ product }) => {
                   href="#seller-listings"
                   onClick={(e) => {
                     e.preventDefault();
-                    triggerToast(`Đang chuyển đến trang cá nhân của ${seller.name}`);
+                    triggerToast(`Navigating to profile of ${seller.name}`);
                   }}
                   className="text-xs font-semibold text-[#555555] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1"
                 >
-                  <span>Xem tất cả {seller.total_listings} tin đăng của người này</span>
+                  <span>View all {seller.total_listings} listings from this seller</span>
                   <Icon name="arrow_forward" className="size-3.5" />
                 </a>
               </div>
@@ -688,20 +687,20 @@ export const RealEstateDetailView = ({ product }) => {
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-5 shadow-xs space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-[#222222]">
                 <Icon name="account_balance" className="size-4.5 text-[#E46E2E]" />
-                <span>Gói vay mua nhà ưu đãi</span>
+                <span>Preferential Home Loan Package</span>
               </div>
               <div className="text-xs text-[#555555] leading-relaxed">
-                Hỗ trợ vay tới <strong>70% giá trị</strong> căn hộ, ân hạn nợ gốc 24
-                tháng, lãi suất cố định từ <strong>6.8%/năm</strong>.
+                Borrow up to <strong>70% of property value</strong>, 24-month principal
+                grace period, fixed interest from <strong>6.8%/year</strong>.
               </div>
               <div className="p-3 bg-stone-50 rounded-xl border border-[#E5E2DA] text-xs space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-[#777777]">Số tiền vay dự kiến (70%):</span>
+                  <span className="text-[#777777]">Est. loan amount (70%):</span>
                   <span className="font-bold text-[#222222]">{loanFormatted}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#777777]">Gốc + Lãi ước tính hàng tháng:</span>
-                  <span className="font-bold text-[#D9381E]">{propertyDetails.monthly_installment || 'Đang cập nhật'}</span>
+                  <span className="text-[#777777]">Est. monthly principal & interest:</span>
+                  <span className="font-bold text-[#D9381E]">{propertyDetails.monthly_installment || 'Updating'}</span>
                 </div>
               </div>
             </div>
@@ -709,14 +708,14 @@ export const RealEstateDetailView = ({ product }) => {
         </div>
       </main>
 
-      {/* MODAL 1: Schedule Home Viewing (Đặt lịch xem nhà) */}
+      {/* MODAL 1: Schedule Home Viewing */}
       {showScheduleModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#E5E2DA] space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E2DA]">
               <div className="flex items-center gap-2 text-base font-bold text-[#222222]">
                 <Icon name="calendar_month" className="size-5 text-[#E46E2E]" />
-                <span>Đặt lịch xem nhà trực tiếp</span>
+                <span>Schedule a Viewing</span>
               </div>
               <button
                 type="button"
@@ -729,12 +728,12 @@ export const RealEstateDetailView = ({ product }) => {
 
             <form onSubmit={handleScheduleSubmit} className="space-y-4">
               <div className="text-xs text-[#555555] bg-orange-50 p-3 rounded-xl border border-orange-200">
-                Bất động sản: <strong className="text-[#222222]">{product?.name}</strong>
+                Property: <strong className="text-[#222222]">{product?.name}</strong>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Chọn ngày hẹn xem:
+                  Select viewing date:
                 </label>
                 <input
                   type="date"
@@ -749,7 +748,7 @@ export const RealEstateDetailView = ({ product }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Khung giờ thuận tiện:
+                  Convenient time slot:
                 </label>
                 <select
                   value={scheduleData.timeSlot}
@@ -758,16 +757,16 @@ export const RealEstateDetailView = ({ product }) => {
                   }
                   className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none"
                 >
-                  <option>09:00 - 11:30 (Buổi Sáng)</option>
-                  <option>14:00 - 16:30 (Buổi Chiều)</option>
-                  <option>17:30 - 19:30 (Buổi Tối)</option>
+                  <option>09:00 - 11:30 (Morning)</option>
+                  <option>14:00 - 16:30 (Afternoon)</option>
+                  <option>17:30 - 19:30 (Evening)</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#333333] mb-1">
-                    Họ và tên bạn:
+                    Your full name:
                   </label>
                   <input
                     type="text"
@@ -781,7 +780,7 @@ export const RealEstateDetailView = ({ product }) => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#333333] mb-1">
-                    Số điện thoại:
+                    Phone number:
                   </label>
                   <input
                     type="tel"
@@ -797,7 +796,7 @@ export const RealEstateDetailView = ({ product }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Ghi chú thêm cho chủ nhà/môi giới:
+                  Additional notes for owner/broker:
                 </label>
                 <textarea
                   rows="2"
@@ -805,7 +804,7 @@ export const RealEstateDetailView = ({ product }) => {
                   onChange={(e) =>
                     setScheduleData((prev) => ({ ...prev, note: e.target.value }))
                   }
-                  placeholder="Ví dụ: Tôi muốn kiểm tra kỹ hướng nắng và view ban công..."
+                  placeholder="e.g. I would like to check the sunlight orientation and balcony view..."
                   className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
                 />
               </div>
@@ -816,13 +815,13 @@ export const RealEstateDetailView = ({ product }) => {
                   onClick={() => setShowScheduleModal(false)}
                   className="px-4 py-2 text-xs font-semibold text-[#555555] hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
-                  Hủy bỏ
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#c95b20] rounded-lg shadow-sm cursor-pointer"
                 >
-                  Xác nhận đặt lịch
+                  Confirm Schedule
                 </button>
               </div>
             </form>
@@ -843,7 +842,7 @@ export const RealEstateDetailView = ({ product }) => {
                 />
                 <div>
                   <div className="text-sm font-bold text-[#222222]">{seller.name}</div>
-                  <div className="text-[10px] text-emerald-600 font-medium">Đang trực tuyến</div>
+                  <div className="text-[10px] text-emerald-600 font-medium">Online</div>
                 </div>
               </div>
               <button
@@ -857,14 +856,14 @@ export const RealEstateDetailView = ({ product }) => {
 
             <form onSubmit={handleSendChat} className="space-y-3">
               <label className="block text-xs font-medium text-[#444444]">
-                Nội dung câu hỏi của bạn:
+                Your message:
               </label>
               <textarea
                 rows="4"
                 required
                 value={chatMessage}
                 onChange={(e) => setChatMessage(e.target.value)}
-                placeholder="Nhập câu hỏi bạn muốn gửi tới người bán..."
+                placeholder="Type your question for the seller..."
                 className="w-full text-xs p-3 rounded-xl border border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none"
               />
 
@@ -874,14 +873,14 @@ export const RealEstateDetailView = ({ product }) => {
                   onClick={() => setShowChatModal(false)}
                   className="px-4 py-2 text-xs font-semibold text-[#555555] hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
-                  Đóng
+                  Close
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#c95b20] rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="send" className="size-3.5" />
-                  <span>Gửi tin nhắn</span>
+                  <span>Send Message</span>
                 </button>
               </div>
             </form>

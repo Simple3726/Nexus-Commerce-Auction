@@ -44,37 +44,37 @@ export const JobDetailView = ({ product }) => {
 
   const jobDetails = product?.job_details || {
     salary_range: '25.000.000 đ - 40.000.000 đ/tháng',
-    salary_period: 'Theo tháng',
-    education_level: 'Đại học trở lên',
-    experience_level: '3 - 5 năm kinh nghiệm',
-    job_type: 'Toàn thời gian (Full-time)',
-    vacancies: '03 người',
-    gender_requirement: 'Không yêu cầu',
-    age_requirement: '24 - 36 tuổi',
+    salary_period: 'Monthly',
+    education_level: "Bachelor's degree or above",
+    experience_level: '3 - 5 years experience',
+    job_type: 'Full-time',
+    vacancies: '3 hires',
+    gender_requirement: 'Not specified',
+    age_requirement: '24 - 36 years old',
     deadline: '30/11/2026',
-    industry: 'Công nghệ thông tin / Phần mềm',
-    work_address: 'Tầng 18, Bitexco Financial Tower, 2 Hải Triều, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-    work_time: 'Thứ 2 - Thứ 6 (08:30 - 17:30), Nghỉ Thứ 7 & Chủ Nhật',
+    industry: 'Information Technology / Software',
+    work_address: 'Floor 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, Ho Chi Minh City',
+    work_time: 'Monday - Friday (08:30 - 17:30), Saturday & Sunday off',
   };
 
   const company = product?.company_info || {
-    name: product?.company_name || 'CÔNG TY CP TẬP ĐOÀN NEXUS ENTERPRISE',
+    name: product?.company_name || 'NEXUS ENTERPRISE GROUP JSC',
     verified: true,
     phone: '0988 776 655',
     masked_phone: '0988 776 ***',
-    industry: 'Công nghệ & Thương mại điện tử',
-    team_size: '200 - 500 nhân viên',
+    industry: 'Technology & E-commerce',
+    team_size: '200 - 500 employees',
     response_rate: '98%',
-    response_time: 'Trong vòng 1 giờ',
+    response_time: 'Within 1 hour',
     logo: 'https://images.unsplash.com/photo-1549923746-c502d488b3ea?auto=format&fit=crop&w=150&q=80',
     total_jobs: 6,
   };
 
   const quickChips = [
-    'Công việc này còn nhận hồ sơ không ạ?',
-    'Thời gian và địa điểm phỏng vấn thế nào?',
-    'Công ty có hỗ trợ phụ cấp cơm trưa/gửi xe không?',
-    'Quy trình phỏng vấn gồm mấy vòng?',
+    'Is this position still accepting applications?',
+    'What is the interview format and location?',
+    'Does the company provide lunch/parking allowance?',
+    'How many rounds are in the interview process?',
   ];
 
   const handleCopyPhone = () => {
@@ -83,7 +83,7 @@ export const JobDetailView = ({ product }) => {
     }
     navigator.clipboard?.writeText(company.phone);
     setCopiedPhone(true);
-    triggerToast(`Đã sao chép số điện thoại nhà tuyển dụng: ${company.phone}`);
+    triggerToast(`Copied employer phone number: ${company.phone}`);
     setTimeout(() => setCopiedPhone(false), 2500);
   };
 
@@ -97,7 +97,7 @@ export const JobDetailView = ({ product }) => {
     e.preventDefault();
     setShowApplyModal(false);
     triggerToast(
-      `Đã nộp hồ sơ ứng tuyển thành công! Nhà tuyển dụng sẽ liên hệ qua SĐT ${applyForm.phone} trong 24 giờ.`
+      `Job application submitted successfully! The recruiter will contact you via ${applyForm.phone} within 24 hours.`
     );
   };
 
@@ -105,7 +105,7 @@ export const JobDetailView = ({ product }) => {
     e.preventDefault();
     if (!chatMessage.trim()) return;
     setShowChatModal(false);
-    triggerToast('Đã gửi tin nhắn đến nhà tuyển dụng thành công!');
+    triggerToast('Message sent to recruiter successfully!');
     setChatMessage('');
   };
 
@@ -153,14 +153,18 @@ export const JobDetailView = ({ product }) => {
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#555555] overflow-x-auto whitespace-nowrap">
             <a href="/" className="hover:text-[#E46E2E] transition-colors flex items-center gap-1">
               <Icon name="home" className="size-3.5" />
-              <span>Trang chủ</span>
+              <span>Home</span>
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <a href="/products" className="hover:text-[#E46E2E] transition-colors">
-              Việc làm
+              Jobs &amp; Careers
             </a>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
-            <span className="text-[#555555]">{jobDetails.industry}</span>
+            <span className="text-[#555555]">
+              {jobDetails.industry === 'Công nghệ thông tin / Phần mềm'
+                ? 'Information Technology & Software'
+                : jobDetails.industry}
+            </span>
             <Icon name="chevron_right" className="size-3.5 text-[#AAAAAA]" />
             <span className="text-[#222222] font-semibold truncate max-w-xs md:max-w-md">
               {product?.name || 'Senior Frontend Engineer'}
@@ -180,11 +184,11 @@ export const JobDetailView = ({ product }) => {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="bg-blue-50 text-blue-700 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-blue-200">
-                      Tuyển dụng gấp
+                      Urgent Hiring
                     </span>
                     <span className="bg-emerald-50 text-emerald-700 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
                       <Icon name="verified" className="size-3 text-emerald-600" />
-                      <span>Công ty đã xác thực</span>
+                      <span>Verified Company</span>
                     </span>
                   </div>
 
@@ -209,14 +213,14 @@ export const JobDetailView = ({ product }) => {
                     type="button"
                     onClick={() => {
                       setIsSaved(!isSaved);
-                      triggerToast(!isSaved ? 'Đã lưu việc làm này' : 'Đã bỏ lưu');
+                      triggerToast(!isSaved ? 'Job saved to favorites' : 'Removed from favorites');
                     }}
                     className={`w-9 h-9 rounded-full border border-[#E5E2DA] flex items-center justify-center transition-colors shadow-xs cursor-pointer ${
                       isSaved
                         ? 'bg-rose-50 text-rose-500 border-rose-200'
                         : 'bg-white text-[#555555] hover:text-[#222222] hover:bg-stone-50'
                     }`}
-                    title="Lưu công việc"
+                    title="Save job"
                   >
                     <Icon name="favorite" className="size-4" fill={isSaved} />
                   </button>
@@ -224,10 +228,10 @@ export const JobDetailView = ({ product }) => {
                     type="button"
                     onClick={() => {
                       navigator.clipboard?.writeText(window.location.href);
-                      triggerToast('Đã sao chép liên kết việc làm!');
+                      triggerToast('Job link copied to clipboard!');
                     }}
                     className="w-9 h-9 rounded-full border border-[#E5E2DA] bg-white hover:bg-stone-50 text-[#555555] hover:text-[#222222] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
-                    title="Chia sẻ tin"
+                    title="Share job"
                   >
                     <Icon name="share" className="size-4" />
                   </button>
@@ -239,19 +243,19 @@ export const JobDetailView = ({ product }) => {
                 <div className="space-y-1">
                   <div className="text-xs uppercase tracking-wider font-semibold text-orange-100 flex items-center gap-1.5">
                     <Icon name="payments" className="size-4 text-amber-200" />
-                    <span>Mức thu nhập / Lương</span>
+                    <span>Salary &amp; Compensation</span>
                   </div>
                   <div className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                     {jobDetails.salary_range}
                   </div>
                   <div className="text-xs text-orange-100">
-                    Thưởng KPI dự án + Lương tháng 13 + Xét tăng lương 2 lần/năm
+                    Performance KPI Bonus + 13th Month Salary + Bi-annual Review
                   </div>
                 </div>
 
                 <div className="sm:text-right shrink-0">
                   <div className="inline-block bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-semibold border border-white/30">
-                    Hạn nộp: {jobDetails.deadline}
+                    Deadline: {jobDetails.deadline}
                   </div>
                 </div>
               </div>
@@ -264,9 +268,9 @@ export const JobDetailView = ({ product }) => {
                     <Icon name="account_balance_wallet" className="size-5" />
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Hình thức trả lương</div>
+                    <div className="text-[11px] text-[#777777] font-medium">Salary Period</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5">
-                      {jobDetails.salary_period}
+                      {jobDetails.salary_period === 'Theo tháng' ? 'Monthly' : jobDetails.salary_period}
                     </div>
                   </div>
                 </div>
@@ -277,9 +281,9 @@ export const JobDetailView = ({ product }) => {
                     <Icon name="school" className="size-5" />
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Học vấn tối thiểu</div>
+                    <div className="text-[11px] text-[#777777] font-medium">Minimum Education</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5 truncate max-w-[150px]">
-                      {jobDetails.education_level}
+                      {jobDetails.education_level === 'Đại học trở lên' ? "Bachelor's or above" : jobDetails.education_level}
                     </div>
                   </div>
                 </div>
@@ -290,7 +294,7 @@ export const JobDetailView = ({ product }) => {
                     <Icon name="work_history" className="size-5" />
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Kinh nghiệm</div>
+                    <div className="text-[11px] text-[#777777] font-medium">Experience</div>
                     <div className="text-xs sm:text-sm font-bold text-[#222222] mt-0.5">
                       {jobDetails.experience_level}
                     </div>
@@ -301,20 +305,28 @@ export const JobDetailView = ({ product }) => {
               {/* Quick Spec Pills */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#E5E2DA]/80 text-xs">
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
-                  <span className="text-[#777777] block text-[10px]">Hình thức:</span>
-                  <span className="font-semibold text-[#222222]">{jobDetails.job_type}</span>
+                  <span className="text-[#777777] block text-[10px]">Employment Type:</span>
+                  <span className="font-semibold text-[#222222]">
+                    {jobDetails.job_type === 'Toàn thời gian (Full-time)' ? 'Full-time' : jobDetails.job_type}
+                  </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
-                  <span className="text-[#777777] block text-[10px]">Số lượng tuyển:</span>
-                  <span className="font-semibold text-[#222222]">{jobDetails.vacancies}</span>
+                  <span className="text-[#777777] block text-[10px]">Vacancies:</span>
+                  <span className="font-semibold text-[#222222]">
+                    {jobDetails.vacancies === '03 người' ? '3 openings' : jobDetails.vacancies}
+                  </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
-                  <span className="text-[#777777] block text-[10px]">Giới tính:</span>
-                  <span className="font-semibold text-[#222222]">{jobDetails.gender_requirement}</span>
+                  <span className="text-[#777777] block text-[10px]">Gender:</span>
+                  <span className="font-semibold text-[#222222]">
+                    {jobDetails.gender_requirement === 'Không yêu cầu' ? 'No requirement' : jobDetails.gender_requirement}
+                  </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E5E2DA]/60">
-                  <span className="text-[#777777] block text-[10px]">Độ tuổi:</span>
-                  <span className="font-semibold text-[#222222]">{jobDetails.age_requirement}</span>
+                  <span className="text-[#777777] block text-[10px]">Age:</span>
+                  <span className="font-semibold text-[#222222]">
+                    {jobDetails.age_requirement === '24 - 36 tuổi' ? '24 - 36 years' : jobDetails.age_requirement}
+                  </span>
                 </div>
               </div>
             </div>
@@ -328,7 +340,7 @@ export const JobDetailView = ({ product }) => {
                 className="w-full sm:flex-1 bg-[#1976D2] hover:bg-[#1565C0] text-white font-bold py-3.5 px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer text-sm tracking-wide"
               >
                 <Icon name="send" className="size-4.5" />
-                <span>ỨNG TUYỂN NGAY</span>
+                <span>APPLY NOW</span>
               </button>
 
               {/* Chat Button */}
@@ -337,8 +349,8 @@ export const JobDetailView = ({ product }) => {
                 onClick={() => setShowChatModal(true)}
                 className="w-full sm:w-auto bg-white hover:bg-stone-50 text-[#222222] border-2 border-[#222222] font-bold py-3 px-5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
               >
-                <Icon name="chat" className="size-4.5" />
-                <span>Chat tuyển dụng</span>
+                <Icon name="chat" className="size-4.5 text-[#222222]" />
+                <span>Chat with Recruiter</span>
               </button>
 
               {/* Phone Reveal Button */}
@@ -348,10 +360,10 @@ export const JobDetailView = ({ product }) => {
                 className="w-full sm:w-auto bg-[#E46E2E] hover:bg-[#c95b20] text-white font-bold py-3 px-5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
               >
                 <Icon name="call" className="size-4.5" />
-                <span>{showPhone ? company.phone : `Hiện số ${company.masked_phone}`}</span>
+                <span>{showPhone ? company.phone : `Show phone ${company.masked_phone}`}</span>
                 {showPhone && (
                   <span className="text-[10px] bg-white/25 px-1.5 py-0.5 rounded text-white font-normal ml-1">
-                    {copiedPhone ? 'Đã sao chép' : 'Sao chép'}
+                    {copiedPhone ? 'Copied' : 'Copy'}
                   </span>
                 )}
               </button>
@@ -360,7 +372,7 @@ export const JobDetailView = ({ product }) => {
             {/* Quick Inquiry Chips */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-4 shadow-xs space-y-2">
               <div className="text-xs font-semibold text-[#555555]">
-                Hỏi nhanh nhà tuyển dụng:
+                Quick questions for recruiter:
               </div>
               <div className="flex flex-wrap gap-2">
                 {quickChips.map((chip, idx) => (
@@ -382,11 +394,11 @@ export const JobDetailView = ({ product }) => {
 
             {/* 5. Job Description Sections */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-6 shadow-xs space-y-6">
-              {/* Section 1: Mô tả công việc */}
+              {/* Section 1: Job Description */}
               <div className="space-y-3">
                 <h2 className="text-base font-bold text-[#222222] pb-2 border-b border-[#E5E2DA] flex items-center gap-2">
                   <Icon name="assignment" className="size-5 text-[#E46E2E]" />
-                  <span>Mô tả công việc</span>
+                  <span>Job Description</span>
                 </h2>
                 {product?.long_description && (
                   <p className="text-xs sm:text-sm text-[#555555] leading-relaxed italic bg-stone-50 p-3 rounded-xl border border-[#E5E2DA]/60">
@@ -400,11 +412,11 @@ export const JobDetailView = ({ product }) => {
                 </ul>
               </div>
 
-              {/* Section 2: Yêu cầu ứng viên */}
+              {/* Section 2: Candidate Requirements */}
               <div className="space-y-3">
                 <h2 className="text-base font-bold text-[#222222] pb-2 border-b border-[#E5E2DA] flex items-center gap-2">
                   <Icon name="psychology" className="size-5 text-[#E46E2E]" />
-                  <span>Yêu cầu ứng viên</span>
+                  <span>Candidate Requirements</span>
                 </h2>
                 <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-[#444444] leading-relaxed">
                   {requirements.map((item, idx) => (
@@ -413,11 +425,11 @@ export const JobDetailView = ({ product }) => {
                 </ul>
               </div>
 
-              {/* Section 3: Quyền lợi được hưởng */}
+              {/* Section 3: Benefits & Compensation */}
               <div className="space-y-3">
                 <h2 className="text-base font-bold text-[#222222] pb-2 border-b border-[#E5E2DA] flex items-center gap-2">
                   <Icon name="card_giftcard" className="size-5 text-[#E46E2E]" />
-                  <span>Quyền lợi &amp; Chế độ đãi ngộ</span>
+                  <span>Benefits &amp; Compensation</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#333333]">
                   {benefits.map((perk, i) => (
@@ -432,21 +444,21 @@ export const JobDetailView = ({ product }) => {
                 </div>
               </div>
 
-              {/* Section 4: Thời gian & Địa điểm */}
+              {/* Section 4: Working Hours & Location */}
               <div className="space-y-3">
                 <h2 className="text-base font-bold text-[#222222] pb-2 border-b border-[#E5E2DA] flex items-center gap-2">
                   <Icon name="schedule" className="size-5 text-[#E46E2E]" />
-                  <span>Thời gian &amp; Địa điểm làm việc</span>
+                  <span>Working Hours &amp; Location</span>
                 </h2>
                 <div className="text-xs sm:text-sm text-[#444444] space-y-1.5">
                   <div>
-                    <strong>Thời gian làm việc:</strong> {jobDetails.work_time}
+                    <strong>Working hours:</strong> {jobDetails.work_time}
                   </div>
                   <div>
-                    <strong>Địa điểm làm việc:</strong> {jobDetails.work_address}
+                    <strong>Office location:</strong> {jobDetails.work_address}
                   </div>
                   <div className="text-xs text-[#777777] italic pt-1">
-                    (Văn phòng hạng A, môi trường làm việc chuyên nghiệp, năng động, view toàn thành phố)
+                    (Grade-A office, modern dynamic workplace with panoramic skyline views)
                   </div>
                 </div>
               </div>
@@ -457,13 +469,13 @@ export const JobDetailView = ({ product }) => {
               <Icon name="warning" className="size-5 text-rose-600 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="font-bold text-rose-900">
-                  Cảnh báo an toàn tìm việc từ NEXUS
+                  NEXUS Job Safety Advisory
                 </div>
                 <p className="leading-relaxed text-rose-800">
-                  Người tìm việc tuyệt đối <strong>KHÔNG ĐÓNG BẤT KỲ KHOẢN TIỀN NÀO</strong>{' '}
-                  (tiền cọc, tiền đồng phục, phí làm thẻ, phí hồ sơ) khi nộp đơn hoặc đi
-                  phỏng vấn. Nếu phát hiện nhà tuyển dụng yêu cầu thu phí, hãy báo cáo ngay
-                  cho Ban quản trị NEXUS để được hỗ trợ xử lý kịp thời.
+                  Job seekers must NEVER <strong>PAY ANY FEES WHATSOEVER</strong>{' '}
+                  (deposits, uniforms, ID badges, or application charges) when applying or interviewing.
+                  If you encounter any recruiter requesting payment, report immediately to
+                  NEXUS Trust &amp; Safety for prompt assistance.
                 </p>
               </div>
             </div>
@@ -486,9 +498,13 @@ export const JobDetailView = ({ product }) => {
                     </span>
                     <Icon name="verified" className="size-4 text-blue-500 shrink-0" />
                   </div>
-                  <div className="text-[11px] text-[#777777]">{company.industry}</div>
+                  <div className="text-[11px] text-[#777777]">
+                    {company.industry === 'Công nghệ & Thương mại điện tử'
+                      ? 'Technology & E-commerce'
+                      : company.industry}
+                  </div>
                   <div className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded inline-block mt-1">
-                    Nhà tuyển dụng xác thực
+                    Verified Employer
                   </div>
                 </div>
               </div>
@@ -497,26 +513,30 @@ export const JobDetailView = ({ product }) => {
               <div className="grid grid-cols-2 gap-3 py-1 bg-stone-50 rounded-xl p-3 border border-[#E5E2DA]/60 text-center">
                 <div>
                   <div className="text-sm font-bold text-[#222222]">{company.response_rate}</div>
-                  <div className="text-[10px] text-[#777777]">Tỷ lệ phản hồi</div>
+                  <div className="text-[10px] text-[#777777]">Response Rate</div>
                 </div>
                 <div className="border-l border-[#E5E2DA]">
-                  <div className="text-sm font-bold text-[#222222]">{company.response_time}</div>
-                  <div className="text-[10px] text-[#777777]">Thời gian phản hồi</div>
+                  <div className="text-sm font-bold text-[#222222]">
+                    {company.response_time === 'Trong vòng 1 giờ' ? 'Within 1 hour' : company.response_time}
+                  </div>
+                  <div className="text-[10px] text-[#777777]">Response Time</div>
                 </div>
               </div>
 
               {/* Quick Company Info */}
               <div className="space-y-2 text-xs text-[#555555]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#777777]">Quy mô nhân sự:</span>
-                  <span className="font-semibold text-[#222222]">{company.team_size}</span>
+                  <span className="text-[#777777]">Company size:</span>
+                  <span className="font-semibold text-[#222222]">
+                    {company.team_size === '200 - 500 nhân viên' ? '200 - 500 employees' : company.team_size}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#777777]">Việc làm đang tuyển:</span>
-                  <span className="font-semibold text-[#E46E2E]">{company.total_jobs} vị trí</span>
+                  <span className="text-[#777777]">Open positions:</span>
+                  <span className="font-semibold text-[#E46E2E]">{company.total_jobs} positions</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#777777]">Mã số thuế:</span>
+                  <span className="text-[#777777]">Tax code:</span>
                   <span className="font-mono text-[#222222]">0315998822</span>
                 </div>
               </div>
@@ -529,7 +549,7 @@ export const JobDetailView = ({ product }) => {
                   className="w-full bg-[#1976D2] hover:bg-[#1565C0] text-white font-bold py-3 px-4 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
                 >
                   <Icon name="send" className="size-4" />
-                  <span>Nộp đơn ứng tuyển ngay</span>
+                  <span>Submit Application Now</span>
                 </button>
                 <button
                   type="button"
@@ -538,7 +558,7 @@ export const JobDetailView = ({ product }) => {
                 >
                   <Icon name="call" className="size-4" />
                   <span>
-                    {showPhone ? company.phone : `Gọi trực tiếp: ${company.masked_phone}`}
+                    {showPhone ? company.phone : `Call directly: ${company.masked_phone}`}
                   </span>
                 </button>
               </div>
@@ -549,11 +569,11 @@ export const JobDetailView = ({ product }) => {
                   href="#company-jobs"
                   onClick={(e) => {
                     e.preventDefault();
-                    triggerToast(`Đang mở danh sách việc làm của ${company.name}`);
+                    triggerToast(`Opening job listings from ${company.name}`);
                   }}
                   className="text-xs font-semibold text-[#555555] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1"
                 >
-                  <span>Xem tất cả {company.total_jobs} việc làm khác cùng công ty</span>
+                  <span>View all {company.total_jobs} other jobs from this company</span>
                   <Icon name="arrow_forward" className="size-3.5" />
                 </a>
               </div>
@@ -563,26 +583,26 @@ export const JobDetailView = ({ product }) => {
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-5 shadow-xs space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-[#222222]">
                 <Icon name="lightbulb" className="size-4.5 text-amber-500" />
-                <span>Mẹo ứng tuyển hiệu quả</span>
+                <span>Effective Application Tips</span>
               </div>
               <ul className="text-xs text-[#555555] space-y-2 list-disc pl-4 leading-relaxed">
-                <li>Cập nhật số điện thoại và email chính xác nhất.</li>
-                <li>Đính kèm file CV định dạng PDF có dung lượng dưới 5MB.</li>
-                <li>Ghi rõ kinh nghiệm và dự án thực tế liên quan trực tiếp đến vị trí tuyển.</li>
+                <li>Keep your phone number and email accurate and reachable.</li>
+                <li>Attach your CV in PDF format under 5MB for optimal presentation.</li>
+                <li>Highlight relevant experience and hands-on projects matching this role.</li>
               </ul>
             </div>
           </div>
         </div>
       </main>
 
-      {/* MODAL 1: Apply CV Modal (Ứng tuyển ngay) */}
+      {/* MODAL 1: Apply CV Modal (Submit Application) */}
       {showApplyModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#E5E2DA] space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E2DA]">
               <div className="flex items-center gap-2 text-base font-bold text-[#222222]">
                 <Icon name="description" className="size-5 text-[#1976D2]" />
-                <span>Nộp hồ sơ ứng tuyển</span>
+                <span>Submit Job Application</span>
               </div>
               <button
                 type="button"
@@ -596,17 +616,17 @@ export const JobDetailView = ({ product }) => {
             <form onSubmit={handleApplySubmit} className="space-y-4">
               <div className="bg-blue-50/70 p-3.5 rounded-xl border border-blue-200 text-xs text-blue-900 space-y-1">
                 <div>
-                  Vị trí: <strong>{product?.name}</strong>
+                  Position: <strong>{product?.name}</strong>
                 </div>
                 <div>
-                  Công ty: <strong>{company.name}</strong>
+                  Company: <strong>{company.name}</strong>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#333333] mb-1">
-                    Họ và tên của bạn:
+                    Your full name:
                   </label>
                   <input
                     type="text"
@@ -620,7 +640,7 @@ export const JobDetailView = ({ product }) => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#333333] mb-1">
-                    Số điện thoại:
+                    Phone number:
                   </label>
                   <input
                     type="tel"
@@ -636,7 +656,7 @@ export const JobDetailView = ({ product }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Địa chỉ Email:
+                  Email address:
                 </label>
                 <input
                   type="email"
@@ -652,7 +672,7 @@ export const JobDetailView = ({ product }) => {
               {/* Upload CV Drag & Drop simulation */}
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Đính kèm CV / Hồ sơ ứng tuyển (PDF / DOCX):
+                  Attach CV / Resume (PDF / DOCX):
                 </label>
                 <div
                   onClick={() => {
@@ -661,7 +681,7 @@ export const JobDetailView = ({ product }) => {
                       ...prev,
                       cvFileName: mockFileName,
                     }));
-                    triggerToast(`Đã chọn file: ${mockFileName}`);
+                    triggerToast(`Selected file: ${mockFileName}`);
                   }}
                   className="border-2 border-dashed border-[#DDD8CE] hover:border-[#1976D2] rounded-xl p-4 text-center cursor-pointer transition-colors bg-stone-50 hover:bg-blue-50/30"
                 >
@@ -669,15 +689,15 @@ export const JobDetailView = ({ product }) => {
                   {applyForm.cvFileName ? (
                     <div className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1">
                       <Icon name="check_circle" className="size-4 text-emerald-600" />
-                      <span>{applyForm.cvFileName} (Đã sẵn sàng)</span>
+                      <span>{applyForm.cvFileName} (Ready)</span>
                     </div>
                   ) : (
                     <>
                       <div className="text-xs font-semibold text-[#222222]">
-                        Nhấn để chọn file CV từ máy tính hoặc điện thoại
+                        Click to select CV file from your device
                       </div>
                       <div className="text-[11px] text-[#888888] mt-0.5">
-                        Hỗ trợ PDF, DOC, DOCX (Dung lượng tối đa 10MB)
+                        Supports PDF, DOC, DOCX (Max size 10MB)
                       </div>
                     </>
                   )}
@@ -686,7 +706,7 @@ export const JobDetailView = ({ product }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#333333] mb-1">
-                  Lời nhắn / Giới thiệu ngắn về bản thân:
+                  Cover message / Brief introduction:
                 </label>
                 <textarea
                   rows="2"
@@ -694,7 +714,7 @@ export const JobDetailView = ({ product }) => {
                   onChange={(e) =>
                     setApplyForm((prev) => ({ ...prev, note: e.target.value }))
                   }
-                  placeholder="Ví dụ: Tôi có hơn 3 năm kinh nghiệm React và mong muốn được cống hiến cho công ty..."
+                  placeholder="e.g. I have 3+ years experience with React and look forward to contributing..."
                   className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
                 />
               </div>
@@ -705,14 +725,14 @@ export const JobDetailView = ({ product }) => {
                   onClick={() => setShowApplyModal(false)}
                   className="px-4 py-2 text-xs font-semibold text-[#555555] hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
-                  Hủy bỏ
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   className="px-6 py-2.5 text-xs font-bold text-white bg-[#1976D2] hover:bg-[#1565C0] rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="send" className="size-3.5" />
-                  <span>Xác nhận nộp hồ sơ</span>
+                  <span>Confirm Application</span>
                 </button>
               </div>
             </form>
@@ -732,8 +752,8 @@ export const JobDetailView = ({ product }) => {
                   className="w-9 h-9 rounded-lg object-cover"
                 />
                 <div>
-                  <div className="text-sm font-bold text-[#222222]">Tuyển dụng - {company.name}</div>
-                  <div className="text-[10px] text-emerald-600 font-medium">Đang trực tuyến</div>
+                  <div className="text-sm font-bold text-[#222222]">Recruitment - {company.name}</div>
+                  <div className="text-[10px] text-emerald-600 font-medium">Online</div>
                 </div>
               </div>
               <button
@@ -747,14 +767,14 @@ export const JobDetailView = ({ product }) => {
 
             <form onSubmit={handleSendChat} className="space-y-3">
               <label className="block text-xs font-medium text-[#444444]">
-                Nội dung trao đổi với nhà tuyển dụng:
+                Message to recruiter:
               </label>
               <textarea
                 rows="4"
                 required
                 value={chatMessage}
                 onChange={(e) => setChatMessage(e.target.value)}
-                placeholder="Nhập câu hỏi bạn muốn gửi tới nhà tuyển dụng..."
+                placeholder="Type your message for the recruiter..."
                 className="w-full text-xs p-3 rounded-xl border border-[#E5E2DA] focus:border-[#1976D2] focus:ring-1 focus:ring-[#1976D2] outline-none"
               />
 
@@ -764,14 +784,14 @@ export const JobDetailView = ({ product }) => {
                   onClick={() => setShowChatModal(false)}
                   className="px-4 py-2 text-xs font-semibold text-[#555555] hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
-                  Đóng
+                  Close
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 text-xs font-bold text-white bg-[#1976D2] hover:bg-[#1565C0] rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="send" className="size-3.5" />
-                  <span>Gửi tin nhắn</span>
+                  <span>Send Message</span>
                 </button>
               </div>
             </form>
