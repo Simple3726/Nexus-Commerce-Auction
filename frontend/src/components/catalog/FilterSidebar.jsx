@@ -31,22 +31,22 @@ export const FilterSidebar = ({
     { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
     {
       id: 'cat_real_estate',
-      name: 'Bất động sản & Nhà đất',
+      name: 'Real Estate & Properties',
       count: 24,
       subcategories: [
-        { name: 'Căn hộ chung cư', count: 12 },
-        { name: 'Nhà phố / Biệt thự', count: 8 },
-        { name: 'Đất nền & Mặt bằng', count: 4 },
+        { name: 'Apartments & Condos', count: 12 },
+        { name: 'Houses & Villas', count: 8 },
+        { name: 'Land Plots & Commercial', count: 4 },
       ],
     },
     {
       id: 'cat_jobs',
-      name: 'Việc làm & Tuyển dụng',
+      name: 'Jobs & Careers',
       count: 36,
       subcategories: [
-        { name: 'Công nghệ thông tin', count: 18 },
-        { name: 'Kinh doanh & BĐS', count: 10 },
-        { name: 'Dịch vụ & Bán lẻ', count: 8 },
+        { name: 'Information Technology', count: 18 },
+        { name: 'Sales & Real Estate', count: 10 },
+        { name: 'Services & Retail', count: 8 },
       ],
     },
   ];

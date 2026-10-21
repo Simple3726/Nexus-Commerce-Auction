@@ -369,74 +369,74 @@ export const RealEstateDetailView = ({ product }) => {
               </div>
             </div>
 
-            {/* 3. Property Specs Matrix (Đặc điểm bất động sản) */}
+            {/* 3. Property Specs (Property Specifications) */}
             <div className="bg-white rounded-2xl border border-[#E5E2DA] p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E5E2DA]">
                 <h2 className="text-base font-bold text-[#222222] flex items-center gap-2">
                   <Icon name="info" className="size-5 text-[#E46E2E]" />
-                  <span>Đặc điểm bất động sản</span>
+                  <span>Property Specifications</span>
                 </h2>
-                <span className="text-xs text-[#777777]">Thông số chuẩn kiểm duyệt</span>
+                <span className="text-xs text-[#777777]">Verified Standard Specifications</span>
               </div>
 
               {/* Vertical list of property specs */}
               <div className="flex flex-col gap-2.5">
                 {[
                   {
-                    label: 'Diện tích',
-                    value: propertyDetails.area ? `${propertyDetails.area} m²` : 'Đang cập nhật',
+                    label: 'Usable Area',
+                    value: propertyDetails.area ? `${propertyDetails.area} m²` : 'Updating',
                     icon: 'square_foot',
                     bg: 'bg-orange-100 text-[#E46E2E]',
                   },
                   {
-                    label: 'Giá / m²',
-                    value: propertyDetails.price_per_m2 || 'Đang cập nhật',
+                    label: 'Price / m²',
+                    value: propertyDetails.price_per_m2 || 'Updating',
                     icon: 'payments',
                     bg: 'bg-red-100 text-[#D9381E]',
                   },
                   {
-                    label: 'Số phòng ngủ',
+                    label: 'Bedrooms',
                     value: propertyDetails.bedrooms
-                      ? `${propertyDetails.bedrooms} Phòng ngủ`
-                      : 'Chưa xác định',
+                      ? `${propertyDetails.bedrooms} Bedrooms`
+                      : 'To be confirmed',
                     icon: 'bed',
                     bg: 'bg-blue-100 text-blue-700',
                   },
                   {
-                    label: 'Số phòng WC',
+                    label: 'Bathrooms',
                     value: propertyDetails.bathrooms
-                      ? `${propertyDetails.bathrooms} Phòng WC`
-                      : 'Chưa xác định',
+                      ? `${propertyDetails.bathrooms} Bathrooms`
+                      : 'To be confirmed',
                     icon: 'bathtub',
                     bg: 'bg-cyan-100 text-cyan-700',
                   },
                   {
-                    label: 'Hướng cửa chính',
-                    value: propertyDetails.main_direction || 'Đang cập nhật',
+                    label: 'Main Door Direction',
+                    value: propertyDetails.main_direction || 'Updating',
                     icon: 'explore',
                     bg: 'bg-emerald-100 text-emerald-700',
                   },
                   {
-                    label: 'Hướng ban công',
-                    value: propertyDetails.balcony_direction || 'Đang cập nhật',
+                    label: 'Balcony Direction',
+                    value: propertyDetails.balcony_direction || 'Updating',
                     icon: 'wb_sunny',
                     bg: 'bg-amber-100 text-amber-700',
                   },
                   {
-                    label: 'Giấy tờ pháp lý',
-                    value: propertyDetails.legal_status || 'Đang cập nhật',
+                    label: 'Legal Ownership Status',
+                    value: propertyDetails.legal_status || 'Updating',
                     icon: 'verified_user',
                     bg: 'bg-indigo-100 text-indigo-700',
                   },
                   {
-                    label: 'Tình trạng nội thất',
-                    value: propertyDetails.furniture_status || 'Đang cập nhật',
+                    label: 'Furnishing Condition',
+                    value: propertyDetails.furniture_status || 'Updating',
                     icon: 'chair',
                     bg: 'bg-purple-100 text-purple-700',
                   },
                   {
-                    label: 'Tầng / Loại hình',
-                    value: propertyDetails.floor || 'Đang cập nhật',
+                    label: 'Floor Level / Type',
+                    value: propertyDetails.floor || 'Updating',
                     icon: 'apartment',
                     bg: 'bg-stone-200 text-stone-700',
                   },

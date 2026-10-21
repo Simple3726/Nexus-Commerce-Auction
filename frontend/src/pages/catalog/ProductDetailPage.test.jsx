@@ -30,11 +30,11 @@ describe('ProductDetailPage', () => {
 
     // Chợ Tốt badges & specs
     expect(screen.getByText('Tin đã xác thực pháp lý')).toBeInTheDocument()
-    expect(screen.getByText('Đặc điểm bất động sản')).toBeInTheDocument()
+    expect(screen.getByText('Property Specifications')).toBeInTheDocument()
     expect(screen.getByText('185 m²')).toBeInTheDocument()
     expect(screen.getAllByText('67.5 triệu/m²').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('3 Phòng ngủ')).toBeInTheDocument()
-    expect(screen.getByText('3 Phòng WC')).toBeInTheDocument()
+    expect(screen.getByText('3 Bedrooms')).toBeInTheDocument()
+    expect(screen.getByText('3 Bathrooms')).toBeInTheDocument()
     expect(screen.getByText('Đông Nam')).toBeInTheDocument()
     expect(screen.getByText('Sổ hồng riêng (Đã có sổ)')).toBeInTheDocument()
 

@@ -19,25 +19,36 @@ export const ProductCard = ({ product }) => {
 
   const isRealEstate =
     category?.id === 'cat_real_estate' ||
+    category?.name?.toLowerCase().includes('real estate') ||
+    category?.name?.toLowerCase().includes('property') ||
     category?.name?.toLowerCase().includes('bất động sản') ||
     category?.name?.toLowerCase().includes('nhà đất') ||
     Boolean(product?.property_details);
 
   const isJob =
     category?.id === 'cat_jobs' ||
+    category?.name?.toLowerCase().includes('job') ||
+    category?.name?.toLowerCase().includes('career') ||
+    category?.name?.toLowerCase().includes('recruitment') ||
     category?.name?.toLowerCase().includes('việc làm') ||
     category?.name?.toLowerCase().includes('tuyển dụng') ||
     Boolean(product?.job_details);
 
+  const categoryDisplayName = isRealEstate
+    ? 'Real Estate & Properties'
+    : isJob
+    ? 'Jobs & Recruitment'
+    : category?.name || 'Curated Lot';
+
   const formatCardPrice = (price) => {
     if (!price) return '0 đ';
     if (isRealEstate && price >= 1000000000) {
-      return `${(price / 1000000000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ đ`;
+      return `${(price / 1000000000).toLocaleString('en-US', { maximumFractionDigits: 1 })}B VND`;
     }
     if (isJob) {
-      return `${(price / 1000000).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} Tr/tháng`;
+      return `${(price / 1000000).toLocaleString('en-US', { maximumFractionDigits: 0 })}M VND/mo`;
     }
-    return `${display_price?.toLocaleString('vi-VN')} ${currency === 'VND' ? 'đ' : currency}`;
+    return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VND' : currency}`;
   };
 
   return (
@@ -58,12 +69,12 @@ export const ProductCard = ({ product }) => {
             {isRealEstate ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Bất Động Sản
+                Real Estate
               </span>
             ) : isJob ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">work</span>
-                Tuyển Dụng
+                Hiring
               </span>
             ) : is_auction_enabled ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
@@ -96,7 +107,7 @@ export const ProductCard = ({ product }) => {
         {/* Product Information */}
         <div className="p-4 space-y-1.5">
           <span className="text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block">
-            {category?.name || 'Curated Lot'}
+            {categoryDisplayName}
           </span>
           <a href={`/products/${product.id}`} onClick={handleNavigate} className="block">
             <h3
@@ -111,7 +122,7 @@ export const ProductCard = ({ product }) => {
             <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
             <span className="font-bold text-on-surface tabular-nums">{rating}</span>
             <span className="text-secondary tabular-nums">
-              ({review_count} {isJob ? 'lượt nộp' : 'đánh giá'})
+              ({review_count} {isJob ? 'applicants' : 'reviews'})
             </span>
           </div>
         </div>
@@ -122,9 +133,9 @@ export const ProductCard = ({ product }) => {
         <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
           <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
             {isRealEstate
-              ? 'GIÁ BÁN'
+              ? 'PRICE'
               : isJob
-              ? 'MỨC LƯƠNG'
+              ? 'SALARY'
               : is_auction_enabled
               ? 'CURRENT BID'
               : 'FIXED PRICE'}
@@ -168,9 +179,9 @@ export const ProductCard = ({ product }) => {
               : 'shopping_bag'}
           </span>
           {isRealEstate
-            ? 'Xem Chi Tiết BĐS'
+            ? 'View Property'
             : isJob
-            ? 'Ứng Tuyển Ngay'
+            ? 'Apply Now'
             : is_auction_enabled
             ? 'Place Bid'
             : 'Add to Cart'}
