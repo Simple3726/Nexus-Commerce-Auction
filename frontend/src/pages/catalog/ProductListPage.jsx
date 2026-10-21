@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { getProducts } from '../../api/catalog';
+import { searchProducts } from '../../api/catalog';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
@@ -14,6 +14,7 @@ export const ProductListPage = () => {
 
   // Filters state
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -24,25 +25,73 @@ export const ProductListPage = () => {
   const [sortBy, setSortBy] = useState('newest');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
 
+  // Debounce search query to avoid excess requests
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Fetch products via Unified Search API GET /api/v1/search
+  useEffect(() => {
+    let isCancelled = false;
+
     const fetchData = async () => {
       try {
         setLoading(true);
         setError(null);
-        const res = await getProducts({ page, limit: 24, sort: 'newest' });
-        if (res.success) {
-          setProducts(res.data.items);
-          setPagination(res.data.pagination);
+        const res = await searchProducts({
+          q: debouncedSearch,
+          categoryId: selectedCategory === 'all' ? null : selectedCategory,
+          minPrice: appliedPriceRange.min,
+          maxPrice: appliedPriceRange.max,
+          isAuction: auctionOnly ? true : null,
+          sort: sortBy,
+          page,
+          limit: 24,
+        });
+        if (!isCancelled && res?.success && res.data) {
+          setProducts(res.data.items || []);
+          setPagination(res.data.pagination || null);
         }
       } catch (err) {
-        setError(err.message || 'Failed to load products list');
+        if (!isCancelled) {
+          setError(err.message || 'Failed to load products list');
+        }
       } finally {
-        setLoading(false);
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchData();
-  }, [page]);
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [debouncedSearch, selectedCategory, appliedPriceRange, auctionOnly, sortBy, page]);
+
+  const handleSearchChange = (val) => {
+    setSearchTerm(val);
+    setPage(1);
+  };
+
+  const handleSelectCategory = (cat) => {
+    setSelectedCategory(cat);
+    setPage(1);
+  };
+
+  const handleSortChange = (val) => {
+    setSortBy(val);
+    setPage(1);
+  };
+
+  const handleToggleAuction = (val) => {
+    setAuctionOnly(val);
+    setPage(1);
+  };
 
   const handlePriceChange = (type, val) => {
     if (type === 'min') setMinPrice(val);
@@ -54,6 +103,7 @@ export const ProductListPage = () => {
       min: minPrice ? Number(minPrice) : null,
       max: maxPrice ? Number(maxPrice) : null,
     });
+    setPage(1);
   };
 
   const handleResetFilters = () => {
@@ -65,20 +115,38 @@ export const ProductListPage = () => {
     setInStockOnly(false);
     setAuctionOnly(false);
     setRatingFilter(0);
+    setPage(1);
   };
 
-  // Client-side filtering & sorting for smooth UX
+  // Smart search matcher with token/whitespace tolerance (e.g. "vin tage" matches "Vintage Chrono")
+  const matchesSearch = (item, query) => {
+    if (!query) return true;
+    const raw = query.trim().toLowerCase();
+    const compact = raw.replace(/\s+/g, '');
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    const name = (item.name || '').toLowerCase();
+    const compactName = name.replace(/\s+/g, '');
+    const desc = (item.description || '').toLowerCase();
+    const cat = (item.category?.name || '').toLowerCase();
+
+    if (name.includes(raw) || desc.includes(raw) || cat.includes(raw) || compactName.includes(compact)) {
+      return true;
+    }
+
+    return tokens.every(
+      (t) => name.includes(t) || compactName.includes(t) || desc.includes(t) || cat.includes(t)
+    );
+  };
+
+  // Client-side filtering & sorting for smooth UX and client-only attributes
   const filteredProducts = useMemo(() => {
     return products
       .filter((item) => {
-        if (searchTerm) {
-          const term = searchTerm.toLowerCase();
-          const matchName = item.name.toLowerCase().includes(term);
-          const matchCat = item.category?.name?.toLowerCase().includes(term);
-          if (!matchName && !matchCat) return false;
+        if (searchTerm && !matchesSearch(item, searchTerm)) {
+          return false;
         }
 
-        if (selectedCategory && item.category?.id !== selectedCategory) {
+        if (selectedCategory && selectedCategory !== 'all' && item.category?.id !== selectedCategory) {
           return false;
         }
 
@@ -86,6 +154,10 @@ export const ProductListPage = () => {
           return false;
         }
         if (appliedPriceRange.max !== null && item.display_price > appliedPriceRange.max) {
+          return false;
+        }
+
+        if (inStockOnly && item.status !== 'ACTIVE') {
           return false;
         }
 
@@ -100,8 +172,8 @@ export const ProductListPage = () => {
         return true;
       })
       .sort((a, b) => {
-        if (sortBy === 'price_asc') return a.display_price - b.display_price;
-        if (sortBy === 'price_desc') return b.display_price - a.display_price;
+        if (sortBy === 'price_asc') return (a.display_price || 0) - (b.display_price || 0);
+        if (sortBy === 'price_desc') return (b.display_price || 0) - (a.display_price || 0);
         if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
         return 0; // Default newest
       });
@@ -110,6 +182,7 @@ export const ProductListPage = () => {
     searchTerm,
     selectedCategory,
     appliedPriceRange,
+    inStockOnly,
     auctionOnly,
     ratingFilter,
     sortBy,
@@ -127,7 +200,7 @@ export const ProductListPage = () => {
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top Navigation Bar */}
-      <CatalogHeader searchTerm={searchTerm} onSearchChange={setSearchTerm} />
+      <CatalogHeader searchTerm={searchTerm} onSearchChange={handleSearchChange} />
 
       {/* Main Canvas */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -195,7 +268,7 @@ export const ProductListPage = () => {
               <div className="relative">
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
+                  onChange={(e) => handleSortChange(e.target.value)}
                   className="appearance-none bg-surface-container-lowest border border-surface-container-high rounded-lg py-2 pl-3.5 pr-8 text-xs font-medium text-on-surface hover:border-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer transition-colors"
                 >
                   <option value="newest">Sort by: Newest Arrivals</option>
@@ -217,7 +290,7 @@ export const ProductListPage = () => {
           <div className="lg:col-span-3">
             <FilterSidebar
               selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
+              onSelectCategory={handleSelectCategory}
               minPrice={minPrice}
               maxPrice={maxPrice}
               onPriceChange={handlePriceChange}
@@ -225,7 +298,7 @@ export const ProductListPage = () => {
               inStockOnly={inStockOnly}
               onToggleInStock={setInStockOnly}
               auctionOnly={auctionOnly}
-              onToggleAuction={setAuctionOnly}
+              onToggleAuction={handleToggleAuction}
               ratingFilter={ratingFilter}
               onRatingChange={setRatingFilter}
               onResetFilters={handleResetFilters}
@@ -245,7 +318,7 @@ export const ProductListPage = () => {
                       Category: {selectedCategory}
                       <button
                         type="button"
-                        onClick={() => setSelectedCategory(null)}
+                        onClick={() => handleSelectCategory(null)}
                         className="hover:text-primary cursor-pointer flex items-center"
                       >
                         <span className="material-symbols-outlined text-[1rem]">close</span>
@@ -258,7 +331,7 @@ export const ProductListPage = () => {
                       Search: "{searchTerm}"
                       <button
                         type="button"
-                        onClick={() => setSearchTerm('')}
+                        onClick={() => handleSearchChange('')}
                         className="hover:text-primary cursor-pointer flex items-center"
                       >
                         <span className="material-symbols-outlined text-[1rem]">close</span>

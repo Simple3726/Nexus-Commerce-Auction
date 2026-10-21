@@ -1483,23 +1483,188 @@ export const MOCK_PRODUCT_LIST = {
   },
 };
 
-const USE_MOCK = true; // Switch to false when connecting to the real Backend API
+/**
+ * Fallback search engine with smart word-token & fuzzy space matching (e.g. "vin tage" matches "Vintage Chrono")
+ */
+export const searchMockProducts = (params = {}) => {
+  let items = [...MOCK_PRODUCT_LIST.data.items];
 
-// Standard helper request call:
-export const getProducts = async (params = {}) => {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    return MOCK_PRODUCT_LIST;
+  // 1. Text Query Filter with Smart Word-token / Space handling
+  if (params.q) {
+    const rawQuery = params.q.trim().toLowerCase();
+    const compactQuery = rawQuery.replace(/\s+/g, '');
+    const tokens = rawQuery.split(/\s+/).filter(Boolean);
+
+    items = items.filter((item) => {
+      const name = (item.name || '').toLowerCase();
+      const compactName = name.replace(/\s+/g, '');
+      const desc = (item.description || '').toLowerCase();
+      const cat = (item.category?.name || '').toLowerCase();
+
+      // Direct full match or compact match
+      if (
+        name.includes(rawQuery) ||
+        desc.includes(rawQuery) ||
+        cat.includes(rawQuery) ||
+        compactName.includes(compactQuery)
+      ) {
+        return true;
+      }
+
+      // Tokenized match: every token matches name, compact name, description, or category
+      return tokens.every(
+        (token) =>
+          name.includes(token) ||
+          compactName.includes(token) ||
+          desc.includes(token) ||
+          cat.includes(token)
+      );
+    });
   }
 
-  // Requests catalog endpoint with standardized options
-  const response = await request('/api/v1/products', {
-    method: 'GET',
-    params: {
-      page: params.page || 1,
-      limit: params.limit || 20,
-      sort: params.sort || 'newest',
-    },
+  // 2. Category Filter
+  if (params.categoryId && params.categoryId !== 'all') {
+    items = items.filter(
+      (item) =>
+        item.category?.id === params.categoryId ||
+        item.category?.name === params.categoryId
+    );
+  }
+
+  // 3. Price Filter
+  if (params.minPrice != null && params.minPrice !== '') {
+    const min = Number(params.minPrice);
+    if (!Number.isNaN(min)) {
+      items = items.filter((item) => (item.display_price || 0) >= min);
+    }
+  }
+  if (params.maxPrice != null && params.maxPrice !== '') {
+    const max = Number(params.maxPrice);
+    if (!Number.isNaN(max)) {
+      items = items.filter((item) => (item.display_price || 0) <= max);
+    }
+  }
+
+  // 4. Auction / Buy Now filter
+  if (params.isAuction === true || params.isAuction === 'true') {
+    items = items.filter((item) => item.is_auction_enabled === true);
+  } else if (params.isAuction === false || params.isAuction === 'false') {
+    items = items.filter((item) => !item.is_auction_enabled);
+  }
+
+  // 5. Condition filter
+  if (params.condition) {
+    items = items.filter((item) => item.condition === params.condition);
+  }
+
+  // 6. Sorting
+  const sort = params.sort || 'newest';
+  items.sort((a, b) => {
+    if (sort === 'price_asc') return (a.display_price || 0) - (b.display_price || 0);
+    if (sort === 'price_desc') return (b.display_price || 0) - (a.display_price || 0);
+    if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
+    return 0; // Default newest
   });
-  return response.data || response;
+
+  // 7. Pagination
+  const page = Math.max(1, Number(params.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(params.limit) || 20));
+  const total = items.length;
+  const total_pages = total === 0 ? 0 : Math.ceil(total / limit);
+  const start = (page - 1) * limit;
+  const paginatedItems = items.slice(start, start + limit);
+
+  return {
+    success: true,
+    message: 'Request processed successfully',
+    data: {
+      items: paginatedItems,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages,
+      },
+    },
+  };
+};
+
+/**
+ * Unified Search API
+ * Connects directly to Backend catalog-service: GET /api/v1/search
+ * Supports keyword search with fuzzy/whitespace tolerance, category facet, price range, and sorting.
+ * Gracefully falls back to searchMockProducts if catalog-service is offline.
+ */
+export const searchProducts = async (params = {}) => {
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.q) {
+      queryParams.append('q', params.q.trim());
+    }
+    // Only pass categoryId if it's a valid UUID matching backend schema
+    if (
+      params.categoryId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.categoryId)
+    ) {
+      queryParams.append('categoryId', params.categoryId);
+    }
+    if (params.minPrice != null && params.minPrice !== '') {
+      queryParams.append('minPrice', params.minPrice);
+    }
+    if (params.maxPrice != null && params.maxPrice !== '') {
+      queryParams.append('maxPrice', params.maxPrice);
+    }
+    if (params.condition) {
+      queryParams.append('condition', params.condition);
+    }
+    if (params.isAuction !== undefined && params.isAuction !== null) {
+      queryParams.append('isAuction', params.isAuction);
+    }
+    if (params.sort) {
+      queryParams.append('sort', params.sort);
+    }
+    if (params.page) {
+      queryParams.append('page', params.page);
+    }
+    if (params.limit) {
+      queryParams.append('limit', params.limit);
+    }
+
+    const qs = queryParams.toString();
+    const endpoint = `/search${qs ? `?${qs}` : ''}`;
+
+    const res = await request(endpoint, { method: 'GET' });
+
+    // Client.js unwraps response data; handle both wrapped & unwrapped shapes
+    const items = res?.items || res?.data?.items;
+    const pagination = res?.pagination || res?.data?.pagination;
+
+    if (Array.isArray(items)) {
+      return {
+        success: true,
+        message: 'Request processed successfully',
+        data: {
+          items,
+          pagination: pagination || {
+            page: Number(params.page) || 1,
+            limit: Number(params.limit) || 20,
+            total: items.length,
+            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          },
+        },
+      };
+    }
+  } catch (err) {
+    console.info(
+      'Backend catalog search API /api/v1/search not reachable, using fallback catalog data:',
+      err?.message || err
+    );
+  }
+
+  // Graceful fallback to rich local catalog with smart search matching
+  return searchMockProducts(params);
+};
+
+export const getProducts = async (params = {}) => {
+  return searchProducts(params);
 };
