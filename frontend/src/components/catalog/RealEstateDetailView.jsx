@@ -379,123 +379,88 @@ export const RealEstateDetailView = ({ product }) => {
                 <span className="text-xs text-[#777777]">Thông số chuẩn kiểm duyệt</span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {/* Diện tích */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-orange-100 text-[#E46E2E] flex items-center justify-center shrink-0">
-                    <Icon name="square_foot" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Diện tích</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.area} m²
+              {/* Vertical list of property specs */}
+              <div className="flex flex-col gap-2.5">
+                {[
+                  {
+                    label: 'Diện tích',
+                    value: propertyDetails.area ? `${propertyDetails.area} m²` : 'Đang cập nhật',
+                    icon: 'square_foot',
+                    bg: 'bg-orange-100 text-[#E46E2E]',
+                  },
+                  {
+                    label: 'Giá / m²',
+                    value: propertyDetails.price_per_m2 || 'Đang cập nhật',
+                    icon: 'payments',
+                    bg: 'bg-red-100 text-[#D9381E]',
+                  },
+                  {
+                    label: 'Số phòng ngủ',
+                    value: propertyDetails.bedrooms
+                      ? `${propertyDetails.bedrooms} Phòng ngủ`
+                      : 'Chưa xác định',
+                    icon: 'bed',
+                    bg: 'bg-blue-100 text-blue-700',
+                  },
+                  {
+                    label: 'Số phòng WC',
+                    value: propertyDetails.bathrooms
+                      ? `${propertyDetails.bathrooms} Phòng WC`
+                      : 'Chưa xác định',
+                    icon: 'bathtub',
+                    bg: 'bg-cyan-100 text-cyan-700',
+                  },
+                  {
+                    label: 'Hướng cửa chính',
+                    value: propertyDetails.main_direction || 'Đang cập nhật',
+                    icon: 'explore',
+                    bg: 'bg-emerald-100 text-emerald-700',
+                  },
+                  {
+                    label: 'Hướng ban công',
+                    value: propertyDetails.balcony_direction || 'Đang cập nhật',
+                    icon: 'wb_sunny',
+                    bg: 'bg-amber-100 text-amber-700',
+                  },
+                  {
+                    label: 'Giấy tờ pháp lý',
+                    value: propertyDetails.legal_status || 'Đang cập nhật',
+                    icon: 'verified_user',
+                    bg: 'bg-indigo-100 text-indigo-700',
+                  },
+                  {
+                    label: 'Tình trạng nội thất',
+                    value: propertyDetails.furniture_status || 'Đang cập nhật',
+                    icon: 'chair',
+                    bg: 'bg-purple-100 text-purple-700',
+                  },
+                  {
+                    label: 'Tầng / Loại hình',
+                    value: propertyDetails.floor || 'Đang cập nhật',
+                    icon: 'apartment',
+                    bg: 'bg-stone-200 text-stone-700',
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-center justify-between p-3 sm:px-4 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70 hover:border-[#E46E2E]/40 hover:bg-[#F5F3EC] transition-all"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-lg ${item.bg} flex items-center justify-center shrink-0 shadow-2xs`}
+                      >
+                        <Icon name={item.icon} className="size-5" />
+                      </div>
+                      <span className="text-xs sm:text-sm font-medium text-[#666666]">
+                        {item.label}
+                      </span>
                     </div>
-                  </div>
-                </div>
 
-                {/* Mức giá / m² */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-red-100 text-[#D9381E] flex items-center justify-center shrink-0">
-                    <Icon name="payments" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Giá / m²</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.price_per_m2}
+                    <div className="text-xs sm:text-sm font-bold text-[#222222] text-right ml-4">
+                      {item.value}
                     </div>
                   </div>
-                </div>
-
-                {/* Số phòng ngủ */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-                    <Icon name="bed" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Số phòng ngủ</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.bedrooms} Phòng ngủ
-                    </div>
-                  </div>
-                </div>
-
-                {/* Số phòng WC */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0">
-                    <Icon name="bathtub" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Số phòng WC</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.bathrooms} Phòng WC
-                    </div>
-                  </div>
-                </div>
-
-                {/* Hướng cửa chính */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <Icon name="explore" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Hướng cửa chính</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.main_direction}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Hướng ban công */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                    <Icon name="wb_sunny" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Hướng ban công</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.balcony_direction}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Pháp lý */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                    <Icon name="verified_user" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Giấy tờ pháp lý</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5">
-                      {propertyDetails.legal_status}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Nội thất */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                    <Icon name="chair" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Tình trạng nội thất</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5 truncate max-w-[130px]">
-                      {propertyDetails.furniture_status}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tầng số / Loại hình */}
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#E5E2DA]/70">
-                  <div className="w-9 h-9 rounded-lg bg-stone-200 text-stone-700 flex items-center justify-center shrink-0">
-                    <Icon name="apartment" className="size-5" />
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-[#777777] font-medium">Tầng / Loại hình</div>
-                    <div className="text-sm font-bold text-[#222222] mt-0.5 truncate max-w-[130px]">
-                      {propertyDetails.floor}
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 
