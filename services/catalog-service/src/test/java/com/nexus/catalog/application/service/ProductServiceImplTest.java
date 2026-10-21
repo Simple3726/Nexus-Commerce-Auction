@@ -28,6 +28,7 @@ import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.common.exception.BusinessException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -82,6 +84,12 @@ class ProductServiceImplTest {
 
     @InjectMocks
     private ProductServiceImpl productService;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(categoryRepository.findByIdForShare(any(UUID.class)))
+                .thenAnswer(inv -> categoryRepository.findById(inv.getArgument(0)));
+    }
 
     @Test
     void updateProduct_whenOnlyStatusIsProvided_preservesProductDetails() {

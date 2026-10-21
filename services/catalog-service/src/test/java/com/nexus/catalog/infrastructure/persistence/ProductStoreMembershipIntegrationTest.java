@@ -43,7 +43,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @DataJpaTest
-@Import({ProductServiceImpl.class, CategoryManagementServiceImpl.class})
+@Import({ProductServiceImpl.class, CategoryManagementServiceImpl.class, PostgresCategoryHierarchyLockManager.class})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers(disabledWithoutDocker = true)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
