@@ -28,7 +28,7 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/admin/users')).toBe('ADMIN')
       expect(getRouteRequirement('/admin/roles')).toBe('ADMIN')
       expect(getRouteRequirement('/admin/products')).toBe('ADMIN')
-      expect(getRouteRequirement('/support/tickets/456')).toBe('ADMIN')
+      expect(getRouteRequirement('/admin/tickets')).toBe('ADMIN')
     })
 
     it('correctly maps seller routes', () => {
@@ -44,6 +44,10 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/account')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders/ORD-123')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/cart')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/checkout')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/support')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/support/tickets/456')).toBe('AUTHENTICATED')
     })
   })
 
@@ -106,17 +110,34 @@ describe('RBAC Route Authorization Engine', () => {
       expect(resAdmin.reason).toBe('OK')
     })
 
-    it('forbids BUYER from entering seller hub', () => {
+    it('forbids BUYER and ADMIN from entering seller hub (strict seller isolation)', () => {
       const resBuyer = checkRouteAccess('/seller/dashboard', buyerUser)
       expect(resBuyer.allowed).toBe(false)
       expect(resBuyer.reason).toBe('FORBIDDEN')
       expect(resBuyer.requiredRole).toBe(ROLES.SELLER)
+
+      const resAdmin = checkRouteAccess('/seller/dashboard', adminUser)
+      expect(resAdmin.allowed).toBe(false)
+      expect(resAdmin.reason).toBe('FORBIDDEN')
+      expect(resAdmin.requiredRole).toBe(ROLES.SELLER)
     })
 
     it('allows SELLER to enter seller hub', () => {
       const resSeller = checkRouteAccess('/seller/dashboard', sellerUser)
       expect(resSeller.allowed).toBe(true)
       expect(resSeller.reason).toBe('OK')
+    })
+
+    it('requires authentication for /cart, /checkout, and /support', () => {
+      expect(checkRouteAccess('/cart', null).allowed).toBe(false)
+      expect(checkRouteAccess('/checkout', null).allowed).toBe(false)
+      expect(checkRouteAccess('/support', null).allowed).toBe(false)
+
+      expect(checkRouteAccess('/cart', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/checkout', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/support', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/support', sellerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/support', adminUser).allowed).toBe(true)
     })
 
     it('redirects already-authenticated users trying to access /login', () => {

@@ -91,7 +91,10 @@ export function getDefaultRouteForRole(role) {
  * Categorize route requirement according to Nexus platform access policy.
  */
 export function getRouteRequirement(pathname) {
-  const path = pathname.split('?')[0].split('#')[0]
+  let path = pathname.split('?')[0].split('#')[0]
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.slice(0, -1)
+  }
 
   // 1. Guest-only auth screens (Logged-in users should be redirected to their role's home)
   if (path === '/login' || path === '/signup' || path === '/register') {
@@ -99,37 +102,36 @@ export function getRouteRequirement(pathname) {
   }
 
   // 2. Admin Portal Routes: strictly ADMIN
-  if (
-    path.startsWith('/admin') ||
-    path.startsWith('/support/tickets') ||
-    path === '/support'
-  ) {
+  if (path.startsWith('/admin')) {
     return 'ADMIN'
   }
 
-  // 3. Seller Hub Routes: strictly SELLER (and ADMIN)
+  // 3. Seller Hub Routes: strictly SELLER (ADMIN is also restricted to maintain role isolation)
   if (path.startsWith('/seller') || path === '/dashboard') {
     return 'SELLER'
   }
 
-  // 4. Buyer Cart & Checkout
-  if (path === '/cart' || path === '/checkout') {
-    return 'BUYER'
-  }
-
-  // 5. Personal Authenticated Routes (Any authenticated user: Buyer, Seller, Admin)
+  // 4. Authenticated Routes (Any authenticated user: Buyer, Seller, Admin)
+  // - Cart & Checkout: mandatory login
+  // - Support & Tickets: open to all logged-in users to submit and view tickets
+  // - Personal profile & order tracking
   if (
+    path === '/cart' ||
+    path === '/checkout' ||
+    path.startsWith('/support') ||
     path === '/profile' ||
     path === '/account' ||
     path === '/user/profile' ||
     path.startsWith('/orders') ||
+    path === '/bids' ||
+    path === '/collector/orders' ||
     path === '/order-tracking' ||
     path === '/order-detail'
   ) {
     return 'AUTHENTICATED'
   }
 
-  // 6. Public Routes (Catalog, Live Auctions, Password Recovery)
+  // 5. Public Routes (Catalog, Live Auctions, Password Recovery)
   return 'PUBLIC'
 }
 
@@ -172,12 +174,12 @@ export function checkRouteAccess(pathname, user) {
     }
   }
 
-  // Any authenticated user
+  // Any authenticated user (Cart, Checkout, Support, Profile, Orders)
   if (requirement === 'AUTHENTICATED') {
     return { allowed: true, reason: 'OK' }
   }
 
-  // Admin Portal
+  // Admin Portal: strictly ADMIN
   if (requirement === 'ADMIN') {
     if (user.role === ROLES.ADMIN) {
       return { allowed: true, reason: 'OK' }
@@ -190,9 +192,9 @@ export function checkRouteAccess(pathname, user) {
     }
   }
 
-  // Seller Hub
+  // Seller Hub: strictly SELLER (isolated from ADMIN)
   if (requirement === 'SELLER') {
-    if (user.role === ROLES.SELLER || user.role === ROLES.ADMIN) {
+    if (user.role === ROLES.SELLER) {
       return { allowed: true, reason: 'OK' }
     }
     return {
@@ -201,12 +203,6 @@ export function checkRouteAccess(pathname, user) {
       requiredRole: ROLES.SELLER,
       userRole: user.role,
     }
-  }
-
-  // Buyer Shopping Cart & Checkout
-  if (requirement === 'BUYER') {
-    // Both Buyer and Seller can purchase lots/goods
-    return { allowed: true, reason: 'OK' }
   }
 
   return { allowed: true, reason: 'OK' }

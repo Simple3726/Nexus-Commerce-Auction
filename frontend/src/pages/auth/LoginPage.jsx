@@ -56,7 +56,7 @@ function LoginPage() {
         // Ensure redirect is safe and matches role permissions
         if (
           (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
-          (decoded.startsWith('/seller') && (userRole === 'SELLER' || userRole === 'ADMIN')) ||
+          (decoded.startsWith('/seller') && userRole === 'SELLER') ||
           (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
         ) {
           targetPath = decoded
