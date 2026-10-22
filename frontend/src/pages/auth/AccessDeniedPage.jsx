@@ -1,0 +1,183 @@
+import { ROLES, getDefaultRouteForRole } from '../../utils/auth'
+import { authApi } from '../../api/auth'
+
+export default function AccessDeniedPage({
+  currentRole = 'BUYER',
+  requiredRole = 'ADMIN',
+  currentPath = window.location.pathname,
+  userEmail = '',
+}) {
+  const roleName = (currentRole || 'BUYER').toUpperCase()
+  const targetRole = (requiredRole || 'ADMIN').toUpperCase()
+  const homeRoute = getDefaultRouteForRole(roleName)
+
+  const handleReturnHome = (e) => {
+    e.preventDefault()
+    if (window.nexusNavigate) {
+      window.nexusNavigate(homeRoute)
+    } else {
+      window.location.href = homeRoute
+    }
+  }
+
+  const handleSwitchAccount = async (e) => {
+    e.preventDefault()
+    try {
+      await authApi.logout()
+    } catch {
+      // ignore
+    } finally {
+      if (window.nexusNavigate) {
+        window.nexusNavigate('/login')
+      } else {
+        window.location.href = '/login'
+      }
+    }
+  }
+
+  const getRoleBadgeColor = (role) => {
+    switch (role) {
+      case ROLES.ADMIN:
+        return 'bg-purple-100 text-purple-700 border-purple-200'
+      case ROLES.SELLER:
+        return 'bg-blue-100 text-blue-700 border-blue-200'
+      case ROLES.BUYER:
+      default:
+        return 'bg-emerald-100 text-emerald-700 border-emerald-200'
+    }
+  }
+
+  const getRequiredRoleBadgeColor = (role) => {
+    switch (role) {
+      case ROLES.ADMIN:
+        return 'bg-rose-100 text-rose-700 border-rose-200'
+      case ROLES.SELLER:
+        return 'bg-amber-100 text-amber-700 border-amber-200'
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200'
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] text-[#1b1c1a] flex flex-col justify-between selection:bg-orange-100 font-sans">
+      {/* Top Brand Bar */}
+      <header className="w-full border-b border-[#efeeea] bg-white/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#000000] flex items-center justify-center text-white shadow-xs">
+            <span className="material-symbols-outlined text-[18px]">gavel</span>
+          </div>
+          <span className="font-bold tracking-tight text-lg text-[#1b1c1a]">NEXUS</span>
+          <span className="text-xs text-[#8a7f79] font-mono border-l border-slate-200 pl-2 ml-1">
+            Security Gateway
+          </span>
+        </div>
+
+        <button
+          onClick={handleSwitchAccount}
+          className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[16px]">logout</span>
+          <span>Sign Out</span>
+        </button>
+      </header>
+
+      {/* Main 403 Forbidden Center Card */}
+      <main className="flex-1 flex items-center justify-center p-6">
+        <div className="max-w-xl w-full bg-white rounded-2xl border border-[#edebe6] shadow-xl p-8 sm:p-10 text-center relative overflow-hidden">
+          {/* Subtle Ambient Background Accent */}
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-72 h-32 bg-rose-500/5 blur-3xl pointer-events-none rounded-full" />
+
+          {/* Security Icon Ring */}
+          <div className="mx-auto w-20 h-20 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shadow-sm mb-6">
+            <span className="material-symbols-outlined text-[38px]">gpp_bad</span>
+          </div>
+
+          {/* Status Code & Error Heading */}
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tracking-wider uppercase mb-3">
+            <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
+            403 Forbidden · Access Denied
+          </div>
+
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1b1c1a] tracking-tight mb-3">
+            Restricted System Area
+          </h1>
+
+          <p className="text-sm text-[#6f6762] leading-relaxed mb-6">
+            Your current account role does not have authorization to access this page (<code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">{currentPath}</code>).
+          </p>
+
+          {/* Role Comparison Card */}
+          <div className="bg-[#FAF9F5] border border-[#efeeea] rounded-xl p-4 mb-6 grid grid-cols-2 gap-3 text-left">
+            <div className="border-r border-[#efeeea] pr-3">
+              <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
+                Your Role
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border uppercase ${getRoleBadgeColor(
+                    roleName
+                  )}`}
+                >
+                  {roleName}
+                </span>
+              </div>
+              {userEmail && (
+                <span className="text-[11px] text-slate-500 truncate block mt-1 font-mono">
+                  {userEmail}
+                </span>
+              )}
+            </div>
+
+            <div className="pl-2">
+              <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
+                Required Role
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border uppercase ${getRequiredRoleBadgeColor(
+                    targetRole
+                  )}`}
+                >
+                  {targetRole}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500 block mt-1">
+                Privileged Access
+              </span>
+            </div>
+          </div>
+
+          {/* Action CTAs */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={handleReturnHome}
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5f22] text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">home</span>
+              <span>
+                {roleName === ROLES.ADMIN
+                  ? 'Return to Admin Portal'
+                  : roleName === ROLES.SELLER
+                  ? 'Return to Seller Hub'
+                  : 'Return to Marketplace'}
+              </span>
+            </button>
+
+            <button
+              onClick={handleSwitchAccount}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">switch_account</span>
+              <span>Switch Account</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      {/* Bottom Minimal Footer */}
+      <footer className="w-full border-t border-[#efeeea] py-4 text-center text-xs text-[#8a7f79]">
+        Nexus Platform RBAC Gateway · If you believe this is an error, please contact your organization administrator.
+      </footer>
+    </div>
+  )
+}

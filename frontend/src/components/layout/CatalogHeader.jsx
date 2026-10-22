@@ -27,7 +27,7 @@ function getStoredUser(propUser) {
       return {
         name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
         email: savedUser?.email || payload.email,
-        role: payload.role || 'SELLER',
+        role: (payload.role || 'BUYER').toUpperCase(),
         avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
       };
     } catch {
@@ -199,15 +199,35 @@ export const CatalogHeader = ({
           >
             My Orders
           </a>
-          <a
-            href="/seller"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
-          >
-            <span>Seller Hub</span>
-            <span className="bg-primary/10 text-primary text-[0.6875rem] font-bold px-1.5 py-0.5 rounded">
-              23
-            </span>
-          </a>
+          {currentUser?.role === 'ADMIN' && (
+            <a
+              href="/admin/users"
+              onClick={(e) => {
+                if (window.nexusNavigate) {
+                  e.preventDefault();
+                  window.nexusNavigate('/admin/users');
+                }
+              }}
+              className="text-purple-700 hover:text-purple-900 font-semibold pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
+              <span>Admin Portal</span>
+            </a>
+          )}
+          {currentUser?.role === 'SELLER' && (
+            <a
+              href="/seller"
+              onClick={(e) => {
+                if (window.nexusNavigate) {
+                  e.preventDefault();
+                  window.nexusNavigate('/seller');
+                }
+              }}
+              className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
+            >
+              <span>Seller Hub</span>
+            </a>
+          )}
           <a
             href="/marketplace"
             className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
@@ -307,19 +327,60 @@ export const CatalogHeader = ({
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
                     <span>My Profile</span>
                   </a>
-                  <a
-                    href="/seller"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setIsDropdownOpen(false);
-                      window.history.pushState({}, '', '/seller');
-                      window.dispatchEvent(new PopStateEvent('popstate'));
-                    }}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
-                    <span>Seller Hub</span>
-                  </a>
+                  {currentUser?.role === 'ADMIN' && (
+                    <a
+                      href="/admin/users"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setIsDropdownOpen(false);
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate('/admin/users');
+                        } else {
+                          window.location.href = '/admin/users';
+                        }
+                      }}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[1.125rem] text-purple-600">admin_panel_settings</span>
+                      <span>Admin Portal</span>
+                    </a>
+                  )}
+                  {currentUser?.role === 'SELLER' && (
+                    <a
+                      href="/seller"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setIsDropdownOpen(false);
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate('/seller');
+                        } else {
+                          window.location.href = '/seller';
+                        }
+                      }}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
+                      <span>Seller Hub</span>
+                    </a>
+                  )}
+                  {currentUser?.role === 'BUYER' && (
+                    <a
+                      href="/orders"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setIsDropdownOpen(false);
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate('/orders');
+                        } else {
+                          window.location.href = '/orders';
+                        }
+                      }}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
+                      <span>My Orders</span>
+                    </a>
+                  )}
                   <div className="h-px bg-slate-100 my-1"></div>
                   <button
                     type="button"

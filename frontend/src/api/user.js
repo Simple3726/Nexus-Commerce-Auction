@@ -31,7 +31,7 @@ export function getStoredAuthUser() {
       return {
         name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
         email: savedUser?.email || payload.email,
-        role: payload.role || 'SELLER',
+        role: (payload.role || 'BUYER').toUpperCase(),
         storeName: savedUser?.storeName || 'Seller Partner',
         avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
       };
