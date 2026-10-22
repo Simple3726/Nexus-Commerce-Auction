@@ -49,11 +49,12 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdNotDeleted(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        if (request.email() != null && !request.email().equalsIgnoreCase(user.getEmail())) {
-            if (userRepository.existsByEmail(request.email())) {
+        if (request.email() != null && !request.email().isBlank() && !request.email().trim().equalsIgnoreCase(user.getEmail())) {
+            String cleanEmail = request.email().trim().toLowerCase();
+            if (userRepository.existsByEmail(cleanEmail)) {
                 throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
             }
-            user.setEmail(request.email());
+            user.setEmail(cleanEmail);
         }
 
         if (request.fullName() != null && !request.fullName().isBlank()) {
@@ -95,8 +96,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void changePassword(UUID userId, ChangePasswordRequest request) {
-        // ── Bước 1: Kiểm tra khớp mật khẩu xác nhận ─────────────────────────
-        if (!request.newPassword().equals(request.confirmPassword())) {
+        // ── Bước 1: Kiểm tra khớp mật khẩu xác nhận (nếu có cung cấp) ───────
+        if (request.confirmPassword() != null && !request.confirmPassword().isBlank()
+                && !request.newPassword().equals(request.confirmPassword())) {
             throw new BusinessException(UserErrorCode.USR_CONFIRM_PASSWORD_MISMATCH);
         }
 
@@ -176,7 +178,7 @@ public class UserServiceImpl implements UserService {
             if ("ADMIN".equalsIgnoreCase(user.getRole())) {
                 if (adminId.equals(targetUserId)) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
-                            "Quản trị viên không thể tự hạ quyền của chính mình");
+                            "Administrators cannot demote their own role");
                 }
                 if (userRepository.countActiveAdmins() <= 1) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);
@@ -192,7 +194,7 @@ public class UserServiceImpl implements UserService {
             if ("ADMIN".equalsIgnoreCase(user.getRole()) && !"ACTIVE".equalsIgnoreCase(newStatus)) {
                 if (adminId.equals(targetUserId)) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_DELETE_SELF,
-                            "Quản trị viên không thể tự vô hiệu hoá tài khoản của chính mình");
+                            "Administrators cannot disable their own account");
                 }
                 if (userRepository.countActiveAdmins() <= 1) {
                     throw new BusinessException(UserErrorCode.USR_CANNOT_REMOVE_LAST_ADMIN);

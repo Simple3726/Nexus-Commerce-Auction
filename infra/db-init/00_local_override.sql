@@ -8,8 +8,9 @@
 -- 1) Extensions
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
-CREATE EXTENSION IF NOT EXISTS citext  WITH SCHEMA extensions;
-CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS citext   WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pg_trgm  WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA extensions;
 
 -- 2) Schema + Role cho từng service (y hệt Supabase, chỉ đổi mật khẩu)
 DO $$

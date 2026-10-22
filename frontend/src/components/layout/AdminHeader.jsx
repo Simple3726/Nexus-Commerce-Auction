@@ -12,6 +12,7 @@ const ADMIN_NAV_LINKS = [
   { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy' },
   { label: 'Event Logs', path: '/admin/event-logs', id: 'event-logs', icon: 'list_alt' },
   { label: 'Audit Logs', path: '/admin/audit-logs', id: 'audit-logs', icon: 'security' },
+  { label: 'Tickets', path: '/admin/tickets', id: 'tickets', icon: 'support_agent' },
 ]
 
 export default function AdminHeader({ activeNav = 'users' }) {

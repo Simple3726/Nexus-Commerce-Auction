@@ -1,0 +1,119 @@
+.nexus-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.nexus-loader svg {
+  margin: 0 4px;
+  width: 48px;
+  height: 58px;
+}
+
+.nexus-loader svg.absolute {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+/* Animations */
+.nexus-loader .dash {
+  animation:
+    nexusDashArray 1s ease-in-out infinite,
+    nexusDashOffset 1s linear infinite;
+}
+
+.nexus-loader .spin {
+  animation:
+    nexusSpinDashArray 1s ease-in-out infinite,
+    nexusSpin 1s ease-in-out infinite,
+    nexusDashOffset 1s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes nexusDashArray {
+  0% {
+    stroke-dasharray: 0 1 359 0;
+  }
+
+  50% {
+    stroke-dasharray: 0 359 1 0;
+  }
+
+  100% {
+    stroke-dasharray: 359 1 0 0;
+  }
+}
+
+@keyframes nexusSpinDashArray {
+  0% {
+    stroke-dasharray: 270 90;
+  }
+
+  50% {
+    stroke-dasharray: 0 360;
+  }
+
+  100% {
+    stroke-dasharray: 270 90;
+  }
+}
+
+@keyframes nexusDashOffset {
+  0% {
+    stroke-dashoffset: 365;
+  }
+
+  100% {
+    stroke-dashoffset: 5;
+  }
+}
+
+@keyframes nexusSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  12.5%,
+  25% {
+    transform: rotate(270deg);
+  }
+
+  37.5%,
+  50% {
+    transform: rotate(540deg);
+  }
+
+  62.5%,
+  75% {
+    transform: rotate(810deg);
+  }
+
+  87.5%,
+  100% {
+    transform: rotate(1080deg);
+  }
+}
+
+/* Gradients */
+.nexus-loader .gradient-n {
+  stroke: url(#grad-n);
+}
+
+.nexus-loader .gradient-e {
+  stroke: url(#grad-e);
+}
+
+.nexus-loader .gradient-x {
+  stroke: url(#grad-x);
+}
+
+.nexus-loader .gradient-u {
+  stroke: url(#grad-u);
+}
+
+.nexus-loader .gradient-s {
+  stroke: url(#grad-s);
+}

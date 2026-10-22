@@ -9,6 +9,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Cấu hình Spring Security cho user-service.
@@ -77,7 +82,7 @@ public class SecurityConfig {
             generator.initialize(2048);         // 2048-bit là minimum an toàn
             return generator.generateKeyPair();
         } catch (Exception e) {
-            throw new IllegalStateException("Không thể sinh RSA KeyPair", e);
+            throw new IllegalStateException("Failed to generate RSA KeyPair", e);
         }
     }
 
@@ -163,6 +168,9 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
+            // Kích hoạt CORS với cấu hình nguồn gốc phía dưới
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+
             // Tắt CSRF – REST API stateless không cần
             .csrf(AbstractHttpConfigurer::disable)
 
@@ -193,6 +201,35 @@ public class SecurityConfig {
                 oauth2.jwt(Customizer.withDefaults()));
 
         return http.build();
+    }
+
+    /**
+     * Cấu hình CORS cho phép các ứng dụng Frontend kết nối mượt mà tới user-service.
+     */
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(List.of(
+                "http://localhost:3000",
+                "http://localhost:5173",
+                "http://localhost:8080",
+                "http://127.0.0.1:3000",
+                "http://127.0.0.1:5173"
+        ));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of("Authorization", "X-Refresh-Token", "X-Trace-Id"));
+        configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
+    public RestTemplate restTemplate() {
+        return new RestTemplate();
     }
 }
 

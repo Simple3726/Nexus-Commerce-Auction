@@ -1,0 +1,20 @@
+package com.nexus.notification.domain.model;
+
+public enum NotificationType {
+    OUTBID,
+    AUCTION_WON,
+    AUCTION_CANCELLED,
+    AUCTION_ENDED,
+    ORDER_CREATED,
+    ORDER_PAID,
+    ORDER_CANCELLED,
+    ORDER_REFUND,
+    SHIPMENT_DELIVERED,
+    SHIPMENT_FAILED,
+    WELCOME,
+    PASSWORD_RESET,
+    PASSWORD_CHANGED,
+    REPUTATION_PENALTY,
+    TRUST_LEVEL_CHANGED,
+    SYSTEM_ANNOUNCEMENT
+}

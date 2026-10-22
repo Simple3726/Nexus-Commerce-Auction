@@ -24,14 +24,14 @@ public class ReputationController {
     private final ReputationService reputationService;
 
     @GetMapping("/users/{id}/reputation")
-    @Operation(summary = "Xem tổng quan uy tín người bán / người mua", description = "Lấy điểm uy tín, cấp bậc uy tín (Trust Level) và tổng số lượt đánh giá")
+    @Operation(summary = "Get buyer/seller reputation overview", description = "Retrieve reputation score, trust level and total review counts")
     public ApiResponse<UserReputationSummaryResponse> getReputation(@PathVariable UUID id) {
         UserReputationSummaryResponse response = reputationService.getReputationSummary(id);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PostMapping("/users/reputation/rate")
-    @Operation(summary = "Đánh giá đối tác giao dịch", description = "Đánh giá 1-5 sao và nhận xét đối tác sau khi đơn hàng hoàn tất hoặc phiên đấu giá kết thúc")
+    @Operation(summary = "Rate transaction partner", description = "Submit 1-5 star rating and comment for transaction partner after order or auction completion")
     public ApiResponse<Void> ratePartner(
             Authentication auth,
             @Valid @RequestBody RateUserRequest request) {
@@ -41,7 +41,7 @@ public class ReputationController {
     }
 
     @PostMapping("/admin/users/{id}/reputation/adjust")
-    @Operation(summary = "Điều chỉnh điểm uy tín thủ công (Admin)", description = "Quản trị viên điều chỉnh tăng/giảm điểm uy tín người dùng kèm lý do và ghi nhận audit log")
+    @Operation(summary = "Manually adjust user reputation (Admin)", description = "Administrator manually adjusts user reputation score with reason and audit log")
     public ApiResponse<Void> adjustReputation(
             Authentication auth,
             @PathVariable UUID id,
@@ -52,7 +52,7 @@ public class ReputationController {
     }
 
     @GetMapping("/seller/reviews")
-    @Operation(summary = "Xem đánh giá và uy tín cửa hàng", description = "Seller xem tổng quan uy tín cửa hàng cùng danh sách đánh giá phân trang")
+    @Operation(summary = "View store reputation and reviews", description = "Seller views store reputation overview and paginated reviews list")
     public ApiResponse<StoreReviewsResponse> getSellerReviews(
             Authentication auth,
             @RequestParam(defaultValue = "1") int page,

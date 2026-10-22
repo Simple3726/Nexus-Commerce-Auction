@@ -1,3 +1,44 @@
+import { useState, useEffect } from 'react';
+import { getCategories } from '../../api/catalog';
+
+const DEFAULT_CATEGORIES = [
+  { id: 'all', name: 'All Categories', count: 480 },
+  {
+    id: 'cat_01',
+    name: 'Haute Horology & Timepieces',
+    count: 142,
+    subcategories: [
+      { name: 'Tourbillons', count: 28 },
+      { name: 'Chronographs', count: 64 },
+      { name: 'Dress Watches', count: 50 },
+    ],
+  },
+  { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
+  { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
+  { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
+  { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
+  {
+    id: 'cat_real_estate',
+    name: 'Real Estate & Properties',
+    count: 24,
+    subcategories: [
+      { name: 'Apartments & Condos', count: 12 },
+      { name: 'Houses & Villas', count: 8 },
+      { name: 'Land Plots & Commercial', count: 4 },
+    ],
+  },
+  {
+    id: 'cat_jobs',
+    name: 'Jobs & Careers',
+    count: 36,
+    subcategories: [
+      { name: 'Information Technology', count: 18 },
+      { name: 'Sales & Real Estate', count: 10 },
+      { name: 'Services & Retail', count: 8 },
+    ],
+  },
+];
+
 export const FilterSidebar = ({
   selectedCategory,
   onSelectCategory,
@@ -13,23 +54,32 @@ export const FilterSidebar = ({
   onRatingChange,
   onResetFilters,
 }) => {
-  const categories = [
-    { id: 'all', name: 'All Categories', count: 480 },
-    {
-      id: 'cat_01',
-      name: 'Haute Horology & Timepieces',
-      count: 142,
-      subcategories: [
-        { name: 'Tourbillons', count: 28 },
-        { name: 'Chronographs', count: 64 },
-        { name: 'Dress Watches', count: 50 },
-      ],
-    },
-    { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
-    { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
-    { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
-    { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
-  ];
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadCategories = async () => {
+      try {
+        const res = await getCategories();
+        if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const hasAll = res.data.some((c) => c.id === 'all');
+          const dynamicList = hasAll
+            ? res.data
+            : [{ id: 'all', name: 'All Categories', count: 480 }, ...res.data];
+          setCategories(dynamicList);
+        }
+      } catch (err) {
+        console.warn('Failed to load categories:', err);
+      }
+    };
+
+    loadCategories();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   return (
     <aside className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 space-y-6 shadow-xs">

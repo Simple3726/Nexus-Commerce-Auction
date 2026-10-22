@@ -1,26 +1,40 @@
-﻿server:
+server:
   port: 8083
 
 spring:
   application:
     name: commerce-service
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:services/commerce-service/.env[.properties]
   datasource:
-    url: ${COMMERCE_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require&currentSchema=commerce_svc}
-    username: ${COMMERCE_DB_USER:commerce_app.project_ref}
-    password: ${COMMERCE_DB_PASSWORD:password}
+    url: ${COMMERCE_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}
+    username: ${COMMERCE_DB_USER:${DB_USER:${DB_USERNAME:commerce_app}}}
+    password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
   jpa:
     hibernate.ddl-auto: validate
     open-in-view: false
   flyway:
     enabled: true
-    url: ${COMMERCE_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=require}
-    user: ${COMMERCE_DB_USER:commerce_app.project_ref}
-    password: ${COMMERCE_DB_PASSWORD:password}
+    url: ${COMMERCE_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}
+    user: ${COMMERCE_DB_USER:${DB_USER:${DB_USERNAME:commerce_app}}}
+    password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
     schemas: commerce_svc
     default-schema: commerce_svc
     table: flyway_schema_history
     locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 

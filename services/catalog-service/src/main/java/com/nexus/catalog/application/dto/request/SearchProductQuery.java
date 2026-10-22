@@ -1,0 +1,64 @@
+package com.nexus.catalog.application.dto.request;
+
+import com.nexus.catalog.domain.model.ProductCondition;
+import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+public record SearchProductQuery(
+    @Parameter(description = "Keyword to search across product name and description", example = "seiko")
+    String q,
+
+    @Parameter(description = "Category ID to filter by", example = "00000000-0000-0000-0000-000000000001")
+    UUID categoryId,
+
+    @Parameter(description = "Minimum price filter (inclusive)", example = "100000")
+    @DecimalMin(value = "0.0", inclusive = true, message = "minPrice must be non-negative")
+    BigDecimal minPrice,
+
+    @Parameter(description = "Maximum price filter (inclusive)", example = "5000000")
+    @DecimalMin(value = "0.0", inclusive = true, message = "maxPrice must be non-negative")
+    BigDecimal maxPrice,
+
+    @Parameter(description = "Product condition (NEW, LIKE_NEW, USED)", example = "LIKE_NEW")
+    ProductCondition condition,
+
+    @Parameter(description = "Filter by auction type: true = auction only, false = buy now only, null = all", example = "true")
+    Boolean isAuction,
+
+    @Parameter(description = "Sort criteria: newest, price_asc, price_desc, relevance", example = "newest")
+    String sort,
+
+    @Parameter(description = "Page number (1-based)", example = "1")
+    @Min(value = 1, message = "Page must be greater than or equal to 1")
+    Integer page,
+
+    @Parameter(description = "Items per page (1 to 100)", example = "20")
+    @Min(value = 1, message = "Limit must be at least 1")
+    @Max(value = 100, message = "Limit cannot exceed 100")
+    Integer limit
+) {
+    public SearchProductQuery {
+        if (page == null || page < 1) {
+            page = 1;
+        }
+        if (limit == null || limit < 1) {
+            limit = 20;
+        } else if (limit > 100) {
+            limit = 100;
+        }
+        if (sort == null || sort.isBlank()) {
+            sort = "newest";
+        }
+        if (q != null) {
+            q = q.trim().replaceAll("\\s+", " ");
+            if (q.isEmpty()) {
+                q = null;
+            }
+        }
+    }
+}

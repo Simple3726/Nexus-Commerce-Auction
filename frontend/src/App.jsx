@@ -3,11 +3,18 @@ import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import SignUpPage from './pages/auth/SignUpPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
+import { OrdersBidsHistoryPage } from './pages/orders/OrdersBidsHistoryPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
+import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
+import SellerOrdersPage from './pages/seller/SellerOrdersPage'
+import SellerProductsPage from './pages/seller/SellerProductsPage'
+import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
+import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
 import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
@@ -15,14 +22,23 @@ import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage
 import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
 import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
 import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
+import AdminDisputeManagementPage from './pages/admin/AdminDisputeManagementPage'
+import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
+import AdminEventLogsPage from './pages/admin/AdminEventLogsPage'
+import { UserProfilePage } from './pages/profile/UserProfilePage'
+import AdminCreateTicketPage from './pages/admin/AdminCreateTicketPage'
+import AdminTicketListPage from './pages/admin/AdminTicketListPage'
+import AdminTicketDetailPage from './pages/admin/AdminTicketDetailPage'
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
 
   const navigate = useCallback((path) => {
-    if (path !== window.location.pathname) {
+    const targetPath = path.split('?')[0].split('#')[0]
+    const currentFull = window.location.pathname + window.location.search + window.location.hash
+    if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setCurrentPath(path)
+      setCurrentPath(targetPath)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }, [])
@@ -55,6 +71,14 @@ function App() {
   }
 
   if (
+    currentPath === '/admin/users' ||
+    currentPath === '/admin/user-management' ||
+    currentPath === '/admin'
+  ) {
+    return <AdminUserManagementPage />
+  }
+
+  if (
     currentPath === '/admin/auctions' ||
     currentPath === '/admin/auction-management'
   ) {
@@ -83,11 +107,95 @@ function App() {
   }
 
   if (
-    currentPath === '/admin/users' ||
-    currentPath === '/admin/user-management' ||
-    currentPath === '/admin'
+    currentPath === '/admin/disputes' ||
+    currentPath === '/admin/dispute-management'
   ) {
-    return <AdminUserManagementPage />
+    return <AdminDisputeManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/audit-logs' ||
+    currentPath === '/admin/audit'
+  ) {
+    return <AdminAuditLogsPage />
+  }
+
+  if (
+    currentPath === '/admin/event-logs' ||
+    currentPath === '/admin/events'
+  ) {
+    return <AdminEventLogsPage />
+  }
+
+  if (
+    currentPath === '/admin/tickets/create' ||
+    currentPath === '/admin/tickets/new'
+  ) {
+    return <AdminCreateTicketPage />
+  }
+
+  if (
+    currentPath.startsWith('/admin/tickets/') &&
+    currentPath !== '/admin/tickets'
+  ) {
+    const ticketId = currentPath.replace('/admin/tickets/', '')
+    return <AdminTicketDetailPage ticketId={ticketId} />
+  }
+
+  if (
+    currentPath.startsWith('/support/tickets/') &&
+    currentPath !== '/support/tickets'
+  ) {
+    const ticketId = currentPath.replace('/support/tickets/', '')
+    return <AdminTicketDetailPage ticketId={ticketId} />
+  }
+
+  if (
+    currentPath === '/admin/ticket-detail' ||
+    currentPath === '/support/ticket-detail'
+  ) {
+    return <AdminTicketDetailPage />
+  }
+
+  if (
+    currentPath === '/support/tickets' ||
+    currentPath === '/support' ||
+    currentPath === '/admin/tickets'
+  ) {
+    return <AdminTicketListPage />
+  }
+
+  if (currentPath === '/seller/products/create') {
+    window.history.replaceState({}, '', '/seller/product/create')
+    return <SellerCreateProductPage />
+  }
+
+  if (currentPath === '/seller/product/create') {
+    return <SellerCreateProductPage />
+  }
+
+  if (
+    currentPath === '/seller/orders' ||
+    currentPath === '/seller/order-management'
+  ) {
+    return <SellerOrdersPage />
+  }
+
+  if (
+    currentPath === '/seller/products' ||
+    currentPath === '/seller/product-list' ||
+    currentPath === '/seller/products-management'
+  ) {
+    return <SellerProductsPage />
+  }
+
+  if (
+    currentPath === '/seller/auctions' ||
+    currentPath === '/seller/auction' ||
+    currentPath === '/seller/auction-management' ||
+    currentPath === '/seller/auctions-management'
+  ) {
+    return <SellerAuctionsPage />
   }
 
   if (
@@ -96,6 +204,10 @@ function App() {
     currentPath === '/dashboard'
   ) {
     return <SellerDashboardPage />
+  }
+
+  if (currentPath === '/signup' || currentPath === '/register') {
+    return <SignUpPage />
   }
 
   if (currentPath === '/forgot-password') {
@@ -110,9 +222,42 @@ function App() {
     return <VerifyEmailPage />
   }
 
+  // User Profile & Reputation Center Route
+  if (
+    currentPath === '/profile' ||
+    currentPath === '/account' ||
+    currentPath === '/user/profile'
+  ) {
+    return <UserProfilePage />
+  }
+
+  // Live Auction Room Route
+  if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
+    const auctionId = currentPath.replace('/auctions/', '')
+    return <LiveAuctionRoomPage auctionId={auctionId} />
+  }
+
+  if (
+    currentPath === '/auctions' ||
+    currentPath === '/live-auction' ||
+    currentPath === '/live'
+  ) {
+    return <LiveAuctionRoomPage />
+  }
+
   // Shopping Cart & Escrow Checkout Route
   if (currentPath === '/cart' || currentPath === '/checkout') {
     return <ShoppingCartPage />
+  }
+
+  // Nexus Orders & Bids History Route
+  if (
+    currentPath === '/orders' ||
+    currentPath === '/orders/history' ||
+    currentPath === '/bids' ||
+    currentPath === '/collector/orders'
+  ) {
+    return <OrdersBidsHistoryPage />
   }
 
   // Order Detail & Shipment Tracking Route
@@ -122,7 +267,6 @@ function App() {
   }
 
   if (
-    currentPath === '/orders' ||
     currentPath === '/order-tracking' ||
     currentPath === '/order-detail'
   ) {
@@ -137,6 +281,20 @@ function App() {
 
   if (currentPath === '/product-detail') {
     return <ProductDetailPage />
+  }
+
+  // Convenient direct routes for Real Estate & Jobs
+  if (currentPath === '/real-estate' || currentPath === '/bat-dong-san') {
+    return <ProductDetailPage productId="bds-biet-thu-thao-dien-riverside" />
+  }
+
+  if (currentPath === '/jobs' || currentPath === '/viec-lam') {
+    return <ProductDetailPage productId="job-senior-java-microservices-architect" />
+  }
+
+  // Login routes
+  if (currentPath === '/login' || currentPath === '/signin') {
+    return <LoginPage />
   }
 
   // Product List / Catalog Route

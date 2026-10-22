@@ -1,0 +1,738 @@
+package com.nexus.catalog.application.service;
+
+import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
+import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
+import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
+import com.nexus.catalog.application.dto.command.UpdateCategoryCommand;
+import com.nexus.catalog.application.dto.response.ManagedCategoryResponse;
+import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.application.port.CategoryHierarchyLockManager;
+import com.nexus.catalog.application.port.SellerVerificationService;
+import com.nexus.catalog.application.security.CategoryManagementActor;
+import com.nexus.catalog.domain.model.CatalogActorRole;
+import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.MappingReviewDecision;
+import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
+import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaRepository;
+import com.nexus.common.exception.BusinessException;
+import com.nexus.catalog.domain.event.CategoryCreatedEvent;
+import com.nexus.catalog.domain.event.CategoryDeletedEvent;
+import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
+import com.nexus.catalog.domain.event.SubtreeNodeUpdate;
+import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Transactional internal implementation of category creation and mapping
+ * review. Database V5/V6 constraints remain the final concurrency-safe
+ * backstop; this service supplies deterministic business errors before write.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class CategoryManagementServiceImpl implements CategoryManagementService {
+
+    private static final String ACTIVE_STATUS = "ACTIVE";
+
+    private final CategoryJpaRepository categoryRepository;
+    private final StoreCategoryGlobalMappingJpaRepository mappingRepository;
+    private final SellerVerificationService sellerVerificationService;
+    private final CategoryHierarchyLockManager hierarchyLockManager;
+    private final ProductJpaRepository productRepository;
+    private final ProductCategoryMembershipJpaRepository productCategoryMembershipRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final CatalogOutboxPublisher outboxPublisher;
+
+    @Override
+    @Transactional
+    public ManagedCategoryResponse createGlobalCategory(
+            CategoryManagementActor actor,
+            CreateGlobalCategoryCommand command
+    ) {
+        requireAdmin(actor);
+        requireCommand(command);
+
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        ParentContext parent = resolveParent(command.parentId(), CategoryScope.GLOBAL, null);
+        CategoryJpaEntity category = categoryRepository.save(CategoryJpaEntity.builder()
+                .name(requireName(command.name()))
+                .parentId(command.parentId())
+                .level(parent.nextLevel())
+                .scope(CategoryScope.GLOBAL)
+                .status(ACTIVE_STATUS)
+                .createdBy(actor.userId())
+                .updatedBy(actor.userId())
+                .build());
+
+        outboxPublisher.publish(
+                "CATEGORY",
+                "catalog.category_created.v1",
+                category.getId(),
+                new CategoryCreatedEvent(
+                        category.getId(),
+                        category.getName(),
+                        category.getParentId(),
+                        category.getLevel(),
+                        category.getScope().name(),
+                        category.getStatus(),
+                        category.getCreatedBy(),
+                        category.getCreatedAt() != null ? category.getCreatedAt() : Instant.now()
+                )
+        );
+
+        return toCategoryResponse(category, null);
+    }
+
+    @Override
+    @Transactional
+    public ManagedCategoryResponse createStoreCategory(
+            CategoryManagementActor actor,
+            CreateStoreCategoryCommand command
+    ) {
+        requireCommand(command);
+        UUID sellerId = resolveStoreOwner(actor, command.targetSellerId());
+        UUID globalCategoryId = requireId(command.globalCategoryId(), "globalCategoryId");
+
+        // Lock acquired after resolveStoreOwner (no lock held during network calls)
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        List<CategoryJpaEntity> targetGlobalLineage = requireValidLineage(
+                globalCategoryId, CategoryScope.GLOBAL, null);
+        ParentContext parent = resolveParent(command.parentId(), CategoryScope.STORE, sellerId);
+        validateStoreParentTargetCompatibility(parent.parentId(), globalCategoryId, targetGlobalLineage);
+
+        CategoryJpaEntity category = categoryRepository.save(CategoryJpaEntity.builder()
+                .name(requireName(command.name()))
+                .parentId(command.parentId())
+                .level(parent.nextLevel())
+                .scope(CategoryScope.STORE)
+                .sellerId(sellerId)
+                .status(ACTIVE_STATUS)
+                .createdBy(actor.userId())
+                .updatedBy(actor.userId())
+                .build());
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.save(
+                StoreCategoryGlobalMappingJpaEntity.builder()
+                        .storeCategoryId(category.getId())
+                        .globalCategoryId(targetGlobalLineage.getFirst().getId())
+                        .status(StoreCategoryGlobalMappingStatus.PENDING)
+                        .requestedBy(actor.userId())
+                        .build());
+
+        return toCategoryResponse(category, toMappingResponse(mapping));
+    }
+
+    @Override
+    @Transactional
+    public StoreCategoryMappingResponse reviewStoreCategoryMapping(
+            CategoryManagementActor actor,
+            ReviewStoreCategoryMappingCommand command
+    ) {
+        requireAdmin(actor);
+        requireCommand(command);
+        UUID storeCategoryId = requireId(command.storeCategoryId(), "storeCategoryId");
+        MappingReviewDecision decision = requireDecision(command.decision());
+        String reason = requireReason(command.reason());
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+        }
+
+        CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        if (mappingSource.getSellerId() == null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "STORE Category mapping source must have a seller owner");
+        }
+        CategoryJpaEntity storeCategory = requireValidLineage(
+                mapping.getStoreCategoryId(), CategoryScope.STORE, mappingSource.getSellerId()).getFirst();
+        List<CategoryJpaEntity> globalTargetLineage = requireValidLineage(
+                mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
+        validateStoreParentTargetCompatibility(
+                storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+
+        mapping.setStatus(decision == MappingReviewDecision.APPROVE
+                ? StoreCategoryGlobalMappingStatus.APPROVED
+                : StoreCategoryGlobalMappingStatus.REJECTED);
+        mapping.setReviewedBy(actor.userId());
+        mapping.setReviewedAt(Instant.now());
+        mapping.setReviewReason(reason);
+
+        return toMappingResponse(mappingRepository.save(mapping));
+    }
+
+    @Override
+    @Transactional
+    public StoreCategoryMappingResponse resubmitStoreCategoryMapping(
+            CategoryManagementActor actor,
+            ResubmitStoreCategoryMappingCommand command
+    ) {
+        requireSeller(actor);
+        requireCommand(command);
+        UUID storeCategoryId = requireId(command.storeCategoryId(), "storeCategoryId");
+        UUID globalCategoryId = requireId(command.globalCategoryId(), "globalCategoryId");
+        String reason = requireReason(command.reason());
+
+        // Advisory lock protects hierarchy mutation and mapping resubmission
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
+        CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        if (mappingSource.getScope() != CategoryScope.STORE || mappingSource.getSellerId() == null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Mapping source must be a STORE Category with a seller owner");
+        }
+        if (!actor.userId().equals(mappingSource.getSellerId())) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.REJECTED) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+        }
+
+        CategoryJpaEntity storeCategory = requireValidLineage(
+                mapping.getStoreCategoryId(), CategoryScope.STORE, actor.userId()).getFirst();
+        List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobalLineage(globalCategoryId);
+        validateStoreParentTargetCompatibility(
+                storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+        validateStoreChildTargetCompatibility(storeCategory.getId(), globalTargetLineage.getFirst().getId());
+
+        mapping.setGlobalCategoryId(globalTargetLineage.getFirst().getId());
+        mapping.setStatus(StoreCategoryGlobalMappingStatus.PENDING);
+        mapping.setRequestedBy(actor.userId());
+        mapping.setRequestedAt(Instant.now());
+        mapping.setRequestReason(reason);
+        mapping.setReviewedBy(null);
+        mapping.setReviewedAt(null);
+        mapping.setReviewReason(null);
+
+        return toMappingResponse(mappingRepository.save(mapping));
+    }
+
+    @Override
+    @Transactional
+    public ManagedCategoryResponse updateCategory(
+            CategoryManagementActor actor,
+            UpdateCategoryCommand command
+    ) {
+        requireAdmin(actor);
+        requireCommand(command);
+        UUID categoryId = requireId(command.categoryId(), "categoryId");
+
+        // Lock acquired before reading category or hierarchy snapshots
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        CategoryJpaEntity category = categoryRepository.findByIdAndDeletedAtIsNull(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"));
+
+        // Admin category management strictly restricted to GLOBAL scope
+        if (category.getScope() != CategoryScope.GLOBAL) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                    "Admin category management only applies to GLOBAL categories");
+        }
+
+        String initialName = category.getName();
+        UUID initialParentId = category.getParentId();
+        int initialLevel = category.getLevel();
+        CategoryScope scope = category.getScope();
+
+        boolean mutated = false;
+        boolean moved = false;
+        List<SubtreeNodeUpdate> affectedSubtree = new ArrayList<>();
+
+        // 1. Update name if specified
+        if (command.nameSpecified()) {
+            String newName = requireName(command.name());
+            if (!newName.equals(category.getName())) {
+                category.setName(newName);
+                mutated = true;
+            }
+        }
+
+        // 2. Move parent if specified
+        if (command.parentIdSpecified()) {
+            UUID newParentId = command.parentId();
+            UUID currentParentId = category.getParentId();
+
+            if (!Objects.equals(newParentId, currentParentId)) {
+                affectedSubtree = moveCategoryTree(category, newParentId, actor);
+                mutated = true;
+                moved = true;
+            }
+        }
+
+        if (mutated) {
+            category.setUpdatedAt(Instant.now());
+            category.setUpdatedBy(actor.userId());
+            category = categoryRepository.save(category);
+
+            outboxPublisher.publish(
+                    "CATEGORY",
+                    "catalog.category_updated.v1",
+                    category.getId(),
+                    new CategoryUpdatedEvent(
+                            category.getId(),
+                            category.getName(),
+                            scope != null ? scope.name() : CategoryScope.GLOBAL.name(),
+                            initialParentId,
+                            category.getParentId(),
+                            initialLevel,
+                            category.getLevel(),
+                            moved,
+                            moved ? affectedSubtree : List.of(),
+                            category.getUpdatedBy(),
+                            category.getUpdatedAt()
+                    )
+            );
+        }
+
+        return toCategoryResponse(category, null);
+    }
+
+    @Override
+    @Transactional
+    public void deleteCategory(CategoryManagementActor actor, UUID categoryId) {
+        requireAdmin(actor);
+        requireId(categoryId, "categoryId");
+
+        // Acquire same transaction-scoped advisory lock before reading category and checking references
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        CategoryJpaEntity category = categoryRepository.findByIdForUpdate(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"));
+
+        if (category.getDeletedAt() != null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found");
+        }
+
+        // Guard 1: Only GLOBAL Category can be deleted by Admin
+        if (category.getScope() != CategoryScope.GLOBAL) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                    "Admin category management only applies to GLOBAL categories");
+        }
+
+        // Guard 2: Category Children (No-Cascade)
+        if (categoryRepository.existsByParentIdAndDeletedAtIsNull(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has active child categories and cannot be deleted");
+        }
+
+        // Guard 3: Product References (both legacy products.category_id and M:N memberships with non-deleted products)
+        if (productRepository.existsByCategoryIdAndDeletedAtIsNull(categoryId)
+                || productCategoryMembershipRepository.existsByCategoryIdAndProductDeletedAtIsNull(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated products and cannot be deleted");
+        }
+
+        // Guard 4: GLOBAL/STORE Mappings
+        if (mappingRepository.existsByGlobalCategoryId(categoryId)
+                || mappingRepository.existsById(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated store category mappings and cannot be deleted");
+        }
+
+        // Guard 5: Other References (e.g., category_attributes)
+        Long attributeCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.category_attributes WHERE category_id = ?",
+                Long.class, categoryId);
+        if (attributeCount != null && attributeCount > 0) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated attributes and cannot be deleted");
+        }
+
+        // Soft Delete: update status to INACTIVE, set deletedAt, update audit fields
+        Instant now = Instant.now();
+        category.setDeletedAt(now);
+        category.setStatus("INACTIVE");
+        category.setUpdatedAt(now);
+        category.setUpdatedBy(actor.userId());
+        category = categoryRepository.save(category);
+
+        outboxPublisher.publish(
+                "CATEGORY",
+                "catalog.category_deleted.v1",
+                category.getId(),
+                new CategoryDeletedEvent(
+                        category.getId(),
+                        category.getName(),
+                        category.getScope() != null ? category.getScope().name() : CategoryScope.GLOBAL.name(),
+                        category.getStatus(),
+                        category.getDeletedAt(),
+                        category.getUpdatedBy()
+                )
+        );
+    }
+
+    private List<SubtreeNodeUpdate> moveCategoryTree(
+            CategoryJpaEntity category,
+            UUID newParentId,
+            CategoryManagementActor actor
+    ) {
+        UUID categoryId = category.getId();
+
+        // Chặn Self-Parent
+        if (newParentId != null && newParentId.equals(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category cannot be its own parent");
+        }
+
+        // Chặn Circular Hierarchy
+        Set<UUID> descendantIds = new HashSet<>();
+        collectDescendants(categoryId, descendantIds);
+
+        if (newParentId != null && descendantIds.contains(newParentId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category cannot be moved into its own descendant");
+        }
+
+        // Resolve new parent context and target level
+        int targetLevel;
+        if (newParentId == null) {
+            targetLevel = 1;
+        } else {
+            CategoryJpaEntity newParent = categoryRepository.findByIdAndDeletedAtIsNull(newParentId)
+                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND,
+                            "Target parent category not found"));
+
+            // Enforce GLOBAL scope for target parent in Admin category management
+            if (newParent.getScope() != CategoryScope.GLOBAL) {
+                throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                        "Target parent category must have GLOBAL scope");
+            }
+
+            // Chặn Cross-Scope & Cross-Owner
+            if (newParent.getScope() != category.getScope()
+                    || !Objects.equals(newParent.getSellerId(), category.getSellerId())) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Parent and child categories must have the same context");
+            }
+
+            targetLevel = newParent.getLevel() + 1;
+        }
+
+        // Kiểm tra độ sâu tối đa (max depth = 3)
+        int maxSubtreeDepth = calculateSubtreeDepth(categoryId);
+        if (targetLevel + maxSubtreeDepth > CategoryHierarchyPolicy.maxDepth()) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category hierarchy exceeds the supported depth");
+        }
+
+        int deltaLevel = targetLevel - category.getLevel();
+
+        category.setParentId(newParentId);
+        category.setLevel(targetLevel);
+
+        List<SubtreeNodeUpdate> affectedSubtree = new ArrayList<>();
+        if (deltaLevel != 0 && !descendantIds.isEmpty()) {
+            updateDescendantsLevel(categoryId, deltaLevel, actor, affectedSubtree);
+        }
+        return affectedSubtree;
+    }
+
+    private void collectDescendants(UUID parentId, Set<UUID> descendantIds) {
+        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
+        for (CategoryJpaEntity child : children) {
+            if (descendantIds.add(child.getId())) {
+                collectDescendants(child.getId(), descendantIds);
+            }
+        }
+    }
+
+    private int calculateSubtreeDepth(UUID parentId) {
+        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
+        if (children.isEmpty()) {
+            return 0;
+        }
+        int maxChildDepth = 0;
+        for (CategoryJpaEntity child : children) {
+            maxChildDepth = Math.max(maxChildDepth, calculateSubtreeDepth(child.getId()));
+        }
+        return 1 + maxChildDepth;
+    }
+
+    private void updateDescendantsLevel(
+            UUID parentId,
+            int deltaLevel,
+            CategoryManagementActor actor,
+            List<SubtreeNodeUpdate> affectedSubtree
+    ) {
+        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
+        for (CategoryJpaEntity child : children) {
+            int oldLevel = child.getLevel();
+            int newLevel = oldLevel + deltaLevel;
+            child.setLevel(newLevel);
+            child.setUpdatedAt(Instant.now());
+            child.setUpdatedBy(actor.userId());
+            categoryRepository.save(child);
+            affectedSubtree.add(new SubtreeNodeUpdate(child.getId(), oldLevel, newLevel));
+            updateDescendantsLevel(child.getId(), deltaLevel, actor, affectedSubtree);
+        }
+    }
+
+    private UUID resolveStoreOwner(CategoryManagementActor actor, UUID requestedSellerId) {
+        requireAuthenticatedActor(actor);
+        if (actor.role() == CatalogActorRole.SELLER) {
+            if (requestedSellerId != null && !actor.userId().equals(requestedSellerId)) {
+                throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                        "SELLER can create STORE Categories only for the JWT subject");
+            }
+            return actor.userId();
+        }
+        if (actor.role() != CatalogActorRole.ADMIN) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+
+        UUID targetSellerId = requireId(requestedSellerId, "targetSellerId");
+        if (actor.accessToken() == null || actor.accessToken().isBlank()) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHENTICATED_CATEGORY_ACCESS);
+        }
+        sellerVerificationService.requireActiveSeller(targetSellerId, actor.accessToken());
+        return targetSellerId;
+    }
+
+    private ParentContext resolveParent(UUID parentId, CategoryScope scope, UUID sellerId) {
+        if (parentId == null) {
+            return new ParentContext(null, 1);
+        }
+
+        CategoryJpaEntity parent = requireValidLineage(parentId, scope, sellerId).getFirst();
+        int nextLevel = parent.getLevel() + 1;
+        if (nextLevel > CategoryHierarchyPolicy.maxDepth()) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "Category hierarchy exceeds the supported depth");
+        }
+        return new ParentContext(parent.getId(), nextLevel);
+    }
+
+    private void validateStoreParentTargetCompatibility(
+            UUID storeParentId,
+            UUID globalCategoryId,
+            List<CategoryJpaEntity> globalTargetLineage
+    ) {
+        if (storeParentId == null) {
+            return;
+        }
+        StoreCategoryGlobalMappingJpaEntity parentMapping = mappingRepository.findById(storeParentId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "STORE Category parent has no current GLOBAL mapping"));
+        requireValidLineage(parentMapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
+
+        boolean targetIsSameOrDescendant = globalTargetLineage.stream()
+                .map(CategoryJpaEntity::getId)
+                .anyMatch(parentMapping.getGlobalCategoryId()::equals);
+        if (!targetIsSameOrDescendant) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                    "STORE child mapping must target its parent GLOBAL Category or a descendant");
+        }
+    }
+
+    /**
+     * Mirrors V6's reverse parent-to-child mapping invariant before changing
+     * a parent target. The database trigger remains the final backstop for
+     * concurrent child mapping updates after this read.
+     */
+    private void validateStoreChildTargetCompatibility(UUID storeCategoryId, UUID candidateGlobalCategoryId) {
+        List<UUID> directChildIds = categoryRepository.findByParentId(storeCategoryId).stream()
+                .map(CategoryJpaEntity::getId)
+                .toList();
+        if (directChildIds.isEmpty()) {
+            return;
+        }
+
+        for (StoreCategoryGlobalMappingJpaEntity childMapping
+                : mappingRepository.findByStoreCategoryIdIn(directChildIds)) {
+            boolean childIsSameOrDescendant = requireValidLineage(
+                    childMapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null).stream()
+                    .map(CategoryJpaEntity::getId)
+                    .anyMatch(candidateGlobalCategoryId::equals);
+            if (!childIsSameOrDescendant) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "STORE child mapping must target the parent GLOBAL Category or a descendant");
+            }
+        }
+    }
+
+    private List<CategoryJpaEntity> requireActiveGlobalLineage(UUID globalCategoryId) {
+        List<CategoryJpaEntity> lineage = requireValidLineage(globalCategoryId, CategoryScope.GLOBAL, null);
+        if (lineage.stream().anyMatch(category -> !ACTIVE_STATUS.equals(category.getStatus()))) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_INACTIVE,
+                    "GLOBAL mapping target and its ancestors must be ACTIVE");
+        }
+        return lineage;
+    }
+
+    /**
+     * Traverses selected-to-root and rejects soft-deleted, malformed,
+     * cross-context, cyclic, or over-depth ancestry. Status is intentionally
+     * not an input here: an INACTIVE GLOBAL Category retains its mapping so
+     * effective public visibility can be evaluated without mutating mapping
+     * history.
+     */
+    private List<CategoryJpaEntity> requireValidLineage(
+            UUID categoryId,
+            CategoryScope expectedScope,
+            UUID expectedSellerId
+    ) {
+        UUID currentId = requireId(categoryId, "categoryId");
+        List<CategoryJpaEntity> lineage = new ArrayList<>();
+        Set<UUID> visited = new HashSet<>();
+        Integer childLevel = null;
+
+        while (currentId != null) {
+            if (lineage.size() >= CategoryHierarchyPolicy.maxDepth()) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy exceeds the supported depth");
+            }
+            if (!visited.add(currentId)) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy contains a cycle");
+            }
+
+            boolean selectedCategory = lineage.isEmpty();
+            CategoryJpaEntity category = categoryRepository.findByIdAndDeletedAtIsNull(currentId)
+                    .orElseThrow(() -> new BusinessException(
+                            selectedCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND
+                                    : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                            selectedCategory ? "Category not found"
+                                    : "Category hierarchy contains a missing or deleted ancestor"));
+            if (category.getScope() != expectedScope
+                    || !Objects.equals(category.getSellerId(), expectedSellerId)) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy contains a context mismatch");
+            }
+            if (category.getLevel() == null || category.getLevel() < 1
+                    || category.getLevel() > CategoryHierarchyPolicy.maxDepth()) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy contains an invalid level");
+            }
+            if (childLevel != null && category.getLevel() != childLevel - 1) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                        "Category hierarchy has inconsistent levels");
+            }
+
+            lineage.add(category);
+            if (category.getParentId() == null) {
+                if (category.getLevel() != 1) {
+                    throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
+                            "Category hierarchy root must be level 1");
+                }
+                return lineage;
+            }
+            childLevel = category.getLevel();
+            currentId = category.getParentId();
+        }
+
+        throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID);
+    }
+
+    private void requireAdmin(CategoryManagementActor actor) {
+        requireAuthenticatedActor(actor);
+        if (actor.role() != CatalogActorRole.ADMIN) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+    }
+
+    private void requireSeller(CategoryManagementActor actor) {
+        requireAuthenticatedActor(actor);
+        if (actor.role() != CatalogActorRole.SELLER) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+        }
+    }
+
+    private void requireAuthenticatedActor(CategoryManagementActor actor) {
+        if (actor == null || actor.userId() == null || actor.role() == null) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHENTICATED_CATEGORY_ACCESS);
+        }
+    }
+
+    private UUID requireId(UUID value, String fieldName) {
+        if (value == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, fieldName + " is required");
+        }
+        return value;
+    }
+
+    private String requireName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Category name is required");
+        }
+        if (name.length() > 150) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Category name must not exceed 150 characters");
+        }
+        return name.trim();
+    }
+
+    private String requireReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review reason is required");
+        }
+        return reason.trim();
+    }
+
+    private MappingReviewDecision requireDecision(MappingReviewDecision decision) {
+        if (decision == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review decision is required");
+        }
+        return decision;
+    }
+
+    private void requireCommand(Object command) {
+        if (command == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Command is required");
+        }
+    }
+
+    private ManagedCategoryResponse toCategoryResponse(
+            CategoryJpaEntity category,
+            StoreCategoryMappingResponse mapping
+    ) {
+        return new ManagedCategoryResponse(
+                category.getId(),
+                category.getName(),
+                category.getParentId(),
+                category.getLevel(),
+                category.getScope(),
+                category.getSellerId(),
+                category.getStatus(),
+                mapping);
+    }
+
+    private StoreCategoryMappingResponse toMappingResponse(StoreCategoryGlobalMappingJpaEntity mapping) {
+        return new StoreCategoryMappingResponse(
+                mapping.getStoreCategoryId(),
+                mapping.getGlobalCategoryId(),
+                mapping.getStatus(),
+                mapping.getRequestedBy(),
+                mapping.getRequestedAt(),
+                mapping.getReviewedBy(),
+                mapping.getReviewedAt(),
+                mapping.getReviewReason(),
+                mapping.getVersion());
+    }
+
+    private record ParentContext(UUID parentId, int nextLevel) {
+    }
+}

@@ -1,0 +1,245 @@
+import { useState, useRef } from 'react'
+import Icon from '../../common/Icon'
+
+function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
+  const [isDragging, setIsDragging] = useState(false)
+  const inputRef = useRef(null)
+  const images = formData.images || []
+
+  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
+  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
+
+  const cardTitle = isRE
+    ? 'Property & Floorplan Media'
+    : isJB
+    ? 'Company & Workplace Media'
+    : 'Product Media'
+
+  const cardSubtitle = isRE
+    ? 'Upload high-res property photos, floor plans & title deed documents'
+    : isJB
+    ? 'Upload company logo, modern office spaces & team environment photos'
+    : 'Upload up to 8 images · Primary image shown as cover'
+
+  const uploadPrompt = isRE
+    ? 'Click to upload property photos '
+    : isJB
+    ? 'Click to upload company logo & workplace photos '
+    : 'Click to upload '
+
+  const uploadIcon = isRE
+    ? 'apartment'
+    : isJB
+    ? 'domain'
+    : 'cloud_upload'
+
+  const primaryBadgeLabel = isRE
+    ? 'Cover Photo'
+    : isJB
+    ? 'Logo / Cover'
+    : 'Primary'
+
+  const setPrimaryLabel = isRE
+    ? 'Set as Cover'
+    : isJB
+    ? 'Set as Logo'
+    : 'Set Primary'
+
+  const handleFiles = (files) => {
+    const newImages = Array.from(files)
+      .slice(0, 8 - images.length)
+      .map((file, i) => ({
+        image_url: URL.createObjectURL(file),
+        is_primary: images.length === 0 && i === 0,
+        sort_order: images.length + i,
+        _file: file.name,
+      }))
+    onChange('images', [...images, ...newImages])
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    setIsDragging(false)
+    handleFiles(e.dataTransfer.files)
+  }
+
+  const removeImage = (idx) => {
+    const updated = images
+      .filter((_, i) => i !== idx)
+      .map((img, i) => ({
+        ...img,
+        is_primary: i === 0, // first remaining becomes primary
+        sort_order: i,
+      }))
+    onChange('images', updated)
+  }
+
+  const setPrimary = (idx) => {
+    const updated = images.map((img, i) => ({
+      ...img,
+      is_primary: i === idx,
+    }))
+    onChange('images', updated)
+  }
+
+  const moveImage = (idx, direction) => {
+    const swapIdx = idx + direction
+    if (swapIdx < 0 || swapIdx >= images.length) return
+    const updated = [...images]
+    ;[updated[idx], updated[swapIdx]] = [updated[swapIdx], updated[idx]]
+    onChange(
+      'images',
+      updated.map((img, i) => ({ ...img, sort_order: i }))
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
+      {/* Card Header */}
+      <div className="border-b border-[#E5E2DA] pb-3 mb-4 flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-[#222222]">{cardTitle}</h2>
+          <p className="text-[11px] text-[#434343] mt-0.5">
+            {cardSubtitle}
+          </p>
+        </div>
+        <span
+          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+            images.length > 0
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-[#FAF9F5] text-[#434343] border-[#E5E2DA]'
+          }`}
+        >
+          {images.length} of 8 Uploaded
+        </span>
+      </div>
+
+      {/* Drag and Drop Box */}
+      {images.length < 8 && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer group mb-4 transition-all ${
+            isDragging
+              ? 'border-[#E46E2E] bg-[#E46E2E]/5'
+              : 'border-[#E5E2DA] bg-[#FAF9F5] hover:border-[#E46E2E]'
+          }`}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => handleFiles(e.target.files)}
+          />
+          <div className="flex flex-col items-center">
+            <Icon
+              name={uploadIcon}
+              className={`size-8 transition-colors ${
+                isDragging ? 'text-[#E46E2E]' : 'text-[#434343] group-hover:text-[#E46E2E]'
+              }`}
+            />
+            <p className="text-xs font-semibold text-[#222222] mt-2">
+              {uploadPrompt}
+              <span className="font-normal text-[#434343]">or drag and drop</span>
+            </p>
+            <p className="text-[10px] text-[#434343] mt-1">
+              SVG, PNG, JPG, or WEBP (Max 10MB each)
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Image Grid */}
+      {images.length > 0 && (
+        <div className="grid grid-cols-3 gap-2.5 mb-3">
+          {images.map((img, idx) => (
+            <div
+              key={idx}
+              className="relative group rounded border border-[#E5E2DA] overflow-hidden bg-stone-100 aspect-square"
+            >
+              <img
+                className="w-full h-full object-cover"
+                src={img.image_url}
+                alt={`Media item ${idx + 1}`}
+                onError={(e) => {
+                  e.target.style.display = 'none'
+                  e.target.nextSibling.style.display = 'flex'
+                }}
+              />
+              {/* Fallback placeholder */}
+              <div
+                className="absolute inset-0 bg-[#FAF9F5] hidden items-center justify-center"
+                aria-hidden="true"
+              >
+                <Icon name="image" className="size-6 text-[#E5E2DA]" />
+              </div>
+
+              {/* Badges */}
+              <div className="absolute top-1 left-1 flex flex-col gap-0.5">
+                {img.is_primary && (
+                  <span className="bg-[#E46E2E] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                    {primaryBadgeLabel}
+                  </span>
+                )}
+                <span className="bg-black/50 text-white text-[9px] font-mono px-1 py-0.5 rounded">
+                  #{img.sort_order}
+                </span>
+              </div>
+
+              {/* Hover Actions */}
+              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">
+                {!img.is_primary && (
+                  <button
+                    type="button"
+                    onClick={() => setPrimary(idx)}
+                    className="px-1.5 py-0.5 bg-[#E46E2E]/90 rounded text-white text-[9px] font-bold hover:bg-[#E46E2E] cursor-pointer"
+                    title={setPrimaryLabel}
+                  >
+                    {setPrimaryLabel}
+                  </button>
+                )}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => moveImage(idx, -1)}
+                    disabled={idx === 0}
+                    className="p-1 bg-white/90 rounded text-[#222222] hover:bg-white disabled:opacity-30"
+                    title="Move left"
+                  >
+                    <Icon name="chevron_left" className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeImage(idx)}
+                    className="p-1 bg-white/90 rounded text-red-600 hover:bg-white"
+                    title="Remove"
+                  >
+                    <Icon name="delete" className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveImage(idx, 1)}
+                    disabled={idx === images.length - 1}
+                    className="p-1 bg-white/90 rounded text-[#222222] hover:bg-white disabled:opacity-30"
+                    title="Move right"
+                  >
+                    <Icon name="chevron_right" className="size-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default ProductMediaCard
