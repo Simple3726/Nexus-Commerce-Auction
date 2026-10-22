@@ -1,0 +1,14 @@
+<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Bidder'}">Bidder</span>,</p>
+
+<p>You have been outbid on auction <b th:text="${auctionTitle != null ? auctionTitle : 'Auction Item'}">Auction Item</b>.</p>
+
+<div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px; margin: 20px 0; border-radius: 4px;">
+    <p style="margin: 0; color: #991b1b; font-size: 14px;">Current highest bid:</p>
+    <p class="price" style="margin: 4px 0 0 0;"><span th:text="${#numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT')}">1,000,000</span> VND</p>
+</div>
+
+<p>Don't miss out on winning this item! Place a higher bid now to regain the lead.</p>
+
+<p style="text-align: center;">
+    <a th:href="${auctionLink != null ? auctionLink : 'http://localhost:5173/auctions/' + auctionId}" class="button">Bid Again Now</a>
+</p>

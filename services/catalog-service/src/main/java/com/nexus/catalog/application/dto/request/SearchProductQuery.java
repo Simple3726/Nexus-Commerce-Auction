@@ -55,7 +55,7 @@ public record SearchProductQuery(
             sort = "newest";
         }
         if (q != null) {
-            q = q.trim();
+            q = q.trim().replaceAll("\\s+", " ");
             if (q.isEmpty()) {
                 q = null;
             }

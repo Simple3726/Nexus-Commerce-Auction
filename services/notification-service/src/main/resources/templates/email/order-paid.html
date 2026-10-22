@@ -1,0 +1,14 @@
+<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,</p>
+
+<p>Your order <b th:text="${'#' + orderId}">#ORDER</b> has been paid successfully!</p>
+
+<div style="background: #f0fdf4; border-left: 4px solid #22c55e; padding: 16px; margin: 20px 0; border-radius: 4px;">
+    <p style="margin: 0; color: #166534; font-size: 14px;">Total amount paid:</p>
+    <p class="price" style="margin: 4px 0 0 0; color: #16a34a;"><span th:text="${totalAmount != null ? totalAmount : '0'}">0</span> VND</p>
+</div>
+
+<p>The seller is packing and preparing your order. We will notify you once your package is handed over to the shipping carrier.</p>
+
+<p style="text-align: center;">
+    <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">View Order Details</a>
+</p>

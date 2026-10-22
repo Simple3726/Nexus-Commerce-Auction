@@ -494,7 +494,7 @@ public class ProductServiceImpl implements ProductService {
             }
 
             boolean isDirectCategory = directCategory;
-            CategoryJpaEntity category = categoryRepository.findById(currentCategoryId)
+            CategoryJpaEntity category = categoryRepository.findByIdForShare(currentCategoryId)
                     .orElseThrow(() -> new BusinessException(
                             isDirectCategory ? CatalogErrorCode.CATEGORY_NOT_FOUND : CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
                             isDirectCategory ? "Category not found" : "Category hierarchy contains a missing ancestor"
