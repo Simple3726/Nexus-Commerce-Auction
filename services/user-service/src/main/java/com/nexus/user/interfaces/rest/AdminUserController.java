@@ -3,15 +3,18 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
+import com.nexus.user.application.dto.AdminCreateUserRequest;
 import com.nexus.user.application.dto.AdminUpdateUserRequest;
 import com.nexus.user.application.dto.AdminUserDetailResponse;
 import com.nexus.user.application.dto.AdminUserPageResponse;
+import com.nexus.user.application.dto.IdResponse;
 import com.nexus.user.application.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +29,17 @@ import java.util.UUID;
 public class AdminUserController {
 
     private final UserService userService;
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create user account (Admin)", description = "Create a new buyer, seller, or admin user account")
+    public ApiResponse<IdResponse> createUser(
+            Authentication auth,
+            @Valid @RequestBody AdminCreateUserRequest request) {
+        UUID adminId = CurrentUser.id(auth);
+        IdResponse response = userService.createUser(adminId, request);
+        return ApiResponse.ok("User created successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
 
     @GetMapping
     @Operation(summary = "Manage users list (Admin)", description = "Search, filter, and paginate users (sorted by full_name by default)")
