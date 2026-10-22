@@ -172,4 +172,35 @@ class SearchServiceImplTest {
         verify(productRepository, never()).save(any());
         verify(productRepository, never()).delete(any(ProductJpaEntity.class));
     }
+
+    @Test
+    void searchProductQuery_normalizesMultipleWhitespaceAndTrims() {
+        SearchProductQuery query = new SearchProductQuery(
+                "   vintage     chronograph   seiko   ", null, null, null, null, null, "newest", 1, 20
+        );
+        assertThat(query.q()).isEqualTo("vintage chronograph seiko");
+    }
+
+    @Test
+    void searchProductQuery_convertsBlankToNull() {
+        SearchProductQuery query = new SearchProductQuery(
+                "     ", null, null, null, null, null, "newest", 1, 20
+        );
+        assertThat(query.q()).isNull();
+    }
+
+    @Test
+    void searchProducts_forwardsNormalizedQueryToRepository() {
+        SearchProductQuery query = new SearchProductQuery(
+                "  vin   tage  ", null, null, null, null, null, "newest", 1, 20
+        );
+        when(productRepository.searchPublicProducts(any(), anyInt(), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        searchService.searchProducts(query);
+
+        ArgumentCaptor<SearchProductQuery> queryCaptor = ArgumentCaptor.forClass(SearchProductQuery.class);
+        verify(productRepository).searchPublicProducts(queryCaptor.capture(), anyInt(), any(Pageable.class));
+        assertThat(queryCaptor.getValue().q()).isEqualTo("vin tage");
+    }
 }

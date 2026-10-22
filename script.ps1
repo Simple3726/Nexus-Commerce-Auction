@@ -33,6 +33,7 @@ function Show-Usage {
     Write-Host "  catalog           (Catalog Service + Postgres schema catalog_svc)"
     Write-Host "  user-auth         (User Service + Postgres schema user_svc + Redis)"
     Write-Host "  auction-bidding   (User Service + Auction Service + Postgres + Redis)"
+    Write-Host "  notification      (Notification Service + User Service + Postgres + Redis)"
     Write-Host "  full-system       (All 6 services + Postgres + Redis)"
     Write-Host "===================================================================" -ForegroundColor Cyan
 }
@@ -48,6 +49,9 @@ function Get-ServicesForWorkflow([string]$wf) {
         "auction-bidding" {
             return @("nexus-postgres", "nexus-redis", "user-service", "auction-service")
         }
+        "notification" {
+            return @("nexus-postgres", "nexus-redis", "user-service", "notification-service")
+        }
         "full-system" {
             return @("nexus-postgres", "nexus-redis", "user-service", "catalog-service", "auction-service", "commerce-service", "fulfillment-service", "notification-service")
         }
@@ -62,6 +66,7 @@ function Get-RunnerForWorkflow([string]$wf) {
         "catalog" { return "e2e-catalog" }
         "user-auth" { return "e2e-user-auth" }
         "auction-bidding" { return "e2e-auction-bidding" }
+        "notification" { return "e2e-notification" }
         "full-system" { return "e2e-full-system" }
         default { throw "Error: Unknown runner for workflow '$wf'." }
     }
@@ -74,7 +79,7 @@ function Cleanup-Workflow([string]$wf) {
 }
 
 if ($Command -eq "list") {
-    @("catalog", "user-auth", "auction-bidding", "full-system") | ForEach-Object { Write-Host $_ }
+    @("catalog", "user-auth", "auction-bidding", "notification", "full-system") | ForEach-Object { Write-Host $_ }
     exit 0
 }
 

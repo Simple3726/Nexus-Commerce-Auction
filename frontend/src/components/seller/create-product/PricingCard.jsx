@@ -8,12 +8,12 @@ import {
   formatProfitDisplay,
 } from '../../../utils/currency'
 
-function PricingCard({ formData, onChange }) {
-  const currency = formData.currency || 'USD'
+function PricingCard({ formData, onChange, isRealEstate = false }) {
+  const currency = formData.currency || (isRealEstate ? 'VND' : 'USD')
   const regularPrice = parseFloat(formData.display_price) || 0
   const compareAtPrice = parseFloat(formData.compare_at_price ?? (currency === 'VND' ? 399000 : 399.0)) || 0
   const costPerItem = parseFloat(formData.cost_per_item ?? (currency === 'VND' ? 210000 : 210.0)) || 0
-  const currencySymbol = CURRENCY_SYMBOLS[currency] || '$'
+  const currencySymbol = CURRENCY_SYMBOLS[currency] || (currency === 'VND' ? 'đ' : '$')
 
   const [currencyDropdownOpen, setCurrencyDropdownOpen] = useState(false)
   const currencyRef = useRef(null)
@@ -139,9 +139,13 @@ function PricingCard({ formData, onChange }) {
       {/* Card Header with Currency Selector on the Right */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#222222]">Pricing</h2>
+          <h2 className="text-lg font-semibold text-[#222222]">
+            {isRealEstate ? 'Property Pricing' : 'Pricing'}
+          </h2>
           <p className="text-xs text-[#434343] mt-0.5">
-            Set your product's retail price, compare-at price, and cost to automatically calculate profit margins.
+            {isRealEstate
+              ? 'Configure listed sale or rental price. System formats prices automatically on storefront.'
+              : "Set your product's retail price, compare-at price, and cost to automatically calculate profit margins."}
           </p>
         </div>
 
@@ -200,14 +204,13 @@ function PricingCard({ formData, onChange }) {
         </div>
       </div>
 
-      {/* 3-Column Pricing Row using CSS Grid with equal widths & 24px gap */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+      {/* Pricing Row: 2 cols for Real Estate, 3 cols for standard physical product */}
+      <div className={`grid grid-cols-1 ${isRealEstate ? 'sm:grid-cols-2' : 'md:grid-cols-3'} gap-6 w-full`}>
         {/* 1. Regular Retail Price */}
         <div>
-          {/* Synchronized label header with fixed height */}
           <div className="h-7 flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-[#222222]">
-              Regular Retail Price <span className="text-red-500">*</span>
+              {isRealEstate ? 'Listing Price' : 'Regular Retail Price'} <span className="text-red-500">*</span>
             </label>
           </div>
 
@@ -218,7 +221,7 @@ function PricingCard({ formData, onChange }) {
             <input
               className="w-full text-sm font-medium text-[#222222] bg-white border border-[#E5E2DA] rounded pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
               type="text"
-              placeholder={placeholderRetail}
+              placeholder={isRealEstate ? '3.850.000.000' : placeholderRetail}
               value={displayPriceStr}
               onKeyDown={(e) => handleKeyDown(e, setDisplayPriceStr, 'display_price')}
               onChange={(e) =>
@@ -230,15 +233,16 @@ function PricingCard({ formData, onChange }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            Base price visible to buyers
+            {isRealEstate ? 'e.g., 3,850,000,000 VNĐ or listed amount' : 'Base price visible to buyers'}
           </span>
         </div>
 
         {/* 2. Compare-at Price */}
         <div>
-          {/* Synchronized label header with fixed height */}
           <div className="h-7 flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-[#222222]">Compare-at Price</label>
+            <label className="text-xs font-semibold text-[#222222]">
+              {isRealEstate ? 'Original / Market Valuation (Optional)' : 'Compare-at Price'}
+            </label>
             {discountPercent ? (
               <span className="text-[10px] bg-[#EBF5FF] text-[#1D4ED8] border border-blue-200 px-1.5 py-0.5 rounded font-semibold leading-none">
                 {discountPercent}% OFF
@@ -261,7 +265,7 @@ function PricingCard({ formData, onChange }) {
                   : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
               }`}
               type="text"
-              placeholder={placeholderCompare}
+              placeholder={isRealEstate ? '4.200.000.000' : placeholderCompare}
               value={compareAtPriceStr}
               onKeyDown={(e) => handleKeyDown(e, setCompareAtPriceStr, 'compare_at_price')}
               onChange={(e) =>
@@ -273,46 +277,47 @@ function PricingCard({ formData, onChange }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            Shown as strike-through on store
+            {isRealEstate ? 'Shown as strike-through valuation for discount comparison' : 'Shown as strike-through on store'}
           </span>
         </div>
 
-        {/* 3. Cost Per Item */}
-        <div>
-          {/* Synchronized label header with fixed height */}
-          <div className="h-7 flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-[#222222]">Cost Per Item</label>
-            {marginPercent !== null && (
-              <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold leading-none">
-                Margin {marginPercent}%
+        {/* 3. Cost Per Item (Hidden for Real Estate) */}
+        {!isRealEstate && (
+          <div>
+            <div className="h-7 flex items-center justify-between mb-1.5">
+              <label className="text-xs font-semibold text-[#222222]">Cost Per Item</label>
+              {marginPercent !== null && (
+                <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold leading-none">
+                  Margin {marginPercent}%
+                </span>
+              )}
+            </div>
+
+            <div className="relative">
+              <span className="absolute left-3 top-2 text-sm text-[#434343] font-medium">
+                {currencySymbol}
               </span>
-            )}
-          </div>
-
-          <div className="relative">
-            <span className="absolute left-3 top-2 text-sm text-[#434343] font-medium">
-              {currencySymbol}
+              <input
+                className="w-full text-sm font-medium text-[#222222] bg-white border border-[#E5E2DA] rounded pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
+                type="text"
+                placeholder={placeholderCost}
+                value={costPerItemStr}
+                onKeyDown={(e) => handleKeyDown(e, setCostPerItemStr, 'cost_per_item')}
+                onChange={(e) =>
+                  handlePriceChange(setCostPerItemStr, 'cost_per_item', e.target.value)
+                }
+                onBlur={(e) =>
+                  handlePriceBlur(setCostPerItemStr, 'cost_per_item', e.target.value)
+                }
+              />
+            </div>
+            <span className="block text-[11px] text-emerald-700 font-medium mt-1.5 min-h-[16px]">
+              {profit !== null && !isNaN(profit)
+                ? `Est. Profit: ${formatProfitDisplay(profit, currency)} per unit`
+                : 'Calculate profit automatically'}
             </span>
-            <input
-              className="w-full text-sm font-medium text-[#222222] bg-white border border-[#E5E2DA] rounded pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
-              type="text"
-              placeholder={placeholderCost}
-              value={costPerItemStr}
-              onKeyDown={(e) => handleKeyDown(e, setCostPerItemStr, 'cost_per_item')}
-              onChange={(e) =>
-                handlePriceChange(setCostPerItemStr, 'cost_per_item', e.target.value)
-              }
-              onBlur={(e) =>
-                handlePriceBlur(setCostPerItemStr, 'cost_per_item', e.target.value)
-              }
-            />
           </div>
-          <span className="block text-[11px] text-emerald-700 font-medium mt-1.5 min-h-[16px]">
-            {profit !== null && !isNaN(profit)
-              ? `Est. Profit: ${formatProfitDisplay(profit, currency)} per unit`
-              : 'Calculate profit automatically'}
-          </span>
-        </div>
+        )}
       </div>
     </div>
   )

@@ -8,10 +8,12 @@ import { ProductListPage } from './pages/catalog/ProductListPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
+import { OrdersBidsHistoryPage } from './pages/orders/OrdersBidsHistoryPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
 import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
 import SellerProductsPage from './pages/seller/SellerProductsPage'
+import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
@@ -188,6 +190,15 @@ function App() {
   }
 
   if (
+    currentPath === '/seller/auctions' ||
+    currentPath === '/seller/auction' ||
+    currentPath === '/seller/auction-management' ||
+    currentPath === '/seller/auctions-management'
+  ) {
+    return <SellerAuctionsPage />
+  }
+
+  if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
     currentPath === '/dashboard'
@@ -239,6 +250,16 @@ function App() {
     return <ShoppingCartPage />
   }
 
+  // Nexus Orders & Bids History Route
+  if (
+    currentPath === '/orders' ||
+    currentPath === '/orders/history' ||
+    currentPath === '/bids' ||
+    currentPath === '/collector/orders'
+  ) {
+    return <OrdersBidsHistoryPage />
+  }
+
   // Order Detail & Shipment Tracking Route
   if (currentPath.startsWith('/orders/') && currentPath !== '/orders') {
     const orderId = currentPath.replace('/orders/', '')
@@ -246,7 +267,6 @@ function App() {
   }
 
   if (
-    currentPath === '/orders' ||
     currentPath === '/order-tracking' ||
     currentPath === '/order-detail'
   ) {
@@ -261,6 +281,15 @@ function App() {
 
   if (currentPath === '/product-detail') {
     return <ProductDetailPage />
+  }
+
+  // Convenient direct routes for Real Estate & Jobs
+  if (currentPath === '/real-estate' || currentPath === '/bat-dong-san') {
+    return <ProductDetailPage productId="bds-biet-thu-thao-dien-riverside" />
+  }
+
+  if (currentPath === '/jobs' || currentPath === '/viec-lam') {
+    return <ProductDetailPage productId="job-senior-java-microservices-architect" />
   }
 
   // Product List / Catalog Route

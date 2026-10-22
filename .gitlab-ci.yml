@@ -165,6 +165,26 @@ e2e:user-auth:
 #         - compose.yaml
 #         - script.sh
 
+e2e:notification:
+  extends: .e2e-template
+  script:
+    - ./script.sh test notification
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/notification-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/notification.sh
+        - compose.yaml
+        - script.sh
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - services/notification-service/**/*
+        - services/nexus-common/**/*
+        - integration-test/notification.sh
+        - compose.yaml
+        - script.sh
+
 e2e:full-system:
   extends: .e2e-template
   script:
@@ -173,3 +193,4 @@ e2e:full-system:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
       allow_failure: true
+

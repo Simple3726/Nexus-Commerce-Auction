@@ -38,7 +38,7 @@ describe('SellerCreateProductPage', () => {
     const publishButton = screen.getByText('Save & Publish Product')
     fireEvent.click(publishButton)
 
-    expect(screen.getByText('Vui lòng nhập Tên sản phẩm!')).toBeInTheDocument()
+    expect(screen.getByText('Please enter product name!')).toBeInTheDocument()
   })
 
   it('saves product as draft when clicking Save as Draft button', () => {
@@ -49,7 +49,7 @@ describe('SellerCreateProductPage', () => {
 
     expect(
       screen.getByText(
-        'Bản nháp đã được lưu thành công! Đang chuyển hướng về danh sách...'
+        'Draft saved successfully! Redirecting to products list...'
       )
     ).toBeInTheDocument()
   })
@@ -62,8 +62,87 @@ describe('SellerCreateProductPage', () => {
 
     expect(
       screen.getByText(
-        'Sản phẩm đã được lưu và đăng bán thành công! Đang chuyển hướng...'
+        'Product saved and published successfully! Redirecting...'
       )
     ).toBeInTheDocument()
   })
+
+  it('renders specialized Real Estate card and hides variants when Real Estate category is selected', () => {
+    render(<SellerCreateProductPage />)
+
+    // Open category dropdown
+    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
+    fireEvent.click(categoryBtn)
+
+    // Select Real Estate category
+    const realEstateOption = screen.getByText(/Real Estate > Properties & Apartments/i)
+    fireEvent.click(realEstateOption)
+
+    // Expect Real Estate specs card to appear
+    expect(
+      screen.getByText('Property Specifications & Details')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Real Estate')).toBeInTheDocument()
+    expect(screen.getByText(/Usable Area \(m²\)/i)).toBeInTheDocument()
+
+    // Variants section should be hidden for real estate
+    expect(screen.queryByText('Variants')).not.toBeInTheDocument()
+  })
+
+  it('renders specialized Job card when Jobs category is selected', () => {
+    render(<SellerCreateProductPage />)
+
+    // Open category dropdown
+    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
+    fireEvent.click(categoryBtn)
+
+    // Select Job category
+    const jobOption = screen.getByText(/Jobs & Careers > Recruitment & Employment/i)
+    fireEvent.click(jobOption)
+
+    // Expect Job specs card to appear
+    expect(
+      screen.getByText('Job & Compensation Details')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Careers & Recruitment')).toBeInTheDocument()
+    expect(screen.getByText(/Salary Range \/ Compensation/i)).toBeInTheDocument()
+  })
+
+  it('dynamically adapts right sidebar cards (status, organization, media) for Real Estate and Jobs', () => {
+    render(<SellerCreateProductPage />)
+
+    // Initially standard product
+    expect(screen.getByText('Product Status')).toBeInTheDocument()
+    expect(screen.getByText('Organization')).toBeInTheDocument()
+    expect(screen.getByText('Product Media')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
+
+    // Switch to Real Estate via listing type pill
+    const realEstateTab = screen.getByRole('button', { name: /Real Estate & Properties/i })
+    fireEvent.click(realEstateTab)
+
+    expect(screen.getByText('Listing Status')).toBeInTheDocument()
+    expect(screen.getByText('Developer & Classification')).toBeInTheDocument()
+    expect(screen.getByText('Property & Floorplan Media')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Masterise Homes')).toBeInTheDocument()
+
+    // Switch to Jobs via listing type pill
+    const jobTab = screen.getByRole('button', { name: /Jobs & Careers/i })
+    fireEvent.click(jobTab)
+
+    expect(screen.getByText('Job Posting Status')).toBeInTheDocument()
+    expect(screen.getByText('Company & Industry Classification')).toBeInTheDocument()
+    expect(screen.getByText('Company & Workplace Media')).toBeInTheDocument()
+    expect(screen.getAllByDisplayValue('NEXUS ENTERPRISE GROUP INC.')).toHaveLength(2)
+
+    // Switch back to Products
+    const productTab = screen.getByRole('button', { name: /Products & Auctions/i })
+    fireEvent.click(productTab)
+
+    expect(screen.getByText('Product Status')).toBeInTheDocument()
+    expect(screen.getByText('Organization')).toBeInTheDocument()
+    expect(screen.getByText('Product Media')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
+  })
 })
+

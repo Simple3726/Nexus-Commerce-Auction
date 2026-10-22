@@ -96,8 +96,29 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             WHERE p.currency = :currency
               AND (CAST(:q AS varchar) IS NULL
                    OR catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
+                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
+                   OR to_tsvector('simple', catalog_svc.f_unaccent(p.name) || ' ' || coalesce(catalog_svc.f_unaccent(p.description), ''))
+                        @@ plainto_tsquery('simple', catalog_svc.f_unaccent(:q))
+                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
                    OR extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) >= 0.25
-                   OR catalog_svc.f_unaccent(coalesce(p.description, '')) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%')
+                   OR catalog_svc.f_unaccent(coalesce(p.description, '')) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(coalesce(p.description, '')), '[-_./ ]', '', 'g')
+                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
+                   OR EXISTS (
+                       SELECT 1
+                       FROM catalog_svc.product_variants pv
+                       WHERE pv.product_id = p.id
+                         AND pv.deleted_at IS NULL
+                         AND (
+                             pv.sku ILIKE '%%' || :q || '%%'
+                             OR (REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') <> ''
+                                 AND REGEXP_REPLACE(pv.sku, '[-_./ ]', '', 'g')
+                                       ILIKE '%%' || REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') || '%%')
+                         )
+                   ))
               AND (CAST(:minPrice AS numeric) IS NULL OR p.display_price >= CAST(:minPrice AS numeric))
               AND (CAST(:maxPrice AS numeric) IS NULL OR p.display_price <= CAST(:maxPrice AS numeric))
               AND (CAST(:condition AS varchar) IS NULL OR p.condition = CAST(:condition AS varchar))
@@ -142,7 +163,13 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                   ORDER BY
                     CASE WHEN UPPER(CAST(:sort AS varchar)) = 'RELEVANCE'
                               AND CAST(:q AS varchar) IS NOT NULL
-                         THEN extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
+                         THEN (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
+                            + (CASE WHEN REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                                         AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
+                                               ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%'
+                                    THEN 8.0 ELSE 0.0 END)
+                            + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
+                            + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
                             + extensions.similarity(catalog_svc.f_unaccent(coalesce(p.description, '')), catalog_svc.f_unaccent(:q))
                     END DESC,
                     CASE WHEN UPPER(CAST(:sort AS varchar)) = 'POPULAR' THEN p.is_auction_enabled END DESC,

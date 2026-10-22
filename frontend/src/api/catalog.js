@@ -688,33 +688,1104 @@ export const MOCK_PRODUCT_LIST = {
           { label: "What's in the Box", value: "Geneva Vault Watch Roll, Dust Bag, NFC Authenticity Card, Leather Care Wax Balm" },
         ],
       },
+      {
+        id: "prod_real_estate_01",
+        name: "Penthouse Duplex Landmark 81 Panoramic 360° River View Fully Furnished with Italian Imports",
+        description: "Duplex Penthouse on 42nd floor of iconic Landmark 81 tower, panoramic direct Saigon River view.",
+        long_description: "Owner seeks capital reallocation and offers this exclusive Duplex Penthouse at Landmark 81. Situated on the 42nd floor, offering uninterrupted 360° Saigon River views, prime fireworks vantage, and the dazzling District 1 skyline at night. Features 3 expansive master suites, 6.5m soaring double-height living room, luxury island kitchen, and custom walk-in closet. Complete with premium imported Italian furnishings.",
+        display_price: 12500000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_01",
+        rating: 4.9,
+        review_count: 86,
+        property_details: {
+          area: 185,
+          price_per_m2: "67.5M VND/m²",
+          bedrooms: 3,
+          bathrooms: 3,
+          main_direction: "Southeast",
+          balcony_direction: "Northeast",
+          legal_status: "Individual Pink Book (Completed)",
+          furniture_status: "Fully furnished with luxury Italian imports",
+          floor: "42nd Floor (High floor, 360° river view)",
+          property_type: "Penthouse Duplex Apartment",
+          project_name: "Vinhomes Central Park",
+          address: "208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City",
+          monthly_installment: "34.5M VND / month",
+          highlights: [
+            "Location: High 42nd floor of Landmark 81, unobstructed Saigon River and vibrant fireworks panorama.",
+            "Architecture: 3 grand master bedrooms, 6.5m soaring double-height ceiling living room, designer island kitchen.",
+            "Furnishings: Fully appointed with ultra-luxury Italian imports (Poliform, Minotti, Kohler).",
+            "Legal: Verified individual ownership certificate (Pink Book), immediate notarized title transfer, up to 70% bank mortgage support.",
+            "Exclusive Amenities: Private VIP reception lounge, dedicated high-speed elevators, and designated valet parking.",
+          ],
+          amenities: [
+            { name: "Infinity Swimming Pool", icon: "pool" },
+            { name: "14-Hectare Riverside Central Park", icon: "park" },
+            { name: "Vincom Center Shopping Mall", icon: "shopping_bag" },
+            { name: "Gym & Yoga Fitness Center", icon: "fitness_center" },
+            { name: "Vinschool International Campus", icon: "school" },
+            { name: "Vinmec International Hospital", icon: "local_hospital" },
+            { name: "5-Star Marina Yacht Club", icon: "directions_boat" },
+            { name: "24/7 Security & High-Tech CCTV", icon: "security" },
+          ],
+          note: "Contact directly for 24/7 in-person viewings (guaranteed 100% genuine photos & title deeds). Price negotiable for serious buyers with immediate settlement.",
+        },
+        seller_info: {
+          name: "Nguyen Hoang Nam",
+          role: "Professional Broker",
+          phone: "0909 888 777",
+          masked_phone: "0909 888 ***",
+          rating: 4.9,
+          review_count: 86,
+          active_status: "Active 12 mins ago",
+          response_rate: "99%",
+          avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+          total_listings: 18,
+          join_year: "4 years ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_real_estate_02",
+        name: "Thao Dien Riverfront Luxury Villa District 2 - Private Swimming Pool & Tropical Garden",
+        description: "Prestigious Modern Tropical villa with 400m² private land parcel in prime Thao Dien riverside enclave.",
+        long_description: "Rare opportunity to acquire a secluded detached garden villa with private swimming pool in central Thao Dien Ward. Open-concept tropical architecture, 5 en-suite bedrooms, spacious indoor multi-car garage, and luxurious natural hardwood appointments. Completed ownership title deeds.",
+        display_price: 48000000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_02",
+        rating: 5.0,
+        review_count: 24,
+        property_details: {
+          area: 400,
+          price_per_m2: "120M VND/m²",
+          bedrooms: 5,
+          bathrooms: 6,
+          main_direction: "South",
+          balcony_direction: "Southeast",
+          legal_status: "Individual Pink Book, fully completed certification",
+          furniture_status: "Fully furnished with premium natural hardwood",
+          floor: "3 Floors + Rooftop Terrace",
+          property_type: "Detached Luxury Villa",
+          project_name: "Thao Dien Riverside Villas Enclave",
+          address: "Nguyen Van Huong St, Thao Dien Ward, Thu Duc City, Ho Chi Minh City",
+          monthly_installment: "125M VND / month",
+          highlights: [
+            "Location: Frontage on 12m private gated street off Nguyen Van Huong, the most secure and prestigious enclave of Thao Dien.",
+            "Design: Open-space Modern Tropical architecture enveloped by lush landscaped tropical greenery.",
+            "Private Perks: 50m² private mineral salt infinity pool, enclosed garage accommodating 2 cars and 4 motorbikes.",
+            "Finishes: Solid natural red hardwood millwork paired with imported Italian marble.",
+            "Legal: Complete ownership title deed, ready for immediate notarized purchase and move-in.",
+          ],
+          amenities: [
+            { name: "Private Mineral Salt Pool", icon: "pool" },
+            { name: "Tropical Landscaped Garden", icon: "yard" },
+            { name: "Enclosed Indoor Car Garage", icon: "garage" },
+            { name: "Smart Home Automation", icon: "settings_remote" },
+            { name: "BIS & ISHCMC International Schools", icon: "school" },
+            { name: "The Deck Riverside Dining", icon: "restaurant" },
+            { name: "Private Speedboat Dock", icon: "directions_boat" },
+            { name: "24/7 Gated Security Patrol", icon: "local_police" },
+          ],
+          note: "Owner relocating abroad and motivated to settle with qualified buyers. Complimentary inclusion of mature bonsai collection and bespoke interior decor.",
+        },
+        seller_info: {
+          name: "Tran Minh Quang",
+          role: "Direct Property Owner",
+          phone: "0912 345 678",
+          masked_phone: "0912 345 ***",
+          rating: 5.0,
+          review_count: 24,
+          active_status: "Active 5 mins ago",
+          response_rate: "100%",
+          avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+          total_listings: 3,
+          join_year: "2 years ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_real_estate_03",
+        name: "Masteri Centre Point 2BR Luxury Apartment - Panoramic View of 36ha Light Park & White Sand Lake",
+        description: "High-end 2-bedroom compound apartment, contemporary layout, breezy Southeast balcony capturing natural cross ventilation.",
+        long_description: "For sale: 2-bedroom residence inside the exclusive gated compound of Masteri Centre Point at Vinhomes Grand Park. 18th floor Tower A, commanding unobstructed panoramic vistas toward the 36-hectare central park and white-sand lake. Optimized spatial efficiency, fully equipped with international 5-star furnishings.",
+        display_price: 3850000000,
+        currency: "VND",
+        condition: "LIKE_NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_03",
+        rating: 4.9,
+        review_count: 52,
+        property_details: {
+          area: 72,
+          price_per_m2: "53.5M VND/m²",
+          bedrooms: 2,
+          bathrooms: 2,
+          main_direction: "Southeast",
+          balcony_direction: "Southeast",
+          legal_status: "Long-term ownership title (Initial issuance phase)",
+          furniture_status: "Fully fitted with imported Hafele & Kohler amenities",
+          floor: "18th Floor (Tower A, 36ha park view)",
+          property_type: "Condominium Apartment",
+          project_name: "Masteri Centre Point",
+          address: "Nguyen Xien St, Long Binh Ward, Thu Duc City, Ho Chi Minh City",
+          monthly_installment: "19.5M VND / month",
+          highlights: [
+            "Location: Only secluded compound enclave inside Vinhomes Grand Park, providing peak privacy and security.",
+            "View: Southeast balcony captures cooling year-round river breezes overlooking the 36ha light park.",
+            "Handover: Hafele kitchen fittings, Kohler luxury sanitaryware, Daikin ducted central air conditioning.",
+            "Mortgage Support: Partner bank Techcombank guarantees 70% loan with preferential principal grace.",
+            "Privileged Service: 5-star hotel-standard reception lobby, dedicated concierge, and professional security.",
+          ],
+          amenities: [
+            { name: "2-Tier Spaceship Swimming Pool", icon: "pool" },
+            { name: "36-Hectare Grand Light Park", icon: "park" },
+            { name: "Vincom Mega Mall", icon: "shopping_bag" },
+            { name: "VinBus Electric Transit", icon: "directions_bus" },
+            { name: "Children's Creative Playground", icon: "child_care" },
+            { name: "Pickleball & Tennis Courts", icon: "sports_tennis" },
+            { name: "World-Class Fitness Center", icon: "fitness_center" },
+            { name: "FaceID Access Control", icon: "security" },
+          ],
+          note: "Brand new 100% turnkey condition, pristine Japandi aesthetic decor transferred directly with sale.",
+        },
+        seller_info: {
+          name: "Le Minh Tuan",
+          role: "Masterise Property Consultant",
+          phone: "0938 123 456",
+          masked_phone: "0938 123 ***",
+          rating: 4.9,
+          review_count: 52,
+          active_status: "Active 8 mins ago",
+          response_rate: "99%",
+          avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80",
+          total_listings: 12,
+          join_year: "3 years ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1512918728675-ed5a9ecdebfd?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_real_estate_04",
+        name: "Prime Mai Chi Tho Boulevard Shophouse - Sala Dai Quang Minh Thu Thiem Urban Area",
+        description: "Luxury commercial shophouse with basement + 4 upper levels, prime main boulevard frontage, generating 120M VND/mo rental yield.",
+        long_description: "Commercial shophouse for sale in the premier eco-urban community of Sala Dai Quang Minh, Thu Thiem. Situated directly on bustling Mai Chi Tho Boulevard with an 8-meter sidewalk, ideal for banking branches, luxury showrooms, or multinational corporate headquarters. Includes an active, stable long-term tenancy contract.",
+        display_price: 68000000000,
+        currency: "VND",
+        condition: "LIKE_NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1582407947304-fd86f028f716?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_04",
+        rating: 5.0,
+        review_count: 19,
+        property_details: {
+          area: 280,
+          price_per_m2: "242M VND/m²",
+          bedrooms: 6,
+          bathrooms: 8,
+          main_direction: "Northeast",
+          balcony_direction: "Southwest",
+          legal_status: "Completed Individual Pink Book (Freehold)",
+          furniture_status: "High-end basic handover + Mitsubishi elevator",
+          floor: "1 Basement + Ground + 3 Upper Floors + Attic",
+          property_type: "Commercial Townhouse / Shophouse",
+          project_name: "Sala Dai Quang Minh Urban Area",
+          address: "Mai Chi Tho Blvd Frontage, An Loi Dong Ward, Thu Duc City, Ho Chi Minh City",
+          monthly_installment: "175M VND / month",
+          highlights: [
+            "Location: Arterial boulevard frontage linking District 1 through Thu Thiem Tunnel in just 3 minutes.",
+            "Scale: 7m width x 20m depth, expansive total usable floor area exceeding 750m².",
+            "Equipment: Mitsubishi 650kg glass passenger elevator, fully certified fire safety infrastructure.",
+            "Cash Flow: Active lease contract generating 120M VND/month with 4 years remaining term.",
+            "Legal: Clear individual title deed, immediate notarized transaction, zero encumbrances.",
+          ],
+          amenities: [
+            { name: "Vibrant Commercial Boulevard", icon: "storefront" },
+            { name: "5-Hectare Sala Eco Park", icon: "forest" },
+            { name: "Seamless Underground Parking", icon: "local_parking" },
+            { name: "Private Internal Elevator", icon: "elevator" },
+            { name: "Certified Fire Safety System", icon: "fire_extinguisher" },
+            { name: "Dedicated 24/7 Security Patrol", icon: "security" },
+            { name: "Vietnam Australia International School (VAS)", icon: "school" },
+            { name: "Adjacent to Thu Thiem Bridges 1 & 2", icon: "alt_route" },
+          ],
+          note: "Direct price discussion available for well-capitalized buyers. Seamless transfer of current corporate lease agreement.",
+        },
+        seller_info: {
+          name: "Vo Quoc Cuong",
+          role: "Thu Thiem Prime Property Specialist",
+          phone: "0908 999 888",
+          masked_phone: "0908 999 ***",
+          rating: 5.0,
+          review_count: 19,
+          active_status: "Active 20 mins ago",
+          response_rate: "100%",
+          avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=200&q=80",
+          total_listings: 9,
+          join_year: "5 years ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1582407947304-fd86f028f716?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_real_estate_05",
+        name: "Luxury Serviced Boutique Apartment Ben Nghe Central District 1 - 65M VND/Month Rental Revenue",
+        description: "Diamond location steps from Nguyen Hue Walking Street, 3-bedroom design engineered for high-yield hospitality rental.",
+        long_description: "High-end boutique serviced apartment located in the prime core of Ben Nghe Ward, District 1. Coveted address just 200m from Nguyen Hue Walking Street and the Saigon Opera House. Styled with timeless Indochine aesthetic, maintaining over 92% continuous occupancy across international booking platforms.",
+        display_price: 8900000000,
+        currency: "VND",
+        condition: "LIKE_NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_05",
+        rating: 4.8,
+        review_count: 67,
+        property_details: {
+          area: 95,
+          price_per_m2: "93.7M VND/m²",
+          bedrooms: 3,
+          bathrooms: 3,
+          main_direction: "South",
+          balcony_direction: "Southeast",
+          legal_status: "Individual Pink Book, immediate title transfer",
+          furniture_status: "Full bespoke Indochine luxury furnishings",
+          floor: "8th Floor (Keycard elevator access)",
+          property_type: "Luxury Serviced Apartment",
+          project_name: "Ben Nghe Center Residences",
+          address: "Dong Khoi St, Ben Nghe Ward, District 1, Ho Chi Minh City",
+          monthly_installment: "24M VND / month",
+          highlights: [
+            "Location: Historic heart of District 1, steps from Nguyen Hue Walking Street and Vincom Dong Khoi.",
+            "Revenue Model: Divided into 2 studio units and 1 master suite, yielding stable 60 - 70M VND/month.",
+            "Included Package: Complete hospitality operational profile, international clientele base, and management software.",
+            "Legal: Clear individual title deed, same-day notary conveyance, debt-free.",
+            "Finishes: Solid oak joinery, heritage cement tiles, and brand-new inverter ducted AC units.",
+          ],
+          amenities: [
+            { name: "Nguyen Hue Walking Street (200m)", icon: "nature_people" },
+            { name: "Vincom Dong Khoi Shopping Mall", icon: "shopping_bag" },
+            { name: "Biometric Smart Door Locks", icon: "fingerprint" },
+            { name: "Keycard-Secured Elevator Access", icon: "elevator" },
+            { name: "Rooftop City Skyline Cafe", icon: "local_cafe" },
+            { name: "Corridor Surveillance Cameras", icon: "videocam" },
+            { name: "Daily Housekeeping Service", icon: "cleaning_services" },
+            { name: "24/7 Concierge Support", icon: "support_agent" },
+          ],
+          note: "Owner relocating to Europe and offering full operational handoff plus 3 months complimentary business mentorship.",
+        },
+        seller_info: {
+          name: "Dang Thuy Dung",
+          role: "Direct Owner",
+          phone: "0902 667 889",
+          masked_phone: "0902 667 ***",
+          rating: 4.8,
+          review_count: 67,
+          active_status: "Active 30 mins ago",
+          response_rate: "95%",
+          avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80",
+          total_listings: 2,
+          join_year: "3 years ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1502005229762-ee1b2b814674?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1556912172-45b7abe8b7e1?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_real_estate_06",
+        name: "Saigon Riverfront Villa Land Plot - Sadeco Tan Phong Gated Compound District 7",
+        description: "Detached villa land parcel measuring 250m² with pristine rectangular proportions on a breezy 16m riverside boulevard.",
+        long_description: "Prime riverfront villa plot available in the prestigious Sadeco Tan Phong gated compound, Tan Phong Ward, District 7. Prime feng-shui riverfront orientation on the Rach Dia River with 100% completed underground utilities, 16m paved roadway, and lush tree-lined sidewalks. Free design construction permitted according to master planning (1 basement, 1 ground floor, 2 upper floors).",
+        display_price: 26500000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_real_estate", name: "Real Estate & Properties" },
+        seller_id: "usr_bds_06",
+        rating: 5.0,
+        review_count: 14,
+        property_details: {
+          area: 250,
+          price_per_m2: "106M VND/m²",
+          bedrooms: 0,
+          bathrooms: 0,
+          main_direction: "Southeast",
+          balcony_direction: "Southeast",
+          legal_status: "Individual Red Book title, immediate construction approval",
+          furniture_status: "Vacant land parcel with demarcated boundaries",
+          floor: "Permitted building height: 1 Basement + 3 Upper Levels",
+          property_type: "Residential Villa Land Plot",
+          project_name: "Sadeco Tan Phong Riverfront Villas",
+          address: "Street No. 10, Tan Phong Ward, District 7, Ho Chi Minh City",
+          monthly_installment: "68M VND / month",
+          highlights: [
+            "Location: Flanking Phu My Hung township, reaching Crescent Mall and SC VivoCity in just 5 minutes.",
+            "Dimensions: 10m frontage x 25m depth, perfectly squared land plot oriented Southeast catching river breezes.",
+            "Infrastructure: 16m wide asphalt road, underground electrical wiring, municipal water, and modern lighting.",
+            "Legal: Direct title deed in hand, long-term urban residential land, Vietcombank supports up to 70% loan.",
+            "Living Standard: Elite compound enclave populated by accomplished entrepreneurs and senior executives.",
+          ],
+          amenities: [
+            { name: "Riverfront Promenade Park", icon: "park" },
+            { name: "Internal Yacht Marina", icon: "directions_boat" },
+            { name: "Crescent Mall (5 mins)", icon: "shopping_bag" },
+            { name: "FV & Tam Duc International Hospitals", icon: "local_hospital" },
+            { name: "Saigon South International School (SSIS)", icon: "school" },
+            { name: "Tennis & Golf Training Center", icon: "sports_golf" },
+            { name: "24/7 Guarded Gated Checkpoint", icon: "security" },
+            { name: "Perimeter Security Camera System", icon: "videocam" },
+          ],
+          note: "Best competitive price in the area, motivated seller. Brokerage commission provided for introduction.",
+        },
+        seller_info: {
+          name: "Ngo Thanh Phong",
+          role: "Direct Landowner",
+          phone: "0918 223 344",
+          masked_phone: "0918 223 ***",
+          rating: 5.0,
+          review_count: 14,
+          active_status: "Active 1 hour ago",
+          response_rate: "100%",
+          avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=200&q=80",
+          total_listings: 1,
+          join_year: "1 year ago",
+        },
+        images: [
+          "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?auto=format&fit=crop&w=1200&q=80",
+          "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80",
+        ],
+      },
+      {
+        id: "prod_job_01",
+        name: "Senior Frontend Engineer (React/TypeScript & Next.js)",
+        description: "Develop high-performance NEXUS e-commerce & live auction bidding platforms.",
+        long_description: "Seeking a Senior Frontend Engineer to collaborate with the NEXUS engineering team building next-generation high-throughput auction e-commerce platforms. International standard working environment, competitive compensation, and clear career growth trajectory.",
+        display_price: 35000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_01",
+        rating: 5.0,
+        review_count: 42,
+        job_details: {
+          salary_range: "25,000,000 - 40,000,000 VND / month",
+          salary_period: "Monthly",
+          education_level: "Bachelor's degree or above",
+          experience_level: "3 - 5 years experience",
+          job_type: "Full-time",
+          vacancies: "3 hires",
+          gender_requirement: "Not specified",
+          age_requirement: "24 - 36 years old",
+          deadline: "30/11/2026",
+          industry: "Information Technology & Software",
+          work_address: "Floor 18, Bitexco Financial Tower, 2 Hai Trieu St, Ben Nghe Ward, District 1, Ho Chi Minh City",
+          work_time: "Monday - Friday (08:30 - 17:30), Saturday & Sunday off",
+          responsibilities: [
+            "Develop and optimize modern Web Frontend applications using React, TypeScript, Next.js, and Tailwind CSS.",
+            "Collaborate on designing consistent UI/UX architecture, optimizing Core Web Vitals, and ensuring responsive mobile experience across devices.",
+            "Integrate RESTful and GraphQL APIs, connecting to real-time WebSockets live auction bidding streams with ultra-low latency.",
+            "Work closely with Backend engineers, Product Owners, and UI/UX Designers to deliver features on sprint schedules.",
+            "Conduct thorough Code Reviews, author comprehensive Unit Tests, and uphold rigorous software quality standards.",
+          ],
+          requirements: [
+            "Minimum 3 years of hands-on commercial experience with React.js, Next.js, ES6+, and TypeScript.",
+            "Strong grasp of State Management architectures (Redux Toolkit, Zustand, or React Query).",
+            "Proficient in responsive layout slicing with HTML5, CSS3, Tailwind CSS, and component render performance tuning.",
+            "Experience with WebSocket / Socket.io or event-driven real-time client systems is a major advantage.",
+            "Solid analytical thinking, fast learner with new technologies, and proactive team collaboration in Agile/Scrum.",
+          ],
+          benefits: [
+            { label: "Competitive salary: 25 - 40M VND + Project KPI Bonus", icon: "payments" },
+            { label: "13th month salary + End-of-year company performance bonus", icon: "savings" },
+            { label: "Provided Macbook Pro M3 Max + 4K external display", icon: "laptop_mac" },
+            { label: "100% full gross salary social insurance + Comprehensive PVI Health Care", icon: "health_and_safety" },
+            { label: "Annual company retreat (5-star luxury resorts domestic/international)", icon: "flight" },
+            { label: "Complimentary gourmet tea, specialty coffee, and healthy snacks at office", icon: "coffee" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS ENTERPRISE GROUP JSC",
+          verified: true,
+          phone: "0988 776 655",
+          masked_phone: "0988 776 ***",
+          industry: "Technology & E-commerce",
+          team_size: "200 - 500 employees",
+          response_rate: "98%",
+          response_time: "Within 1 hour",
+          logo: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 6,
+        },
+      },
+      {
+        id: "prod_job_02",
+        name: "Senior Real Estate Investment Consultant (Base Salary + High Commission)",
+        description: "Join the luxury real estate consulting team distributing prestigious residential projects with uncapped commissions.",
+        long_description: "NEXUS Real Estate is seeking ambitious investment consultants to distribute ultra-luxury residential projects, penthouses, and waterfront villas. Comprehensive onboarding training, verified high-intent customer leads, and prompt commission payouts.",
+        display_price: 20000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_02",
+        rating: 4.8,
+        review_count: 31,
+        job_details: {
+          salary_range: "15,000,000 - 50,000,000 VND / month",
+          salary_period: "Monthly (Uncapped commission bonuses)",
+          education_level: "Associate / Bachelor's degree",
+          experience_level: "1 - 2 years experience (High-potential candidates welcome)",
+          job_type: "Full-time",
+          vacancies: "10 openings",
+          gender_requirement: "Not specified",
+          age_requirement: "22 - 35 years old",
+          deadline: "15/12/2026",
+          industry: "Real Estate & Investment Advisory",
+          work_address: "Vinhomes Central Park, 208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City",
+          work_time: "Monday - Saturday (08:30 - 17:30)",
+          responsibilities: [
+            "Identify, expand, and cultivate prospective client networks seeking to acquire or invest in premium apartments, villas, and penthouses.",
+            "Provide in-depth real estate market consultations, analyzing cash flows, payment schedules, and asset appreciation potential.",
+            "Host clients on property site tours and mock apartment showcases, assisting with contract procedures and legal inquiries.",
+            "Accompany clients throughout negotiations, reservation deposits, purchase agreements, and final handover.",
+            "Maintain post-transaction relationships to foster long-term client loyalty and referral pipelines.",
+          ],
+          requirements: [
+            "Bachelor or Associate degree in Business Administration, Real Estate, Finance, Marketing, or related disciplines.",
+            "From 1 year of experience in real estate advisory, insurance, wealth management, or luxury automotive sales.",
+            "Excellent communication, negotiation, and persuasion skills with a polished, confident, and professional demeanor.",
+            "Passionate about sales, high income aspirations, resilient under target quotas, and continuous growth mindset.",
+            "Possess personal laptop and transportation for client engagement.",
+          ],
+          benefits: [
+            { label: "Base salary 10 - 15M VND + Top market commission up to 65%", icon: "payments" },
+            { label: "Average monthly earnings 30 - 80M VND with uncapped upside", icon: "savings" },
+            { label: "Hot marketing qualified leads supplied by company ad campaigns", icon: "contacts" },
+            { label: "Structured A-to-Z coaching by Project Directors and leading property experts", icon: "school" },
+            { label: "Instant gold & cash milestone awards upon deal closures", icon: "military_tech" },
+            { label: "Semi-annual 5-star retreat trips domestic and international", icon: "flight" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS REAL ESTATE CORP",
+          verified: true,
+          phone: "0903 112 233",
+          masked_phone: "0903 112 ***",
+          industry: "Real Estate & Investment Brokerage",
+          team_size: "100 - 200 employees",
+          response_rate: "96%",
+          response_time: "Within 30 minutes",
+          logo: "https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 4,
+        },
+      },
+      {
+        id: "prod_job_03",
+        name: "Senior Java Backend Engineer (Spring Boot, Microservices & Kafka)",
+        description: "Build high-throughput core financial engines and online real-time bidding auction services.",
+        long_description: "NEXUS Fintech & Core Platform is seeking a Senior Java Engineer responsible for architecting and deploying mission-critical bidding transaction engines with resilient concurrency. Collaborate directly with world-class Microservices solutions architects.",
+        display_price: 38000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_03",
+        rating: 5.0,
+        review_count: 38,
+        job_details: {
+          salary_range: "30,000,000 - 45,000,000 VND / month",
+          salary_period: "Monthly",
+          education_level: "Bachelor's degree in Computer Science / IT",
+          experience_level: "4 - 6 years experience",
+          job_type: "Full-time",
+          vacancies: "2 openings",
+          gender_requirement: "Not specified",
+          age_requirement: "25 - 38 years old",
+          deadline: "20/12/2026",
+          industry: "Financial Technology / Fintech & Software",
+          work_address: "Viettel Complex Tower, 285 Cach Mang Thang 8, Ward 12, District 10, Ho Chi Minh City",
+          work_time: "Monday - Friday (09:00 - 18:00), Hybrid 2 days remote/week",
+          responsibilities: [
+            "Architect and develop high-throughput Microservices handling escrow reservations, auction bidding, and instant settlement.",
+            "Tune query performance across massive databases (PostgreSQL, Redis Cluster, Elasticsearch) spanning tens of millions of records.",
+            "Build event-driven real-time data pipelines using Apache Kafka and RabbitMQ with idempotency and distributed tracing.",
+            "Deploy and monitor cloud-native infrastructure on AWS and Kubernetes (Prometheus, Grafana, ELK Stack).",
+            "Ensure compliance with PCI-DSS information security standards, author unit/integration tests, and perform code reviews.",
+          ],
+          requirements: [
+            "Minimum 4 years of deep commercial experience with Java 17+, Spring Framework (Spring Boot, Spring Cloud, Spring Security).",
+            "Firm grasp of Distributed Systems design, concurrency models, ACID transactions, and CAP theorem.",
+            "Proficiency with relational databases (PostgreSQL/MySQL) and caching stores (Redis).",
+            "Hands-on experience with Message Brokers (Kafka) and Containerization (Docker, Kubernetes).",
+            "Exceptional problem-solving abilities and strong technical English communication.",
+          ],
+          benefits: [
+            { label: "Net salary 30 - 45M VND + Quarterly project performance bonus", icon: "payments" },
+            { label: "13th & 14th month salary plus ESOP stock options for key contributors", icon: "savings" },
+            { label: "Flexible Hybrid policy: 2 days remote work per week", icon: "home_work" },
+            { label: "Premium Bao Viet VIP private healthcare package for you and 1 dependent", icon: "health_and_safety" },
+            { label: "Annual AWS / CKA technical certification sponsorship up to 20M VND", icon: "school" },
+            { label: "Comprehensive annual health screening at international hospitals", icon: "medical_services" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS PAY FINTECH CORP",
+          verified: true,
+          phone: "0966 889 900",
+          masked_phone: "0966 889 ***",
+          industry: "Financial Technology & Digital Payments",
+          team_size: "150 - 300 employees",
+          response_rate: "99%",
+          response_time: "Within 45 minutes",
+          logo: "https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 5,
+        },
+      },
+      {
+        id: "prod_job_04",
+        name: "Lead UI/UX Product Designer (Design System & Mobile App)",
+        description: "Spearhead multi-platform design language for luxury marketplace and live auctions across Web and iOS/Android.",
+        long_description: "Seeking a visionary Lead Product Designer to guide Design System standardization and elevate premium consumer experience. You will collaborate directly with the CPO and Head of Engineering to craft world-class digital luxury products.",
+        display_price: 32000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_01",
+        rating: 4.9,
+        review_count: 27,
+        job_details: {
+          salary_range: "25,000,000 - 35,000,000 VND / month",
+          salary_period: "Monthly",
+          education_level: "Bachelor's degree in Graphic Design / Industrial Arts or equivalent",
+          experience_level: "3 - 5 years experience",
+          job_type: "Full-time",
+          vacancies: "1 opening",
+          gender_requirement: "Not specified",
+          age_requirement: "24 - 35 years old",
+          deadline: "10/12/2026",
+          industry: "Digital Product Design / UI-UX",
+          work_address: "Floor 18, Bitexco Financial Tower, 2 Hai Trieu St, Ben Nghe Ward, District 1, Ho Chi Minh City",
+          work_time: "Monday - Friday (08:30 - 17:30)",
+          responsibilities: [
+            "Architect and scale the comprehensive NEXUS Design System (Components, Tokens, Typography, Micro-interactions).",
+            "Conduct user research (Usability Testing, Personas, Customer Journey Mapping) to inform data-backed design decisions.",
+            "Design end-to-end flows from Wireframes and Mockups to high-fidelity interactive Figma Prototypes.",
+            "Work closely with Frontend engineering to guarantee 100% design fidelity and technical feasibility.",
+            "Mentor and guide junior/mid-level product designers within the team.",
+          ],
+          requirements: [
+            "Minimum 3 years of UI/UX design experience for large-scale Web/Mobile applications (e-commerce, luxury, or fintech preferred).",
+            "High-caliber portfolio showcasing clear problem-framing, iterative exploration, and polished UI execution.",
+            "Mastery of Figma (Auto Layout, Component Variants, Variables, Interactive Prototyping).",
+            "Deep understanding of iOS Human Interface Guidelines and Google Material Design.",
+            "Refined aesthetic sensibilities with obsessive attention to detail and modern minimalist flair.",
+          ],
+          benefits: [
+            { label: "Salary 25 - 35M VND negotiated on merit + Product milestone bonuses", icon: "payments" },
+            { label: "Brand-new MacBook Pro M3 Max + 32-inch 4K color-accurate monitor", icon: "desktop_windows" },
+            { label: "Annual learning allowance for books, courses, and Figma/Adobe subscriptions", icon: "palette" },
+            { label: "Inspiring workspace at Landmark 81 with panoramic skyline city views", icon: "apartment" },
+            { label: "Semi-annual 5-star company luxury resort retreats", icon: "flight" },
+            { label: "Comprehensive international healthcare insurance", icon: "health_and_safety" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS ENTERPRISE GROUP JSC",
+          verified: true,
+          phone: "0988 776 655",
+          masked_phone: "0988 776 ***",
+          industry: "Technology & E-commerce",
+          team_size: "200 - 500 employees",
+          response_rate: "98%",
+          response_time: "Within 1 hour",
+          logo: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 6,
+        },
+      },
+      {
+        id: "prod_job_05",
+        name: "Real Estate Digital Marketing & Growth Lead (Performance Lead)",
+        description: "Lead multi-channel digital campaigns on Google, Meta, and TikTok generating qualified luxury property buyers.",
+        long_description: "NEXUS Real Estate is hiring a Digital Marketing Lead to allocate and optimize advertising budgets across branded residence projects. Dynamic workplace, substantial marketing budgets, and accelerated growth potential.",
+        display_price: 28000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_02",
+        rating: 4.9,
+        review_count: 22,
+        job_details: {
+          salary_range: "22,000,000 - 35,000,000 VND / month",
+          salary_period: "Monthly (Base salary + Deal closing bonuses)",
+          education_level: "Bachelor's degree in Marketing / Communications / Economics",
+          experience_level: "3+ years in Real Estate or Fintech Ads",
+          job_type: "Full-time",
+          vacancies: "1 opening",
+          gender_requirement: "Not specified",
+          age_requirement: "25 - 34 years old",
+          deadline: "25/11/2026",
+          industry: "Digital Marketing / Real Estate Growth",
+          work_address: "Vinhomes Central Park, 208 Nguyen Huu Canh St, Ward 22, Binh Thanh District, Ho Chi Minh City",
+          work_time: "Monday - Friday (08:30 - 17:30), alternating Saturdays",
+          responsibilities: [
+            "Formulate and execute multi-channel digital marketing strategies (Facebook Ads, Google Search/Display, TikTok, YouTube) for luxury real estate.",
+            "Continuously optimize Cost Per Lead (CPL) and Cost Per Acquisition (CPA), ensuring high sales conversion rates.",
+            "Conduct continuous A/B testing on messaging, creatives, video assets, and landing page funnels.",
+            "Deploy robust tracking infrastructure (Google Analytics 4, Google Tag Manager, Server-side Conversion APIs).",
+            "Manage monthly ad spend ranging from 300M - 800M VND, delivering executive performance reports.",
+          ],
+          requirements: [
+            "At least 2 years of proven performance marketing leadership in mid-to-high-end Real Estate.",
+            "Proficient in analytics, attribution modeling, and landing page CRO tools.",
+            "Sharp data-driven mindset with resilience under aggressive revenue targets.",
+            "Demonstrated leadership, team empowerment, and cross-functional coordination.",
+          ],
+          benefits: [
+            { label: "Base salary 22 - 35M VND + Lucrative instant transaction bonuses", icon: "payments" },
+            { label: "Total expected monthly earnings 45 - 70M VND", icon: "savings" },
+            { label: "Substantial marketing budgets and freedom to test cutting-edge AdTech tools", icon: "campaign" },
+            { label: "Comprehensive social, medical, and private premium healthcare coverage", icon: "health_and_safety" },
+            { label: "13th month salary, holiday bonuses, and annual company vacations", icon: "celebration" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS REAL ESTATE CORP",
+          verified: true,
+          phone: "0903 112 233",
+          masked_phone: "0903 112 ***",
+          industry: "Real Estate & Investment Brokerage",
+          team_size: "100 - 200 employees",
+          response_rate: "96%",
+          response_time: "Within 30 minutes",
+          logo: "https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 4,
+        },
+      },
+      {
+        id: "prod_job_06",
+        name: "Real Estate Legal Counsel & Contract Assessor",
+        description: "Conduct title deed due diligence, draft purchase agreements, and oversee notarization procedures.",
+        long_description: "NEXUS Capital Group is seeking a dedicated Real Estate Legal Specialist to ensure complete legal compliance and title validity for all properties transacted across the platform. Transparent, ethical, and professional work environment.",
+        display_price: 22000000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1450133064473-71024230f91b?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "cat_jobs", name: "Jobs & Careers" },
+        seller_id: "usr_hr_02",
+        rating: 4.8,
+        review_count: 19,
+        job_details: {
+          salary_range: "18,000,000 - 25,000,000 VND / month",
+          salary_period: "Monthly",
+          education_level: "Bachelor of Laws (LL.B.)",
+          experience_level: "2 - 4 years experience",
+          job_type: "Full-time",
+          vacancies: "2 openings",
+          gender_requirement: "Not specified",
+          age_requirement: "24 - 35 years old",
+          deadline: "30/11/2026",
+          industry: "Legal & Real Estate Due Diligence",
+          work_address: "Mplaza Saigon Tower, 39 Le Duan, Ben Nghe Ward, District 1, Ho Chi Minh City",
+          work_time: "Monday - Friday (08:30 - 17:30)",
+          responsibilities: [
+            "Review, inspect, and appraise legal status (zoning, disputes, encumbrances) of properties prior to listing.",
+            "Draft and review deposit agreements, purchase contracts, and power-of-attorney documents.",
+            "Assist clients with notarization procedures, registration tax declarations, and title transfers at land registration offices.",
+            "Stay updated on real estate regulatory reforms (Land Law, Housing Law) and advise leadership on compliance.",
+            "Resolve transaction inquiries and customer disputes adhering strictly to statutory legal frameworks.",
+          ],
+          requirements: [
+            "Bachelor of Laws (LL.B.) from accredited Law Universities.",
+            "From 2 years of real estate legal experience at property developers, notary offices, or law firms.",
+            "In-depth understanding of property conveyance, notarization, and tax procedures in Ho Chi Minh City.",
+            "Meticulous, integral, high responsibility, and strict adherence to client confidentiality.",
+          ],
+          benefits: [
+            { label: "Salary 18 - 25M VND / month + Travel and mobile phone allowances", icon: "payments" },
+            { label: "Major holiday bonuses, 13th month salary, and performance incentives", icon: "savings" },
+            { label: "Full statutory social and healthcare insurance on actual gross salary", icon: "health_and_safety" },
+            { label: "Respectful, transparent environment with rapid promotion path to Legal Manager", icon: "workspace_premium" },
+            { label: "Financial sponsorship for Bar Association / Notary Public license examinations", icon: "school" },
+          ],
+        },
+        company_info: {
+          name: "NEXUS CAPITAL REAL ESTATE GROUP",
+          verified: true,
+          phone: "0909 555 666",
+          masked_phone: "0909 555 ***",
+          industry: "Real Estate Investment & Advisory",
+          team_size: "80 - 150 employees",
+          response_rate: "97%",
+          response_time: "Within 15 minutes",
+          logo: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=150&q=80",
+          total_jobs: 3,
+        },
+      },
     ],
     pagination: {
       page: 1,
-      limit: 12,
-      total: 8,
+      limit: 20,
+      total: 20,
       total_pages: 1,
     },
   },
 };
 
-const USE_MOCK = true; // Switch to false when connecting to the real Backend API
+/**
+ * Fallback search engine with smart word-token & fuzzy space matching (e.g. "vin tage" matches "Vintage Chrono")
+ */
+export const searchMockProducts = (params = {}) => {
+  let items = [...MOCK_PRODUCT_LIST.data.items];
 
-// Standard helper request call:
-export const getProducts = async (params = {}) => {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    return MOCK_PRODUCT_LIST;
+  // 1. Text Query Filter with Smart Word-token / Space handling
+  if (params.q) {
+    const rawQuery = params.q.trim().toLowerCase();
+    const compactQuery = rawQuery.replace(/\s+/g, '');
+    const tokens = rawQuery.split(/\s+/).filter(Boolean);
+
+    items = items.filter((item) => {
+      const name = (item.name || '').toLowerCase();
+      const compactName = name.replace(/\s+/g, '');
+      const desc = (item.description || '').toLowerCase();
+      const cat = (item.category?.name || '').toLowerCase();
+
+      // Direct full match or compact match
+      if (
+        name.includes(rawQuery) ||
+        desc.includes(rawQuery) ||
+        cat.includes(rawQuery) ||
+        compactName.includes(compactQuery)
+      ) {
+        return true;
+      }
+
+      // Tokenized match: every token matches name, compact name, description, or category
+      return tokens.every(
+        (token) =>
+          name.includes(token) ||
+          compactName.includes(token) ||
+          desc.includes(token) ||
+          cat.includes(token)
+      );
+    });
   }
 
-  // Requests catalog endpoint with standardized options
-  const response = await request('/api/v1/products', {
-    method: 'GET',
-    params: {
-      page: params.page || 1,
-      limit: params.limit || 20,
-      sort: params.sort || 'newest',
-    },
+  // 2. Category Filter
+  if (params.categoryId && params.categoryId !== 'all') {
+    items = items.filter(
+      (item) =>
+        item.category?.id === params.categoryId ||
+        item.category?.name === params.categoryId
+    );
+  }
+
+  // 3. Price Filter
+  if (params.minPrice != null && params.minPrice !== '') {
+    const min = Number(params.minPrice);
+    if (!Number.isNaN(min)) {
+      items = items.filter((item) => (item.display_price || 0) >= min);
+    }
+  }
+  if (params.maxPrice != null && params.maxPrice !== '') {
+    const max = Number(params.maxPrice);
+    if (!Number.isNaN(max)) {
+      items = items.filter((item) => (item.display_price || 0) <= max);
+    }
+  }
+
+  // 4. Auction / Buy Now filter
+  if (params.isAuction === true || params.isAuction === 'true') {
+    items = items.filter((item) => item.is_auction_enabled === true);
+  } else if (params.isAuction === false || params.isAuction === 'false') {
+    items = items.filter((item) => !item.is_auction_enabled);
+  }
+
+  // 5. Condition filter
+  if (params.condition) {
+    items = items.filter((item) => item.condition === params.condition);
+  }
+
+  // 6. Sorting
+  const sort = params.sort || 'newest';
+  items.sort((a, b) => {
+    if (sort === 'price_asc') return (a.display_price || 0) - (b.display_price || 0);
+    if (sort === 'price_desc') return (b.display_price || 0) - (a.display_price || 0);
+    if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
+    return 0; // Default newest
   });
-  return response.data || response;
+
+  // 7. Pagination
+  const page = Math.max(1, Number(params.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(params.limit) || 20));
+  const total = items.length;
+  const total_pages = total === 0 ? 0 : Math.ceil(total / limit);
+  const start = (page - 1) * limit;
+  const paginatedItems = items.slice(start, start + limit);
+
+  return {
+    success: true,
+    message: 'Request processed successfully',
+    data: {
+      items: paginatedItems,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages,
+      },
+    },
+  };
+};
+
+/**
+ * Unified Search API
+ * Connects directly to Backend catalog-service: GET /api/v1/search
+ * Supports keyword search with fuzzy/whitespace tolerance, category facet, price range, and sorting.
+ * Gracefully falls back to searchMockProducts if catalog-service is offline.
+ */
+export const searchProducts = async (params = {}) => {
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.q) {
+      queryParams.append('q', params.q.trim());
+    }
+    // Only pass categoryId if it's a valid UUID matching backend schema
+    if (
+      params.categoryId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.categoryId)
+    ) {
+      queryParams.append('categoryId', params.categoryId);
+    }
+    if (params.minPrice != null && params.minPrice !== '') {
+      queryParams.append('minPrice', params.minPrice);
+    }
+    if (params.maxPrice != null && params.maxPrice !== '') {
+      queryParams.append('maxPrice', params.maxPrice);
+    }
+    if (params.condition) {
+      queryParams.append('condition', params.condition);
+    }
+    if (params.isAuction !== undefined && params.isAuction !== null) {
+      queryParams.append('isAuction', params.isAuction);
+    }
+    if (params.sort) {
+      queryParams.append('sort', params.sort);
+    }
+    if (params.page) {
+      queryParams.append('page', params.page);
+    }
+    if (params.limit) {
+      queryParams.append('limit', params.limit);
+    }
+
+    const qs = queryParams.toString();
+    const endpoint = `/search${qs ? `?${qs}` : ''}`;
+
+    const res = await request(endpoint, { method: 'GET' });
+
+    // Client.js unwraps response data; handle both wrapped & unwrapped shapes
+    const items = res?.items || res?.data?.items;
+    const pagination = res?.pagination || res?.data?.pagination;
+
+    if (Array.isArray(items)) {
+      return {
+        success: true,
+        message: 'Request processed successfully',
+        data: {
+          items,
+          pagination: pagination || {
+            page: Number(params.page) || 1,
+            limit: Number(params.limit) || 20,
+            total: items.length,
+            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          },
+        },
+      };
+    }
+  } catch (err) {
+    console.info(
+      'Backend catalog search API /api/v1/search not reachable, using fallback catalog data:',
+      err?.message || err
+    );
+  }
+
+  // Graceful fallback to rich local catalog with smart search matching
+  return searchMockProducts(params);
+};
+
+export const getProducts = async (params = {}) => {
+  return searchProducts(params);
+};
+
+/**
+ * Public Category Navigation API
+ * Connects directly to Backend catalog-service: GET /api/v1/categories
+ */
+export const getCategories = async (params = {}) => {
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page);
+    if (params.limit) queryParams.append('limit', params.limit || 50);
+    if (params.scope) queryParams.append('scope', params.scope);
+    if (params.sellerId) queryParams.append('sellerId', params.sellerId);
+    if (params.parentId) queryParams.append('parentId', params.parentId);
+
+    const qs = queryParams.toString();
+    const endpoint = `/categories${qs ? `?${qs}` : ''}`;
+    const res = await request(endpoint, { method: 'GET' });
+
+    const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
+    if (Array.isArray(items) && items.length > 0) {
+      return {
+        success: true,
+        data: items.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          parentId: cat.parentId || null,
+          level: cat.level || 1,
+          count: cat.productCount || cat.count || 0,
+        })),
+      };
+    }
+  } catch (err) {
+    console.info(
+      'Backend category API /api/v1/categories not reachable, using fallback category tree:',
+      err?.message || err
+    );
+  }
+
+  // Fallback category navigation items
+  return {
+    success: true,
+    data: [
+      { id: 'all', name: 'All Categories', count: 480 },
+      { id: 'cat_01', name: 'Haute Horology & Timepieces', count: 142 },
+      { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
+      { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
+      { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
+      { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
+      { id: 'cat_real_estate', name: 'Real Estate & Properties', count: 24 },
+      { id: 'cat_jobs', name: 'Jobs & Careers', count: 36 },
+    ],
+  };
+};
+
+/**
+ * Public Product Detail API
+ * Connects directly to Backend catalog-service: GET /api/v1/products/{id}
+ * Falls back to MOCK_PRODUCT_LIST when ID is a mock ID or when backend is offline.
+ */
+export const getProductById = async (id) => {
+  if (!id) return null;
+
+  // Check mock product list first for specialized mock IDs
+  const mockFound = MOCK_PRODUCT_LIST.data.items.find(
+    (item) => item.id === id || (typeof id === 'string' && item.id.includes(id))
+  );
+
+  // If it's a known non-UUID mock ID (e.g. prod_real_estate_01, prod_job_01), return mock immediately
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid && mockFound) {
+    return mockFound;
+  }
+
+  // Attempt to fetch from real backend
+  try {
+    const res = await request(`/products/${id}`, { method: 'GET' });
+    const productData = res?.data || res;
+    if (productData && (productData.id || productData.name)) {
+      return {
+        id: productData.id,
+        name: productData.name,
+        description: productData.description,
+        long_description:
+          productData.longDescription || productData.long_description || productData.description,
+        display_price: Number(productData.displayPrice ?? productData.display_price ?? 0),
+        currency: productData.currency || 'VND',
+        condition: productData.condition || 'NEW',
+        status: productData.status || 'ACTIVE',
+        is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        thumbnail:
+          productData.thumbnail ||
+          mockFound?.thumbnail ||
+          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
+        images: productData.images || mockFound?.images || [],
+        category: productData.category || mockFound?.category || {
+          id: 'cat_general',
+          name: 'Curated General',
+        },
+        seller_id: productData.sellerId || productData.seller_id,
+        rating: productData.rating || 4.9,
+        review_count: productData.reviewCount || productData.review_count || 18,
+        sku: productData.sku || `NX-${String(productData.id).slice(0, 8).toUpperCase()}`,
+        specs: productData.specs || mockFound?.specs || [],
+        variant_types:
+          productData.variantTypes || productData.variant_types || mockFound?.variant_types,
+        property_details: productData.property_details || mockFound?.property_details,
+        job_details: productData.job_details || mockFound?.job_details,
+        seller_info: productData.seller_info || mockFound?.seller_info,
+        company_info: productData.company_info || mockFound?.company_info,
+      };
+    }
+  } catch (err) {
+    console.info(
+      `Backend product detail API /api/v1/products/${id} unreachable, using fallback product:`,
+      err?.message || err
+    );
+  }
+
+  // Fallback to mock product
+  return mockFound || MOCK_PRODUCT_LIST.data.items[0];
 };

@@ -23,6 +23,7 @@ Available Workflows:
   catalog           (Catalog Service + Postgres schema catalog_svc)
   user-auth         (User Service + Postgres schema user_svc + Redis)
   auction-bidding   (User Service + Auction Service + Postgres + Redis)
+  notification      (Notification Service + User Service + Postgres + Redis)
   full-system       (All 6 services + Postgres + Redis)
 ===================================================================
 EOF
@@ -49,6 +50,13 @@ services_for() {
         user-service \
         auction-service
       ;;
+    notification)
+      printf '%s\n' \
+        nexus-postgres \
+        nexus-redis \
+        user-service \
+        notification-service
+      ;;
     full-system)
       printf '%s\n' \
         nexus-postgres \
@@ -74,6 +82,7 @@ runner_for() {
     catalog)         echo "e2e-catalog" ;;
     user-auth)       echo "e2e-user-auth" ;;
     auction-bidding) echo "e2e-auction-bidding" ;;
+    notification)    echo "e2e-notification" ;;
     full-system)     echo "e2e-full-system" ;;
     *)
       echo "Error: Unknown workflow runner for '${1:-}'" >&2
@@ -104,6 +113,7 @@ case "${1:-}" in
       catalog \
       user-auth \
       auction-bidding \
+      notification \
       full-system
     ;;
 
