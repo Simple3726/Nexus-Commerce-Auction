@@ -54,8 +54,43 @@ function SocialLoginButtons({ onError = null }) {
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
       setAuthCookies(result, { remember: true })
 
-      // Điều hướng về marketplace
-      navigate('/marketplace')
+      const token = result.accessToken || result.access_token
+      let userRole = 'BUYER'
+      if (token) {
+        try {
+          const base64Url = token.split('.')[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(window.atob(base64))
+          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+        } catch {
+          // fallback
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
+
+      const urlParams = new URLSearchParams(window.location.search)
+      const redirectUrl = urlParams.get('redirect')
+
+      let targetPath = '/marketplace'
+      if (userRole === 'ADMIN') {
+        targetPath = '/admin/users'
+      } else if (userRole === 'SELLER') {
+        targetPath = '/seller/dashboard'
+      }
+
+      if (redirectUrl) {
+        const decoded = decodeURIComponent(redirectUrl)
+        if (
+          (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
+          (decoded.startsWith('/seller') && (userRole === 'SELLER' || userRole === 'ADMIN')) ||
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
+        ) {
+          targetPath = decoded
+        }
+      }
+
+      navigate(targetPath)
     } catch (err) {
       const msg = err.message || 'Google sign-in failed. Please try again.'
       setInternalError(msg)
@@ -89,9 +124,10 @@ function SocialLoginButtons({ onError = null }) {
             theme: 'outline',
             size: 'large',
             type: 'standard',
-            text: 'continue_with',
+            text: 'signin_with',
             shape: 'rectangular',
             logo_alignment: 'left',
+            locale: 'en',
             width: googleBtnContainerRef.current.offsetWidth || 380,
           })
           setIsGsiLoaded(true)
@@ -106,7 +142,7 @@ function SocialLoginButtons({ onError = null }) {
     if (!script) {
       script = document.createElement('script')
       script.id = scriptId
-      script.src = 'https://accounts.google.com/gsi/client'
+      script.src = 'https://accounts.google.com/gsi/client?hl=en'
       script.async = true
       script.defer = true
       script.onload = initializeGsi
@@ -148,7 +184,7 @@ function SocialLoginButtons({ onError = null }) {
           ) : (
             <GoogleIcon />
           )}
-          <span>{isLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+          <span>{isLoading ? 'Connecting to Google...' : 'Sign in with Google'}</span>
         </button>
       )}
 

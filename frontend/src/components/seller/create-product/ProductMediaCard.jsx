@@ -1,10 +1,49 @@
 import { useState, useRef } from 'react'
 import Icon from '../../common/Icon'
 
-function ProductMediaCard({ formData, onChange }) {
+function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
   const [isDragging, setIsDragging] = useState(false)
   const inputRef = useRef(null)
   const images = formData.images || []
+
+  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
+  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
+
+  const cardTitle = isRE
+    ? 'Property & Floorplan Media'
+    : isJB
+    ? 'Company & Workplace Media'
+    : 'Product Media'
+
+  const cardSubtitle = isRE
+    ? 'Upload high-res property photos, floor plans & title deed documents'
+    : isJB
+    ? 'Upload company logo, modern office spaces & team environment photos'
+    : 'Upload up to 8 images · Primary image shown as cover'
+
+  const uploadPrompt = isRE
+    ? 'Click to upload property photos '
+    : isJB
+    ? 'Click to upload company logo & workplace photos '
+    : 'Click to upload '
+
+  const uploadIcon = isRE
+    ? 'apartment'
+    : isJB
+    ? 'domain'
+    : 'cloud_upload'
+
+  const primaryBadgeLabel = isRE
+    ? 'Cover Photo'
+    : isJB
+    ? 'Logo / Cover'
+    : 'Primary'
+
+  const setPrimaryLabel = isRE
+    ? 'Set as Cover'
+    : isJB
+    ? 'Set as Logo'
+    : 'Set Primary'
 
   const handleFiles = (files) => {
     const newImages = Array.from(files)
@@ -59,9 +98,9 @@ function ProductMediaCard({ formData, onChange }) {
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-3 mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-[#222222]">Product Media</h2>
+          <h2 className="text-base font-semibold text-[#222222]">{cardTitle}</h2>
           <p className="text-[11px] text-[#434343] mt-0.5">
-            Upload up to 8 images · Primary image shown as cover
+            {cardSubtitle}
           </p>
         </div>
         <span
@@ -101,13 +140,13 @@ function ProductMediaCard({ formData, onChange }) {
           />
           <div className="flex flex-col items-center">
             <Icon
-              name="cloud_upload"
+              name={uploadIcon}
               className={`size-8 transition-colors ${
                 isDragging ? 'text-[#E46E2E]' : 'text-[#434343] group-hover:text-[#E46E2E]'
               }`}
             />
             <p className="text-xs font-semibold text-[#222222] mt-2">
-              Click to upload{' '}
+              {uploadPrompt}
               <span className="font-normal text-[#434343]">or drag and drop</span>
             </p>
             <p className="text-[10px] text-[#434343] mt-1">
@@ -128,7 +167,7 @@ function ProductMediaCard({ formData, onChange }) {
               <img
                 className="w-full h-full object-cover"
                 src={img.image_url}
-                alt={`Product image ${idx + 1}`}
+                alt={`Media item ${idx + 1}`}
                 onError={(e) => {
                   e.target.style.display = 'none'
                   e.target.nextSibling.style.display = 'flex'
@@ -146,7 +185,7 @@ function ProductMediaCard({ formData, onChange }) {
               <div className="absolute top-1 left-1 flex flex-col gap-0.5">
                 {img.is_primary && (
                   <span className="bg-[#E46E2E] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
-                    Primary
+                    {primaryBadgeLabel}
                   </span>
                 )}
                 <span className="bg-black/50 text-white text-[9px] font-mono px-1 py-0.5 rounded">
@@ -160,10 +199,10 @@ function ProductMediaCard({ formData, onChange }) {
                   <button
                     type="button"
                     onClick={() => setPrimary(idx)}
-                    className="px-1.5 py-0.5 bg-[#E46E2E]/90 rounded text-white text-[9px] font-bold hover:bg-[#E46E2E]"
-                    title="Set as primary"
+                    className="px-1.5 py-0.5 bg-[#E46E2E]/90 rounded text-white text-[9px] font-bold hover:bg-[#E46E2E] cursor-pointer"
+                    title={setPrimaryLabel}
                   >
-                    Set Primary
+                    {setPrimaryLabel}
                   </button>
                 )}
                 <div className="flex items-center gap-1">

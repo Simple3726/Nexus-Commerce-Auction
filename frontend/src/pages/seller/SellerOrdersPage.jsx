@@ -235,6 +235,8 @@ export function SellerOrdersPage() {
         onTabChange={(tabId) => {
           if (tabId === 'dashboard') navigate('/seller');
           if (tabId === 'products') navigate('/seller/products');
+          if (tabId === 'orders') navigate('/seller/orders');
+          if (tabId === 'auctions') navigate('/seller/auctions');
         }}
       />
 

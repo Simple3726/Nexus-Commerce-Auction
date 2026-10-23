@@ -204,10 +204,17 @@ services:
       NOTIFICATION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=notification_svc
       NOTIFICATION_DB_USER: notification_app
       NOTIFICATION_DB_PASSWORD: local_notification_pw
+      REDIS_HOST: nexus-redis
+      REDIS_PORT: 6379
+      JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
     ports:
       - "18085:8085"
     depends_on:
       nexus-postgres:
+        condition: service_healthy
+      nexus-redis:
+        condition: service_healthy
+      user-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
@@ -242,6 +249,14 @@ services:
     volumes:
       - ./integration-test:/tests:ro
     entrypoint: ["/bin/sh", "/tests/auction-bidding.sh"]
+
+  e2e-notification:
+    image: curlimages/curl:8.12.1
+    networks:
+      - nexus-net
+    volumes:
+      - ./integration-test:/tests:ro
+    entrypoint: ["/bin/sh", "/tests/notification.sh"]
 
   e2e-full-system:
     image: curlimages/curl:8.12.1

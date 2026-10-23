@@ -49,7 +49,7 @@ function VerifyEmailPage() {
         if (window.nexusNavigate) {
           window.nexusNavigate(nextUrl)
         } else {
-          window.location.href = nextUrl
+          window.location.assign(nextUrl)
         }
       }, 700)
     }, 400)

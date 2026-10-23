@@ -26,6 +26,8 @@ public enum CatalogErrorCode implements ErrorCode {
     CATEGORY_MAPPING_NOT_FOUND("CAT_CATEGORY_MAPPING_NOT_FOUND", HttpStatus.NOT_FOUND, "Store category mapping not found"),
     CATEGORY_MAPPING_REVIEW_CONFLICT("CAT_CATEGORY_MAPPING_REVIEW_CONFLICT", HttpStatus.CONFLICT,
             "Store category mapping has already been reviewed"),
+    CATEGORY_DELETE_CONFLICT("CAT_CATEGORY_DELETE_CONFLICT", HttpStatus.CONFLICT,
+            "Category cannot be deleted because it still has active references or associations"),
     UNAUTHENTICATED_CATEGORY_ACCESS("CAT_CATEGORY_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED,
             "A valid JWT is required to manage categories"),
     UNAUTHORIZED_CATEGORY_ACCESS("CAT_CATEGORY_UNAUTHORIZED", HttpStatus.FORBIDDEN,

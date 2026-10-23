@@ -5,6 +5,43 @@ import { request } from './client';
  * Fully integrated with backend user-service endpoints (/api/v1/users).
  */
 
+export const DEFAULT_USER_AVATAR =
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+
+/**
+ * Get current authenticated user from cookie/localStorage if available.
+ */
+export function getStoredAuthUser() {
+  if (typeof document === 'undefined') return null;
+
+  const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
+  const token = match ? decodeURIComponent(match[2]) : null;
+
+  if (token) {
+    try {
+      const savedUser =
+        typeof window !== 'undefined' && window.localStorage && localStorage.getItem('nexus_user')
+          ? JSON.parse(localStorage.getItem('nexus_user'))
+          : null;
+      const base64Url = token.split('.')[1];
+      const payload = base64Url
+        ? JSON.parse(window.atob(base64Url.replace(/-/g, '+').replace(/_/g, '/')))
+        : {};
+
+      return {
+        name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
+        email: savedUser?.email || payload.email,
+        role: (payload.role || 'BUYER').toUpperCase(),
+        storeName: savedUser?.storeName || 'Seller Partner',
+        avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Get current user profile and reputation summary.
  * Calls Backend: GET /api/v1/users/profile
@@ -13,6 +50,17 @@ export async function getUserProfile() {
   const data = await request('/users/profile', {
     method: 'GET',
   });
+
+  // Check if a custom avatar was saved locally
+  let savedLocalAvatar = null;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      if (saved.avatar) savedLocalAvatar = saved.avatar;
+    } catch {
+      // ignore
+    }
+  }
 
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const profile = {
@@ -26,7 +74,8 @@ export async function getUserProfile() {
     gender: data?.gender || '',
     avatar:
       data?.avatar ||
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+      savedLocalAvatar ||
+      DEFAULT_USER_AVATAR,
     residences: data?.address || data?.residences || 'Hanoi, Vietnam',
     joinedDate: data?.joined_date || data?.joinedDate || 'March 2024',
     isOnline: true,
@@ -98,6 +147,21 @@ export async function getUserProfile() {
     ],
   };
 
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const updatedUser = {
+        name: profile.fullName || saved.name,
+        email: profile.email || saved.email,
+        avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+      };
+      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+    } catch {
+      // ignore
+    }
+  }
+
   return {
     success: true,
     data: profile,
@@ -107,7 +171,7 @@ export async function getUserProfile() {
 /**
  * Update current user profile.
  * Corresponds to Backend: PUT /api/v1/users/profile
- * @param {Object} updateData - { fullName, alias, dob, gender, bio, phone, address }
+ * @param {Object} updateData - { fullName, alias, dob, gender, bio, phone, address, avatar }
  */
 export async function updateUserProfile(updateData) {
   const payload = {
@@ -116,7 +180,24 @@ export async function updateUserProfile(updateData) {
     address: updateData.address,
     dob: updateData.dob,
     email: updateData.email,
+    ...(updateData.avatar ? { avatar: updateData.avatar } : {}),
   };
+
+  // Sync with localStorage & custom event immediately
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const updatedUser = {
+        ...saved,
+        name: payload.full_name || saved.name,
+        avatar: updateData.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+      };
+      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+    } catch {
+      // ignore
+    }
+  }
 
   const response = await request('/users/profile', {
     method: 'PUT',
@@ -200,3 +281,95 @@ export async function setDefaultAddress(addressId) {
     method: 'PUT',
   });
 }
+
+// =========================================================================
+// ADMIN USER MANAGEMENT APIS (SRS 3.1.1.1, UC-US-03..06)
+// =========================================================================
+
+/**
+ * Create a new user account (Admin only).
+ * Corresponds to Backend: POST /api/v1/admin/users (Requires role ADMIN)
+ * HTTP Status: 201 CREATED
+ *
+ * @param {Object} userData
+ * @param {string} userData.fullName / full_name - Required, max 120 chars
+ * @param {string} userData.email - Required, valid email
+ * @param {string} [userData.phone] - Optional, Vietnamese phone format. Converted to null if empty.
+ * @param {string} userData.password - Required, 8-100 characters
+ * @param {string} [userData.role] - Optional (BUYER, SELLER, ADMIN). Defaults to BUYER.
+ * @param {string} [userData.status] - Optional (ACTIVE, INACTIVE, SUSPENDED). Defaults to ACTIVE.
+ * @param {string} [userData.gender] - Optional (MALE, FEMALE, OTHER)
+ * @param {string} [userData.address] - Optional street address
+ * @param {string} [userData.dob] - Optional date of birth (YYYY-MM-DD)
+ * @param {string} [userData.identificationNumber / identification_number] - Optional CCCD/Passport
+ */
+export async function createAdminUser(userData) {
+  const payload = {
+    full_name: userData.fullName || userData.full_name || userData.name,
+    email: userData.email?.trim(),
+    phone: userData.phone && userData.phone.trim() ? userData.phone.trim() : null,
+    password: userData.password,
+    role: (userData.role || 'BUYER').toUpperCase(),
+    status: (userData.status || 'ACTIVE').toUpperCase(),
+    gender: userData.gender ? userData.gender.toUpperCase() : null,
+    address: userData.address?.trim() || null,
+    dob: userData.dob || null,
+    identification_number:
+      userData.identificationNumber || userData.identification_number || null,
+  };
+
+  return request('/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Fetch paginated list of users for Admin.
+ * GET /api/v1/admin/users
+ */
+export async function getAdminUsers({ page = 1, limit = 20, keyword = '' } = {}) {
+  const query = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (keyword?.trim()) {
+    query.set('keyword', keyword.trim());
+  }
+
+  return request(`/admin/users?${query.toString()}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * Get detailed profile of a user by ID (Admin).
+ * GET /api/v1/admin/users/:id
+ */
+export async function getAdminUserDetail(userId) {
+  return request(`/admin/users/${userId}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * Update user role and status (Admin).
+ * PUT /api/v1/admin/users/:id
+ */
+export async function updateAdminUser(userId, { role, status }) {
+  return request(`/admin/users/${userId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ role, status }),
+  });
+}
+
+/**
+ * Soft delete a user account (Admin).
+ * DELETE /api/v1/admin/users/:id
+ */
+export async function deleteAdminUser(userId) {
+  return request(`/admin/users/${userId}`, {
+    method: 'DELETE',
+  });
+}
+

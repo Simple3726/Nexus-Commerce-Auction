@@ -122,7 +122,7 @@ export async function request(endpoint, options = {}) {
           if (window.nexusNavigate) {
             window.nexusNavigate('/login')
           } else {
-            window.location.href = '/login'
+            window.location.assign('/login')
           }
         }
 

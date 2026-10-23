@@ -6,6 +6,7 @@ import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.event.UserPasswordChanged;
+import com.nexus.user.domain.event.UserRegistered;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -49,11 +50,12 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdNotDeleted(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        if (request.email() != null && !request.email().equalsIgnoreCase(user.getEmail())) {
-            if (userRepository.existsByEmail(request.email())) {
+        if (request.email() != null && !request.email().isBlank() && !request.email().trim().equalsIgnoreCase(user.getEmail())) {
+            String cleanEmail = request.email().trim().toLowerCase();
+            if (userRepository.existsByEmail(cleanEmail)) {
                 throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
             }
-            user.setEmail(request.email());
+            user.setEmail(cleanEmail);
         }
 
         if (request.fullName() != null && !request.fullName().isBlank()) {
@@ -131,6 +133,72 @@ public class UserServiceImpl implements UserService {
         eventPublisher.publish("USER", user.getId().toString(), "user.password-changed.v1", event);
 
         log.info("Password changed successfully for user: {}", userId);
+    }
+
+    @Override
+    @Transactional
+    public IdResponse createUser(UUID adminId, AdminCreateUserRequest request) {
+        String cleanEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(cleanEmail)) {
+            throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
+        }
+
+        String cleanPhone = (request.phone() != null && !request.phone().isBlank())
+                ? request.phone().trim()
+                : null;
+        if (cleanPhone != null && userRepository.existsByPhone(cleanPhone)) {
+            throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+        }
+
+        String role = "BUYER";
+        if (request.role() != null && !request.role().isBlank()) {
+            String upperRole = request.role().trim().toUpperCase();
+            if (!"BUYER".equals(upperRole) && !"SELLER".equals(upperRole) && !"ADMIN".equals(upperRole)) {
+                throw new BusinessException(UserErrorCode.USR_ROLE_NOT_FOUND,
+                        "Invalid role: " + request.role() + ". Allowed roles: BUYER, SELLER, ADMIN");
+            }
+            role = upperRole;
+        }
+
+        String status = (request.status() != null && !request.status().isBlank())
+                ? request.status().trim().toUpperCase()
+                : "ACTIVE";
+        boolean active = "ACTIVE".equalsIgnoreCase(status);
+
+        User user = User.builder()
+                .fullName(request.fullName().trim())
+                .email(cleanEmail)
+                .phone(cleanPhone)
+                .passwordHash(passwordEncoder.encode(request.password()))
+                .role(role)
+                .status(status)
+                .active(active)
+                .reputationScore(100)
+                .auctionsWon(0)
+                .totalTx(0)
+                .gender(request.gender())
+                .address(request.address())
+                .dob(request.dob())
+                .identificationNumber(request.identificationNumber())
+                .build();
+
+        User saved = userRepository.save(user);
+
+        // Phát tán Outbox domain event UserRegistered (đồng bộ user_contact và welcome email)
+        var event = new UserRegistered(
+                UUID.randomUUID().toString(),
+                "user.registered.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                saved.getId(),
+                saved.getEmail(),
+                saved.getRole()
+        );
+        eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
+
+        log.info("Admin {} created user {} with role {} and status {}", adminId, saved.getId(), saved.getRole(), saved.getStatus());
+
+        return new IdResponse(saved.getId());
     }
 
     @Override

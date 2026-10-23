@@ -24,6 +24,21 @@ export const UserProfilePage = () => {
         const res = await getUserProfile();
         if (res.success && res.data) {
           setProfile(res.data);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+              const updated = {
+                ...saved,
+                name: res.data.fullName || saved.name,
+                avatar: res.data.avatar || saved.avatar,
+                email: res.data.email || saved.email,
+              };
+              window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+              window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+            } catch {
+              // ignore
+            }
+          }
         }
       } catch (err) {
         console.error('Failed to load user profile:', err);
@@ -38,6 +53,21 @@ export const UserProfilePage = () => {
     if (!profile) return;
     setProfile((prev) => ({ ...prev, avatar: newAvatarUrl }));
     updateUserProfile({ avatar: newAvatarUrl });
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+        const updated = {
+          ...saved,
+          name: profile.fullName || saved.name,
+          avatar: newAvatarUrl,
+          email: profile.email || saved.email,
+        };
+        window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const handleSavePersonalInfo = async (formData) => {

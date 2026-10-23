@@ -18,10 +18,10 @@ public class Auction {
     private UUID highestBidderId;
     private final Instant startTime;
     private Instant endTime;
-    private long version;
+    private int version;
 
     public Auction(UUID id, UUID sellerId, AuctionStatus status, BigDecimal startingPrice, BigDecimal bidIncrement,
-                   BigDecimal currentPrice, UUID highestBidderId, Instant startTime, Instant endTime, long version) {
+                   BigDecimal currentPrice, UUID highestBidderId, Instant startTime, Instant endTime, int version) {
         this.id = id; this.sellerId = sellerId; this.status = status;
         this.startingPrice = startingPrice; this.bidIncrement = bidIncrement;
         this.currentPrice = currentPrice; this.highestBidderId = highestBidderId;
@@ -58,5 +58,5 @@ public class Auction {
     public UUID getHighestBidderId() { return highestBidderId; }
     public Instant getStartTime() { return startTime; }
     public Instant getEndTime() { return endTime; }
-    public long getVersion() { return version; }
+    public int getVersion() { return version; }
 }
