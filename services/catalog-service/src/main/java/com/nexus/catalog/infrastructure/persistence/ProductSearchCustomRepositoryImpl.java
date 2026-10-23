@@ -6,10 +6,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import org.hibernate.type.StandardBasicTypes;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -142,20 +141,6 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             int maxDepth,
             Pageable pageable
     ) {
-        Map<String, Object> parameters = searchParameters(query, maxDepth);
-
-        String countSql = PUBLIC_SEARCH_CTE
-                + "SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p "
-                + PUBLIC_PRODUCT_FILTER;
-        Query countQuery = entityManager.createNativeQuery(countSql);
-        Map<String, Object> countParameters = new HashMap<>(parameters);
-        countParameters.remove("sort");
-        bind(countQuery, countParameters);
-        long total = ((Number) countQuery.getSingleResult()).longValue();
-        if (total == 0) {
-            return new PageImpl<>(List.of(), pageable, 0);
-        }
-
         String dataSql = PUBLIC_SEARCH_CTE
                 + "SELECT p.* FROM catalog_svc.products p "
                 + PUBLIC_PRODUCT_FILTER
@@ -179,11 +164,23 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                     p.id ASC
                   """;
         Query dataQuery = entityManager.createNativeQuery(dataSql, ProductJpaEntity.class);
-        bind(dataQuery, parameters);
+        bindSearchParameters(dataQuery, query, maxDepth, true);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
-        return new PageImpl<>(dataQuery.getResultList(), pageable, total);
+        List<ProductJpaEntity> results = dataQuery.getResultList();
+        if (pageable.getOffset() == 0 && results.size() < pageable.getPageSize()) {
+            return new PageImpl<>(results, pageable, results.size());
+        }
+
+        String countSql = PUBLIC_SEARCH_CTE
+                + "SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p "
+                + PUBLIC_PRODUCT_FILTER;
+        Query countQuery = entityManager.createNativeQuery(countSql);
+        bindSearchParameters(countQuery, query, maxDepth, false);
+        long total = ((Number) countQuery.getSingleResult()).longValue();
+
+        return new PageImpl<>(results, pageable, total);
     }
 
     @Override
@@ -222,21 +219,27 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                 .toList();
     }
 
-    private Map<String, Object> searchParameters(SearchProductQuery query, int maxDepth) {
-        Map<String, Object> parameters = new HashMap<>();
-        parameters.put("maxDepth", maxDepth);
-        parameters.put("categoryId", query.categoryId());
-        parameters.put("q", query.q());
-        parameters.put("minPrice", query.minPrice());
-        parameters.put("maxPrice", query.maxPrice());
-        parameters.put("condition", query.condition() == null ? null : query.condition().name());
-        parameters.put("isAuction", query.isAuction());
-        parameters.put("sort", query.sort());
-        parameters.put("currency", ProductCurrencyPolicy.VND);
-        return parameters;
-    }
-
-    private void bind(Query query, Map<String, Object> parameters) {
-        parameters.forEach(query::setParameter);
+    private void bindSearchParameters(
+            Query query,
+            SearchProductQuery searchQuery,
+            int maxDepth,
+            boolean includeSort
+    ) {
+        org.hibernate.query.Query<?> hibernateQuery = query.unwrap(org.hibernate.query.Query.class);
+        hibernateQuery.setParameter("maxDepth", maxDepth, StandardBasicTypes.INTEGER);
+        hibernateQuery.setParameter("categoryId", searchQuery.categoryId(), StandardBasicTypes.UUID);
+        hibernateQuery.setParameter("q", searchQuery.q(), StandardBasicTypes.STRING);
+        hibernateQuery.setParameter("minPrice", searchQuery.minPrice(), StandardBasicTypes.BIG_DECIMAL);
+        hibernateQuery.setParameter("maxPrice", searchQuery.maxPrice(), StandardBasicTypes.BIG_DECIMAL);
+        hibernateQuery.setParameter(
+                "condition",
+                searchQuery.condition() == null ? null : searchQuery.condition().name(),
+                StandardBasicTypes.STRING
+        );
+        hibernateQuery.setParameter("isAuction", searchQuery.isAuction(), StandardBasicTypes.BOOLEAN);
+        hibernateQuery.setParameter("currency", ProductCurrencyPolicy.VND, StandardBasicTypes.STRING);
+        if (includeSort) {
+            hibernateQuery.setParameter("sort", searchQuery.sort(), StandardBasicTypes.STRING);
+        }
     }
 }
