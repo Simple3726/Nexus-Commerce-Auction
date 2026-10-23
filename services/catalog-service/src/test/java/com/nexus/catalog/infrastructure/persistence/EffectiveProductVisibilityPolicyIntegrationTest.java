@@ -42,6 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @DataJpaTest
 @Import({
         CategoryManagementServiceImpl.class,
+        PostgresCategoryHierarchyLockManager.class,
         ProductModerationServiceImpl.class,
         com.nexus.catalog.application.policy.EffectiveProductVisibilityPolicyImpl.class
 })
@@ -84,6 +85,9 @@ class EffectiveProductVisibilityPolicyIntegrationTest {
 
     @MockBean
     private SellerVerificationService sellerVerificationService;
+
+    @MockBean
+    private com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
 
     @BeforeEach
     void resetCatalogData() {

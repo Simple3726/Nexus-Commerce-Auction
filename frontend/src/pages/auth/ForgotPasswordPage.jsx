@@ -28,7 +28,7 @@ function ForgotPasswordPage() {
         if (window.nexusNavigate) {
           window.nexusNavigate(targetUrl)
         } else {
-          window.location.href = targetUrl
+          window.location.assign(targetUrl)
         }
       }, 500)
     } catch (err) {

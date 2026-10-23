@@ -23,14 +23,53 @@ function LoginPage() {
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })
 
-      // Smooth direct navigation to marketplace without the green alert box
+      // Extract user role from token payload
+      const token = result.accessToken || result.access_token
+      let userRole = 'BUYER'
+      if (token) {
+        try {
+          const base64Url = token.split('.')[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(window.atob(base64))
+          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+        } catch {
+          // fallback
+        }
+      }
+
+      // Notify global auth listeners
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
+
+      // Check query param for redirect
+      const urlParams = new URLSearchParams(window.location.search)
+      const redirectUrl = urlParams.get('redirect')
+
+      let targetPath = '/marketplace'
+      if (userRole === 'ADMIN') {
+        targetPath = '/admin/users'
+      } else if (userRole === 'SELLER') {
+        targetPath = '/seller/dashboard'
+      }
+
+      if (redirectUrl) {
+        const decoded = decodeURIComponent(redirectUrl)
+        // Ensure redirect is safe and matches role permissions
+        if (
+          (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
+          (decoded.startsWith('/seller') && userRole === 'SELLER') ||
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
+        ) {
+          targetPath = decoded
+        }
+      }
+
       setTimeout(() => {
         if (window.nexusNavigate) {
-          window.nexusNavigate('/marketplace')
+          window.nexusNavigate(targetPath)
         } else {
-          window.location.href = '/marketplace'
+          window.location.assign(targetPath)
         }
-      }, 350)
+      }, 250)
     } catch (err) {
       if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
         setErrorMessage('Invalid email/phone or password. Please try again.')

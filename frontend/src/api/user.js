@@ -31,7 +31,7 @@ export function getStoredAuthUser() {
       return {
         name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
         email: savedUser?.email || payload.email,
-        role: payload.role || 'SELLER',
+        role: (payload.role || 'BUYER').toUpperCase(),
         storeName: savedUser?.storeName || 'Seller Partner',
         avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
       };
@@ -281,3 +281,95 @@ export async function setDefaultAddress(addressId) {
     method: 'PUT',
   });
 }
+
+// =========================================================================
+// ADMIN USER MANAGEMENT APIS (SRS 3.1.1.1, UC-US-03..06)
+// =========================================================================
+
+/**
+ * Create a new user account (Admin only).
+ * Corresponds to Backend: POST /api/v1/admin/users (Requires role ADMIN)
+ * HTTP Status: 201 CREATED
+ *
+ * @param {Object} userData
+ * @param {string} userData.fullName / full_name - Required, max 120 chars
+ * @param {string} userData.email - Required, valid email
+ * @param {string} [userData.phone] - Optional, Vietnamese phone format. Converted to null if empty.
+ * @param {string} userData.password - Required, 8-100 characters
+ * @param {string} [userData.role] - Optional (BUYER, SELLER, ADMIN). Defaults to BUYER.
+ * @param {string} [userData.status] - Optional (ACTIVE, INACTIVE, SUSPENDED). Defaults to ACTIVE.
+ * @param {string} [userData.gender] - Optional (MALE, FEMALE, OTHER)
+ * @param {string} [userData.address] - Optional street address
+ * @param {string} [userData.dob] - Optional date of birth (YYYY-MM-DD)
+ * @param {string} [userData.identificationNumber / identification_number] - Optional CCCD/Passport
+ */
+export async function createAdminUser(userData) {
+  const payload = {
+    full_name: userData.fullName || userData.full_name || userData.name,
+    email: userData.email?.trim(),
+    phone: userData.phone && userData.phone.trim() ? userData.phone.trim() : null,
+    password: userData.password,
+    role: (userData.role || 'BUYER').toUpperCase(),
+    status: (userData.status || 'ACTIVE').toUpperCase(),
+    gender: userData.gender ? userData.gender.toUpperCase() : null,
+    address: userData.address?.trim() || null,
+    dob: userData.dob || null,
+    identification_number:
+      userData.identificationNumber || userData.identification_number || null,
+  };
+
+  return request('/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Fetch paginated list of users for Admin.
+ * GET /api/v1/admin/users
+ */
+export async function getAdminUsers({ page = 1, limit = 20, keyword = '' } = {}) {
+  const query = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (keyword?.trim()) {
+    query.set('keyword', keyword.trim());
+  }
+
+  return request(`/admin/users?${query.toString()}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * Get detailed profile of a user by ID (Admin).
+ * GET /api/v1/admin/users/:id
+ */
+export async function getAdminUserDetail(userId) {
+  return request(`/admin/users/${userId}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * Update user role and status (Admin).
+ * PUT /api/v1/admin/users/:id
+ */
+export async function updateAdminUser(userId, { role, status }) {
+  return request(`/admin/users/${userId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ role, status }),
+  });
+}
+
+/**
+ * Soft delete a user account (Admin).
+ * DELETE /api/v1/admin/users/:id
+ */
+export async function deleteAdminUser(userId) {
+  return request(`/admin/users/${userId}`, {
+    method: 'DELETE',
+  });
+}
+
