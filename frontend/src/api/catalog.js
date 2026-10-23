@@ -8,15 +8,15 @@ export const MOCK_PRODUCT_LIST = {
       {
         id: "11111111-1111-4111-8111-111111111111",
         name: "Studio Reference Planar Headphones",
-        description: "Tai nghe planar magnetic cho studio chuyên nghiệp với màng loa từ phẳng cực nhạy.",
-        long_description: "Tai nghe planar magnetic cao cấp thiết kế cho kiểm âm phòng thu và audiophile. Âm trường rộng mở, độ méo tiếng siêu thấp và dải tần đáp ứng phẳng hoàn hảo.",
+        description: "Professional planar magnetic studio headphones with ultra-low distortion drivers.",
+        long_description: "Premium open-back planar magnetic headphones engineered for studio mastering and audiophile listening. Features ultra-thin planar drivers with neodymium magnet arrays.",
         display_price: 8500000,
         currency: "VND",
         condition: "NEW",
         status: "ACTIVE",
         is_auction_enabled: false,
         thumbnail: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
-        category: { id: "22222222-2222-4222-8222-222222222222", name: "Tai nghe Từ phẳng" },
+        category: { id: "22222222-2222-4222-8222-222222222222", name: "Planar Magnetic Headphones" },
         seller_id: "33333333-3333-4333-8333-333333333333",
         variant_count: 2,
         default_variant_id: "aaaaaaaa-1111-4111-8111-111111111111",
@@ -29,15 +29,15 @@ export const MOCK_PRODUCT_LIST = {
       {
         id: "11111111-1111-4111-8111-222222222222",
         name: "Wireless Noise Cancelling Earbuds",
-        description: "Tai nghe không dây chống ồn chủ động cao cấp.",
-        long_description: "Tai nghe nhét tai True Wireless tích hợp chống ồn chủ động ANC thế hệ mới, hỗ trợ codec LDAC độ phân giải cao và thời lượng pin 36 tiếng.",
+        description: "Premium active noise cancelling true wireless earbuds with LDAC high-res audio.",
+        long_description: "True wireless earbuds featuring hybrid active noise cancellation, ambient sound pass-through, and audiophile-grade dynamic drivers.",
         display_price: 3200000,
         currency: "VND",
         condition: "NEW",
         status: "ACTIVE",
         is_auction_enabled: false,
         thumbnail: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
-        category: { id: "22222222-2222-4222-8222-222222222222", name: "Tai nghe Từ phẳng" },
+        category: { id: "22222222-2222-4222-8222-222222222222", name: "Planar Magnetic Headphones" },
         seller_id: "33333333-3333-4333-8333-333333333333",
         variant_count: 1,
         default_variant_id: "bbbbbbbb-1111-4111-8111-111111111111",
@@ -1572,7 +1572,7 @@ export const searchMockProducts = (params = {}) => {
         isHeadphoneQuery &&
         (name.includes('headphone') ||
           desc.includes('headphone') ||
-          desc.includes('tai nghe') ||
+          name.includes('earbud') ||
           cat.includes('audio') ||
           compactSku.includes('planar'))
       ) {

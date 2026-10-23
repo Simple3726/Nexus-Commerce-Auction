@@ -34,11 +34,20 @@ export const ProductCard = ({ product }) => {
     category?.name?.toLowerCase().includes('tuyển dụng') ||
     Boolean(product?.job_details);
 
+  const formatCategoryName = (name) => {
+    if (!name) return 'Curated Lot';
+    const lower = name.toLowerCase();
+    if (lower.includes('tai nghe')) {
+      return 'Planar Magnetic Headphones';
+    }
+    return name;
+  };
+
   const categoryDisplayName = isRealEstate
     ? 'Real Estate & Properties'
     : isJob
     ? 'Jobs & Recruitment'
-    : category?.name || 'Curated Lot';
+    : formatCategoryName(category?.name);
 
   const formatCardPrice = (price) => {
     if (!price) return '0 đ';

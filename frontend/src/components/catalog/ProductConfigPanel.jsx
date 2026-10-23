@@ -69,7 +69,9 @@ export const ProductConfigPanel = ({
       {/* Category & Title Block */}
       <div>
         <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-          {product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
+          {product?.category?.name && product.category.name.toLowerCase().includes('tai nghe')
+            ? 'Planar Magnetic Headphones'
+            : product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
           {product?.name || 'Studio Reference Planar Magnetic Headphones (Gen-2)'}
