@@ -2,7 +2,7 @@ import { request } from '../client'
 
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   {
-    id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    id: '22222222-2222-4222-8222-222222222222',
     name: 'Electronics > Audio > Headphones',
     level: 3,
     suggestedTypes: [
@@ -90,7 +90,7 @@ export const DEFAULT_STORE_CATEGORIES = [
     id: 'sc-001',
     name: 'Studio Reference Headphones',
     slug: 'studio-reference-headphones',
-    globalCategoryId: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    globalCategoryId: '22222222-2222-4222-8222-222222222222',
     globalCategoryName: 'Electronics > Audio > Headphones',
     status: 'APPROVED',
     productCount: 14,
@@ -193,7 +193,7 @@ export async function saveSellerCategory(categoryInput) {
     id: generatedId,
     name: categoryInput.name.trim(),
     slug: generatedSlug,
-    globalCategoryId: categoryInput.globalCategoryId || 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    globalCategoryId: categoryInput.globalCategoryId || '22222222-2222-4222-8222-222222222222',
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Unclassified'),
     status: categoryInput.status || 'APPROVED',
     productCount: 0,

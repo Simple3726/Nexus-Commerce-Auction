@@ -1,14 +1,101 @@
 import { request } from '../client'
 import { INITIAL_SELLER_PRODUCTS } from './products.mock'
+import { getAuthUser } from '../../utils/auth'
 
 const STORAGE_KEY = 'nexus_seller_products'
-const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
-const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
+export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function isUuid(val) {
+export function isUuid(val) {
   return typeof val === 'string' && UUID_REGEX.test(val)
+}
+
+const FAKE_MOCK_CATEGORY_IDS = new Set([
+  'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
+  'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
+  'cat_real_estate',
+  'cat_jobs',
+  'cat_fashion_watches',
+])
+
+/**
+ * Resolves a valid category UUID existing in the database.
+ * Replaces any mock or invalid category UUIDs with DEFAULT_CATEGORY_UUID.
+ */
+export function resolveCategoryId(rawCategoryId) {
+  if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
+    return rawCategoryId
+  }
+  return DEFAULT_CATEGORY_UUID
+}
+
+/**
+ * Resolves current seller ID from authenticated user session or JWT token.
+ * Aligns with backend ProductController.resolveTargetSeller() which verifies:
+ * actorId.equals(requestedSellerId) for SELLER role.
+ */
+export function getActiveSellerId(overrideSellerId) {
+  // 1. Try getAuthUser() from auth utility
+  try {
+    const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+    if (authUser?.id && isUuid(authUser.id)) {
+      return authUser.id
+    }
+  } catch {
+    // continue
+  }
+
+  // 2. Decode sub claim directly from access_token cookie
+  if (typeof document !== 'undefined') {
+    try {
+      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
+      const token = match ? decodeURIComponent(match[2]) : null
+      if (token) {
+        const parts = token.split('.')
+        if (parts.length >= 2) {
+          const base64Url = parts[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(
+            decodeURIComponent(
+              window
+                .atob(base64)
+                .split('')
+                .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                .join('')
+            )
+          )
+          if (payload?.sub && isUuid(payload.sub)) {
+            return payload.sub
+          }
+        }
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  // 3. Try nexus_user in localStorage
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const savedUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      if (savedUser?.id && isUuid(savedUser.id)) {
+        return savedUser.id
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  // 4. Explicit override UUID if passed
+  if (isUuid(overrideSellerId)) {
+    return overrideSellerId
+  }
+
+  // 5. Default dev fallback
+  return DEFAULT_SELLER_UUID
 }
 
 /**
@@ -90,17 +177,41 @@ export async function getSellerProducts(params = {}) {
  * Calls Backend: POST /api/v1/products
  * If status is ACTIVE, transitions from DRAFT to ACTIVE via PATCH /api/v1/products/{id}.
  */
+/**
+ * Check if the backend error is due to catalog-service being offline/unreachable
+ * (e.g. Vite proxy returning 502 Bad Gateway, 503, 504, 500 ECONNREFUSED, or network error 0).
+ */
+export function isBackendOffline(err) {
+  if (!err) return true
+  // Network connection failed
+  if (err.status === 0 || err.code === 'NETWORK_ERROR') return true
+  // Vite proxy / Gateway errors when port 8082 is not running
+  if (err.status === 502 || err.status === 503 || err.status === 504) return true
+  // Proxy ECONNREFUSED returns 500 or standard error message
+  if (err.status === 500) {
+    const msg = (err.message || '').toLowerCase()
+    if (
+      msg.includes('econnrefused') ||
+      msg.includes('gateway') ||
+      msg.includes('an error occurred') ||
+      msg.includes('failed to fetch')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function createSellerProduct(product) {
   let backendResponse = null
   const price = parseFloat(product.displayPrice || product.display_price) || 0
 
+  const sellerId = getActiveSellerId(product.sellerId)
+  const categoryId = resolveCategoryId(product.categoryId || product.category_id)
+
   const payload = {
-    categoryId: isUuid(product.categoryId)
-      ? product.categoryId
-      : isUuid(product.category_id)
-      ? product.category_id
-      : DEFAULT_CATEGORY_UUID,
-    sellerId: isUuid(product.sellerId) ? product.sellerId : DEFAULT_SELLER_UUID,
+    categoryId,
+    sellerId,
     name: (product.name || '').trim(),
     description: product.description || '',
     condition: product.condition || 'NEW',
@@ -128,7 +239,13 @@ export async function createSellerProduct(product) {
       }
     }
   } catch (apiErr) {
-    console.info('Backend create product API offline, saving locally:', apiErr?.message || apiErr)
+    console.warn('Backend create product API error:', apiErr?.message || apiErr)
+    // If backend is actively running and returned a real business error (400, 401, 403, 404), throw so caller knows
+    if (apiErr?.status && !isBackendOffline(apiErr)) {
+      throw apiErr
+    }
+    // For 502 Bad Gateway / offline dev server / proxy error, save seamlessly to local store
+    console.info('Catalog backend unreachable on port 8082, saving locally:', apiErr?.message || apiErr)
   }
 
   const current = getStoredSellerProducts()
@@ -136,6 +253,8 @@ export async function createSellerProduct(product) {
     ...product,
     id: backendResponse?.id || product.id || `prod-${Date.now()}`,
     status: backendResponse?.status || product.status || 'DRAFT',
+    sellerId,
+    categoryId,
     createdAt: product.createdAt || new Date().toISOString(),
   }
 

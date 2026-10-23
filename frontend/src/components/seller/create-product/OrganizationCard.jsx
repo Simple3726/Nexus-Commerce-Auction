@@ -2,11 +2,12 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
 import { getStoredSellerCategories } from '../../../api/seller/categories'
+import { getCategories } from '../../../api/catalog'
 
 // Base default Category options
 const BASE_CATEGORY_OPTIONS = [
   {
-    id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    id: '22222222-2222-4222-8222-222222222222',
     label: 'Electronics > Audio > Headphones',
     icon: 'headphones',
     suggestedTypes: [
@@ -134,9 +135,25 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
   const [storeCategories, setStoreCategories] = useState(() => getStoredSellerCategories())
+  const [backendCategories, setBackendCategories] = useState([])
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
+
+  // Fetch live categories from Backend catalog-service (including newly created Admin Global categories)
+  useEffect(() => {
+    let isCancelled = false
+    getCategories()
+      .then((res) => {
+        if (!isCancelled && res?.data && Array.isArray(res.data) && res.data.length > 0) {
+          setBackendCategories(res.data)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   // Listen for categories updates across tabs or components
   useEffect(() => {
@@ -153,9 +170,22 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     }
   }, [])
 
-  // Combine base options with seller store categories
+  // Combine base options with live backend categories and seller store categories
   const categoryOptions = useMemo(() => {
     const combined = [...BASE_CATEGORY_OPTIONS]
+
+    // Include real categories from backend database (e.g. created by Admin)
+    backendCategories.forEach((bc) => {
+      if (!combined.some((item) => item.id === bc.id)) {
+        combined.unshift({
+          id: bc.id,
+          label: bc.name,
+          icon: 'category',
+          suggestedTypes: ['Standard Edition', 'Pro Edition', 'Wireless', 'Noise-Cancelling'],
+        })
+      }
+    })
+
     storeCategories.forEach((sc) => {
       if (!combined.some((item) => item.id === sc.id)) {
         combined.push({
@@ -176,7 +206,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       })
     }
     return combined
-  }, [storeCategories, formData.category_id, formData.category_name])
+  }, [backendCategories, storeCategories, formData.category_id, formData.category_name])
 
   // Close dropdowns on outside click
   useEffect(() => {
