@@ -60,6 +60,8 @@ function SellerDashboardPage() {
             navigate('/seller')
           } else if (tabId === 'products') {
             navigate('/seller/products')
+          } else if (tabId === 'categories') {
+            navigate('/seller/categories')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
           } else if (tabId === 'auctions') {

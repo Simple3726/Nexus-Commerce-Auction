@@ -10,31 +10,31 @@ function getStatusBadge(status) {
       return {
         bg: 'bg-amber-50 text-amber-900 border-amber-200',
         dot: 'bg-amber-500',
-        label: 'Chờ xác nhận',
+        label: 'Pending Action',
       };
     case 'READY_TO_SHIP':
       return {
         bg: 'bg-blue-50 text-blue-800 border-blue-200',
         dot: 'bg-blue-600',
-        label: 'Chờ lấy hàng',
+        label: 'Awaiting Pickup',
       };
     case 'IN_TRANSIT':
       return {
         bg: 'bg-neutral-100 text-neutral-800 border-neutral-300',
         dot: 'bg-neutral-500',
-        label: 'Đang vận chuyển',
+        label: 'In Transit',
       };
     case 'DELIVERED':
       return {
         bg: 'bg-emerald-50 text-emerald-800 border-emerald-200',
         dot: 'bg-emerald-600',
-        label: 'Giao thành công',
+        label: 'Delivered',
       };
     case 'CANCELLED_RETURN':
       return {
         bg: 'bg-rose-50 text-rose-800 border-rose-200',
         dot: 'bg-rose-500',
-        label: 'Đã hủy',
+        label: 'Cancelled',
       };
     default:
       return {
@@ -71,7 +71,7 @@ export function OrdersTable({
               {selectedOrderIds.length}
             </span>
             <span className="text-xs font-medium">
-              đơn hàng được chọn
+              orders selected
             </span>
           </div>
 
@@ -81,21 +81,21 @@ export function OrdersTable({
               onClick={onBatchConfirm}
               className="px-3 py-1 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition-colors cursor-pointer"
             >
-              Xác nhận loạt
+              Batch Confirm
             </button>
             <button
               type="button"
               onClick={onBatchPrint}
               className="px-3 py-1 text-xs font-medium bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-md transition-colors cursor-pointer"
             >
-              In vận đơn ({selectedOrderIds.length})
+              Print Labels ({selectedOrderIds.length})
             </button>
             <button
               type="button"
               onClick={() => onSelectAll(false)}
               className="px-2 py-1 text-xs text-[#999999] hover:text-white transition-colors cursor-pointer"
             >
-              Bỏ chọn
+              Deselect
             </button>
           </div>
         </div>
@@ -117,12 +117,12 @@ export function OrdersTable({
                   className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-3.5"
                 />
               </th>
-              <th className="py-3 px-4 min-w-[140px]">Mã đơn</th>
-              <th className="py-3 px-4 min-w-[190px]">Người nhận</th>
-              <th className="py-3 px-4 min-w-[270px]">Sản phẩm</th>
-              <th className="py-3 px-4 min-w-[140px]">Tổng tiền</th>
-              <th className="py-3 px-4 min-w-[160px]">Trạng thái</th>
-              <th className="py-3 px-4 min-w-[130px] text-right">Thao tác</th>
+              <th className="py-3 px-4 min-w-[140px]">Order ID</th>
+              <th className="py-3 px-4 min-w-[190px]">Customer</th>
+              <th className="py-3 px-4 min-w-[270px]">Items</th>
+              <th className="py-3 px-4 min-w-[140px]">Total Amount</th>
+              <th className="py-3 px-4 min-w-[160px]">Status</th>
+              <th className="py-3 px-4 min-w-[130px] text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EBE8DF] text-xs">
@@ -132,10 +132,10 @@ export function OrdersTable({
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Icon name="search_off" className="size-6 text-[#999999]" />
                     <span className="font-medium text-sm text-[#333333]">
-                      Không có đơn hàng nào
+                      No orders found
                     </span>
                     <span className="text-xs text-[#888888]">
-                      Thử đổi từ khóa hoặc bộ lọc trạng thái khác.
+                      Try adjusting your search terms or filters.
                     </span>
                   </div>
                 </td>
@@ -242,7 +242,7 @@ export function OrdersTable({
                           {formatVND(order.financials.escrowTotal)}
                         </div>
                         <div className="text-[11px] text-[#666666]">
-                          Nhận: <span className="font-medium text-emerald-700">{formatVND(order.financials.netSellerPayout)}</span>
+                          Net Payout: <span className="font-medium text-emerald-700">{formatVND(order.financials.netSellerPayout)}</span>
                         </div>
                       </div>
                     </td>
@@ -271,7 +271,7 @@ export function OrdersTable({
                             onClick={() => onConfirmOrder(order)}
                             className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                           >
-                            Xác nhận đơn
+                            Confirm Order
                           </button>
                         )}
 
@@ -282,14 +282,14 @@ export function OrdersTable({
                               onClick={() => onPrintLabel(order)}
                               className="px-2 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             >
-                              In phiếu
+                              Print Label
                             </button>
                             <button
                               type="button"
                               onClick={() => onMarkShipped(order)}
                               className="px-2 py-1 text-xs font-medium text-[#222222] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             >
-                              Giao shipper
+                              Hand Over
                             </button>
                           </div>
                         )}
@@ -299,7 +299,7 @@ export function OrdersTable({
                           onClick={() => onViewDetail(order)}
                           className="px-2 py-0.5 text-[11px] text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer font-medium"
                         >
-                          Chi tiết &gt;
+                          Details &gt;
                         </button>
                       </div>
                     </td>
@@ -314,7 +314,7 @@ export function OrdersTable({
       {/* Pagination Footer */}
       <div className="bg-[#FAF9F5] border-t border-[#E5E2DA] px-4 py-2.5 flex items-center justify-between text-xs text-[#737373]">
         <div>
-          Tổng số: <strong className="text-[#1A1A1A]">{orders.length}</strong> đơn hàng
+          Total: <strong className="text-[#1A1A1A]">{orders.length}</strong> orders
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -322,7 +322,7 @@ export function OrdersTable({
             disabled
             className="px-2 py-1 border border-[#DDD8CE] rounded bg-white text-[#AAAAAA] cursor-not-allowed text-xs"
           >
-            Trước
+            Previous
           </button>
           <span className="text-[#1A1A1A] px-2 font-medium">1 / 1</span>
           <button
@@ -330,7 +330,7 @@ export function OrdersTable({
             disabled
             className="px-2 py-1 border border-[#DDD8CE] rounded bg-white text-[#AAAAAA] cursor-not-allowed text-xs"
           >
-            Sau
+            Next
           </button>
         </div>
       </div>

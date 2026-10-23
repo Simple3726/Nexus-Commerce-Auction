@@ -6,6 +6,48 @@ export const MOCK_PRODUCT_LIST = {
   data: {
     items: [
       {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "Studio Reference Planar Headphones",
+        description: "Professional planar magnetic studio headphones with ultra-low distortion drivers.",
+        long_description: "Premium open-back planar magnetic headphones engineered for studio mastering and audiophile listening. Features ultra-thin planar drivers with neodymium magnet arrays.",
+        display_price: 8500000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "22222222-2222-4222-8222-222222222222", name: "Planar Magnetic Headphones" },
+        seller_id: "33333333-3333-4333-8333-333333333333",
+        variant_count: 2,
+        default_variant_id: "aaaaaaaa-1111-4111-8111-111111111111",
+        original_price: 9500000,
+        rating: 4.9,
+        review_count: 26,
+        sku: "PLANAR-STD-01",
+        warehouse: "WH_HANOI_01",
+      },
+      {
+        id: "11111111-1111-4111-8111-222222222222",
+        name: "Wireless Noise Cancelling Earbuds",
+        description: "Premium active noise cancelling true wireless earbuds with LDAC high-res audio.",
+        long_description: "True wireless earbuds featuring hybrid active noise cancellation, ambient sound pass-through, and audiophile-grade dynamic drivers.",
+        display_price: 3200000,
+        currency: "VND",
+        condition: "NEW",
+        status: "ACTIVE",
+        is_auction_enabled: false,
+        thumbnail: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
+        category: { id: "22222222-2222-4222-8222-222222222222", name: "Planar Magnetic Headphones" },
+        seller_id: "33333333-3333-4333-8333-333333333333",
+        variant_count: 1,
+        default_variant_id: "bbbbbbbb-1111-4111-8111-111111111111",
+        original_price: 3600000,
+        rating: 4.8,
+        review_count: 14,
+        sku: "EARBUD-NC-01",
+        warehouse: "WH_HCM_01",
+      },
+      {
         id: "7f000001-926d-1bf9-8192-6da5e82b0001",
         name: "Vintage Chrono Mechanical Watch 1970s",
         description: "Classic collector mechanical chronograph in pristine working condition with Valjoux movement.",
@@ -1489,36 +1531,90 @@ export const MOCK_PRODUCT_LIST = {
 export const searchMockProducts = (params = {}) => {
   let items = [...MOCK_PRODUCT_LIST.data.items];
 
-  // 1. Text Query Filter with Smart Word-token / Space handling
+  // Helper to remove Vietnamese diacritics
+  const removeVietnameseDiacritics = (str = '') =>
+    str
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D');
+
+  // 1. Text Query Filter with Smart Word-token / Space / Typo / SKU handling
   if (params.q) {
     const rawQuery = params.q.trim().toLowerCase();
-    const compactQuery = rawQuery.replace(/\s+/g, '');
+    const compactQuery = rawQuery.replace(/[\s\-_]+/g, '');
     const tokens = rawQuery.split(/\s+/).filter(Boolean);
+    const normQuery = removeVietnameseDiacritics(rawQuery);
+    const normCompactQuery = removeVietnameseDiacritics(compactQuery);
 
     items = items.filter((item) => {
       const name = (item.name || '').toLowerCase();
-      const compactName = name.replace(/\s+/g, '');
+      const compactName = name.replace(/[\s\-_]+/g, '');
       const desc = (item.description || '').toLowerCase();
       const cat = (item.category?.name || '').toLowerCase();
+      const sku = (item.sku || '').toLowerCase();
+      const compactSku = sku.replace(/[\s\-_]+/g, '');
+
+      const normName = removeVietnameseDiacritics(name);
+      const normDesc = removeVietnameseDiacritics(desc);
+      const normCat = removeVietnameseDiacritics(cat);
+
+      // Typo & Synonym mappings (e.g. "headfone" -> "headphones", "seikoo" -> "seiko")
+      const isHeadphoneQuery =
+        rawQuery.includes('headfone') ||
+        rawQuery.includes('tai nghe') ||
+        normQuery.includes('tai nghe') ||
+        compactQuery.includes('tainghe') ||
+        compactQuery.includes('headfone');
+      const isSeikoQuery = rawQuery.includes('seikoo') || compactQuery.includes('seikoo');
+
+      if (
+        isHeadphoneQuery &&
+        (name.includes('headphone') ||
+          desc.includes('headphone') ||
+          name.includes('earbud') ||
+          cat.includes('audio') ||
+          compactSku.includes('planar'))
+      ) {
+        return true;
+      }
+      if (
+        isSeikoQuery &&
+        (name.includes('watch') || name.includes('chrono') || cat.includes('horology'))
+      ) {
+        return true;
+      }
 
       // Direct full match or compact match
       if (
         name.includes(rawQuery) ||
         desc.includes(rawQuery) ||
         cat.includes(rawQuery) ||
-        compactName.includes(compactQuery)
+        sku.includes(rawQuery) ||
+        compactName.includes(compactQuery) ||
+        compactSku.includes(compactQuery) ||
+        normName.includes(normQuery) ||
+        normDesc.includes(normQuery) ||
+        normCat.includes(normQuery) ||
+        compactName.includes(normCompactQuery)
       ) {
         return true;
       }
 
-      // Tokenized match: every token matches name, compact name, description, or category
-      return tokens.every(
-        (token) =>
+      // Tokenized match: every token matches name, compact name, description, category, or sku
+      return tokens.every((token) => {
+        const normToken = removeVietnameseDiacritics(token);
+        return (
           name.includes(token) ||
           compactName.includes(token) ||
           desc.includes(token) ||
-          cat.includes(token)
-      );
+          cat.includes(token) ||
+          sku.includes(token) ||
+          normName.includes(normToken) ||
+          normDesc.includes(normToken) ||
+          normCat.includes(normToken)
+        );
+      });
     });
   }
 
@@ -1559,12 +1655,24 @@ export const searchMockProducts = (params = {}) => {
 
   // 6. Sorting
   const sort = params.sort || 'newest';
-  items.sort((a, b) => {
-    if (sort === 'price_asc') return (a.display_price || 0) - (b.display_price || 0);
-    if (sort === 'price_desc') return (b.display_price || 0) - (a.display_price || 0);
-    if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
-    return 0; // Default newest
-  });
+  if (sort === 'relevance') {
+    if (params.q) {
+      const q = params.q.toLowerCase().trim();
+      items.sort((a, b) => {
+        const aName = (a.name || '').toLowerCase();
+        const bName = (b.name || '').toLowerCase();
+        const aExact = aName.includes(q) ? 1 : 0;
+        const bExact = bName.includes(q) ? 1 : 0;
+        return bExact - aExact;
+      });
+    }
+  } else if (sort === 'price_asc') {
+    items.sort((a, b) => (a.display_price || 0) - (b.display_price || 0));
+  } else if (sort === 'price_desc') {
+    items.sort((a, b) => (b.display_price || 0) - (a.display_price || 0));
+  } else if (sort === 'rating') {
+    items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  }
 
   // 7. Pagination
   const page = Math.max(1, Number(params.page) || 1);

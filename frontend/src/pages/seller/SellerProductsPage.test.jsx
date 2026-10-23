@@ -10,12 +10,12 @@ describe('SellerProductsPage', () => {
   it('renders products management hub title and metric statistics', () => {
     render(<SellerProductsPage />)
 
-    expect(screen.getByText('Quản lý Sản phẩm')).toBeInTheDocument()
-    expect(screen.getByText('Tổng sản phẩm')).toBeInTheDocument()
-    expect(screen.getAllByText('Đang bán').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Đang đấu giá').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Sắp hết hàng').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Hết hàng').length).toBeGreaterThan(0)
+    expect(screen.getByText('Product Management')).toBeInTheDocument()
+    expect(screen.getByText('Total Products')).toBeInTheDocument()
+    expect(screen.getAllByText('Active').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('In Auction').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Low Stock').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Out of Stock').length).toBeGreaterThan(0)
   })
 
   it('renders products table with mock products and SKUs on current page', () => {
@@ -34,8 +34,8 @@ describe('SellerProductsPage', () => {
   it('filters products by clicking status tabs', () => {
     render(<SellerProductsPage />)
 
-    // Click on "Đang đấu giá" tab
-    const auctionTab = screen.getByRole('button', { name: /Đang đấu giá/i })
+    // Click on "In Auction" tab
+    const auctionTab = screen.getByRole('button', { name: /In Auction/i })
     fireEvent.click(auctionTab)
 
     // Auction product should be visible
@@ -47,8 +47,8 @@ describe('SellerProductsPage', () => {
       screen.queryByText('Keychron Q1 Pro Custom Wireless Keyboard')
     ).not.toBeInTheDocument()
 
-    // Click on "Hết hàng" tab with exact regex match
-    const outOfStockTab = screen.getByRole('button', { name: /^Hết hàng/i })
+    // Click on "Out of Stock" tab with exact regex match
+    const outOfStockTab = screen.getByRole('button', { name: /^Out of Stock/i })
     fireEvent.click(outOfStockTab)
 
     expect(
@@ -63,7 +63,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     const searchInput = screen.getByPlaceholderText(
-      /Tìm theo tên sản phẩm, mã SKU/i
+      /Search by product name, SKU/i
     )
 
     // Search for "Rolex"
@@ -81,7 +81,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Find status buttons
-    const activeButtons = screen.getAllByTitle(/Click để chuyển thành Bản nháp/i)
+    const activeButtons = screen.getAllByTitle(/Click to set to Draft/i)
     expect(activeButtons.length).toBeGreaterThan(0)
 
     // Click to toggle status of first active product
@@ -89,7 +89,7 @@ describe('SellerProductsPage', () => {
 
     // Should now show toast or status changed
     expect(
-      screen.getAllByTitle(/Click để kích hoạt Đang bán/i).length
+      screen.getAllByTitle(/Click to set to Active/i).length
     ).toBeGreaterThan(0)
   })
 
@@ -97,20 +97,35 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Find delete button
-    const deleteButtons = screen.getAllByTitle('Xóa sản phẩm')
+    const deleteButtons = screen.getAllByTitle('Delete product')
     expect(deleteButtons.length).toBeGreaterThan(0)
 
     // Click delete on first product
     fireEvent.click(deleteButtons[0])
 
     // Modal should appear
-    expect(screen.getByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
-    expect(screen.getByText('Đồng ý xóa')).toBeInTheDocument()
+    expect(screen.getByText('Confirm deleting product?')).toBeInTheDocument()
+    expect(screen.getByText('Confirm Delete')).toBeInTheDocument()
 
     // Confirm deletion
-    fireEvent.click(screen.getByText('Đồng ý xóa'))
+    fireEvent.click(screen.getByText('Confirm Delete'))
 
     // Modal should close
-    expect(screen.queryByText('Xác nhận xóa sản phẩm?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Confirm deleting product?')).not.toBeInTheDocument()
+  })
+
+  it('triggers editing existing product when clicking pencil edit button', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState')
+    render(<SellerProductsPage />)
+
+    const editButtons = screen.getAllByTitle('Edit product')
+    expect(editButtons.length).toBeGreaterThan(0)
+
+    fireEvent.click(editButtons[0])
+    expect(pushStateSpy).toHaveBeenCalledWith(
+      {},
+      '',
+      expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
+    )
   })
 })

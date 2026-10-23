@@ -19,6 +19,7 @@ export const ProductListPage = () => {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null });
+  const [conditionFilter, setConditionFilter] = useState('all');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [auctionOnly, setAuctionOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState(0);
@@ -46,6 +47,7 @@ export const ProductListPage = () => {
           categoryId: selectedCategory === 'all' ? null : selectedCategory,
           minPrice: appliedPriceRange.min,
           maxPrice: appliedPriceRange.max,
+          condition: conditionFilter === 'all' ? null : conditionFilter,
           isAuction: auctionOnly ? true : null,
           sort: sortBy,
           page,
@@ -71,7 +73,7 @@ export const ProductListPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, [debouncedSearch, selectedCategory, appliedPriceRange, auctionOnly, sortBy, page]);
+  }, [debouncedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page]);
 
   const handleSearchChange = (val) => {
     setSearchTerm(val);
@@ -112,40 +114,19 @@ export const ProductListPage = () => {
     setMinPrice('');
     setMaxPrice('');
     setAppliedPriceRange({ min: null, max: null });
+    setConditionFilter('all');
     setInStockOnly(false);
     setAuctionOnly(false);
     setRatingFilter(0);
     setPage(1);
   };
 
-  // Smart search matcher with token/whitespace tolerance (e.g. "vin tage" matches "Vintage Chrono")
-  const matchesSearch = (item, query) => {
-    if (!query) return true;
-    const raw = query.trim().toLowerCase();
-    const compact = raw.replace(/\s+/g, '');
-    const tokens = raw.split(/\s+/).filter(Boolean);
-    const name = (item.name || '').toLowerCase();
-    const compactName = name.replace(/\s+/g, '');
-    const desc = (item.description || '').toLowerCase();
-    const cat = (item.category?.name || '').toLowerCase();
-
-    if (name.includes(raw) || desc.includes(raw) || cat.includes(raw) || compactName.includes(compact)) {
-      return true;
-    }
-
-    return tokens.every(
-      (t) => name.includes(t) || compactName.includes(t) || desc.includes(t) || cat.includes(t)
-    );
-  };
-
-  // Client-side filtering & sorting for smooth UX and client-only attributes
+  // Client-side filtering & sorting:
+  // Search keyword matching is intentionally delegated to Backend GET /api/v1/search (and smart mock fallback)
+  // so fuzzy typos, unaccented Vietnamese, and SKU matches are never discarded on the client!
   const filteredProducts = useMemo(() => {
     return products
       .filter((item) => {
-        if (searchTerm && !matchesSearch(item, searchTerm)) {
-          return false;
-        }
-
         if (selectedCategory && selectedCategory !== 'all' && item.category?.id !== selectedCategory) {
           return false;
         }
@@ -154,6 +135,10 @@ export const ProductListPage = () => {
           return false;
         }
         if (appliedPriceRange.max !== null && item.display_price > appliedPriceRange.max) {
+          return false;
+        }
+
+        if (conditionFilter && conditionFilter !== 'all' && item.condition !== conditionFilter) {
           return false;
         }
 
@@ -172,6 +157,7 @@ export const ProductListPage = () => {
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === 'relevance') return 0; // Preserve backend search ranking
         if (sortBy === 'price_asc') return (a.display_price || 0) - (b.display_price || 0);
         if (sortBy === 'price_desc') return (b.display_price || 0) - (a.display_price || 0);
         if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
@@ -179,9 +165,9 @@ export const ProductListPage = () => {
       });
   }, [
     products,
-    searchTerm,
     selectedCategory,
     appliedPriceRange,
+    conditionFilter,
     inStockOnly,
     auctionOnly,
     ratingFilter,
@@ -193,6 +179,7 @@ export const ProductListPage = () => {
     Boolean(selectedCategory) ||
     appliedPriceRange.min !== null ||
     appliedPriceRange.max !== null ||
+    (conditionFilter && conditionFilter !== 'all') ||
     inStockOnly ||
     auctionOnly ||
     ratingFilter > 0;
@@ -271,6 +258,7 @@ export const ProductListPage = () => {
                   onChange={(e) => handleSortChange(e.target.value)}
                   className="appearance-none bg-surface-container-lowest border border-surface-container-high rounded-lg py-2 pl-3.5 pr-8 text-xs font-medium text-on-surface hover:border-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer transition-colors"
                 >
+                  <option value="relevance">Sort by: Best Match (Relevance)</option>
                   <option value="newest">Sort by: Newest Arrivals</option>
                   <option value="price_asc">Price: Low to High</option>
                   <option value="price_desc">Price: High to Low</option>
@@ -295,6 +283,8 @@ export const ProductListPage = () => {
               maxPrice={maxPrice}
               onPriceChange={handlePriceChange}
               onApplyPrice={handleApplyPrice}
+              conditionFilter={conditionFilter}
+              onConditionChange={setConditionFilter}
               inStockOnly={inStockOnly}
               onToggleInStock={setInStockOnly}
               auctionOnly={auctionOnly}
@@ -332,6 +322,24 @@ export const ProductListPage = () => {
                       <button
                         type="button"
                         onClick={() => handleSearchChange('')}
+                        className="hover:text-primary cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[1rem]">close</span>
+                      </button>
+                    </span>
+                  )}
+
+                  {conditionFilter && conditionFilter !== 'all' && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
+                      Condition:{' '}
+                      {conditionFilter === 'NEW'
+                        ? 'Brand New'
+                        : conditionFilter === 'LIKE_NEW'
+                        ? 'Like New'
+                        : 'Used'}
+                      <button
+                        type="button"
+                        onClick={() => setConditionFilter('all')}
                         className="hover:text-primary cursor-pointer flex items-center"
                       >
                         <span className="material-symbols-outlined text-[1rem]">close</span>

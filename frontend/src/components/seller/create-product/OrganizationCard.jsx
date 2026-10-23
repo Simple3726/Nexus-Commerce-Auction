@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
+import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
+import { getStoredSellerCategories } from '../../../api/seller/categories'
 
-// Category options
-const CATEGORY_OPTIONS = [
+// Base default Category options
+const BASE_CATEGORY_OPTIONS = [
   {
     id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
     label: 'Electronics > Audio > Headphones',
@@ -126,13 +128,55 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     ? 'Available career sectors:'
     : 'Available types:'
 
-  // Category dropdown state
+  // Category dropdown & add modal state
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
+  const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
+  const [storeCategories, setStoreCategories] = useState(() => getStoredSellerCategories())
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
+
+  // Listen for categories updates across tabs or components
+  useEffect(() => {
+    const handleCategoriesUpdated = (e) => {
+      if (e?.detail) {
+        setStoreCategories(e.detail)
+      } else {
+        setStoreCategories(getStoredSellerCategories())
+      }
+    }
+    window.addEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
+    return () => {
+      window.removeEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
+    }
+  }, [])
+
+  // Combine base options with seller store categories
+  const categoryOptions = useMemo(() => {
+    const combined = [...BASE_CATEGORY_OPTIONS]
+    storeCategories.forEach((sc) => {
+      if (!combined.some((item) => item.id === sc.id)) {
+        combined.push({
+          id: sc.id,
+          label: sc.name,
+          icon: 'category',
+          suggestedTypes: sc.suggestedTypes || [],
+        })
+      }
+    })
+    // Support category passed via URL or navigation
+    if (formData.category_id && !combined.some((item) => item.id === formData.category_id)) {
+      combined.unshift({
+        id: formData.category_id,
+        label: formData.category_name || formData.category_id,
+        icon: 'category',
+        suggestedTypes: ['Standard', 'Premium', 'Special Edition'],
+      })
+    }
+    return combined
+  }, [storeCategories, formData.category_id, formData.category_name])
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -150,7 +194,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
   // Find selected category
   const selectedCategory =
-    CATEGORY_OPTIONS.find((c) => c.id === formData.category_id) || CATEGORY_OPTIONS[0]
+    categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0]
 
   // Read current Brand value
   const brandEntry = attributes.find((a) => a.attribute_id === BRAND_ATTR_ID)
@@ -240,9 +284,19 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       <div className="space-y-4">
         {/* Category */}
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Category <span className="text-red-500">*</span>
-          </label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-semibold text-[#222222]">
+              Category <span className="text-red-500">*</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setIsAddCategoryModalOpen(true)}
+              className="text-[11px] font-semibold text-[#E46E2E] hover:text-[#d05c1e] inline-flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <Icon name="add" className="size-3.5" />
+              <span>Add Category</span>
+            </button>
+          </div>
 
           {/* Smooth Custom Category Dropdown */}
           <div className="relative" ref={categoryRef}>
@@ -267,29 +321,46 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
             {/* Floating Dropdown Menu (does not affect card layout) */}
             {dropdownOpen && (
               <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
-                {CATEGORY_OPTIONS.map((cat) => {
-                  const isSelected = cat.id === selectedCategory.id
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        onChange('category_id', cat.id)
-                        setDropdownOpen(false)
-                      }}
-                      className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-orange-50 text-[#E46E2E] font-medium'
-                          : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
-                      }`}
-                    >
-                      <span className="truncate">{cat.label}</span>
-                      {isSelected && (
-                        <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
-                      )}
-                    </button>
-                  )
-                })}
+                <div className="max-h-60 overflow-y-auto">
+                  {categoryOptions.map((cat) => {
+                    const isSelected = cat.id === selectedCategory.id
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          onChange('category_id', cat.id)
+                          setDropdownOpen(false)
+                        }}
+                        className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                            : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
+                        }`}
+                      >
+                        <span className="truncate">{cat.label}</span>
+                        {isSelected && (
+                          <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Dropdown bottom action to quickly add new category */}
+                <div className="border-t border-[#E5E2DA] p-1.5 bg-[#FAF9F5]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDropdownOpen(false)
+                      setIsAddCategoryModalOpen(true)
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
+                  >
+                    <Icon name="add" className="size-3.5" />
+                    <span>+ Create New Category</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -475,6 +546,20 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
           </div>
         </div>
       </div>
+
+      {/* Add New Category Modal */}
+      <AddSellerCategoryModal
+        isOpen={isAddCategoryModalOpen}
+        onClose={() => setIsAddCategoryModalOpen(false)}
+        onSaved={(newCat) => {
+          if (newCat && newCat.id) {
+            onChange('category_id', newCat.id)
+            if (newCat.suggestedTypes && newCat.suggestedTypes.length > 0) {
+              setCustomTypes((prev) => Array.from(new Set([...prev, ...newCat.suggestedTypes])))
+            }
+          }
+        }}
+      />
     </div>
   )
 }

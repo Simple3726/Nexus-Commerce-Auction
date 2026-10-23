@@ -244,74 +244,14 @@ export const PRODUCT_CATEGORIES = [
   'Apparel & Footwear',
 ]
 
-const STORAGE_KEY = 'nexus_seller_products'
-
-export function getStoredSellerProducts() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return [...INITIAL_SELLER_PRODUCTS]
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return [...INITIAL_SELLER_PRODUCTS]
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...INITIAL_SELLER_PRODUCTS]
-  } catch {
-    return [...INITIAL_SELLER_PRODUCTS]
-  }
-}
-
-export function saveSellerProduct(product) {
-  const current = getStoredSellerProducts()
-  const newProduct = {
-    ...product,
-    id: product.id || `prod-${Date.now()}`,
-    createdAt: product.createdAt || new Date().toISOString(),
-  }
-  const updated = [newProduct, ...current]
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    } catch {
-      // storage full or disabled
-    }
-  }
-  return updated
-}
-
-export function updateStoredSellerProduct(id, updates) {
-  const current = getStoredSellerProducts()
-  const updated = current.map((p) => (p.id === id ? { ...p, ...updates } : p))
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    } catch {
-      // storage full or disabled
-    }
-  }
-  return updated
-}
-
-export function deleteStoredSellerProduct(idOrIds) {
-  const current = getStoredSellerProducts()
-  const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
-  const updated = current.filter((p) => !ids.includes(p.id))
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    } catch {
-      // storage full or disabled
-    }
-  }
-  return updated
-}
-
-export function resetStoredSellerProducts() {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY)
-    } catch {
-      // ignore
-    }
-  }
-  return [...INITIAL_SELLER_PRODUCTS]
-}
+export {
+  getStoredSellerProducts,
+  getSellerProducts,
+  createSellerProduct,
+  updateSellerProduct,
+  deleteSellerProduct,
+  saveSellerProduct,
+  updateStoredSellerProduct,
+  deleteStoredSellerProduct,
+  resetStoredSellerProducts,
+} from './products'

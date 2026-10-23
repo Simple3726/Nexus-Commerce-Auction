@@ -4,14 +4,51 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
 import CreateCategoryModal from '../../components/admin/categories/CreateCategoryModal'
 import DeleteCategoryModal from '../../components/admin/categories/DeleteCategoryModal'
+import CreateProductModal from '../../components/admin/products/CreateProductModal'
 import {
-  MOCK_CATEGORY_METRICS,
-  MOCK_ADMIN_CATEGORIES,
-} from '../../data/mockAdminCategories'
+  fetchAdminCategories,
+  createAdminCategory,
+  updateAdminCategory,
+  deleteAdminCategory,
+  buildCategoryTree,
+  applyLiveProductCountsToTree,
+} from '../../api/adminCategories'
+import { MOCK_ADMIN_CATEGORIES } from '../../data/mockAdminCategories'
+import { MOCK_ADMIN_PRODUCTS } from '../../data/mockAdminProducts'
 
 export default function AdminCategoryManagementPage() {
-  const [categories, setCategories] = useState(MOCK_ADMIN_CATEGORIES)
-  const [metrics] = useState(MOCK_CATEGORY_METRICS)
+  // Initialize from persistent local storage, otherwise fallback to standard initial categories
+  const [categories, setCategories] = useState(() => {
+    let initialTree = MOCK_ADMIN_CATEGORIES
+    try {
+      const saved = localStorage.getItem('nexus_admin_categories')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          initialTree = parsed
+        }
+      }
+    } catch {
+      // ignore parsing error
+    }
+
+    let products = MOCK_ADMIN_PRODUCTS
+    try {
+      const savedProds = localStorage.getItem('nexus_admin_products')
+      if (savedProds) {
+        const parsedProds = JSON.parse(savedProds)
+        if (Array.isArray(parsedProds) && parsedProds.length > 0) {
+          products = parsedProds
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    return applyLiveProductCountsToTree(initialTree, products)
+  })
+
+  const [isLoadingApi, setIsLoadingApi] = useState(false)
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('')
@@ -35,6 +72,8 @@ export default function AdminCategoryManagementPage() {
   const [parentCategoryForSub, setParentCategoryForSub] = useState(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [categoryToDelete, setCategoryToDelete] = useState(null)
+  const [isCreateProductModalOpen, setIsCreateProductModalOpen] = useState(false)
+  const [targetCategoryForProduct, setTargetCategoryForProduct] = useState(null)
   const [notificationToast, setNotificationToast] = useState(null)
 
   const searchInputRef = useRef(null)
@@ -45,6 +84,154 @@ export default function AdminCategoryManagementPage() {
       setNotificationToast(null)
     }, 3500)
   }
+
+  // Persist categories to localStorage on changes
+  useEffect(() => {
+    try {
+      localStorage.setItem('nexus_admin_categories', JSON.stringify(categories))
+    } catch {
+      // ignore
+    }
+  }, [categories])
+
+  // Real-time synchronization when products are added/modified in Admin Products
+  useEffect(() => {
+    const handleProductsUpdated = () => {
+      try {
+        const savedProds = localStorage.getItem('nexus_admin_products')
+        if (savedProds) {
+          const parsed = JSON.parse(savedProds)
+          if (Array.isArray(parsed)) {
+            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed))
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    window.addEventListener('nexus_admin_products_updated', handleProductsUpdated)
+    window.addEventListener('storage', handleProductsUpdated)
+    return () => {
+      window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
+      window.removeEventListener('storage', handleProductsUpdated)
+    }
+  }, [])
+
+  // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
+  useEffect(() => {
+    let isMounted = true
+    const syncFromBackend = async () => {
+      try {
+        setIsLoadingApi(true)
+        const res = await fetchAdminCategories()
+        const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
+        if (isMounted && Array.isArray(items) && items.length > 0) {
+          const tree = buildCategoryTree(items)
+          let currentProds = MOCK_ADMIN_PRODUCTS
+          try {
+            const savedProds = localStorage.getItem('nexus_admin_products')
+            if (savedProds) {
+              const parsed = JSON.parse(savedProds)
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                currentProds = parsed
+              }
+            }
+          } catch {
+            // ignore
+          }
+          const liveTree = applyLiveProductCountsToTree(tree, currentProds)
+          setCategories(liveTree)
+          const branchIds = []
+          const collect = (nodes) => {
+            nodes.forEach((n) => {
+              if (n.children && n.children.length > 0) {
+                branchIds.push(n.id)
+                collect(n.children)
+              }
+            })
+          }
+          collect(liveTree)
+          setExpandedBranchIds(new Set(branchIds))
+          showToast(`Synced ${items.length} live categories from Catalog API`)
+        }
+      } catch (err) {
+        console.info(
+          'Catalog API /api/v1/categories unreachable, running in local persistence mode:',
+          err?.message || err
+        )
+      } finally {
+        if (isMounted) setIsLoadingApi(false)
+      }
+    }
+    syncFromBackend()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  // Dynamic Metrics computed live from active taxonomy
+  const metrics = useMemo(() => {
+    let totalCount = 0
+    let l1Count = 0
+    let l2Count = 0
+    let l3Count = 0
+    let totalSkus = 0
+
+    const countNodes = (nodes) => {
+      nodes.forEach((n) => {
+        totalCount += 1
+        if (n.level === 1) {
+          l1Count += 1
+          totalSkus += Number(n.skus || 0)
+        } else if (n.level === 2) {
+          l2Count += 1
+        } else if (n.level === 3) {
+          l3Count += 1
+        }
+        if (n.children && n.children.length > 0) {
+          countNodes(n.children)
+        }
+      })
+    }
+    countNodes(categories)
+
+    const rootNames = categories
+      .slice(0, 3)
+      .map((c) => c.name)
+      .join(', ')
+
+    return {
+      total: {
+        count: `${totalCount} Defined`,
+        maxDepth: 'Level 3',
+        activeMode: viewMode === 'tree' ? 'Tree View Active' : 'Flat List Active',
+      },
+      rootCategories: {
+        label: 'Root Categories (L1)',
+        count: `${l1Count} Categories`,
+        preview: rootNames ? `${rootNames}...` : 'No root categories defined yet',
+        badge: l1Count > 0 ? 'Active' : 'Empty',
+      },
+      subCategories: {
+        label: 'Subcategories (L2/L3)',
+        count: `${l2Count + l3Count} Nodes`,
+        l2Count: `${l2Count} L2 Sections`,
+        l3Count: `${l3Count} L3 Terminal Leafs`,
+      },
+      mappedSkus: {
+        label: 'Catalog Products Mapped',
+        count: `${totalSkus.toLocaleString()} SKUs`,
+        accuracy: '100% Classification Accuracy',
+      },
+      integrityRules: {
+        label: 'Integrity & Deletion Rules',
+        count: 'Zero Orphaned SKUs',
+        rule: 'allow_delete: false',
+        badge: 'Enforced',
+      },
+    }
+  }, [categories, viewMode])
 
   // Keyboard shortcut ⌘K / Ctrl+K
   useEffect(() => {
@@ -234,13 +421,46 @@ export default function AdminCategoryManagementPage() {
     setIsCreateModalOpen(true)
   }
 
+  // Create product under this category on the ADMIN side
+  const handleAddProduct = (cat) => {
+    setTargetCategoryForProduct(cat.name)
+    setIsCreateProductModalOpen(true)
+  }
+
+  const handleSaveAdminProduct = (newProduct) => {
+    // 1. Save product into local storage for Admin Products catalog
+    let updatedProducts = []
+    try {
+      const existingRaw = localStorage.getItem('nexus_admin_products')
+      const existing = existingRaw ? JSON.parse(existingRaw) : MOCK_ADMIN_PRODUCTS
+      updatedProducts = [newProduct, ...existing]
+      localStorage.setItem('nexus_admin_products', JSON.stringify(updatedProducts))
+      window.dispatchEvent(new Event('nexus_admin_products_updated'))
+    } catch {
+      // ignore
+    }
+
+    // 2. Cascade SKU counts to the category node and all its ancestors
+    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts))
+
+    showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
+    setIsCreateProductModalOpen(false)
+    setTargetCategoryForProduct(null)
+  }
+
   // Delete category
   const handleDeleteCategory = (cat) => {
     setCategoryToDelete(cat)
     setIsDeleteModalOpen(true)
   }
 
-  const handleConfirmDelete = (id) => {
+  const handleConfirmDelete = async (id) => {
+    try {
+      await deleteAdminCategory(id)
+    } catch (err) {
+      console.info('Backend category delete API offline, deleting locally:', err?.message || err)
+    }
+
     const removeNode = (nodes) => {
       return nodes
         .filter((n) => n.id !== id)
@@ -254,30 +474,116 @@ export default function AdminCategoryManagementPage() {
   }
 
   // Save (Create or Edit)
-  const handleSaveCategory = (newCat, isEdit) => {
+  const handleSaveCategory = async (newCat, isEdit) => {
     if (isEdit) {
-      const updateNode = (nodes) => {
-        return nodes.map((n) => {
+      try {
+        await updateAdminCategory(newCat.id, {
+          name: newCat.name,
+          parentId: newCat.parentId || null,
+        })
+      } catch (err) {
+        console.info('Backend category update API offline, updating locally:', err?.message || err)
+      }
+
+      // Re-parenting logic
+      let existingChildren = []
+      let oldParentId = null
+      const findOldNode = (nodes) => {
+        for (const n of nodes) {
           if (n.id === newCat.id) {
-            return { ...n, ...newCat, children: n.children }
+            existingChildren = n.children || []
+            oldParentId = n.parentId || null
+            return
           }
           if (n.children && n.children.length > 0) {
-            return { ...n, children: updateNode(n.children) }
+            findOldNode(n.children)
           }
-          return n
-        })
+        }
       }
-      setCategories((prev) => updateNode(prev))
+      findOldNode(categories)
+
+      const mergedNode = {
+        ...newCat,
+        children: existingChildren,
+      }
+
+      const normalizedNewParent = newCat.parentId || null
+      if (normalizedNewParent === oldParentId) {
+        // Parent unchanged: in-place update
+        const updateNode = (nodes) => {
+          return nodes.map((n) => {
+            if (n.id === newCat.id) {
+              return mergedNode
+            }
+            if (n.children && n.children.length > 0) {
+              return { ...n, children: updateNode(n.children) }
+            }
+            return n
+          })
+        }
+        setCategories((prev) => updateNode(prev))
+      } else {
+        // Parent changed: remove from old location and insert under new parent
+        const removeNode = (nodes) => {
+          return nodes
+            .filter((n) => n.id !== newCat.id)
+            .map((n) => ({
+              ...n,
+              children: n.children ? removeNode(n.children) : [],
+            }))
+        }
+        const cleaned = removeNode(categories)
+
+        if (!normalizedNewParent) {
+          setCategories([mergedNode, ...cleaned])
+        } else {
+          const insertIntoParent = (nodes) => {
+            return nodes.map((n) => {
+              if (n.id === normalizedNewParent) {
+                return {
+                  ...n,
+                  children: [mergedNode, ...(n.children || [])],
+                }
+              }
+              if (n.children && n.children.length > 0) {
+                return { ...n, children: insertIntoParent(n.children) }
+              }
+              return n
+            })
+          }
+          setCategories(insertIntoParent(cleaned))
+          setExpandedBranchIds((prev) => new Set([...prev, normalizedNewParent]))
+        }
+      }
       showToast(`Updated category: ${newCat.name}`)
     } else {
-      // Add as child or root
-      if (!newCat.parentId) {
-        setCategories((prev) => [newCat, ...prev])
+      let createdId = newCat.id
+      try {
+        const res = await createAdminCategory({
+          name: newCat.name,
+          parentId: newCat.parentId || null,
+          scope: 'GLOBAL',
+        })
+        const createdData = res?.data || res
+        if (createdData?.id) {
+          createdId = String(createdData.id)
+        }
+      } catch (err) {
+        console.info('Backend category create API offline, saving locally:', err?.message || err)
+      }
+
+      const finalCat = {
+        ...newCat,
+        id: createdId,
+      }
+
+      if (!finalCat.parentId) {
+        setCategories((prev) => [finalCat, ...prev])
       } else {
         const addChild = (nodes) => {
           return nodes.map((n) => {
-            if (n.id === newCat.parentId) {
-              const children = n.children ? [newCat, ...n.children] : [newCat]
+            if (n.id === finalCat.parentId) {
+              const children = n.children ? [finalCat, ...n.children] : [finalCat]
               return { ...n, children }
             }
             if (n.children && n.children.length > 0) {
@@ -287,10 +593,30 @@ export default function AdminCategoryManagementPage() {
           })
         }
         setCategories((prev) => addChild(prev))
-        // auto-expand parent
-        setExpandedBranchIds((prev) => new Set([...prev, newCat.parentId]))
+        setExpandedBranchIds((prev) => new Set([...prev, finalCat.parentId]))
       }
-      showToast(`Created category: ${newCat.name}`)
+      showToast(`Created category: ${finalCat.name}`)
+    }
+  }
+
+  const handleRefreshFromApi = async () => {
+    try {
+      setIsLoadingApi(true)
+      const res = await fetchAdminCategories()
+      const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
+      if (Array.isArray(items) && items.length > 0) {
+        const tree = buildCategoryTree(items)
+        setCategories(tree)
+        localStorage.setItem('nexus_admin_categories', JSON.stringify(tree))
+        showToast(`Synced ${items.length} categories from Catalog API`)
+      } else {
+        showToast('Catalog API returned 0 categories')
+      }
+    } catch (err) {
+      console.info('Manual category API refresh failed:', err?.message || err)
+      showToast('Catalog API is offline, using local state')
+    } finally {
+      setIsLoadingApi(false)
     }
   }
 
@@ -486,30 +812,30 @@ export default function AdminCategoryManagementPage() {
           </div>
 
           {/* Content Area Toolbar */}
-          <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-            {/* Left: Search with shortcut */}
-            <div className="relative flex-1 max-w-md">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[#434343]">
-                search
-              </span>
-              <input
-                ref={searchInputRef}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search categories by name or slug..."
-                className="w-full pl-9 pr-12 py-2 rounded-lg bg-surface-container-low text-xs text-[#222222] placeholder-[#7e7576] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#222222] border border-[#E5E5E0] transition-all"
-                type="text"
-              />
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-[#434343] bg-white border border-[#E5E5E0] shadow-2xs">
-                ⌘K
-              </kbd>
-            </div>
+          <div className="bg-[#FFFFFF] p-3 sm:p-3.5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5">
+            {/* Left: Search & Filter Controls */}
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              {/* Search with shortcut */}
+              <div className="relative w-full sm:w-52 md:w-56 shrink-0">
+                <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[17px] text-[#767777]">
+                  search
+                </span>
+                <input
+                  ref={searchInputRef}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search taxonomy..."
+                  className="w-full pl-8 pr-11 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#222222] placeholder-[#767777] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#222222] border border-[#E5E5E0] transition-all"
+                  type="text"
+                />
+                <kbd className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-[#767777] bg-white border border-[#E5E5E0] shadow-2xs">
+                  ⌘K
+                </kbd>
+              </div>
 
-            {/* Filters & Selectors */}
-            <div className="flex flex-wrap items-center gap-2">
               {/* Hierarchy Depth Filter */}
-              <div className="flex items-center px-3 py-1.5 rounded-lg bg-surface-container-low text-xs text-[#434343] border border-[#E5E5E0]">
-                <span className="text-xs mr-2 font-medium">Level:</span>
+              <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Level:</span>
                 <select
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
@@ -523,8 +849,8 @@ export default function AdminCategoryManagementPage() {
               </div>
 
               {/* Status / Rules Filter */}
-              <div className="flex items-center px-3 py-1.5 rounded-lg bg-surface-container-low text-xs text-[#434343] border border-[#E5E5E0]">
-                <span className="text-xs mr-2 font-medium">Status:</span>
+              <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Status:</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -537,43 +863,54 @@ export default function AdminCategoryManagementPage() {
               </div>
 
               {/* View Mode Toggle */}
-              <div className="flex items-center bg-surface-container-low p-1 rounded-lg border border-[#E5E5E0]">
+              <div className="flex items-center bg-[#FAF9F5] p-0.5 rounded-lg border border-[#E5E5E0] shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewMode('tree')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded flex items-center gap-1 transition-all cursor-pointer ${
+                  className={`px-2 py-1 text-xs font-semibold rounded flex items-center gap-1 transition-all cursor-pointer ${
                     viewMode === 'tree'
                       ? 'bg-white text-[#222222] shadow-xs'
-                      : 'text-[#434343] hover:text-[#222222]'
+                      : 'text-[#767777] hover:text-[#222222]'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">account_tree</span>
-                  <span>Tree View</span>
+                  <span className="material-symbols-outlined text-[15px]">account_tree</span>
+                  <span>Tree</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('flat')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1 transition-all cursor-pointer ${
+                  className={`px-2 py-1 text-xs font-semibold rounded flex items-center gap-1 transition-all cursor-pointer ${
                     viewMode === 'flat'
                       ? 'bg-white text-[#222222] shadow-xs'
-                      : 'text-[#434343] hover:text-[#222222]'
+                      : 'text-[#767777] hover:text-[#222222]'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">
-                    format_list_bulleted
-                  </span>
-                  <span>Flat List</span>
+                  <span className="material-symbols-outlined text-[15px]">format_list_bulleted</span>
+                  <span>Flat</span>
                 </button>
               </div>
             </div>
 
-            {/* Utility & Primary Action */}
-            <div className="flex flex-wrap items-center gap-2 justify-end">
+            {/* Right: Actions */}
+            <div className="flex flex-wrap items-center gap-2 justify-start xl:justify-end shrink-0">
+              <button
+                type="button"
+                onClick={handleRefreshFromApi}
+                disabled={isLoadingApi}
+                title="Sync live categories from Catalog Service API (/api/v1/categories)"
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
+              >
+                <span className={`material-symbols-outlined text-[16px] ${isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''}`}>
+                  sync
+                </span>
+                <span>{isLoadingApi ? 'Syncing...' : 'Sync API'}</span>
+              </button>
+
               {viewMode === 'tree' && (
                 <button
                   type="button"
                   onClick={handleToggleExpandAll}
-                  className="px-3 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     {isAllExpanded ? 'unfold_less' : 'unfold_more'}
@@ -585,7 +922,7 @@ export default function AdminCategoryManagementPage() {
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="px-3 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">file_download</span>
                 <span>Export CSV</span>
@@ -598,10 +935,10 @@ export default function AdminCategoryManagementPage() {
                   setParentCategoryForSub(null)
                   setIsCreateModalOpen(true)
                 }}
-                className="px-4 py-2 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-[#FFFFFF] rounded-lg transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-[#FFFFFF] rounded-lg transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>Create New Category</span>
+                <span>New Category</span>
               </button>
             </div>
           </div>
@@ -616,6 +953,7 @@ export default function AdminCategoryManagementPage() {
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectOne={handleToggleSelectOne}
             onAddSubcategory={handleAddSubcategory}
+            onAddProduct={handleAddProduct}
             onEditCategory={handleEditCategory}
             onDeleteCategory={handleDeleteCategory}
             rowsPerPage={rowsPerPage}
@@ -686,6 +1024,18 @@ export default function AdminCategoryManagementPage() {
         onClose={() => setIsDeleteModalOpen(false)}
         category={categoryToDelete}
         onConfirmDelete={handleConfirmDelete}
+      />
+
+      {/* Admin Create Catalog Product Modal */}
+      <CreateProductModal
+        key={targetCategoryForProduct || 'admin-cat-product-modal'}
+        isOpen={isCreateProductModalOpen}
+        onClose={() => {
+          setIsCreateProductModalOpen(false)
+          setTargetCategoryForProduct(null)
+        }}
+        onSave={handleSaveAdminProduct}
+        initialCategory={targetCategoryForProduct}
       />
     </div>
   )

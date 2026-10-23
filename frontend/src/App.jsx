@@ -14,6 +14,7 @@ import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
 import SellerProductsPage from './pages/seller/SellerProductsPage'
 import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
+import { SellerCategoriesPage } from './pages/seller/SellerCategoriesPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
@@ -221,12 +222,12 @@ function App() {
     return <AdminTicketListPage />
   }
 
-  if (currentPath === '/seller/products/create') {
-    window.history.replaceState({}, '', '/seller/product/create')
-    return <SellerCreateProductPage />
-  }
-
-  if (currentPath === '/seller/product/create') {
+  if (
+    currentPath === '/seller/products/create' ||
+    currentPath === '/seller/product/create' ||
+    currentPath.startsWith('/seller/product/edit') ||
+    currentPath.startsWith('/seller/products/edit')
+  ) {
     return <SellerCreateProductPage />
   }
 
@@ -239,10 +240,19 @@ function App() {
 
   if (
     currentPath === '/seller/products' ||
+    currentPath === '/seller/inventory' ||
     currentPath === '/seller/product-list' ||
     currentPath === '/seller/products-management'
   ) {
     return <SellerProductsPage />
+  }
+
+  if (
+    currentPath === '/seller/categories' ||
+    currentPath === '/seller/category' ||
+    currentPath === '/seller/category-management'
+  ) {
+    return <SellerCategoriesPage />
   }
 
   if (

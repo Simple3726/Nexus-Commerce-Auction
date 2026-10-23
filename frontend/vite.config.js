@@ -20,6 +20,10 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/admin/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
       '/api': {
         target: process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081',
         changeOrigin: true,

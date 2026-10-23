@@ -41,6 +41,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     clearAuthCookies();
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('nexus_user');
+      window.localStorage.removeItem('nexus_user_profile');
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
       window.history.pushState({}, '', '/login');
       window.dispatchEvent(new PopStateEvent('popstate'));

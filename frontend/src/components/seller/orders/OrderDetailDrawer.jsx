@@ -43,7 +43,7 @@ export function OrderDetailDrawer({
                 </span>
               </div>
               <p className="text-xs text-[#737373] mt-0.5">
-                Đặt lúc: {order.displayTime}
+                Ordered at: {order.displayTime}
               </p>
             </div>
 
@@ -83,11 +83,11 @@ export function OrderDetailDrawer({
                 className="size-4 shrink-0 mt-0.5"
               />
               <div className="space-y-0.5">
-                <div className="font-semibold text-xs">Trạng thái: {order.statusLabel}</div>
+                <div className="font-semibold text-xs">Status: {order.statusLabel}</div>
                 <div className="text-[11px] opacity-90">{order.fulfillment.slaDeadline}</div>
                 {order.fulfillment.notes && (
                   <div className="text-[11px] opacity-80 pt-0.5">
-                    Ghi chú: {order.fulfillment.notes}
+                    Notes: {order.fulfillment.notes}
                   </div>
                 )}
               </div>
@@ -96,16 +96,16 @@ export function OrderDetailDrawer({
             {/* Customer Information Card */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Thông tin người nhận
+                Customer Information
               </span>
 
               <div className="space-y-1">
                 <div className="font-semibold text-sm text-[#1A1A1A]">{order.buyer.name}</div>
                 <div className="text-[#555555]">
-                  Số điện thoại: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
+                  Phone: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
                 </div>
                 <div className="text-[#737373]">
-                  Địa chỉ giao hàng: <span className="text-[#333333]">{order.buyer.address}</span>
+                  Shipping Address: <span className="text-[#333333]">{order.buyer.address}</span>
                 </div>
               </div>
             </div>
@@ -113,7 +113,7 @@ export function OrderDetailDrawer({
             {/* Products List */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2.5">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Sản phẩm ({order.items.length})
+                Order Items ({order.items.length})
               </span>
 
               <div className="divide-y divide-[#EBE8DF]">
@@ -132,7 +132,7 @@ export function OrderDetailDrawer({
                         <span className="font-mono text-[#E46E2E] font-medium">
                           {formatVND(item.unitPrice)}
                         </span>
-                        <span className="text-[#737373]">Số lượng: ×{item.quantity}</span>
+                        <span className="text-[#737373]">Quantity: ×{item.quantity}</span>
                       </div>
                     </div>
                   </div>
@@ -143,18 +143,18 @@ export function OrderDetailDrawer({
             {/* Logistics & Carrier */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Thông tin vận chuyển
+                Shipping & Logistics
               </span>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-[#FAF9F5] p-2.5 rounded border border-[#EBE8DF]">
-                  <span className="text-[11px] text-[#737373] block">Đơn vị vận chuyển:</span>
+                  <span className="text-[11px] text-[#737373] block">Carrier:</span>
                   <span className="font-medium text-[#1A1A1A] mt-0.5 block">
                     {order.fulfillment.carrier}
                   </span>
                 </div>
                 <div className="bg-[#FAF9F5] p-2.5 rounded border border-[#EBE8DF]">
-                  <span className="text-[11px] text-[#737373] block">Mã vận đơn:</span>
+                  <span className="text-[11px] text-[#737373] block">Tracking Number:</span>
                   <span className="font-mono font-bold text-[#E46E2E] mt-0.5 block">
                     {order.fulfillment.trackingNumber}
                   </span>
@@ -165,30 +165,30 @@ export function OrderDetailDrawer({
             {/* Financial Summary */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Chi tiết thanh toán
+                Payment Details
               </span>
 
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#666666]">
-                  <span>Tiền hàng:</span>
+                  <span>Item Subtotal:</span>
                   <span className="font-mono">{formatVND(order.financials.subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-[#666666]">
-                  <span>Phí vận chuyển:</span>
+                  <span>Shipping Fee:</span>
                   <span className="font-mono">{formatVND(order.financials.shippingFee)}</span>
                 </div>
                 <div className="flex justify-between text-rose-600">
-                  <span>Phí dịch vụ sàn (4%):</span>
+                  <span>Platform Service Fee (4%):</span>
                   <span className="font-mono">- {formatVND(order.financials.platformFee)}</span>
                 </div>
                 {order.financials.discount > 0 && (
                   <div className="flex justify-between text-emerald-600">
-                    <span>Mã giảm giá người bán:</span>
+                    <span>Seller Voucher Discount:</span>
                     <span className="font-mono">- {formatVND(order.financials.discount)}</span>
                   </div>
                 )}
                 <div className="border-t border-[#E5E2DA] pt-2 flex justify-between font-bold text-[#1A1A1A] text-sm">
-                  <span>Thực nhận về ví:</span>
+                  <span>Net Seller Payout:</span>
                   <span className="font-mono text-emerald-700">
                     {formatVND(order.financials.netSellerPayout)}
                   </span>
@@ -205,7 +205,7 @@ export function OrderDetailDrawer({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
             >
               <Icon name="print" className="size-4 text-[#666666]" />
-              <span>In phiếu giao hàng</span>
+              <span>Print Shipping Label</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -215,7 +215,7 @@ export function OrderDetailDrawer({
                   onClick={() => onConfirmOrder(order)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs"
                 >
-                  Xác nhận đơn
+                  Confirm Order
                 </button>
               )}
 
@@ -225,7 +225,7 @@ export function OrderDetailDrawer({
                   onClick={() => onMarkShipped(order)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer shadow-2xs"
                 >
-                  Bàn giao shipper
+                  Hand Over to Courier
                 </button>
               )}
 
@@ -234,7 +234,7 @@ export function OrderDetailDrawer({
                 onClick={onClose}
                 className="px-3 py-1.5 text-xs font-medium text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer"
               >
-                Đóng
+                Close
               </button>
             </div>
           </div>

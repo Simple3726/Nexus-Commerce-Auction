@@ -1,19 +1,114 @@
 import { useState } from 'react';
 
+const dayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+const monthOptions = [
+  { value: '01', label: '01 - Jan' },
+  { value: '02', label: '02 - Feb' },
+  { value: '03', label: '03 - Mar' },
+  { value: '04', label: '04 - Apr' },
+  { value: '05', label: '05 - May' },
+  { value: '06', label: '06 - Jun' },
+  { value: '07', label: '07 - Jul' },
+  { value: '08', label: '08 - Aug' },
+  { value: '09', label: '09 - Sep' },
+  { value: '10', label: '10 - Oct' },
+  { value: '11', label: '11 - Nov' },
+  { value: '12', label: '12 - Dec' },
+];
+const currentYear = new Date().getFullYear();
+const yearOptions = Array.from({ length: currentYear - 1930 + 1 }, (_, i) => String(currentYear - i));
+
+function parseDob(dobString) {
+  if (!dobString) return ['', '', ''];
+  const str = String(dobString).trim();
+  if (str.includes('-')) {
+    const parts = str.split('-');
+    if (parts.length === 3) {
+      if (parts[0].length === 4) {
+        return [parts[0], parts[1].padStart(2, '0'), parts[2].padStart(2, '0')];
+      } else if (parts[2].length === 4) {
+        return [parts[2], parts[1].padStart(2, '0'), parts[0].padStart(2, '0')];
+      }
+    }
+  } else if (str.includes('/')) {
+    const parts = str.split('/');
+    if (parts.length === 3) {
+      if (parts[2].length === 4) {
+        return [parts[2], parts[1].padStart(2, '0'), parts[0].padStart(2, '0')];
+      } else if (parts[0].length === 4) {
+        return [parts[0], parts[1].padStart(2, '0'), parts[2].padStart(2, '0')];
+      }
+    }
+  }
+  return ['', '', ''];
+}
+
 export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
   const [formData, setFormData] = useState({
-    fullName: profile.fullName || '',
-    alias: profile.alias || '',
-    dob: profile.dob || '1988-11-14',
-    gender: profile.gender || 'Male',
-    phone: profile.phone || '',
-    email: profile.email || '',
-    residences: profile.residences || 'Hanoi & Zurich',
-    bio: profile.bio || '',
+    fullName: profile?.fullName || '',
+    alias: profile?.alias || '',
+    dob: profile?.dob || '1988-11-14',
+    gender: profile?.gender || 'Male',
+    phone: profile?.phone || '',
+    email: profile?.email || '',
+    residences: profile?.residences || 'Hanoi, Vietnam',
+    bio: profile?.bio || '',
   });
+
+  const [prevProfile, setPrevProfile] = useState(profile);
+  if (profile !== prevProfile) {
+    setPrevProfile(profile);
+    setFormData({
+      fullName: profile?.fullName || '',
+      alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
+      dob: profile?.dob || '1988-11-14',
+      gender: profile?.gender || 'Male',
+      phone: profile?.phone || '',
+      email: profile?.email || '',
+      residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
+      bio: profile?.bio || '',
+    });
+  }
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState(null);
+
+  // Parse formData.dob into [year, month, day]
+  const [dobYear, dobMonth, dobDay] = parseDob(formData.dob);
+
+  const handleDobPartChange = (part, value) => {
+    const currentYear = dobYear || '2000';
+    const currentMonth = dobMonth || '01';
+    const currentDay = dobDay || '01';
+
+    let nextYear = currentYear;
+    let nextMonth = currentMonth;
+    let nextDay = currentDay;
+
+    if (part === 'day') {
+      nextDay = value ? value.padStart(2, '0') : '';
+    } else if (part === 'month') {
+      nextMonth = value ? value.padStart(2, '0') : '';
+    } else if (part === 'year') {
+      nextYear = value;
+    }
+
+    if (!nextDay && !nextMonth && !nextYear) {
+      setFormData((prev) => ({ ...prev, dob: '' }));
+      return;
+    }
+
+    const finalYear = nextYear || '2000';
+    const finalMonth = nextMonth || '01';
+    let finalDay = nextDay || '01';
+
+    const maxDays = new Date(Number(finalYear), Number(finalMonth), 0).getDate();
+    if (Number(finalDay) > maxDays) {
+      finalDay = String(maxDays).padStart(2, '0');
+    }
+
+    setFormData((prev) => ({ ...prev, dob: `${finalYear}-${finalMonth}-${finalDay}` }));
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -97,18 +192,66 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
           </span>
         </div>
 
-        {/* Date of Birth */}
+        {/* Date of Birth - Day first, Month second, Year third (DD/MM/YYYY) */}
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-slate-700">
-            Date of Birth
-          </label>
-          <input
-            type="date"
-            name="dob"
-            value={formData.dob}
-            onChange={handleChange}
-            className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
-          />
+          <div className="flex justify-between items-center">
+            <label className="block text-xs font-medium text-slate-700">
+              Date of Birth <span className="text-slate-400 font-normal">(Day / Month / Year)</span>
+            </label>
+            {dobDay && dobMonth && dobYear ? (
+              <span className="text-[11px] font-mono font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.5 rounded">
+                {dobDay}/{dobMonth}/{dobYear}
+              </span>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <select
+                aria-label="Day of Birth"
+                value={dobDay}
+                onChange={(e) => handleDobPartChange('day', e.target.value)}
+                className="w-full bg-white border border-slate-200 rounded-md px-2 py-2 text-sm text-slate-900 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+              >
+                <option value="">Day (DD)</option>
+                {dayOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <select
+                aria-label="Month of Birth"
+                value={dobMonth}
+                onChange={(e) => handleDobPartChange('month', e.target.value)}
+                className="w-full bg-white border border-slate-200 rounded-md px-2 py-2 text-sm text-slate-900 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+              >
+                <option value="">Month (MM)</option>
+                {monthOptions.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <select
+                aria-label="Year of Birth"
+                value={dobYear}
+                onChange={(e) => handleDobPartChange('year', e.target.value)}
+                className="w-full bg-white border border-slate-200 rounded-md px-2 py-2 text-sm text-slate-900 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+              >
+                <option value="">Year (YYYY)</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <input type="hidden" name="dob" value={formData.dob} />
           <span className="text-xs text-slate-500 block">
             Required for identity verification and age-restricted categories.
           </span>
@@ -249,14 +392,14 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
             type="button"
             onClick={() =>
               setFormData({
-                fullName: profile.fullName || '',
-                alias: profile.alias || '',
-                dob: profile.dob || '1988-11-14',
-                gender: profile.gender || 'Male',
-                phone: profile.phone || '',
-                email: profile.email || '',
-                residences: profile.residences || 'Hanoi & Zurich',
-                bio: profile.bio || '',
+                fullName: profile?.fullName || '',
+                alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
+                dob: profile?.dob || '1988-11-14',
+                gender: profile?.gender || 'Male',
+                phone: profile?.phone || '',
+                email: profile?.email || '',
+                residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
+                bio: profile?.bio || '',
               })
             }
             className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 rounded-md transition-colors duration-150 cursor-pointer focus-visible:ring-2 focus-visible:ring-slate-300 focus-visible:outline-none"

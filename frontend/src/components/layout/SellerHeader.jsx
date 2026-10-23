@@ -13,6 +13,9 @@ function getTabIconName(iconType) {
       return 'dashboard'
     case 'products':
       return 'inventory_2'
+    case 'categories':
+    case 'category':
+      return 'category'
     case 'inventory':
       return 'inventory'
     case 'orders':
@@ -33,9 +36,19 @@ function getTabIconName(iconType) {
   }
 }
 
+const SELLER_TAB_ROUTES = {
+  dashboard: '/seller',
+  products: '/seller/products',
+  categories: '/seller/categories',
+  inventory: '/seller/products',
+  orders: '/seller/orders',
+  auctions: '/seller/auctions',
+}
+
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [currentTab, setCurrentTab] = useState(activeTab)
   const [searchQuery, setSearchQuery] = useState('')
+  const [toastNotice, setToastNotice] = useState(null)
   const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
   const [syncedUser, setSyncedUser] = useState(null)
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -124,16 +137,14 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     setCurrentTab(tabId)
     if (onTabChange) {
       onTabChange(tabId)
+    }
+    const targetRoute = SELLER_TAB_ROUTES[tabId]
+    if (targetRoute) {
+      navigate(targetRoute)
     } else {
-      if (tabId === 'dashboard') {
-        navigate('/seller')
-      } else if (tabId === 'products') {
-        navigate('/seller/products')
-      } else if (tabId === 'orders') {
-        navigate('/seller/orders')
-      } else if (tabId === 'auctions') {
-        navigate('/seller/auctions')
-      }
+      const tabLabel = tabId.charAt(0).toUpperCase() + tabId.slice(1)
+      setToastNotice(`${tabLabel} module is coming soon in the next update!`)
+      setTimeout(() => setToastNotice(null), 3000)
     }
   }
 
@@ -152,6 +163,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     clearAuthCookies()
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('nexus_user')
+      window.localStorage.removeItem('nexus_user_profile')
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
     }
     setSyncedUser(null)
@@ -159,7 +171,14 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 bg-[#FAF9F5] border-b border-[#E5E2DA] shadow-sm backdrop-blur-md bg-opacity-95">
+    <>
+      {toastNotice && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-medium border border-gray-700 animate-in fade-in duration-150">
+          <Icon name="info" className="size-4 text-[#E46E2E]" />
+          <span>{toastNotice}</span>
+        </div>
+      )}
+      <header className="sticky top-0 z-50 bg-[#FAF9F5] border-b border-[#E5E2DA] shadow-sm backdrop-blur-md bg-opacity-95">
       <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Upper Nav Bar */}
         <div className="flex items-center justify-between h-16 gap-4">
@@ -392,6 +411,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         </div>
       </div>
     </header>
+    </>
   )
 }
 

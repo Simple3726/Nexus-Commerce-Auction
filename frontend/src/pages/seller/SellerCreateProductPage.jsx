@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
@@ -11,7 +11,12 @@ import RealEstateFormCard from '../../components/seller/create-product/RealEstat
 import JobFormCard from '../../components/seller/create-product/JobFormCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
-import { saveSellerProduct } from '../../api/seller/products.mock'
+import {
+  saveSellerProduct,
+  updateStoredSellerProduct,
+  getStoredSellerProducts,
+} from '../../api/seller/products'
+import { getProductById } from '../../api/catalog'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -105,6 +110,7 @@ const INITIAL_FORM = {
 
   // ── Organization ────────────────────────────────────────────
   category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  category_name: 'Electronics > Audio > Headphones',
   attributes: PRODUCT_ATTRIBUTES,
 
   // ── Variants ────────────────────────────────────────────────
@@ -132,8 +138,164 @@ const INITIAL_FORM = {
 
 function SellerCreateProductPage() {
   const [activeTab, setActiveTab] = useState('products')
-  const [formData, setFormData] = useState(INITIAL_FORM)
-  const [toast, setToast] = useState(null)
+
+  const searchParams =
+    typeof window !== 'undefined' && window.location?.search
+      ? new URLSearchParams(window.location.search)
+      : null
+  const editId =
+    searchParams?.get('id') ||
+    searchParams?.get('editId') ||
+    (typeof window !== 'undefined'
+      ? window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
+      : null)
+  const isEditMode = Boolean(editId)
+
+  const [formData, setFormData] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const targetId =
+          params.get('id') ||
+          params.get('editId') ||
+          window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
+
+        if (targetId) {
+          const stored = getStoredSellerProducts()
+          const found = stored.find((p) => p.id === targetId)
+          if (found) {
+            const isRE =
+              (found.category || '').toLowerCase().includes('real estate') ||
+              (found.category || '').toLowerCase().includes('property') ||
+              Boolean(found.property_details)
+            const isJB =
+              (found.category || '').toLowerCase().includes('job') ||
+              (found.category || '').toLowerCase().includes('career') ||
+              Boolean(found.job_details)
+
+            return {
+              ...INITIAL_FORM,
+              name: found.name || '',
+              description: found.description || found.long_description || '',
+              condition: found.condition || 'NEW',
+              display_price: found.displayPrice ?? found.display_price ?? 0,
+              compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? 0,
+              status: found.status || 'ACTIVE',
+              currency: found.currency || 'VND',
+              is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
+              category_id: isRE
+                ? 'cat_real_estate'
+                : isJB
+                ? 'cat_jobs'
+                : found.categoryId || INITIAL_FORM.category_id,
+              category_name: found.category || 'Audio & Acoustics',
+              variants: [
+                {
+                  sku: found.sku || 'NX-VAR-01',
+                  variant_name: 'Standard Edition',
+                  price: found.displayPrice ?? found.display_price ?? 0,
+                  stock: found.stock ?? 10,
+                  status: found.status || 'ACTIVE',
+                  image_url: found.thumbnail || INITIAL_FORM.variants[0].image_url,
+                  images: [found.thumbnail || INITIAL_FORM.variants[0].image_url],
+                  attributes: [],
+                },
+              ],
+              images: [
+                {
+                  image_url: found.thumbnail || INITIAL_FORM.images[0].image_url,
+                  is_primary: true,
+                  sort_order: 0,
+                },
+              ],
+              property_details: found.property_details || null,
+              job_details: found.job_details || null,
+            }
+          }
+        }
+
+        const catId = params.get('categoryId')
+        const catName = params.get('category')
+        if (catId || catName) {
+          return {
+            ...INITIAL_FORM,
+            category_id: catId || INITIAL_FORM.category_id,
+            category_name: catName || '',
+          }
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return INITIAL_FORM
+  })
+
+  useEffect(() => {
+    if (!editId) return
+    let isCancelled = false
+
+    const loadEditProduct = async () => {
+      const list = getStoredSellerProducts()
+      let found = list.find((p) => p.id === editId)
+
+      if (!found) {
+        try {
+          const detail = await getProductById(editId)
+          if (detail && !isCancelled) found = detail
+        } catch {
+          // ignore
+        }
+      }
+
+      if (found && !isCancelled) {
+        const isRE =
+          (found.category?.name || found.category || '')
+            .toLowerCase()
+            .includes('real estate') || Boolean(found.property_details)
+        const isJB =
+          (found.category?.name || found.category || '')
+            .toLowerCase()
+            .includes('job') || Boolean(found.job_details)
+
+        setFormData((prev) => ({
+          ...prev,
+          name: found.name || prev.name,
+          description: found.description || found.long_description || prev.description,
+          condition: found.condition || prev.condition,
+          display_price: found.displayPrice ?? found.display_price ?? prev.display_price,
+          compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? prev.compare_at_price,
+          status: found.status || prev.status,
+          currency: found.currency || prev.currency,
+          is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
+          category_id: isRE ? 'cat_real_estate' : isJB ? 'cat_jobs' : prev.category_id,
+          category_name: found.category?.name || found.category || prev.category_name,
+          property_details: found.property_details || prev.property_details,
+          job_details: found.job_details || prev.job_details,
+        }))
+      }
+    }
+
+    loadEditProduct()
+
+    return () => {
+      isCancelled = true
+    }
+  }, [editId])
+
+  const [toast, setToast] = useState(() => {
+    if (typeof window !== 'undefined' && window.location?.search) {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const catName = params.get('category')
+        if (catName) {
+          return `Category set to: "${catName}"`
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null
+  })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const isRealEstate = formData.category_id === 'cat_real_estate'
@@ -358,13 +520,45 @@ function SellerCreateProductPage() {
       categoryName = 'Jobs & Recruitment'
     }
 
+    if (isEditMode) {
+      const updates = {
+        name: formData.name.trim(),
+        description: formData.description || '',
+        condition: formData.condition || 'NEW',
+        displayPrice: price,
+        display_price: price,
+        compareAtPrice: parseFloat(formData.compare_at_price) || null,
+        stock: Number(formData.variants?.[0]?.stock || 0),
+        status: 'DRAFT',
+        isAuctionEnabled: Boolean(formData.is_auction_enabled),
+        thumbnail: primaryImg,
+        category: categoryName,
+        property_details: formData.property_details || null,
+        job_details: formData.job_details || null,
+      }
+
+      updateStoredSellerProduct(editId, updates).catch((err) => {
+        console.warn('Failed to update product draft via backend API:', err)
+      })
+
+      showToast(`Draft for "${formData.name.trim()}" updated successfully! Redirecting to products list...`)
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+      return
+    }
+
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
+      description: formData.description || '',
+      categoryId: formData.category_id,
+      currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
       category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
+      display_price: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
       stock: Number(formData.variants?.[0]?.stock || 0),
       lowStockThreshold: 5,
@@ -380,7 +574,10 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
-    saveSellerProduct(newProduct)
+    saveSellerProduct(newProduct).catch((err) => {
+      console.warn('Failed to save product draft via backend API:', err)
+    })
+
     showToast(
       isRealEstate
         ? 'Real estate draft saved successfully! Redirecting to products list...'
@@ -411,13 +608,45 @@ function SellerCreateProductPage() {
       categoryName = 'Jobs & Recruitment'
     }
 
+    if (isEditMode) {
+      const updates = {
+        name: formData.name.trim(),
+        description: formData.description || '',
+        condition: formData.condition || 'NEW',
+        displayPrice: price,
+        display_price: price,
+        compareAtPrice: parseFloat(formData.compare_at_price) || null,
+        stock: Number(formData.variants?.[0]?.stock || 15),
+        status: formData.status || 'ACTIVE',
+        isAuctionEnabled: Boolean(formData.is_auction_enabled),
+        thumbnail: primaryImg,
+        category: categoryName,
+        property_details: formData.property_details || null,
+        job_details: formData.job_details || null,
+      }
+
+      updateStoredSellerProduct(editId, updates).catch((err) => {
+        console.warn('Failed to update product via backend API:', err)
+      })
+
+      showToast(`Product "${formData.name.trim()}" updated successfully! Redirecting to products list...`)
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+      return
+    }
+
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
+      description: formData.description || '',
+      categoryId: formData.category_id,
+      currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
       category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
+      display_price: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
       stock: Number(formData.variants?.[0]?.stock || 15),
       lowStockThreshold: 5,
@@ -433,7 +662,10 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
-    saveSellerProduct(newProduct)
+    saveSellerProduct(newProduct).catch((err) => {
+      console.warn('Failed to publish product via backend API:', err)
+    })
+
     showToast(
       isRealEstate
         ? 'Real estate listing published successfully! Redirecting...'
@@ -446,25 +678,33 @@ function SellerCreateProductPage() {
     }, 1000)
   }
 
-  const pageTitle = isRealEstate
+  const pageTitle = isEditMode
+    ? `Edit Product: ${formData.name || 'Product'}`
+    : isRealEstate
     ? 'Create Real Estate Listing'
     : isJob
     ? 'Create Job & Recruitment Listing'
     : 'Create New Product'
 
-  const pageSubtitle = isRealEstate
+  const pageSubtitle = isEditMode
+    ? 'Update product details, specifications, pricing, inventory stock, and auction parameters'
+    : isRealEstate
     ? 'Configure property specifications, floor plans, pricing, and contact information'
     : isJob
     ? 'Configure job vacancy details, compensation package, candidate requirements, and recruiter contact'
     : 'Configure product details, variants, pricing, and auction parameters'
 
-  const breadcrumbCurrent = isRealEstate
+  const breadcrumbCurrent = isEditMode
+    ? 'Edit Product'
+    : isRealEstate
     ? 'Real Estate Listing'
     : isJob
     ? 'Job Posting'
     : 'Create Product'
 
-  const publishButtonLabel = isRealEstate
+  const publishButtonLabel = isEditMode
+    ? 'Save Changes'
+    : isRealEstate
     ? 'Publish Listing'
     : isJob
     ? 'Publish Job Opening'
@@ -490,14 +730,17 @@ function SellerCreateProductPage() {
       <SellerHeader
         activeTab={activeTab}
         onTabChange={(tabId) => {
+          setActiveTab(tabId)
           if (tabId === 'dashboard') {
             navigate('/seller')
           } else if (tabId === 'products') {
             navigate('/seller/products')
+          } else if (tabId === 'categories') {
+            navigate('/seller/categories')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
-          } else {
-            setActiveTab(tabId)
+          } else if (tabId === 'auctions') {
+            navigate('/seller/auctions')
           }
         }}
       />

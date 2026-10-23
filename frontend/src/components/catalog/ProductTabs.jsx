@@ -73,7 +73,9 @@ export const ProductTabs = ({ product }) => {
           <div className="lg:col-span-8 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-ink">
-                {product?.category?.name ? `${product.category.name} Specifications` : 'Acoustic & Mechanical Blueprint'}
+                {product?.category?.name
+                  ? `${product.category.name.toLowerCase().includes('tai nghe') ? 'Planar Magnetic Headphones' : product.category.name} Specifications`
+                  : 'Acoustic & Mechanical Blueprint'}
               </h2>
               <span className="text-xs text-secondary hidden sm:inline">
                 Verified Certified Nexus Lot

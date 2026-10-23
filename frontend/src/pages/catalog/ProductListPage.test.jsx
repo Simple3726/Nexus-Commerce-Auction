@@ -50,4 +50,40 @@ describe('ProductListPage', () => {
       expect(screen.getByText(/Category: cat_01/i)).toBeInTheDocument();
     });
   });
+
+  it('handles typo "headfone", unaccented "tai nghe", and SKU "planarstd01" without client filter dropping results', async () => {
+    render(<ProductListPage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
+    });
+
+    const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
+
+    // Search typo "headfone"
+    fireEvent.change(searchInput, { target: { value: 'headfone' } });
+    await waitFor(() => {
+      expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Search SKU "planarstd01"
+    fireEvent.change(searchInput, { target: { value: 'planarstd01' } });
+    await waitFor(() => {
+      expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Search unaccented Vietnamese "tai nghe"
+    fireEvent.change(searchInput, { target: { value: 'tai nghe' } });
+    await waitFor(() => {
+      expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('provides Best Match (Relevance) sort option', async () => {
+    render(<ProductListPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sort by: Best Match (Relevance)')).toBeInTheDocument();
+    });
+  });
 });

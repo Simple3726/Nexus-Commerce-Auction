@@ -4,13 +4,25 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import AdminProductTable from '../../components/admin/products/AdminProductTable'
 import ProductDetailModal from '../../components/admin/products/ProductDetailModal'
 import CreateProductModal from '../../components/admin/products/CreateProductModal'
+import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import {
   MOCK_ADMIN_CATALOG_METRICS,
   MOCK_ADMIN_PRODUCTS,
 } from '../../data/mockAdminProducts'
 
 export default function AdminProductManagementPage() {
-  const [products, setProducts] = useState(MOCK_ADMIN_PRODUCTS)
+  const [products, setProducts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_admin_products')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {
+      // ignore
+    }
+    return MOCK_ADMIN_PRODUCTS
+  })
   const metrics = MOCK_ADMIN_CATALOG_METRICS
 
   // Search & Filter state
@@ -25,6 +37,9 @@ export default function AdminProductManagementPage() {
   const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [productToEdit, setProductToEdit] = useState(null)
+  const [productToDelete, setProductToDelete] = useState(null)
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [toast, setToast] = useState(null)
 
   const searchInputRef = useRef(null)
@@ -110,9 +125,8 @@ export default function AdminProductManagementPage() {
   }
 
   const handleEditProduct = (product) => {
-    setSelectedProductForDetail(product)
-    setIsDetailModalOpen(true)
-    showToast(`Editing listing for ${product.sku}`, 'edit')
+    setProductToEdit(product)
+    setIsCreateModalOpen(true)
   }
 
   const handleToggleSuspend = (product) => {
@@ -152,9 +166,49 @@ export default function AdminProductManagementPage() {
     showToast(`Authenticated & Verified Lot ${product.sku}`, 'verified_user')
   }
 
-  const handleSaveProduct = (newProduct) => {
-    setProducts((prev) => [newProduct, ...prev])
-    showToast(`Registered new product: ${newProduct.title}`, 'add_circle')
+  const handleSaveProduct = (savedProduct, isEdit) => {
+    setProducts((prev) => {
+      let updated
+      if (isEdit) {
+        updated = prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+      } else {
+        updated = [savedProduct, ...prev]
+      }
+      try {
+        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      } catch {
+        // ignore
+      }
+      return updated
+    })
+    showToast(
+      isEdit
+        ? `Updated specifications for "${savedProduct.title}"`
+        : `Registered new product: ${savedProduct.title}`,
+      isEdit ? 'edit' : 'add_circle'
+    )
+    setProductToEdit(null)
+  }
+
+  const handleDeleteProduct = (product) => {
+    setProductToDelete(product)
+    setIsDeleteModalOpen(true)
+  }
+
+  const handleConfirmDelete = (productId) => {
+    setProducts((prev) => {
+      const updated = prev.filter((p) => p.id !== productId)
+      try {
+        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      } catch {
+        // ignore
+      }
+      return updated
+    })
+    setSelectedIds((prev) => prev.filter((id) => id !== productId))
+    showToast(`Purged product ${productToDelete?.title || productId} from catalog`, 'delete')
   }
 
   const handleExportCsv = () => {
@@ -517,7 +571,10 @@ export default function AdminProductManagementPage() {
 
               <button
                 type="button"
-                onClick={() => setIsCreateModalOpen(true)}
+                onClick={() => {
+                  setProductToEdit(null)
+                  setIsCreateModalOpen(true)
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">add</span>
@@ -536,6 +593,7 @@ export default function AdminProductManagementPage() {
             onEditProduct={handleEditProduct}
             onToggleSuspend={handleToggleSuspend}
             onAuditProduct={handleAuditProduct}
+            onDeleteProduct={handleDeleteProduct}
             currentPage={1}
             rowsPerPage={rowsPerPage}
             onRowsPerPageChange={setRowsPerPage}
@@ -599,13 +657,30 @@ export default function AdminProductManagementPage() {
         isOpen={isDetailModalOpen}
         onClose={() => setIsDetailModalOpen(false)}
         onEdit={handleEditProduct}
+        onDelete={handleDeleteProduct}
       />
 
-      {/* Create Product Modal */}
+      {/* Create / Edit Product Modal */}
       <CreateProductModal
+        key={productToEdit ? `edit-${productToEdit.id}` : 'create-new-product'}
+        productToEdit={productToEdit}
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() => {
+          setIsCreateModalOpen(false)
+          setProductToEdit(null)
+        }}
         onSave={handleSaveProduct}
+      />
+
+      {/* Delete Product Modal */}
+      <DeleteProductModal
+        product={productToDelete}
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          setIsDeleteModalOpen(false)
+          setProductToDelete(null)
+        }}
+        onConfirmDelete={handleConfirmDelete}
       />
 
       {/* Global Admin Footer */}

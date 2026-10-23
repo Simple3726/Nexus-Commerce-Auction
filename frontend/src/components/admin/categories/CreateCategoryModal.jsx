@@ -37,6 +37,19 @@ function CategoryForm({
     categoryToEdit?.order ? categoryToEdit.order.replace('#', '') : '1'
   )
 
+  // Recursive category finder helper
+  const findCategoryInTree = (items, targetId) => {
+    if (!targetId || !Array.isArray(items)) return null
+    for (const it of items) {
+      if (String(it.id) === String(targetId)) return it
+      if (it.children && it.children.length > 0) {
+        const found = findCategoryInTree(it.children, targetId)
+        if (found) return found
+      }
+    }
+    return null
+  }
+
   // Auto-generate slug from name if not manually modified
   const handleNameChange = (val) => {
     setName(val)
@@ -50,17 +63,7 @@ function CategoryForm({
 
       let basePrefix = ''
       if (parentId) {
-        const findCat = (items, targetId) => {
-          for (const it of items) {
-            if (it.id === targetId) return it
-            if (it.children) {
-              const res = findCat(it.children, targetId)
-              if (res) return res
-            }
-          }
-          return null
-        }
-        const pCat = findCat(allCategories, parentId)
+        const pCat = findCategoryInTree(allCategories, parentId)
         if (pCat) basePrefix = pCat.slug
       }
       setSlug(basePrefix ? `${basePrefix}/${generated}` : `/${generated}`)
@@ -70,17 +73,8 @@ function CategoryForm({
   // Calculate level based on chosen parent
   let calculatedLevel = 1
   if (parentId) {
-    const findLevel = (items, targetId) => {
-      for (const it of items) {
-        if (it.id === targetId) return it.level
-        if (it.children) {
-          const res = findLevel(it.children, targetId)
-          if (res) return res
-        }
-      }
-      return 1
-    }
-    const pLevel = findLevel(allCategories, parentId)
+    const parentNode = findCategoryInTree(allCategories, parentId)
+    const pLevel = parentNode?.level ? Number(parentNode.level) : 1
     calculatedLevel = Math.min(pLevel + 1, 3)
   }
 
@@ -174,17 +168,31 @@ function CategoryForm({
             className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
           >
             <option value="">Root Level 1 (Top Level Parent)</option>
-            {allCategories.map((root) => (
-              <optgroup key={root.id} label={`Root: ${root.name}`}>
-                <option value={root.id}>└─ {root.name} (L1)</option>
-                {root.children &&
-                  root.children.map((sub) => (
-                    <option key={sub.id} value={sub.id}>
-                      &nbsp;&nbsp;&nbsp;&nbsp;└─ {sub.name} (L2)
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
+            {allCategories.map((root) => {
+              const isRootDisabled = Boolean(
+                categoryToEdit && String(categoryToEdit.id) === String(root.id)
+              )
+              return (
+                <optgroup key={root.id} label={`Root: ${root.name}`}>
+                  <option value={root.id} disabled={isRootDisabled}>
+                    └─ {root.name} (L1)
+                  </option>
+                  {root.children &&
+                    root.children.map((sub) => {
+                      const isSubDisabled = Boolean(
+                        categoryToEdit &&
+                          (String(categoryToEdit.id) === String(sub.id) ||
+                            String(categoryToEdit.id) === String(root.id))
+                      )
+                      return (
+                        <option key={sub.id} value={sub.id} disabled={isSubDisabled}>
+                          &nbsp;&nbsp;&nbsp;&nbsp;└─ {sub.name} (L2)
+                        </option>
+                      )
+                    })}
+                </optgroup>
+              )
+            })}
           </select>
         </div>
 
