@@ -11,12 +11,15 @@ import RealEstateFormCard from '../../components/seller/create-product/RealEstat
 import JobFormCard from '../../components/seller/create-product/JobFormCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
-import { getAuthUser } from '../../utils/auth'
 import {
   saveSellerProduct,
   updateStoredSellerProduct,
   getStoredSellerProducts,
+  getActiveSellerId,
+  DEFAULT_SELLER_UUID,
+  isUuid,
 } from '../../api/seller/products'
+import { getStoredSellerCategories } from '../../api/seller/categories'
 import { getProductById } from '../../api/catalog'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
@@ -228,7 +231,27 @@ function SellerCreateProductPage() {
         // fallback
       }
     }
-    return INITIAL_FORM
+
+    const activeSellerId = getActiveSellerId()
+    let initialCategoryId = INITIAL_FORM.category_id
+    if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+      try {
+        const storedCats = getStoredSellerCategories()
+        const ownCat = storedCats.find(
+          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+        )
+        if (ownCat) {
+          initialCategoryId = ownCat.id
+        }
+      } catch {
+        // fallback
+      }
+    }
+
+    return {
+      ...INITIAL_FORM,
+      category_id: initialCategoryId,
+    }
   })
 
   useEffect(() => {
@@ -554,7 +577,7 @@ function SellerCreateProductPage() {
       name: formData.name.trim(),
       description: formData.description || '',
       categoryId: formData.category_id,
-      sellerId: getAuthUser()?.id,
+      sellerId: getActiveSellerId(),
       currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
       category: categoryName,
@@ -647,7 +670,7 @@ function SellerCreateProductPage() {
       name: formData.name.trim(),
       description: formData.description || '',
       categoryId: formData.category_id,
-      sellerId: getAuthUser()?.id,
+      sellerId: getActiveSellerId(),
       currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
       category: categoryName,
@@ -748,6 +771,8 @@ function SellerCreateProductPage() {
             navigate('/seller/products')
           } else if (tabId === 'categories') {
             navigate('/seller/categories')
+          } else if (tabId === 'inventory') {
+            navigate('/seller/inventory')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
           } else if (tabId === 'auctions') {

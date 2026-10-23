@@ -1,6 +1,7 @@
 import { request } from '../client'
 import { INITIAL_SELLER_PRODUCTS } from './products.mock'
 import { getAuthUser } from '../../utils/auth'
+import { getStoredSellerCategories } from './categories'
 
 const STORAGE_KEY = 'nexus_seller_products'
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
@@ -23,12 +24,49 @@ const FAKE_MOCK_CATEGORY_IDS = new Set([
 
 /**
  * Resolves a valid category UUID existing in the database.
- * Replaces any mock or invalid category UUIDs with DEFAULT_CATEGORY_UUID.
+ * If rawCategoryId is a valid UUID and not in mock list:
+ * - If it's DEFAULT_CATEGORY_UUID but the active seller is not DEFAULT_SELLER_UUID,
+ *   looks up an owned store category to avoid STORE_CATEGORY_OWNER_MISMATCH.
+ * If rawCategoryId is mock, resolves to the seller's store category or DEFAULT_CATEGORY_UUID.
  */
-export function resolveCategoryId(rawCategoryId) {
+export function resolveCategoryId(rawCategoryId, sellerId) {
+  const activeSellerId = sellerId || getActiveSellerId()
+
   if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
+    if (rawCategoryId === DEFAULT_CATEGORY_UUID) {
+      if (!activeSellerId || activeSellerId === DEFAULT_SELLER_UUID) {
+        return DEFAULT_CATEGORY_UUID
+      }
+      try {
+        const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+        const ownCat = stored.find(
+          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+        )
+        if (ownCat) {
+          return ownCat.id
+        }
+      } catch {
+        // continue
+      }
+    }
     return rawCategoryId
   }
+
+  // If active seller is NOT the default seed seller, prioritize their own store category
+  if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+    try {
+      const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+      const ownCat = stored.find(
+        (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+      )
+      if (ownCat) {
+        return ownCat.id
+      }
+    } catch {
+      // continue
+    }
+  }
+
   return DEFAULT_CATEGORY_UUID
 }
 
@@ -169,7 +207,7 @@ export async function getSellerProducts(params = {}) {
     console.info('Backend product list API offline, using local store:', err?.message || err)
   }
 
-  return localList
+  return getStoredSellerProducts()
 }
 
 /**
@@ -207,7 +245,7 @@ export async function createSellerProduct(product) {
   const price = parseFloat(product.displayPrice || product.display_price) || 0
 
   const sellerId = getActiveSellerId(product.sellerId)
-  const categoryId = resolveCategoryId(product.categoryId || product.category_id)
+  const categoryId = resolveCategoryId(product.categoryId || product.category_id, sellerId)
 
   const payload = {
     categoryId,
@@ -240,12 +278,34 @@ export async function createSellerProduct(product) {
     }
   } catch (apiErr) {
     console.warn('Backend create product API error:', apiErr?.message || apiErr)
-    // If backend is actively running and returned a real business error (400, 401, 403, 404), throw so caller knows
-    if (apiErr?.status && !isBackendOffline(apiErr)) {
+
+    // Check if error is category ownership / mapping conflict
+    const errMsg = (apiErr?.message || '').toLowerCase()
+    const isCategoryPolicyError =
+      errMsg.includes('seller does not own the store category') ||
+      errMsg.includes('store_category_owner_mismatch') ||
+      errMsg.includes('category must have an approved global mapping') ||
+      errMsg.includes('products cannot be directly assigned to global categories') ||
+      errMsg.includes('category_hierarchy_invalid')
+
+    if (isCategoryPolicyError) {
+      if (product.status === 'DRAFT') {
+        // Preserving draft locally so seller work is never lost
+        console.info('Category owner mismatch or mapping unapproved in backend; preserving draft in local storage.')
+      } else {
+        const error = new Error(
+          'Không thể đăng bán: Danh mục đã chọn không thuộc quyền sở hữu của gian hàng bạn hoặc chưa được Admin phê duyệt (STORE Category Approved). Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn!'
+        )
+        error.status = apiErr.status || 400
+        error.code = 'STORE_CATEGORY_OWNER_MISMATCH'
+        throw error
+      }
+    } else if (apiErr?.status && !isBackendOffline(apiErr)) {
       throw apiErr
+    } else {
+      // For 502 Bad Gateway / offline dev server / proxy error, save seamlessly to local store
+      console.info('Catalog backend unreachable on port 8082, saving locally:', apiErr?.message || apiErr)
     }
-    // For 502 Bad Gateway / offline dev server / proxy error, save seamlessly to local store
-    console.info('Catalog backend unreachable on port 8082, saving locally:', apiErr?.message || apiErr)
   }
 
   const current = getStoredSellerProducts()

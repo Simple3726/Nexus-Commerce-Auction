@@ -1,4 +1,25 @@
 import { request } from '../client'
+import { getAuthUser } from '../../utils/auth'
+
+export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isUuid(val) {
+  return typeof val === 'string' && UUID_REGEX.test(val)
+}
+
+export function generateUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
 
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   {
@@ -87,7 +108,7 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
 
 export const DEFAULT_STORE_CATEGORIES = [
   {
-    id: 'sc-001',
+    id: '22222222-2222-4222-8222-222222222222',
     name: 'Studio Reference Headphones',
     slug: 'studio-reference-headphones',
     globalCategoryId: '22222222-2222-4222-8222-222222222222',
@@ -97,9 +118,10 @@ export const DEFAULT_STORE_CATEGORIES = [
     description: 'High-fidelity planar and dynamic driver headphones for audiophiles and producers.',
     suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear', 'Studio Monitor'],
     createdAt: '2026-09-15T08:30:00Z',
+    sellerId: DEFAULT_SELLER_UUID,
   },
   {
-    id: 'sc-002',
+    id: '44444444-4444-4444-8444-111111111111',
     name: 'Custom Mechanical Keyboards',
     slug: 'custom-mechanical-keyboards',
     globalCategoryId: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
@@ -111,7 +133,7 @@ export const DEFAULT_STORE_CATEGORIES = [
     createdAt: '2026-09-18T10:15:00Z',
   },
   {
-    id: 'sc-003',
+    id: '44444444-4444-4444-8444-222222222222',
     name: 'Audiophile DAC & Amplifiers',
     slug: 'audiophile-dac-amplifiers',
     globalCategoryId: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
@@ -123,7 +145,7 @@ export const DEFAULT_STORE_CATEGORIES = [
     createdAt: '2026-09-22T14:45:00Z',
   },
   {
-    id: 'sc-004',
+    id: '44444444-4444-4444-8444-333333333333',
     name: 'Luxury Condos & Penthouses',
     slug: 'luxury-condos-penthouses',
     globalCategoryId: 'cat_real_estate',
@@ -135,7 +157,7 @@ export const DEFAULT_STORE_CATEGORIES = [
     createdAt: '2026-10-01T09:20:00Z',
   },
   {
-    id: 'sc-005',
+    id: '44444444-4444-4444-8444-444444444444',
     name: 'High-Tech Engineering Careers',
     slug: 'high-tech-engineering-careers',
     globalCategoryId: 'cat_jobs',
@@ -162,7 +184,24 @@ export function getStoredSellerCategories() {
       return DEFAULT_STORE_CATEGORIES
     }
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_STORE_CATEGORIES
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      let modified = false
+      const normalized = parsed.map((cat, idx) => {
+        if (!isUuid(cat.id)) {
+          modified = true
+          return {
+            ...cat,
+            id: DEFAULT_STORE_CATEGORIES[idx]?.id || generateUuid(),
+          }
+        }
+        return cat
+      })
+      if (modified) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+      }
+      return normalized
+    }
+    return DEFAULT_STORE_CATEGORIES
   } catch (err) {
     console.error('Failed to parse seller categories from localStorage:', err)
     return DEFAULT_STORE_CATEGORIES
@@ -170,13 +209,58 @@ export function getStoredSellerCategories() {
 }
 
 /**
+ * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
+ * Merges with local storage cache for seamless offline/dev operation.
+ */
+export async function getSellerStoreCategories(sellerId) {
+  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+  const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
+  const storedList = getStoredSellerCategories()
+
+  try {
+    const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
+      method: 'GET',
+    })
+    const items = res?.items || res?.data?.items || res?.data || []
+    if (Array.isArray(items) && items.length > 0) {
+      const backendCats = items.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+        globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+        status: cat.status || 'APPROVED',
+        isBackendCategory: true,
+        sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+        suggestedTypes: cat.suggestedTypes || [],
+      }))
+
+      // Merge backend categories with stored ones
+      const backendIds = new Set(backendCats.map((b) => b.id))
+      const extraLocal = storedList.filter((l) => !backendIds.has(l.id))
+      const merged = [...backendCats, ...extraLocal]
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+      }
+      return merged
+    }
+  } catch (err) {
+    console.info('Backend store categories API offline or empty, using stored categories:', err?.message || err)
+  }
+
+  return storedList
+}
+
+/**
  * Save / Add a new store category for the seller
  */
 export async function saveSellerCategory(categoryInput) {
   const current = getStoredSellerCategories()
+  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+  const sellerId = categoryInput.sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
   // Generate unique ID & Slug
-  const generatedId = `sc-${Date.now()}`
+  const generatedId = generateUuid()
   const generatedSlug = (categoryInput.slug || categoryInput.name)
     .toLowerCase()
     .trim()
@@ -193,7 +277,7 @@ export async function saveSellerCategory(categoryInput) {
     id: generatedId,
     name: categoryInput.name.trim(),
     slug: generatedSlug,
-    globalCategoryId: categoryInput.globalCategoryId || '22222222-2222-4222-8222-222222222222',
+    globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Unclassified'),
     status: categoryInput.status || 'APPROVED',
     productCount: 0,
@@ -202,11 +286,12 @@ export async function saveSellerCategory(categoryInput) {
       ? categoryInput.suggestedTypes
       : (mappedGlobal?.suggestedTypes || []),
     createdAt: new Date().toISOString(),
+    sellerId,
   }
 
   // Attempt backend Catalog Service API call (scope=STORE)
   try {
-    await request('/categories', {
+    const res = await request('/categories', {
       method: 'POST',
       body: JSON.stringify({
         name: newCategory.name,
@@ -215,6 +300,10 @@ export async function saveSellerCategory(categoryInput) {
         parentId: categoryInput.parentId || null,
       }),
     })
+    const backendCatId = res?.data?.id || res?.id
+    if (backendCatId && isUuid(backendCatId)) {
+      newCategory.id = backendCatId
+    }
   } catch (apiErr) {
     console.info('Backend category API offline, saving store category locally:', apiErr?.message || apiErr)
   }

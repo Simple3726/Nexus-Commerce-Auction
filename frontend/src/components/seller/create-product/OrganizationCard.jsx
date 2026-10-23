@@ -1,7 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
-import { getStoredSellerCategories } from '../../../api/seller/categories'
+import {
+  getStoredSellerCategories,
+  getSellerStoreCategories,
+} from '../../../api/seller/categories'
+import { getActiveSellerId, DEFAULT_SELLER_UUID } from '../../../api/seller/products'
 import { getCategories } from '../../../api/catalog'
 
 // Base default Category options
@@ -140,9 +144,19 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live categories from Backend catalog-service (including newly created Admin Global categories)
+  // Fetch live categories from Backend catalog-service (store categories & global categories)
   useEffect(() => {
     let isCancelled = false
+    const activeSellerId = getActiveSellerId()
+
+    getSellerStoreCategories(activeSellerId)
+      .then((cats) => {
+        if (!isCancelled && Array.isArray(cats) && cats.length > 0) {
+          setStoreCategories(cats)
+        }
+      })
+      .catch(() => {})
+
     getCategories()
       .then((res) => {
         if (!isCancelled && res?.data && Array.isArray(res.data) && res.data.length > 0) {
@@ -150,6 +164,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
         }
       })
       .catch(() => {})
+
     return () => {
       isCancelled = true
     }
@@ -170,32 +185,73 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     }
   }, [])
 
+  // If active seller is not the default seed seller, auto-switch default category to their store category
+  useEffect(() => {
+    const sellerId = getActiveSellerId()
+    if (
+      sellerId &&
+      sellerId !== DEFAULT_SELLER_UUID &&
+      formData.category_id === '22222222-2222-4222-8222-222222222222'
+    ) {
+      const ownCategory = storeCategories.find(
+        (c) =>
+          (c.sellerId === sellerId || c.seller_id === sellerId) &&
+          c.id !== '22222222-2222-4222-8222-222222222222'
+      )
+      if (ownCategory) {
+        onChange('category_id', ownCategory.id)
+      }
+    }
+  }, [storeCategories, formData.category_id, onChange])
+
   // Combine base options with live backend categories and seller store categories
   const categoryOptions = useMemo(() => {
     const combined = [...BASE_CATEGORY_OPTIONS]
+    const activeSellerId = getActiveSellerId()
 
     // Include real categories from backend database (e.g. created by Admin)
     backendCategories.forEach((bc) => {
       if (!combined.some((item) => item.id === bc.id)) {
-        combined.unshift({
+        combined.push({
           id: bc.id,
-          label: bc.name,
+          label: `${bc.name} (Global)`,
           icon: 'category',
           suggestedTypes: ['Standard Edition', 'Pro Edition', 'Wireless', 'Noise-Cancelling'],
         })
       }
     })
 
+    // Include seller store categories
     storeCategories.forEach((sc) => {
-      if (!combined.some((item) => item.id === sc.id)) {
-        combined.push({
-          id: sc.id,
-          label: sc.name,
-          icon: 'category',
-          suggestedTypes: sc.suggestedTypes || [],
-        })
+      const isOwned =
+        sc.sellerId === activeSellerId ||
+        sc.seller_id === activeSellerId ||
+        (!sc.sellerId && activeSellerId === DEFAULT_SELLER_UUID)
+
+      const existing = combined.find((item) => item.id === sc.id)
+      if (!existing) {
+        if (isOwned && activeSellerId !== DEFAULT_SELLER_UUID) {
+          combined.unshift({
+            id: sc.id,
+            label: `🏷️ ${sc.name} (Your Store)`,
+            icon: 'store',
+            isOwner: true,
+            suggestedTypes: sc.suggestedTypes || [],
+          })
+        } else {
+          combined.push({
+            id: sc.id,
+            label: isOwned ? `🏷️ ${sc.name} (Your Store)` : sc.name,
+            icon: 'store',
+            isOwner: isOwned,
+            suggestedTypes: sc.suggestedTypes || [],
+          })
+        }
+      } else if (isOwned) {
+        existing.isOwner = true
       }
     })
+
     // Support category passed via URL or navigation
     if (formData.category_id && !combined.some((item) => item.id === formData.category_id)) {
       combined.unshift({
@@ -205,6 +261,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
         suggestedTypes: ['Standard', 'Premium', 'Special Edition'],
       })
     }
+
     return combined
   }, [backendCategories, storeCategories, formData.category_id, formData.category_name])
 
@@ -411,6 +468,13 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
               <span>{copiedId === 'cat_id' ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
+
+          {selectedCategory?.isOwner && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+              <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
+              <span>Gian hàng của bạn (Store Category)</span>
+            </div>
+          )}
         </div>
 
         {/* Attributes */}
