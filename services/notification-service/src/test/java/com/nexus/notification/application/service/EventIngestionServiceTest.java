@@ -357,4 +357,62 @@ class EventIngestionServiceTest {
         verify(notificationRepository).save(any(Notification.class));
         verify(webSocketPushPort).pushToUser(eq(sellerId), any());
     }
+
+    @Test
+    void ingest_userReputationPenalty_shouldCreateNotificationAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.reputation.penalty.applied.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "penaltyPoints", 15,
+                        "penalty", -15,
+                        "reason", "Late shipment cancellation"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository).save(any(Notification.class));
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_userUpdated_shouldUpdateExistingUserContact() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.updated.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "updated@nexus.vn",
+                        "fullName", "Nguyen Van Updated"
+                ))
+                .build();
+
+        UserContact existingContact = UserContact.builder()
+                .userId(userId)
+                .email("old@nexus.vn")
+                .fullName("Old Name")
+                .emailStatus("VALID")
+                .locale("vi")
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(existingContact));
+
+        eventIngestionService.ingest(request);
+
+        verify(userContactRepository).save(existingContact);
+        org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
+        org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
+    }
 }

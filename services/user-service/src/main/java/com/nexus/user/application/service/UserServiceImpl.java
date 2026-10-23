@@ -75,7 +75,12 @@ public class UserServiceImpl implements UserService {
 
         // Phát tán Outbox event UserUpdated (SRS 2.8, UC-US-03)
         eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
-                Map.of("userId", user.getId(), "updatedAt", Instant.now()));
+                Map.of(
+                        "userId", user.getId(),
+                        "email", user.getEmail(),
+                        "fullName", user.getFullName(),
+                        "updatedAt", Instant.now()
+                ));
 
         return new IdResponse(user.getId());
     }
@@ -192,7 +197,8 @@ public class UserServiceImpl implements UserService {
                 MDC.get(TraceIdFilter.MDC_KEY),
                 saved.getId(),
                 saved.getEmail(),
-                saved.getRole()
+                saved.getRole(),
+                saved.getFullName()
         );
         eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
 
@@ -274,7 +280,12 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
 
         eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
-                Map.of("userId", user.getId(), "updatedAt", Instant.now()));
+                Map.of(
+                        "userId", user.getId(),
+                        "email", user.getEmail(),
+                        "fullName", user.getFullName(),
+                        "updatedAt", Instant.now()
+                ));
     }
 
     @Override
