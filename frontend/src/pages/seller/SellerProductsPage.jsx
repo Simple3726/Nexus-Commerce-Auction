@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { ProductsSummaryHero } from '../../components/seller/products/ProductsSummaryHero'
@@ -7,10 +7,11 @@ import { ProductsTable } from '../../components/seller/products/ProductsTable'
 import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
 import {
   getStoredSellerProducts,
+  getSellerProducts,
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
   resetStoredSellerProducts,
-} from '../../api/seller/products.mock'
+} from '../../api/seller/products'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
@@ -21,6 +22,37 @@ export function SellerProductsPage() {
   const [sortBy, setSortBy] = useState('NEWEST')
   const [selectedIds, setSelectedIds] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
+
+  // Live backend sync on mount & real-time updates
+  useEffect(() => {
+    let isCancelled = false
+
+    const loadLiveProducts = async () => {
+      try {
+        const live = await getSellerProducts()
+        if (!isCancelled && Array.isArray(live) && live.length > 0) {
+          setProducts(live)
+        }
+      } catch (err) {
+        console.warn('Failed to load seller products:', err)
+      }
+    }
+
+    loadLiveProducts()
+
+    const handleUpdate = (e) => {
+      if (Array.isArray(e?.detail)) {
+        setProducts(e.detail)
+      }
+    }
+
+    window.addEventListener('nexus_seller_products_updated', handleUpdate)
+
+    return () => {
+      isCancelled = true
+      window.removeEventListener('nexus_seller_products_updated', handleUpdate)
+    }
+  }, [])
 
   // Delete modal state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
@@ -111,22 +143,26 @@ export function SellerProductsPage() {
     )
   }
 
-  const handleToggleStatus = (id) => {
+  const handleToggleStatus = async (id) => {
+    const item = products.find((p) => p.id === id)
+    if (!item) return
+    const newStatus = item.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE'
+
+    // Optimistically update UI
     setProducts((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const newStatus = item.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE'
-          showToast(
-            `Updated "${item.name}" to ${
-              newStatus === 'ACTIVE' ? 'Active' : 'Draft'
-            }`
-          )
-          updateStoredSellerProduct(id, { status: newStatus })
-          return { ...item, status: newStatus }
-        }
-        return item
-      })
+      prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
     )
+    showToast(
+      `Updated "${item.name}" to ${
+        newStatus === 'ACTIVE' ? 'Active' : 'Draft'
+      }`
+    )
+
+    try {
+      await updateStoredSellerProduct(id, { status: newStatus })
+    } catch (err) {
+      console.warn('Failed to update product status via API:', err)
+    }
   }
 
   const handleOpenDelete = (product) => {
@@ -139,29 +175,42 @@ export function SellerProductsPage() {
     setDeleteModalOpen(true)
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (Array.isArray(deletingTarget)) {
+      const targets = [...deletingTarget]
       setProducts((prev) =>
-        prev.filter((p) => !deletingTarget.includes(p.id))
+        prev.filter((p) => !targets.includes(p.id))
       )
-      deleteStoredSellerProduct(deletingTarget)
       setSelectedIds([])
-      showToast(`Successfully deleted ${deletingTarget.length} products!`)
+      showToast(`Successfully deleted ${targets.length} products!`)
+      setDeleteModalOpen(false)
+      setDeletingTarget(null)
+
+      try {
+        await deleteStoredSellerProduct(targets)
+      } catch (err) {
+        console.warn('Failed to delete products via API:', err)
+      }
     } else if (deletingTarget) {
-      setProducts((prev) => prev.filter((p) => p.id !== deletingTarget.id))
-      deleteStoredSellerProduct(deletingTarget.id)
-      setSelectedIds((prev) => prev.filter((id) => id !== deletingTarget.id))
-      showToast(`Successfully deleted "${deletingTarget.name}"!`)
+      const target = deletingTarget
+      setProducts((prev) => prev.filter((p) => p.id !== target.id))
+      setSelectedIds((prev) => prev.filter((id) => id !== target.id))
+      showToast(`Successfully deleted "${target.name}"!`)
+      setDeleteModalOpen(false)
+      setDeletingTarget(null)
+
+      try {
+        await deleteStoredSellerProduct(target.id)
+      } catch (err) {
+        console.warn('Failed to delete product via API:', err)
+      }
     }
-    setDeleteModalOpen(false)
-    setDeletingTarget(null)
   }
 
-  const handleBulkUpdateStatus = (ids, targetStatus) => {
+  const handleBulkUpdateStatus = async (ids, targetStatus) => {
     setProducts((prev) =>
       prev.map((p) => {
         if (ids.includes(p.id)) {
-          updateStoredSellerProduct(p.id, { status: targetStatus })
           return { ...p, status: targetStatus }
         }
         return p
@@ -173,6 +222,14 @@ export function SellerProductsPage() {
         targetStatus === 'ACTIVE' ? 'Active' : 'Draft'
       }!`
     )
+
+    for (const id of ids) {
+      try {
+        await updateStoredSellerProduct(id, { status: targetStatus })
+      } catch (err) {
+        console.warn(`Failed to update status for ${id}:`, err)
+      }
+    }
   }
 
   const handleClearFilters = () => {

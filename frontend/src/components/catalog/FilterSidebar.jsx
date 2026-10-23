@@ -46,6 +46,8 @@ export const FilterSidebar = ({
   maxPrice,
   onPriceChange,
   onApplyPrice,
+  conditionFilter = 'all',
+  onConditionChange,
   inStockOnly,
   onToggleInStock,
   auctionOnly,
@@ -229,6 +231,37 @@ export const FilterSidebar = ({
               Escrow Bonded Verified
             </span>
           </label>
+        </div>
+      </div>
+
+      {/* Item Condition Filter */}
+      <div className="space-y-3 pb-5 border-b border-surface-container-high">
+        <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
+          Condition
+        </span>
+        <div className="space-y-2">
+          {[
+            { value: 'all', label: 'All Conditions' },
+            { value: 'NEW', label: 'Brand New (Mint)' },
+            { value: 'LIKE_NEW', label: 'Like New (Open Box)' },
+            { value: 'USED', label: 'Pre-Owned (Vintage)' },
+          ].map((cond) => (
+            <label
+              key={cond.value}
+              className="flex items-center gap-2.5 cursor-pointer group"
+            >
+              <input
+                type="radio"
+                name="condition-filter"
+                checked={(conditionFilter || 'all') === cond.value}
+                onChange={() => onConditionChange?.(cond.value)}
+                className="w-4 h-4 text-primary focus:ring-primary border-surface-container-high cursor-pointer"
+              />
+              <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
+                {cond.label}
+              </span>
+            </label>
+          ))}
         </div>
       </div>
 

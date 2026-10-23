@@ -393,10 +393,14 @@ function SellerCreateProductPage() {
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
+      description: formData.description || '',
+      categoryId: formData.category_id,
+      currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
       category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
+      display_price: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
       stock: Number(formData.variants?.[0]?.stock || 0),
       lowStockThreshold: 5,
@@ -412,7 +416,10 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
-    saveSellerProduct(newProduct)
+    saveSellerProduct(newProduct).catch((err) => {
+      console.warn('Failed to save product draft via backend API:', err)
+    })
+
     showToast(
       isRealEstate
         ? 'Real estate draft saved successfully! Redirecting to products list...'
@@ -446,10 +453,14 @@ function SellerCreateProductPage() {
     const newProduct = {
       id: `prod-${Date.now()}`,
       name: formData.name.trim(),
+      description: formData.description || '',
+      categoryId: formData.category_id,
+      currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
       category: categoryName,
       condition: formData.condition || 'NEW',
       displayPrice: price,
+      display_price: price,
       compareAtPrice: parseFloat(formData.compare_at_price) || null,
       stock: Number(formData.variants?.[0]?.stock || 15),
       lowStockThreshold: 5,
@@ -465,7 +476,10 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
-    saveSellerProduct(newProduct)
+    saveSellerProduct(newProduct).catch((err) => {
+      console.warn('Failed to publish product via backend API:', err)
+    })
+
     showToast(
       isRealEstate
         ? 'Real estate listing published successfully! Redirecting...'
