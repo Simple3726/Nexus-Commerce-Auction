@@ -14,7 +14,8 @@ public record UserRegistered(
         String traceId,
         UUID userId,
         String email,
-        String role
+        String role,
+        String fullName
 ) {
     public UserRegistered {
         if (eventType == null) throw new IllegalArgumentException("eventType required");

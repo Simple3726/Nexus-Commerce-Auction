@@ -166,7 +166,8 @@ public class AuthServiceImpl implements AuthService {
                 MDC.get(TraceIdFilter.MDC_KEY),     // traceId: lấy từ X-Trace-Id header
                 saved.getId(),                      // userId
                 saved.getEmail(),                   // email
-                saved.getRole()                     // role
+                saved.getRole(),                    // role
+                saved.getFullName()                 // fullName
         );
         eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
 
@@ -466,7 +467,8 @@ public class AuthServiceImpl implements AuthService {
                         MDC.get(TraceIdFilter.MDC_KEY),
                         user.getId(),
                         user.getEmail(),
-                        user.getRole()
+                        user.getRole(),
+                        user.getFullName()
                 );
                 eventPublisher.publish("USER", user.getId().toString(), "user.registered.v1", event);
                 log.info("Auto-registered new user via social provider {}: {}", providerName, email);

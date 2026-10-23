@@ -298,7 +298,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     private void handleUserRegistered(InternalEventRequest request, Map<String, Object> payload) {
         UUID userId = parseUuid(payload.get("userId") != null ? payload.get("userId").toString() : null);
         String email = payload.get("email") != null ? payload.get("email").toString() : null;
-        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString() : "";
+        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
 
         if (userId != null && email != null) {
             // Save contact
@@ -311,12 +311,16 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     .updatedAt(Instant.now())
                     .build());
 
+            String welcomeContent = fullName.isBlank()
+                    ? "Chào mừng bạn đã tham gia nền tảng Nexus E-Commerce & Auction."
+                    : "Chào mừng " + fullName + " đã tham gia nền tảng Nexus E-Commerce & Auction.";
+
             // Create Welcome In-App Notification
             Notification welcome = Notification.builder()
                     .userId(userId)
                     .type(NotificationType.WELCOME)
                     .title("Chào mừng đến với Nexus!")
-                    .content("Chào mừng " + fullName + " đã tham gia nền tảng Nexus E-Commerce & Auction.")
+                    .content(welcomeContent)
                     .sourceEventId(request.getEventId())
                     .isMandatory(false)
                     .isRead(false)
@@ -498,14 +502,28 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         UUID userId = parseUuid(userObj.toString());
         if (userId == null) return;
 
-        String points = payload.get("penaltyPoints") != null ? payload.get("penaltyPoints").toString() : "0";
-        String reason = payload.get("reason") != null ? payload.get("reason").toString() : "";
+        Object penaltyObj = payload.get("penaltyPoints") != null
+                ? payload.get("penaltyPoints")
+                : payload.get("penalty");
+        String points = "0";
+        if (penaltyObj != null) {
+            try {
+                points = String.valueOf(Math.abs(Long.parseLong(penaltyObj.toString())));
+            } catch (NumberFormatException e) {
+                points = penaltyObj.toString();
+            }
+        }
+        String reason = payload.get("reason") != null ? payload.get("reason").toString().trim() : "";
+
+        String content = reason.isBlank()
+                ? "Tài khoản của bạn vừa bị trừ " + points + " điểm uy tín."
+                : "Tài khoản của bạn vừa bị trừ " + points + " điểm uy tín. Lý do: " + reason;
 
         Notification penaltyNotif = Notification.builder()
                 .userId(userId)
                 .type(NotificationType.REPUTATION_PENALTY)
                 .title("Cảnh báo: Bạn bị trừ điểm uy tín")
-                .content("Tài khoản của bạn vừa bị trừ " + points + " điểm uy tín. Lý do: " + reason)
+                .content(content)
                 .sourceEventId(request.getEventId())
                 .isMandatory(false)
                 .isRead(false)
