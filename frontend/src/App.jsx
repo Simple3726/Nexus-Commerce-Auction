@@ -30,29 +30,85 @@ import { UserProfilePage } from './pages/profile/UserProfilePage'
 import AdminCreateTicketPage from './pages/admin/AdminCreateTicketPage'
 import AdminTicketListPage from './pages/admin/AdminTicketListPage'
 import AdminTicketDetailPage from './pages/admin/AdminTicketDetailPage'
+import AccessDeniedPage from './pages/auth/AccessDeniedPage'
+import { getAuthUser, checkRouteAccess } from './utils/auth'
 
 function App() {
-  const [currentPath, setCurrentPath] = useState(window.location.pathname)
+  const [routePath, setRoutePath] = useState(window.location.pathname)
+  const [currentUser, setCurrentUser] = useState(() => getAuthUser())
 
   const navigate = useCallback((path) => {
     const targetPath = path.split('?')[0].split('#')[0]
     const currentFull = window.location.pathname + window.location.search + window.location.hash
     if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setCurrentPath(targetPath)
+      setRoutePath(targetPath)
+      setCurrentUser(getAuthUser())
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }, [])
 
   useEffect(() => {
     window.nexusNavigate = navigate
-    const handlePopState = () => setCurrentPath(window.location.pathname)
+    const handlePopState = () => {
+      setRoutePath(window.location.pathname)
+      setCurrentUser(getAuthUser())
+    }
+    const handleAuthChange = () => {
+      setCurrentUser(getAuthUser())
+    }
+
     window.addEventListener('popstate', handlePopState)
+    window.addEventListener('storage', handleAuthChange)
+    window.addEventListener('nexus_user_updated', handleAuthChange)
+    window.addEventListener('nexus_auth_changed', handleAuthChange)
+
     return () => {
       window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('storage', handleAuthChange)
+      window.removeEventListener('nexus_user_updated', handleAuthChange)
+      window.removeEventListener('nexus_auth_changed', handleAuthChange)
       delete window.nexusNavigate
     }
   }, [navigate])
+
+  // =========================================================================
+  // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
+  // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
+  // =========================================================================
+  const access = checkRouteAccess(routePath, currentUser)
+
+  // 1. If user is already authenticated and visits /login or /signup
+  if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
+    if (routePath !== access.redirectTo) {
+      window.history.replaceState({}, '', access.redirectTo)
+    }
+  }
+
+  // 2. If unauthenticated user attempts to visit protected route
+  if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
+    if (routePath !== '/login') {
+      window.history.replaceState({}, '', access.redirectTo)
+      return <LoginPage />
+    }
+  }
+
+  // 3. If authenticated user attempts to access route without sufficient role permission
+  if (!access.allowed && access.reason === 'FORBIDDEN') {
+    return (
+      <AccessDeniedPage
+        currentRole={currentUser?.role}
+        requiredRole={access.requiredRole}
+        currentPath={routePath}
+        userEmail={currentUser?.email}
+      />
+    )
+  }
+
+  const currentPath =
+    !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
+      ? access.redirectTo
+      : routePath
 
   // Admin Portal Routes
   if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
@@ -300,6 +356,11 @@ function App() {
 
   if (currentPath === '/jobs' || currentPath === '/viec-lam') {
     return <ProductDetailPage productId="job-senior-java-microservices-architect" />
+  }
+
+  // Login routes
+  if (currentPath === '/login' || currentPath === '/signin') {
+    return <LoginPage />
   }
 
   // Product List / Catalog Route

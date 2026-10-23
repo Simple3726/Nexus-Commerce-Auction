@@ -246,4 +246,151 @@ class UserServiceTest {
         verify(userRepository).save(sampleUser);
         verify(eventPublisher).publish(eq("USER"), eq(sampleUserId.toString()), eq("user.password-changed.v1"), any());
     }
+
+    @Test
+    @DisplayName("Admin createUser: Success with default BUYER role and publish Outbox event")
+    void createUser_success_defaultRole() {
+        AdminCreateUserRequest req = new AdminCreateUserRequest(
+                "New Buyer",
+                "buyer@nexus.test",
+                null,
+                "Password123@",
+                null,
+                null,
+                "MALE",
+                "123 Street",
+                LocalDate.of(1998, 3, 15),
+                null
+        );
+
+        when(userRepository.existsByEmail("buyer@nexus.test")).thenReturn(false);
+        when(passwordEncoder.encode("Password123@")).thenReturn("$2a$10$encodedPassword");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+
+        IdResponse res = userService.createUser(adminId, req);
+
+        assertNotNull(res);
+        assertNotNull(res.id());
+        verify(userRepository).save(argThat(user ->
+                "buyer@nexus.test".equals(user.getEmail()) &&
+                "BUYER".equals(user.getRole()) &&
+                "ACTIVE".equals(user.getStatus()) &&
+                Boolean.TRUE.equals(user.getActive()) &&
+                "$2a$10$encodedPassword".equals(user.getPasswordHash())
+        ));
+        verify(eventPublisher).publish(eq("USER"), eq(res.id().toString()), eq("user.registered.v1"), any());
+    }
+
+    @Test
+    @DisplayName("Admin createUser: Success with ADMIN role and custom status")
+    void createUser_success_adminRole() {
+        AdminCreateUserRequest req = new AdminCreateUserRequest(
+                "Super Admin",
+                "admin2@nexus.test",
+                "0987654321",
+                "AdminSecure123@",
+                "ADMIN",
+                "ACTIVE",
+                null,
+                null,
+                null,
+                null
+        );
+
+        when(userRepository.existsByEmail("admin2@nexus.test")).thenReturn(false);
+        when(userRepository.existsByPhone("0987654321")).thenReturn(false);
+        when(passwordEncoder.encode("AdminSecure123@")).thenReturn("$2a$10$adminHash");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+
+        IdResponse res = userService.createUser(adminId, req);
+
+        assertNotNull(res);
+        verify(userRepository).save(argThat(user ->
+                "admin2@nexus.test".equals(user.getEmail()) &&
+                "0987654321".equals(user.getPhone()) &&
+                "ADMIN".equals(user.getRole()) &&
+                "ACTIVE".equals(user.getStatus())
+        ));
+        verify(eventPublisher).publish(eq("USER"), eq(res.id().toString()), eq("user.registered.v1"), any());
+    }
+
+    @Test
+    @DisplayName("Admin createUser: Duplicate email throws USR_EMAIL_ALREADY_EXISTS")
+    void createUser_duplicateEmail_throwsException() {
+        AdminCreateUserRequest req = new AdminCreateUserRequest(
+                "Duplicate Email",
+                "existing@nexus.test",
+                null,
+                "Password123@",
+                "BUYER",
+                "ACTIVE",
+                null,
+                null,
+                null,
+                null
+        );
+
+        when(userRepository.existsByEmail("existing@nexus.test")).thenReturn(true);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.createUser(adminId, req));
+        assertEquals(UserErrorCode.USR_EMAIL_ALREADY_EXISTS, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+        verify(eventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Admin createUser: Duplicate phone throws USR_PHONE_ALREADY_EXISTS")
+    void createUser_duplicatePhone_throwsException() {
+        AdminCreateUserRequest req = new AdminCreateUserRequest(
+                "Duplicate Phone",
+                "new@nexus.test",
+                "0901234567",
+                "Password123@",
+                "BUYER",
+                "ACTIVE",
+                null,
+                null,
+                null,
+                null
+        );
+
+        when(userRepository.existsByEmail("new@nexus.test")).thenReturn(false);
+        when(userRepository.existsByPhone("0901234567")).thenReturn(true);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.createUser(adminId, req));
+        assertEquals(UserErrorCode.USR_PHONE_ALREADY_EXISTS, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+        verify(eventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Admin createUser: Invalid role throws USR_ROLE_NOT_FOUND")
+    void createUser_invalidRole_throwsException() {
+        AdminCreateUserRequest req = new AdminCreateUserRequest(
+                "Invalid Role",
+                "new@nexus.test",
+                null,
+                "Password123@",
+                "SUPER_GOD",
+                "ACTIVE",
+                null,
+                null,
+                null,
+                null
+        );
+
+        when(userRepository.existsByEmail("new@nexus.test")).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.createUser(adminId, req));
+        assertEquals(UserErrorCode.USR_ROLE_NOT_FOUND, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+    }
 }

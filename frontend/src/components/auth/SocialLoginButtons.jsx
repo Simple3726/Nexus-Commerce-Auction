@@ -54,8 +54,43 @@ function SocialLoginButtons({ onError = null }) {
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
       setAuthCookies(result, { remember: true })
 
-      // Điều hướng về marketplace
-      navigate('/marketplace')
+      const token = result.accessToken || result.access_token
+      let userRole = 'BUYER'
+      if (token) {
+        try {
+          const base64Url = token.split('.')[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(window.atob(base64))
+          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+        } catch {
+          // fallback
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
+
+      const urlParams = new URLSearchParams(window.location.search)
+      const redirectUrl = urlParams.get('redirect')
+
+      let targetPath = '/marketplace'
+      if (userRole === 'ADMIN') {
+        targetPath = '/admin/users'
+      } else if (userRole === 'SELLER') {
+        targetPath = '/seller/dashboard'
+      }
+
+      if (redirectUrl) {
+        const decoded = decodeURIComponent(redirectUrl)
+        if (
+          (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
+          (decoded.startsWith('/seller') && (userRole === 'SELLER' || userRole === 'ADMIN')) ||
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
+        ) {
+          targetPath = decoded
+        }
+      }
+
+      navigate(targetPath)
     } catch (err) {
       const msg = err.message || 'Google sign-in failed. Please try again.'
       setInternalError(msg)

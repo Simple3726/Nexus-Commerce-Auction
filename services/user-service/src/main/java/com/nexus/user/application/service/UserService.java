@@ -14,6 +14,8 @@ public interface UserService {
     void changePassword(UUID userId, ChangePasswordRequest request);
 
     // Admin User Management (APIs 3, 4, 5, 6)
+    IdResponse createUser(UUID adminId, AdminCreateUserRequest request);
+
     AdminUserPageResponse searchUsers(int page, int limit, String keyword);
 
     AdminUserDetailResponse getUserById(UUID id);
