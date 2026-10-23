@@ -126,5 +126,23 @@ describe('seller/products API security and payload resolution', () => {
         })
       )
     })
+
+    it('gracefully saves locally when catalog-service is offline (502 Bad Gateway / ECONNREFUSED)', async () => {
+      vi.spyOn(clientModule, 'request').mockRejectedValue({
+        status: 502,
+        code: 'HTTP_ERROR',
+        message: 'Bad Gateway: connect ECONNREFUSED 127.0.0.1:8082',
+      })
+
+      const product = await createSellerProduct({
+        name: 'Offline Fallback Product',
+        display_price: 250,
+        status: 'ACTIVE',
+      })
+
+      expect(product).toBeDefined()
+      expect(product.name).toBe('Offline Fallback Product')
+      expect(product.id).toMatch(/^prod-/)
+    })
   })
 })

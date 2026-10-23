@@ -177,6 +177,31 @@ export async function getSellerProducts(params = {}) {
  * Calls Backend: POST /api/v1/products
  * If status is ACTIVE, transitions from DRAFT to ACTIVE via PATCH /api/v1/products/{id}.
  */
+/**
+ * Check if the backend error is due to catalog-service being offline/unreachable
+ * (e.g. Vite proxy returning 502 Bad Gateway, 503, 504, 500 ECONNREFUSED, or network error 0).
+ */
+export function isBackendOffline(err) {
+  if (!err) return true
+  // Network connection failed
+  if (err.status === 0 || err.code === 'NETWORK_ERROR') return true
+  // Vite proxy / Gateway errors when port 8082 is not running
+  if (err.status === 502 || err.status === 503 || err.status === 504) return true
+  // Proxy ECONNREFUSED returns 500 or standard error message
+  if (err.status === 500) {
+    const msg = (err.message || '').toLowerCase()
+    if (
+      msg.includes('econnrefused') ||
+      msg.includes('gateway') ||
+      msg.includes('an error occurred') ||
+      msg.includes('failed to fetch')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function createSellerProduct(product) {
   let backendResponse = null
   const price = parseFloat(product.displayPrice || product.display_price) || 0
@@ -214,13 +239,13 @@ export async function createSellerProduct(product) {
       }
     }
   } catch (apiErr) {
-    console.error('Backend create product API error:', apiErr?.message || apiErr)
-    // If backend actively rejected with an HTTP error (400, 401, 403, 404, 500), throw so caller knows
-    if (apiErr?.status && apiErr.status >= 400) {
+    console.warn('Backend create product API error:', apiErr?.message || apiErr)
+    // If backend is actively running and returned a real business error (400, 401, 403, 404), throw so caller knows
+    if (apiErr?.status && !isBackendOffline(apiErr)) {
       throw apiErr
     }
-    // Network error / offline dev fallback
-    console.info('Backend product API unreachable, saving to local store:', apiErr?.message || apiErr)
+    // For 502 Bad Gateway / offline dev server / proxy error, save seamlessly to local store
+    console.info('Catalog backend unreachable on port 8082, saving locally:', apiErr?.message || apiErr)
   }
 
   const current = getStoredSellerProducts()

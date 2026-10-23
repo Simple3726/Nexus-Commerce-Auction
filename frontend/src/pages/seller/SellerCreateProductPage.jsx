@@ -576,9 +576,15 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
+    let navTimer = setTimeout(() => {
+      navigate('/seller/products')
+    }, 1200)
+
     saveSellerProduct(newProduct).catch((err) => {
+      clearTimeout(navTimer)
       console.warn('Failed to save product draft via backend API:', err)
       showToast(`Draft error: ${err?.message || 'Could not save to database'}`)
+      setIsSubmitting(false)
     })
 
     showToast(
@@ -588,9 +594,6 @@ function SellerCreateProductPage() {
         ? 'Job draft saved successfully! Redirecting to products list...'
         : 'Draft saved successfully! Redirecting to products list...'
     )
-    setTimeout(() => {
-      navigate('/seller/products')
-    }, 1000)
   }
 
   const handlePublish = () => {
@@ -666,9 +669,15 @@ function SellerCreateProductPage() {
       job_details: formData.job_details || null,
     }
 
+    let navTimer = setTimeout(() => {
+      navigate('/seller/products')
+    }, 1200)
+
     saveSellerProduct(newProduct).catch((err) => {
+      clearTimeout(navTimer)
       console.warn('Failed to publish product via backend API:', err)
       showToast(`Publish error: ${err?.message || 'Could not save to database'}`)
+      setIsSubmitting(false)
     })
 
     showToast(
@@ -678,9 +687,6 @@ function SellerCreateProductPage() {
         ? 'Job posting published successfully! Redirecting...'
         : 'Product saved and published successfully! Redirecting...'
     )
-    setTimeout(() => {
-      navigate('/seller/products')
-    }, 1000)
   }
 
   const pageTitle = isEditMode
