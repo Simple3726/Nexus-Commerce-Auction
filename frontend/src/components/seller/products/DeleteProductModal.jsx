@@ -22,11 +22,11 @@ export function DeleteProductModal({
           <div>
             <h3 className="text-base font-bold text-[#1A1A1A]">
               {isBulk
-                ? `Xác nhận xóa ${count} sản phẩm?`
-                : 'Xác nhận xóa sản phẩm?'}
+                ? `Confirm deleting ${count} products?`
+                : 'Confirm deleting product?'}
             </h3>
             <p className="text-xs text-[#666666] mt-0.5">
-              Hành động này sẽ gỡ sản phẩm khỏi sàn đấu giá và kho lưu trữ của bạn.
+              This action will permanently remove the product from the marketplace and your seller catalog.
             </p>
           </div>
         </div>
@@ -35,7 +35,7 @@ export function DeleteProductModal({
           <div className="bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl p-3 text-xs text-[#333333]">
             <span className="font-semibold block line-clamp-1">{productName}</span>
             <span className="text-[11px] text-[#737373] mt-0.5 block">
-              Mã SKU: {productOrIds.sku}
+              SKU: {productOrIds.sku}
             </span>
           </div>
         )}
@@ -46,14 +46,14 @@ export function DeleteProductModal({
             onClick={onClose}
             className="px-4 py-2 text-xs font-semibold text-[#555555] bg-[#FAF9F5] hover:bg-[#EBE8DF] border border-[#E5E2DA] rounded-xl transition cursor-pointer"
           >
-            Hủy bỏ
+            Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition shadow-xs cursor-pointer"
           >
-            Đồng ý xóa
+            Confirm Delete
           </button>
         </div>
       </div>

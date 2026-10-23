@@ -14,22 +14,22 @@ export function OrdersFilterToolbar({
   stats,
 }) {
   const tabs = [
-    { id: 'ALL', label: 'Tất cả đơn', count: stats.totalOrders },
+    { id: 'ALL', label: 'All Orders', count: stats.totalOrders },
     {
       id: 'PENDING',
-      label: 'Chờ xác nhận',
+      label: 'Pending Action',
       count: stats.pendingConfirmation,
       badgeColor: 'bg-amber-100 text-amber-800',
     },
     {
       id: 'READY_TO_SHIP',
-      label: 'Chờ lấy hàng',
+      label: 'Awaiting Pickup',
       count: stats.readyToShip,
       badgeColor: 'bg-blue-100 text-blue-800',
     },
-    { id: 'IN_TRANSIT', label: 'Đang giao', count: stats.inTransit },
-    { id: 'DELIVERED', label: 'Đã giao', count: stats.delivered },
-    { id: 'CANCELLED_RETURN', label: 'Đã hủy / Trả hàng', count: stats.cancelledReturns },
+    { id: 'IN_TRANSIT', label: 'In Transit', count: stats.inTransit },
+    { id: 'DELIVERED', label: 'Delivered', count: stats.delivered },
+    { id: 'CANCELLED_RETURN', label: 'Cancelled / Returned', count: stats.cancelledReturns },
   ];
 
   return (
@@ -77,7 +77,7 @@ export function OrdersFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm theo Mã đơn (#NX-...), Tên khách, Mã vận đơn hoặc Tên sản phẩm..."
+            placeholder="Search by Order ID (#NX-...), buyer name, tracking no, or product..."
             className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-white border border-[#DDD8CE] rounded-lg text-[#222222] placeholder-[#888888] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -95,27 +95,27 @@ export function OrdersFilterToolbar({
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
           {/* Order Type Filter */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Loại:</span>
+            <span className="text-xs text-[#737373]">Type:</span>
             <select
               value={selectedType}
               onChange={(e) => onTypeChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="ALL">Tất cả loại đơn</option>
-              <option value="AUCTION_WIN">Đấu giá thắng</option>
-              <option value="RETAIL_BUY">Mua ngay (Retail)</option>
+              <option value="ALL">All Order Types</option>
+              <option value="AUCTION_WIN">Auction Won</option>
+              <option value="RETAIL_BUY">Buy Now (Retail)</option>
             </select>
           </div>
 
           {/* Carrier Filter */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Đơn vị:</span>
+            <span className="text-xs text-[#737373]">Carrier:</span>
             <select
               value={selectedCarrier}
               onChange={(e) => onCarrierChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="ALL">Tất cả đơn vị</option>
+              <option value="ALL">All Carriers</option>
               <option value="GHN">GHN Express</option>
               <option value="GHTK">GHTK</option>
               <option value="Viettel">Viettel Post</option>
@@ -125,16 +125,16 @@ export function OrdersFilterToolbar({
 
           {/* Sort By */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Sắp xếp:</span>
+            <span className="text-xs text-[#737373]">Sort by:</span>
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="NEWEST">Mới nhất</option>
-              <option value="OLDEST">Cũ nhất</option>
-              <option value="SLA_URGENT">Hạn SLA gấp nhất</option>
-              <option value="PRICE_DESC">Giá trị cao nhất</option>
+              <option value="NEWEST">Newest</option>
+              <option value="OLDEST">Oldest</option>
+              <option value="SLA_URGENT">SLA Urgency</option>
+              <option value="PRICE_DESC">Highest Value</option>
             </select>
           </div>
         </div>

@@ -117,8 +117,8 @@ export function SellerProductsPage() {
         if (item.id === id) {
           const newStatus = item.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE'
           showToast(
-            `Đã chuyển "${item.name}" thành ${
-              newStatus === 'ACTIVE' ? 'Đang bán' : 'Bản nháp'
+            `Updated "${item.name}" to ${
+              newStatus === 'ACTIVE' ? 'Active' : 'Draft'
             }`
           )
           updateStoredSellerProduct(id, { status: newStatus })
@@ -146,12 +146,12 @@ export function SellerProductsPage() {
       )
       deleteStoredSellerProduct(deletingTarget)
       setSelectedIds([])
-      showToast(`Đã xóa ${deletingTarget.length} sản phẩm thành công!`)
+      showToast(`Successfully deleted ${deletingTarget.length} products!`)
     } else if (deletingTarget) {
       setProducts((prev) => prev.filter((p) => p.id !== deletingTarget.id))
       deleteStoredSellerProduct(deletingTarget.id)
       setSelectedIds((prev) => prev.filter((id) => id !== deletingTarget.id))
-      showToast(`Đã xóa "${deletingTarget.name}" thành công!`)
+      showToast(`Successfully deleted "${deletingTarget.name}"!`)
     }
     setDeleteModalOpen(false)
     setDeletingTarget(null)
@@ -169,8 +169,8 @@ export function SellerProductsPage() {
     )
     setSelectedIds([])
     showToast(
-      `Đã cập nhật ${ids.length} sản phẩm thành ${
-        targetStatus === 'ACTIVE' ? 'Đang bán' : 'Bản nháp'
+      `Updated ${ids.length} products to ${
+        targetStatus === 'ACTIVE' ? 'Active' : 'Draft'
       }!`
     )
   }
@@ -186,11 +186,11 @@ export function SellerProductsPage() {
     const refreshed = resetStoredSellerProducts()
     setProducts(refreshed)
     setSelectedIds([])
-    showToast('Đã làm mới dữ liệu sản phẩm!')
+    showToast('Product list refreshed!')
   }
 
   const handleExport = () => {
-    showToast('Đã chuẩn bị tệp danh sách sản phẩm (.csv)!')
+    showToast('Product export file (.csv) ready for download!')
   }
 
   return (
@@ -208,6 +208,7 @@ export function SellerProductsPage() {
         activeTab="products"
         onTabChange={(tabId) => {
           if (tabId === 'dashboard') navigate('/seller')
+          if (tabId === 'categories') navigate('/seller/categories')
           if (tabId === 'orders') navigate('/seller/orders')
           if (tabId === 'products') navigate('/seller/products')
           if (tabId === 'auctions') navigate('/seller/auctions')

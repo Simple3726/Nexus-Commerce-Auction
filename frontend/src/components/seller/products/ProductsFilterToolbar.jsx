@@ -13,34 +13,34 @@ export function ProductsFilterToolbar({
   stats,
 }) {
   const tabs = [
-    { id: 'ALL', label: 'Tất cả sản phẩm', count: stats.total },
+    { id: 'ALL', label: 'All Products', count: stats.total },
     {
       id: 'ACTIVE',
-      label: 'Đang bán',
+      label: 'Active',
       count: stats.active,
       badgeColor: 'bg-emerald-100 text-emerald-800',
     },
     {
       id: 'AUCTION',
-      label: 'Đang đấu giá',
+      label: 'In Auction',
       count: stats.inAuction,
       badgeColor: 'bg-orange-100 text-[#E46E2E]',
     },
     {
       id: 'LOW_STOCK',
-      label: 'Sắp hết hàng',
+      label: 'Low Stock',
       count: stats.lowStock,
       badgeColor: 'bg-amber-100 text-amber-800',
     },
     {
       id: 'OUT_OF_STOCK',
-      label: 'Hết hàng',
+      label: 'Out of Stock',
       count: stats.outOfStock,
       badgeColor: 'bg-red-100 text-red-700',
     },
     {
       id: 'DRAFT',
-      label: 'Bản nháp',
+      label: 'Draft',
       count: stats.draft,
       badgeColor: 'bg-gray-100 text-gray-700',
     },
@@ -92,7 +92,7 @@ export function ProductsFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm theo tên sản phẩm, mã SKU..."
+            placeholder="Search by product name, SKU..."
             className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -110,7 +110,7 @@ export function ProductsFilterToolbar({
         <div className="flex items-center gap-2.5 flex-wrap">
           {/* Category Dropdown */}
           <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Danh mục:</span>
+            <span className="font-medium hidden sm:inline">Category:</span>
             <select
               value={selectedCategory}
               onChange={(e) => onCategoryChange(e.target.value)}
@@ -118,7 +118,7 @@ export function ProductsFilterToolbar({
             >
               {PRODUCT_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === 'All Categories' ? 'Tất cả danh mục' : cat}
+                  {cat}
                 </option>
               ))}
             </select>
@@ -126,18 +126,18 @@ export function ProductsFilterToolbar({
 
           {/* Sort By Dropdown */}
           <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Sắp xếp:</span>
+            <span className="font-medium hidden sm:inline">Sort by:</span>
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
               className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
             >
-              <option value="NEWEST">Mới nhất</option>
-              <option value="PRICE_DESC">Giá: Cao đến thấp</option>
-              <option value="PRICE_ASC">Giá: Thấp đến cao</option>
-              <option value="STOCK_DESC">Tồn kho: Nhiều nhất</option>
-              <option value="STOCK_ASC">Tồn kho: Ít nhất</option>
-              <option value="BEST_SELLING">Bán chạy nhất</option>
+              <option value="NEWEST">Newest</option>
+              <option value="PRICE_DESC">Price: High to Low</option>
+              <option value="PRICE_ASC">Price: Low to High</option>
+              <option value="STOCK_DESC">Stock: High to Low</option>
+              <option value="STOCK_ASC">Stock: Low to High</option>
+              <option value="BEST_SELLING">Best Selling</option>
             </select>
           </div>
         </div>

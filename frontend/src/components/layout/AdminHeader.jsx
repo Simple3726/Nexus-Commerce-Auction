@@ -6,7 +6,6 @@ const ADMIN_NAV_LINKS = [
   { label: 'Roles', path: '/admin/roles', id: 'roles', icon: 'admin_panel_settings' },
   { label: 'Products', path: '/admin/products', id: 'products', icon: 'inventory_2' },
   { label: 'Categories', path: '/admin/categories', id: 'categories', icon: 'category' },
-  { label: 'Orders', path: '/admin/orders', id: 'orders', icon: 'receipt_long' },
   { label: 'Auctions', path: '/admin/auctions', id: 'auctions', icon: 'gavel' },
   { label: 'Promotions', path: '/admin/promotions', id: 'promotions', icon: 'confirmation_number' },
   { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy' },

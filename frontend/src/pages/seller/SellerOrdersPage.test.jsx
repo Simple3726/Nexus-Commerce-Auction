@@ -6,10 +6,10 @@ describe('SellerOrdersPage', () => {
   it('renders order management hub title and metric statistics', () => {
     render(<SellerOrdersPage />);
 
-    expect(screen.getByText('Quản lý Đơn hàng')).toBeInTheDocument();
-    expect(screen.getByText('Tổng đơn hàng')).toBeInTheDocument();
-    expect(screen.getAllByText('Chờ xác nhận').length).toBeGreaterThan(0);
-    expect(screen.getByText('Doanh thu đơn')).toBeInTheDocument();
+    expect(screen.getByText('Order Management')).toBeInTheDocument();
+    expect(screen.getByText('Total Orders')).toBeInTheDocument();
+    expect(screen.getAllByText('Pending Action').length).toBeGreaterThan(0);
+    expect(screen.getByText('Order Revenue')).toBeInTheDocument();
   });
 
   it('renders orders table with order items and buyer information', () => {
@@ -25,15 +25,15 @@ describe('SellerOrdersPage', () => {
   it('filters orders by clicking status tabs', () => {
     render(<SellerOrdersPage />);
 
-    // Click on "Chờ xác nhận" tab
-    const pendingTab = screen.getByRole('button', { name: /Chờ xác nhận/i });
+    // Click on "Pending Action" tab
+    const pendingTab = screen.getByRole('button', { name: /Pending Action/i });
     fireEvent.click(pendingTab);
 
     // #NX-10492 is PENDING, should be visible
     expect(screen.getByText('#NX-10492')).toBeInTheDocument();
 
-    // Click on "Đã giao" tab
-    const deliveredTab = screen.getByRole('button', { name: /Đã giao/i });
+    // Click on "Delivered" tab
+    const deliveredTab = screen.getByRole('button', { name: /Delivered/i });
     fireEvent.click(deliveredTab);
 
     // #NX-10466 is DELIVERED, should be visible
@@ -44,7 +44,7 @@ describe('SellerOrdersPage', () => {
     render(<SellerOrdersPage />);
 
     const searchInput = screen.getByPlaceholderText(
-      /Tìm theo Mã đơn/i
+      /Search by Order ID/i
     );
 
     // Search for "Canon"
@@ -58,15 +58,15 @@ describe('SellerOrdersPage', () => {
     render(<SellerOrdersPage />);
 
     // Click detail button on the first order
-    const detailButtons = screen.getAllByText(/Chi tiết >/i);
+    const detailButtons = screen.getAllByText(/Details >/i);
     fireEvent.click(detailButtons[0]);
 
     // Drawer should show details
-    expect(screen.getByText('Thông tin người nhận')).toBeInTheDocument();
-    expect(screen.getByText('Chi tiết thanh toán')).toBeInTheDocument();
+    expect(screen.getByText('Customer Information')).toBeInTheDocument();
+    expect(screen.getByText('Payment Details')).toBeInTheDocument();
 
     // Click close button
-    const closeBtn = screen.getByRole('button', { name: /Đóng/i });
+    const closeBtn = screen.getByRole('button', { name: /Close/i });
     fireEvent.click(closeBtn);
   });
 });

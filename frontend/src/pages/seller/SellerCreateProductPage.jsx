@@ -105,6 +105,7 @@ const INITIAL_FORM = {
 
   // ── Organization ────────────────────────────────────────────
   category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  category_name: 'Electronics > Audio > Headphones',
   attributes: PRODUCT_ATTRIBUTES,
 
   // ── Variants ────────────────────────────────────────────────
@@ -132,8 +133,39 @@ const INITIAL_FORM = {
 
 function SellerCreateProductPage() {
   const [activeTab, setActiveTab] = useState('products')
-  const [formData, setFormData] = useState(INITIAL_FORM)
-  const [toast, setToast] = useState(null)
+  const [formData, setFormData] = useState(() => {
+    if (typeof window !== 'undefined' && window.location?.search) {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const catId = params.get('categoryId')
+        const catName = params.get('category')
+        if (catId || catName) {
+          return {
+            ...INITIAL_FORM,
+            category_id: catId || INITIAL_FORM.category_id,
+            category_name: catName || '',
+          }
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return INITIAL_FORM
+  })
+  const [toast, setToast] = useState(() => {
+    if (typeof window !== 'undefined' && window.location?.search) {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const catName = params.get('category')
+        if (catName) {
+          return `Category set to: "${catName}"`
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null
+  })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const isRealEstate = formData.category_id === 'cat_real_estate'
@@ -490,14 +522,17 @@ function SellerCreateProductPage() {
       <SellerHeader
         activeTab={activeTab}
         onTabChange={(tabId) => {
+          setActiveTab(tabId)
           if (tabId === 'dashboard') {
             navigate('/seller')
           } else if (tabId === 'products') {
             navigate('/seller/products')
+          } else if (tabId === 'categories') {
+            navigate('/seller/categories')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
-          } else {
-            setActiveTab(tabId)
+          } else if (tabId === 'auctions') {
+            navigate('/seller/auctions')
           }
         }}
       />

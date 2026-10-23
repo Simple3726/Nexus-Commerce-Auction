@@ -118,10 +118,10 @@ export function SellerOrdersPage() {
           return {
             ...order,
             status: 'READY_TO_SHIP',
-            statusLabel: 'Chờ lấy hàng',
+            statusLabel: 'Awaiting Pickup',
             fulfillment: {
               ...order.fulfillment,
-              slaDeadline: 'Hạn bàn giao: 12:00 Ngày mai',
+              slaDeadline: 'Courier dispatch deadline: 12:00 Tomorrow',
               isUrgent: false,
             },
           };
@@ -140,11 +140,11 @@ export function SellerOrdersPage() {
       setDrawerOrder((prev) => ({
         ...prev,
         status: 'READY_TO_SHIP',
-        statusLabel: 'Chờ lấy hàng',
+        statusLabel: 'Awaiting Pickup',
       }));
     }
 
-    showToast(`Đã xác nhận đơn hàng ${targetOrder.orderNumber} thành công!`);
+    showToast(`Order ${targetOrder.orderNumber} confirmed successfully!`);
   };
 
   const handleMarkShipped = (targetOrder) => {
@@ -154,10 +154,10 @@ export function SellerOrdersPage() {
           return {
             ...order,
             status: 'IN_TRANSIT',
-            statusLabel: 'Đang vận chuyển',
+            statusLabel: 'In Transit',
             fulfillment: {
               ...order.fulfillment,
-              slaDeadline: 'Dự kiến giao: 2-3 ngày tới',
+              slaDeadline: 'Est. delivery: Next 2-3 days',
               isUrgent: false,
             },
           };
@@ -176,11 +176,11 @@ export function SellerOrdersPage() {
       setDrawerOrder((prev) => ({
         ...prev,
         status: 'IN_TRANSIT',
-        statusLabel: 'Đang vận chuyển',
+        statusLabel: 'In Transit',
       }));
     }
 
-    showToast(`Đơn hàng ${targetOrder.orderNumber} đã bàn giao cho bưu tá!`);
+    showToast(`Order ${targetOrder.orderNumber} handed over to courier!`);
   };
 
   const handleBatchConfirm = () => {
@@ -190,7 +190,7 @@ export function SellerOrdersPage() {
           return {
             ...order,
             status: 'READY_TO_SHIP',
-            statusLabel: 'Chờ lấy hàng',
+            statusLabel: 'Awaiting Pickup',
           };
         }
         return order;
@@ -199,7 +199,7 @@ export function SellerOrdersPage() {
 
     const count = selectedOrderIds.length;
     setSelectedOrderIds([]);
-    showToast(`Đã xác nhận ${count} đơn hàng loạt thành công!`);
+    showToast(`Successfully confirmed ${count} orders in batch!`);
   };
 
   const handleBatchPrint = () => {
@@ -235,6 +235,7 @@ export function SellerOrdersPage() {
         onTabChange={(tabId) => {
           if (tabId === 'dashboard') navigate('/seller');
           if (tabId === 'products') navigate('/seller/products');
+          if (tabId === 'categories') navigate('/seller/categories');
           if (tabId === 'orders') navigate('/seller/orders');
           if (tabId === 'auctions') navigate('/seller/auctions');
         }}
@@ -245,9 +246,9 @@ export function SellerOrdersPage() {
         {/* 1. Orders Summary & KPI Hero Module */}
         <OrdersSummaryHero
           stats={stats}
-          onExportExcel={() => showToast('Đang tạo và tải file Excel danh sách đơn hàng...')}
+          onExportExcel={() => showToast('Generating and downloading orders Excel file...')}
           onBatchPrint={handleBatchPrint}
-          onRefresh={() => showToast('Đã làm mới dữ liệu đơn hàng theo thời gian thực!')}
+          onRefresh={() => showToast('Orders list refreshed with real-time data!')}
         />
 
         {/* 2. Filters & Search Toolbar */}

@@ -46,7 +46,7 @@ export function ProductsTable({
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
           <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-          Hết hàng (0)
+          Out of stock (0)
         </span>
       )
     }
@@ -54,14 +54,14 @@ export function ProductsTable({
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-          Sắp hết ({stock})
+          Low stock ({stock})
         </span>
       )
     }
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-        Còn {stock} món
+        {stock} in stock
       </span>
     )
   }
@@ -75,7 +75,7 @@ export function ProductsTable({
             <span className="font-semibold text-[#E46E2E]">
               {selectedIds.length}
             </span>
-            <span>sản phẩm đã được chọn</span>
+            <span>products selected</span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -84,28 +84,28 @@ export function ProductsTable({
               onClick={() => onBulkUpdateStatus(selectedIds, 'ACTIVE')}
               className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition cursor-pointer"
             >
-              Chuyển thành Đang bán
+              Set to Active
             </button>
             <button
               type="button"
               onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
               className="px-3 py-1 bg-[#444444] hover:bg-[#555555] text-white rounded-lg font-medium transition cursor-pointer"
             >
-              Lưu thành Bản nháp
+              Set to Draft
             </button>
             <button
               type="button"
               onClick={() => onBulkDelete(selectedIds)}
               className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition cursor-pointer"
             >
-              Xóa ({selectedIds.length})
+              Delete ({selectedIds.length})
             </button>
             <button
               type="button"
               onClick={() => onSelectAll([])}
               className="px-2 py-1 text-neutral-400 hover:text-white underline cursor-pointer"
             >
-              Bỏ chọn
+              Deselect
             </button>
           </div>
         </div>
@@ -119,18 +119,18 @@ export function ProductsTable({
               <th className="py-3.5 px-4 w-10 text-center">
                 <input
                   type="checkbox"
-                  aria-label="Chọn tất cả sản phẩm trong trang"
+                  aria-label="Select all products on page"
                   checked={isAllSelected}
                   onChange={handleSelectAllOnPage}
                   className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-3.5 px-3 min-w-[280px]">Sản phẩm</th>
-              <th className="py-3.5 px-3">Hình thức</th>
-              <th className="py-3.5 px-3">Giá bán / Giá thầu</th>
-              <th className="py-3.5 px-3">Tồn kho</th>
-              <th className="py-3.5 px-3">Trạng thái</th>
-              <th className="py-3.5 px-4 text-right">Thao tác</th>
+              <th className="py-3.5 px-3 min-w-[280px]">Product</th>
+              <th className="py-3.5 px-3">Format</th>
+              <th className="py-3.5 px-3">Price / Current Bid</th>
+              <th className="py-3.5 px-3">Stock</th>
+              <th className="py-3.5 px-3">Status</th>
+              <th className="py-3.5 px-4 text-right">Actions</th>
             </tr>
           </thead>
 
@@ -143,10 +143,10 @@ export function ProductsTable({
                       <Icon name="inventory_2" className="size-6" />
                     </div>
                     <h3 className="text-base font-bold text-[#222222]">
-                      Không tìm thấy sản phẩm nào
+                      No products found
                     </h3>
                     <p className="text-xs text-[#777777] mt-1 mb-4">
-                      Thử điều chỉnh từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ danh mục sản phẩm.
+                      Try adjusting your search terms or clearing filters to view all products.
                     </p>
                     {onClearFilters && (
                       <button
@@ -154,7 +154,7 @@ export function ProductsTable({
                         onClick={onClearFilters}
                         className="px-4 py-2 text-xs font-semibold bg-[#222222] hover:bg-[#333333] text-white rounded-lg transition cursor-pointer"
                       >
-                        Xóa tất cả bộ lọc
+                        Clear all filters
                       </button>
                     )}
                   </div>
@@ -174,7 +174,7 @@ export function ProductsTable({
                     <td className="py-3.5 px-4 text-center">
                       <input
                         type="checkbox"
-                        aria-label={`Chọn sản phẩm ${product.name}`}
+                        aria-label={`Select product ${product.name}`}
                         checked={isSelected}
                         onChange={() => onToggleSelect(product.id)}
                         className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
@@ -217,12 +217,12 @@ export function ProductsTable({
                       {product.isAuctionEnabled ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-orange-100 text-[#C85A1B] border border-orange-200">
                           <Icon name="gavel" className="size-3.5" />
-                          Đấu giá Live
+                          Live Auction
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#F0EDE6] text-[#444444]">
                           <Icon name="storefront" className="size-3.5" />
-                          Giá cố định
+                          Fixed Price
                         </span>
                       )}
                     </td>
@@ -235,7 +235,7 @@ export function ProductsTable({
                             {formatVND(product.currentBid || product.displayPrice)}
                           </span>
                           <span className="text-[11px] text-[#888888]">
-                            Khởi điểm: {formatVND(product.displayPrice)} ({product.bidCount || 0} lượt trả)
+                            Starting: {formatVND(product.displayPrice)} ({product.bidCount || 0} bids)
                           </span>
                         </div>
                       ) : (
@@ -264,20 +264,20 @@ export function ProductsTable({
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
-                          title="Click để chuyển thành Bản nháp"
+                          title="Click to set to Draft"
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                          Đang bán
+                          Active
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 transition cursor-pointer"
-                          title="Click để kích hoạt Đang bán"
+                          title="Click to set to Active"
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
-                          Bản nháp
+                          Draft
                         </button>
                       )}
                     </td>
@@ -290,7 +290,7 @@ export function ProductsTable({
                           type="button"
                           onClick={() => navigate(`/products/${product.id}`)}
                           className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
-                          title="Xem trên sàn Nexus"
+                          title="View in storefront"
                         >
                           <Icon name="visibility" className="size-4" />
                         </button>
@@ -300,7 +300,7 @@ export function ProductsTable({
                           type="button"
                           onClick={() => navigate('/seller/product/create')}
                           className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
-                          title="Chỉnh sửa sản phẩm"
+                          title="Edit product"
                         >
                           <Icon name="edit" className="size-4" />
                         </button>
@@ -310,7 +310,7 @@ export function ProductsTable({
                           type="button"
                           onClick={() => onDeleteProduct(product)}
                           className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                          title="Xóa sản phẩm"
+                          title="Delete product"
                         >
                           <Icon name="delete" className="size-4" />
                         </button>
@@ -328,7 +328,7 @@ export function ProductsTable({
       {products.length > 0 && (
         <div className="px-5 py-3.5 border-t border-[#E5E2DA] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
           <span>
-            Hiển thị{' '}
+            Showing{' '}
             <span className="font-semibold text-[#222222]">
               {Math.min((currentPage - 1) * itemsPerPage + 1, products.length)}
             </span>{' '}
@@ -336,11 +336,11 @@ export function ProductsTable({
             <span className="font-semibold text-[#222222]">
               {Math.min(currentPage * itemsPerPage, products.length)}
             </span>{' '}
-            trên tổng số{' '}
+            of{' '}
             <span className="font-semibold text-[#222222]">
               {products.length}
             </span>{' '}
-            sản phẩm
+            products
           </span>
 
           <div className="flex items-center gap-1 self-center sm:self-auto">
@@ -350,7 +350,7 @@ export function ProductsTable({
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
             >
-              Trước
+              Previous
             </button>
 
             {Array.from({ length: totalPages }).map((_, i) => {
@@ -377,7 +377,7 @@ export function ProductsTable({
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
             >
-              Sau
+              Next
             </button>
           </div>
         </div>

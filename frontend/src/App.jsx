@@ -14,6 +14,7 @@ import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
 import SellerProductsPage from './pages/seller/SellerProductsPage'
 import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
+import { SellerCategoriesPage } from './pages/seller/SellerCategoriesPage'
 import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
@@ -183,10 +184,19 @@ function App() {
 
   if (
     currentPath === '/seller/products' ||
+    currentPath === '/seller/inventory' ||
     currentPath === '/seller/product-list' ||
     currentPath === '/seller/products-management'
   ) {
     return <SellerProductsPage />
+  }
+
+  if (
+    currentPath === '/seller/categories' ||
+    currentPath === '/seller/category' ||
+    currentPath === '/seller/category-management'
+  ) {
+    return <SellerCategoriesPage />
   }
 
   if (

@@ -668,6 +668,7 @@ export const QUICK_ACTIONS_DATA = [
 export const NAVIGATION_TABS_DATA = [
   { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
   { id: 'products', label: 'Products', iconType: 'products' },
+  { id: 'categories', label: 'Categories', iconType: 'categories' },
   { id: 'inventory', label: 'Inventory', iconType: 'inventory' },
   {
     id: 'orders',

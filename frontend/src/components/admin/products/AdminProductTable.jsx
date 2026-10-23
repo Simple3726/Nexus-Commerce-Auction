@@ -7,6 +7,7 @@ export default function AdminProductTable({
   onEditProduct,
   onToggleSuspend,
   onAuditProduct,
+  onDeleteProduct,
   currentPage = 1,
   rowsPerPage = 10,
   onRowsPerPageChange,
@@ -295,6 +296,17 @@ export default function AdminProductTable({
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             {isInactive ? 'lock_open' : 'block'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onDeleteProduct?.(product)}
+                          className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#ba1a1a] hover:bg-[#ffdad6] transition-colors cursor-pointer"
+                          title="Delete Product"
+                        >
+                          <span className="material-symbols-outlined text-[17px]">
+                            delete
                           </span>
                         </button>
                       </div>

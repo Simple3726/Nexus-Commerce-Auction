@@ -43,7 +43,7 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
           <div className="flex items-center gap-2">
             <Icon name="print" className="size-4 text-[#E46E2E]" />
             <h3 className="text-sm font-semibold text-[#1A1A1A]">
-              Phiếu giao hàng bưu tá
+              Courier Shipping Waybill
             </h3>
           </div>
           <button
@@ -68,7 +68,7 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
                   NEXUS DELIVERY
                 </div>
                 <div className="text-[11px] text-neutral-600 mt-0.5">
-                  Đơn vị: {order.fulfillment.carrier}
+                  Carrier: {order.fulfillment.carrier}
                 </div>
               </div>
 
@@ -77,7 +77,7 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
                   SGN-HUB
                 </span>
                 <div className="text-[10px] text-neutral-500 mt-0.5">
-                  Mã đơn: {order.orderNumber}
+                  Order ID: {order.orderNumber}
                 </div>
               </div>
             </div>
@@ -92,19 +92,19 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
               {/* Sender */}
               <div className="border-r border-black pr-2.5 space-y-0.5">
                 <span className="font-bold text-[10px] uppercase text-neutral-500 block">
-                  Người gửi:
+                  Sender:
                 </span>
                 <div className="font-semibold text-xs">Aura Tech Official Store</div>
                 <div className="text-[11px] text-neutral-700">028 7300 8899</div>
                 <div className="text-[10px] text-neutral-600 leading-tight">
-                  Kho tổng Nexus, Xa Lộ Hà Nội, TP. Thủ Đức, TP.HCM
+                  Nexus Fulfillment Center, Hanoi Highway, Thu Duc City, HCMC
                 </div>
               </div>
 
               {/* Recipient */}
               <div className="space-y-0.5">
                 <span className="font-bold text-[10px] uppercase text-neutral-500 block">
-                  Người nhận:
+                  Recipient:
                 </span>
                 <div className="font-semibold text-xs">{order.buyer.name}</div>
                 <div className="font-mono text-[11px] text-neutral-700">{order.buyer.phone}</div>
@@ -117,8 +117,8 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
             {/* Package Contents Checklist */}
             <div className="border-b border-black pb-2 space-y-1">
               <div className="flex justify-between items-center text-[10px] font-bold uppercase text-neutral-500">
-                <span>Nội dung kiện hàng</span>
-                <span>SL</span>
+                <span>Package Contents</span>
+                <span>Qty</span>
               </div>
               <div className="divide-y divide-neutral-100">
                 {order.items.map((item, idx) => (
@@ -135,13 +135,13 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
             {/* COD & Signature */}
             <div className="flex items-center justify-between pt-0.5">
               <div>
-                <span className="text-[10px] text-neutral-500 block">Tiền thu người nhận (COD):</span>
-                <span className="font-bold text-base font-mono">0 VNĐ</span>
-                <span className="text-[10px] text-emerald-700 block">(Đã thanh toán trực tuyến)</span>
+                <span className="text-[10px] text-neutral-500 block">Cash on Delivery (COD):</span>
+                <span className="font-bold text-base font-mono">0 VND</span>
+                <span className="text-[10px] text-emerald-700 block">(Prepaid Online)</span>
               </div>
 
               <div className="text-right">
-                <span className="text-[10px] text-neutral-500 block">Chữ ký người nhận:</span>
+                <span className="text-[10px] text-neutral-500 block">Recipient Signature:</span>
                 <div className="h-7 w-24 border-b border-dashed border-neutral-400 mt-1"></div>
               </div>
             </div>
@@ -155,7 +155,7 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
             onClick={onClose}
             className="px-3 py-1.5 text-xs font-medium text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer"
           >
-            Đóng
+            Close
           </button>
           <button
             type="button"
@@ -163,7 +163,7 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1A1A1A] hover:bg-black rounded-lg transition-colors cursor-pointer shadow-xs"
           >
             <Icon name="print" className="size-4" />
-            <span>In phiếu</span>
+            <span>Print Waybill</span>
           </button>
         </div>
       </div>

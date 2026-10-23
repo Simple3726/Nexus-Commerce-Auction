@@ -1,4 +1,4 @@
-export default function ProductDetailModal({ product, isOpen, onClose, onEdit }) {
+export default function ProductDetailModal({ product, isOpen, onClose, onEdit, onDelete }) {
   if (!isOpen || !product) return null
 
   const isAuction = product.type === 'auction'
@@ -159,6 +159,19 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit })
             >
               Close
             </button>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onDelete(product)
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">delete</span>
+                Delete
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

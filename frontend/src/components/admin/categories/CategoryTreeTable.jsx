@@ -7,6 +7,7 @@ export default function CategoryTreeTable({
   onToggleSelectAll,
   onToggleSelectOne,
   onAddSubcategory,
+  onAddProduct,
   onEditCategory,
   onDeleteCategory,
   rowsPerPage = 20,
@@ -170,9 +171,13 @@ export default function CategoryTreeTable({
               cat.skus > 0 ? 'text-[#222222]' : 'text-surface-tint'
             }`}
           >
-            {cat.skusFormatted || cat.skus.toLocaleString()}
+            {typeof cat.skus === 'number'
+              ? cat.skus.toLocaleString()
+              : cat.skusFormatted || cat.skus || 0}
           </span>
-          <span className="text-xs text-[#434343] block">{cat.skusSubtext}</span>
+          <span className="text-xs text-[#434343] block">
+            {cat.skusSubtext || (cat.skus > 0 ? 'products' : 'empty')}
+          </span>
         </td>
 
         {/* Governance & Deletion Rule */}
@@ -182,7 +187,7 @@ export default function CategoryTreeTable({
               <span className="material-symbols-outlined text-[14px] text-[#434343]">
                 lock
               </span>
-              <span>{cat.ruleText}</span>
+              <span>{cat.ruleText || `Locked (${cat.skus?.toLocaleString() || 0} SKUs)`}</span>
             </div>
           ) : (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -202,17 +207,8 @@ export default function CategoryTreeTable({
         {/* Actions */}
         <td className="py-3 px-4 text-right">
           <div className="flex items-center justify-end gap-1">
-            {/* Add Subcategory (blocked at Level 3) */}
-            {isLevel3 ? (
-              <button
-                type="button"
-                disabled
-                className="p-1 rounded text-surface-tint/30 cursor-not-allowed"
-                title="Maximum Depth (Level 3 Reached)"
-              >
-                <span className="material-symbols-outlined text-[17px]">block</span>
-              </button>
-            ) : (
+            {/* Add Subcategory (available for Level 1 and Level 2) */}
+            {!isLevel3 && (
               <button
                 type="button"
                 onClick={() => onAddSubcategory(cat)}
@@ -222,6 +218,16 @@ export default function CategoryTreeTable({
                 <span className="material-symbols-outlined text-[17px]">create_new_folder</span>
               </button>
             )}
+
+            {/* Add Product in this Category */}
+            <button
+              type="button"
+              onClick={() => onAddProduct?.(cat)}
+              className="p-1 rounded text-[#E46E2E] hover:text-[#D05C1E] hover:bg-orange-50 transition-colors cursor-pointer"
+              title={`Add Product in ${cat.name}`}
+            >
+              <span className="material-symbols-outlined text-[17px]">add_box</span>
+            </button>
 
             {/* Edit Category */}
             <button
@@ -259,31 +265,20 @@ export default function CategoryTreeTable({
     )
   }
 
-  // Recursive tree rendering for tree mode
-  const renderTreeBranches = (nodes) => {
-    return nodes.map((node) => {
-      const isExpanded = expandedBranchIds.has(node.id)
-      return (
-        <tbody key={node.id} className="divide-y divide-surface-container-high">
-          {renderCategoryRow(node)}
-          {node.children &&
-            node.children.length > 0 &&
-            isExpanded &&
-            node.children.map((child) => {
-              const isChildExpanded = expandedBranchIds.has(child.id)
-              return (
-                <tbody key={child.id} className="divide-y divide-surface-container-high">
-                  {renderCategoryRow(child)}
-                  {child.children &&
-                    child.children.length > 0 &&
-                    isChildExpanded &&
-                    child.children.map((grandChild) => renderCategoryRow(grandChild))}
-                </tbody>
-              )
-            })}
-        </tbody>
-      )
-    })
+  // Recursive tree row rendering (all rows live in a single unified <tbody> so columns align perfectly)
+  const renderTreeRows = (nodes) => {
+    const rows = []
+    const traverse = (items) => {
+      items.forEach((node) => {
+        rows.push(renderCategoryRow(node))
+        const isExpanded = expandedBranchIds.has(node.id)
+        if (node.children && node.children.length > 0 && isExpanded) {
+          traverse(node.children)
+        }
+      })
+    }
+    traverse(nodes)
+    return rows
   }
 
   return (
@@ -323,11 +318,11 @@ export default function CategoryTreeTable({
                 </td>
               </tr>
             </tbody>
-          ) : viewMode === 'tree' ? (
-            renderTreeBranches(categories)
           ) : (
             <tbody className="divide-y divide-surface-container-high font-body-md text-sm text-[#222222]">
-              {flattenedCategories.map((cat) => renderCategoryRow(cat))}
+              {viewMode === 'tree'
+                ? renderTreeRows(categories)
+                : flattenedCategories.map((cat) => renderCategoryRow(cat))}
             </tbody>
           )}
         </table>
