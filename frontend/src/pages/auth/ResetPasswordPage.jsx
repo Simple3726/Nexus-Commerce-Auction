@@ -3,6 +3,7 @@ import ResetPasswordForm from '../../components/auth/ResetPasswordForm'
 import Icon from '../../components/common/Icon'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi } from '../../api/auth'
+import { clearOtpExpiry } from '../../utils/otp'
 
 function ResetPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -60,6 +61,7 @@ function ResetPasswordPage() {
       setSuccessMessage('Password reset successfully! Redirecting to login...')
       sessionStorage.removeItem('pending_verification_email')
       sessionStorage.removeItem('pending_verification_code')
+      clearOtpExpiry()
 
       setTimeout(() => {
         if (window.nexusNavigate) {
