@@ -273,6 +273,7 @@ class AdminCategoryControllerSecurityTest {
 
     @Test
     void adminCanUpdateCategoryNameWithoutChangingParent() throws Exception {
+        // TC29-01 & TC29-02: Update Category name, omit parentId -> SUCCESS, parentId unchanged
         UUID adminId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
@@ -294,18 +295,16 @@ class AdminCategoryControllerSecurityTest {
                 argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
                 argThat(command -> command.categoryId().equals(categoryId)
                         && "Updated Name".equals(command.name())
-                        && command.nameSpecified()
-                        && !command.parentIdSpecified()));
+                        && command.nameSpecified()));
     }
 
     @Test
-    void adminCanMoveCategoryToAnotherParent() throws Exception {
+    void adminUpdatingParentIdToAnotherParentIsRejected() throws Exception {
+        // TC29-03: Update parentId sang Category khác -> REJECT
         UUID adminId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         UUID targetParentId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        when(categoryManagementService.updateCategory(any(), any()))
-                .thenReturn(globalCategory(categoryId, "Category", targetParentId, 2));
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
                         .header("Authorization", "Bearer admin-token")
@@ -313,27 +312,19 @@ class AdminCategoryControllerSecurityTest {
                         .content("""
                                 {"parentId":"%s"}
                                 """.formatted(targetParentId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value(categoryId.toString()))
-                .andExpect(jsonPath("$.data.parentId").value(targetParentId.toString()))
-                .andExpect(jsonPath("$.data.level").value(2));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
 
-        verify(categoryManagementService).updateCategory(
-                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
-                argThat(command -> command.categoryId().equals(categoryId)
-                        && !command.nameSpecified()
-                        && command.parentIdSpecified()
-                        && targetParentId.equals(command.parentId())));
+        verify(categoryManagementService, never()).updateCategory(any(), any());
     }
 
     @Test
-    void adminCanMoveCategoryToRootWithExplicitNullParentId() throws Exception {
+    void adminUpdatingParentIdToNullToMoveRootIsRejected() throws Exception {
+        // TC29-04: Update parentId = null để chuyển Root -> REJECT
         UUID adminId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        when(categoryManagementService.updateCategory(any(), any()))
-                .thenReturn(globalCategory(categoryId, "Category", null, 1));
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
                         .header("Authorization", "Bearer admin-token")
@@ -341,28 +332,41 @@ class AdminCategoryControllerSecurityTest {
                         .content("""
                                 {"parentId":null}
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value(categoryId.toString()))
-                .andExpect(jsonPath("$.data.parentId").doesNotExist())
-                .andExpect(jsonPath("$.data.level").value(1));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
 
-        verify(categoryManagementService).updateCategory(
-                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
-                argThat(command -> command.categoryId().equals(categoryId)
-                        && !command.nameSpecified()
-                        && command.parentIdSpecified()
-                        && command.parentId() == null));
+        verify(categoryManagementService, never()).updateCategory(any(), any());
     }
 
     @Test
-    void adminCanUpdateBothNameAndParent() throws Exception {
+    void adminUpdatingParentIdToSameCurrentParentIsRejected() throws Exception {
+        // TC29-05: Update parentId bằng chính parent hiện tại -> REJECT vì request chứa field Move không còn hỗ trợ
+        UUID adminId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        UUID currentParentId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":"%s"}
+                                """.formatted(currentParentId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+
+        verify(categoryManagementService, never()).updateCategory(any(), any());
+    }
+
+    @Test
+    void adminRequestWithNameAndParentIdRejectsEntireRequest() throws Exception {
+        // TC29-06: Request đổi tên kèm parentId -> Reject entire request, không partial update
         UUID adminId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         UUID targetParentId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        when(categoryManagementService.updateCategory(any(), any()))
-                .thenReturn(globalCategory(categoryId, "Brand New Name", targetParentId, 2));
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
                         .header("Authorization", "Bearer admin-token")
@@ -370,19 +374,11 @@ class AdminCategoryControllerSecurityTest {
                         .content("""
                                 {"name":"Brand New Name","parentId":"%s"}
                                 """.formatted(targetParentId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value(categoryId.toString()))
-                .andExpect(jsonPath("$.data.name").value("Brand New Name"))
-                .andExpect(jsonPath("$.data.parentId").value(targetParentId.toString()));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
 
-        verify(categoryManagementService).updateCategory(
-                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
-                argThat(command -> command.categoryId().equals(categoryId)
-                        && "Brand New Name".equals(command.name())
-                        && command.nameSpecified()
-                        && command.parentIdSpecified()
-                        && targetParentId.equals(command.parentId())));
+        verify(categoryManagementService, never()).updateCategory(any(), any());
     }
 
     @Test
@@ -403,8 +399,7 @@ class AdminCategoryControllerSecurityTest {
         verify(categoryManagementService).updateCategory(
                 argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
                 argThat(command -> command.categoryId().equals(categoryId)
-                        && !command.nameSpecified()
-                        && !command.parentIdSpecified()));
+                        && !command.nameSpecified()));
     }
 
     @Test
@@ -485,6 +480,7 @@ class AdminCategoryControllerSecurityTest {
 
     @Test
     void sellerCannotPatchCategory() throws Exception {
+        // TC29-08: Seller/Buyer update GLOBAL Category -> FORBIDDEN
         UUID sellerId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
@@ -504,6 +500,7 @@ class AdminCategoryControllerSecurityTest {
 
     @Test
     void buyerCannotPatchCategory() throws Exception {
+        // TC29-08: Seller/Buyer update GLOBAL Category -> FORBIDDEN
         UUID buyerId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         authenticate("buyer-token", buyerId, CatalogActorRole.BUYER);
@@ -537,6 +534,7 @@ class AdminCategoryControllerSecurityTest {
 
     @Test
     void categoryNotFoundReturns404OnPatch() throws Exception {
+        // TC29-07: Update category không tồn tại -> Appropriate error (404)
         UUID adminId = UUID.randomUUID();
         UUID missingId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
@@ -552,88 +550,6 @@ class AdminCategoryControllerSecurityTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_NOT_FOUND"));
-    }
-
-    @Test
-    void selfParentReturnsBadRequestOnPatch() throws Exception {
-        UUID adminId = UUID.randomUUID();
-        UUID categoryId = UUID.randomUUID();
-        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID, "Category cannot be its own parent"))
-                .when(categoryManagementService).updateCategory(any(), any());
-
-        mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
-                        .header("Authorization", "Bearer admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"parentId":"%s"}
-                                """.formatted(categoryId)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_HIERARCHY_INVALID"));
-    }
-
-    @Test
-    void circularHierarchyReturnsBadRequestOnPatch() throws Exception {
-        UUID adminId = UUID.randomUUID();
-        UUID categoryId = UUID.randomUUID();
-        UUID childId = UUID.randomUUID();
-        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                "Category cannot be moved into its own descendant"))
-                .when(categoryManagementService).updateCategory(any(), any());
-
-        mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
-                        .header("Authorization", "Bearer admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"parentId":"%s"}
-                                """.formatted(childId)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_HIERARCHY_INVALID"));
-    }
-
-    @Test
-    void depthExceededReturnsBadRequestOnPatch() throws Exception {
-        UUID adminId = UUID.randomUUID();
-        UUID categoryId = UUID.randomUUID();
-        UUID deepParentId = UUID.randomUUID();
-        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                "Category hierarchy exceeds the supported depth"))
-                .when(categoryManagementService).updateCategory(any(), any());
-
-        mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
-                        .header("Authorization", "Bearer admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"parentId":"%s"}
-                                """.formatted(deepParentId)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_HIERARCHY_INVALID"));
-    }
-
-    @Test
-    void crossScopeMoveReturnsBadRequestOnPatch() throws Exception {
-        UUID adminId = UUID.randomUUID();
-        UUID categoryId = UUID.randomUUID();
-        UUID storeParentId = UUID.randomUUID();
-        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
-        doThrow(new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
-                "Target parent category must have GLOBAL scope"))
-                .when(categoryManagementService).updateCategory(any(), any());
-
-        mockMvc.perform(patch("/api/v1/admin/categories/{id}", categoryId)
-                        .header("Authorization", "Bearer admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"parentId":"%s"}
-                                """.formatted(storeParentId)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
     }
 
     @Test
