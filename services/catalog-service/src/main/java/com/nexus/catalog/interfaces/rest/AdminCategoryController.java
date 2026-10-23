@@ -66,7 +66,7 @@ public class AdminCategoryController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Update / Move Category (Admin)")
+    @Operation(summary = "Update Category (Admin)")
     public ApiResponse<ManagedCategoryRestResponse> updateCategory(
             @PathVariable UUID id,
             @RequestBody AdminUpdateCategoryRequest request,
@@ -89,9 +89,7 @@ public class AdminCategoryController {
                 new UpdateCategoryCommand(
                         id,
                         request.getName(),
-                        request.isNameSpecified(),
-                        request.getParentId(),
-                        request.isParentIdSpecified()
+                        request.isNameSpecified()
                 )
         );
 

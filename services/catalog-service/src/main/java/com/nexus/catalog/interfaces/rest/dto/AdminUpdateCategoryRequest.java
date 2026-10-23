@@ -8,13 +8,13 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.exception.BusinessException;
 import java.io.IOException;
-import java.util.UUID;
 import lombok.Getter;
 import lombok.ToString;
 
 /**
- * Request contract for Admin Category PATCH update and move (F29).
- * Strictly distinguishes between omitted, explicit null, and specified value.
+ * Request contract for Admin Category PATCH update (F29).
+ * Category move/reparenting is discontinued in Phase 1; any presence
+ * of parentId (even null) is strictly rejected.
  */
 @JsonDeserialize(using = AdminUpdateCategoryRequest.Deserializer.class)
 @Getter
@@ -23,14 +23,10 @@ public class AdminUpdateCategoryRequest {
 
     private final String name;
     private final boolean nameSpecified;
-    private final UUID parentId;
-    private final boolean parentIdSpecified;
 
-    public AdminUpdateCategoryRequest(String name, boolean nameSpecified, UUID parentId, boolean parentIdSpecified) {
+    public AdminUpdateCategoryRequest(String name, boolean nameSpecified) {
         this.name = name;
         this.nameSpecified = nameSpecified;
-        this.parentId = parentId;
-        this.parentIdSpecified = parentIdSpecified;
     }
 
     public static class Deserializer extends JsonDeserializer<AdminUpdateCategoryRequest> {
@@ -38,7 +34,12 @@ public class AdminUpdateCategoryRequest {
         public AdminUpdateCategoryRequest deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
             JsonNode node = p.getCodec().readTree(p);
             if (node == null || node.isNull() || !node.isObject()) {
-                return new AdminUpdateCategoryRequest(null, false, null, false);
+                return new AdminUpdateCategoryRequest(null, false);
+            }
+
+            if (node.has("parentId") || node.has("parent_id")) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "Category parentId cannot be updated; category move is not supported");
             }
 
             String name = null;
@@ -48,26 +49,7 @@ public class AdminUpdateCategoryRequest {
                 name = (nameNode == null || nameNode.isNull()) ? null : nameNode.asText();
             }
 
-            UUID parentId = null;
-            boolean parentIdSpecified = node.has("parentId");
-            if (parentIdSpecified) {
-                JsonNode parentNode = node.get("parentId");
-                if (parentNode != null && !parentNode.isNull()) {
-                    String parentText = parentNode.asText();
-                    if (parentText.isBlank()) {
-                        parentId = null;
-                    } else {
-                        try {
-                            parentId = UUID.fromString(parentText.trim());
-                        } catch (IllegalArgumentException ex) {
-                            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
-                                    "parentId must be a valid UUID or null");
-                        }
-                    }
-                }
-            }
-
-            return new AdminUpdateCategoryRequest(name, nameSpecified, parentId, parentIdSpecified);
+            return new AdminUpdateCategoryRequest(name, nameSpecified);
         }
     }
 }

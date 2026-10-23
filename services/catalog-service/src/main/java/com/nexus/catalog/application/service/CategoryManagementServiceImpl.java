@@ -26,7 +26,6 @@ import com.nexus.common.exception.BusinessException;
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
-import com.nexus.catalog.domain.event.SubtreeNodeUpdate;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -242,9 +241,6 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         requireCommand(command);
         UUID categoryId = requireId(command.categoryId(), "categoryId");
 
-        // Lock acquired before reading category or hierarchy snapshots
-        hierarchyLockManager.acquireHierarchyMutationLock();
-
         CategoryJpaEntity category = categoryRepository.findByIdAndDeletedAtIsNull(categoryId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"));
 
@@ -254,14 +250,8 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     "Admin category management only applies to GLOBAL categories");
         }
 
-        String initialName = category.getName();
-        UUID initialParentId = category.getParentId();
-        int initialLevel = category.getLevel();
         CategoryScope scope = category.getScope();
-
         boolean mutated = false;
-        boolean moved = false;
-        List<SubtreeNodeUpdate> affectedSubtree = new ArrayList<>();
 
         // 1. Update name if specified
         if (command.nameSpecified()) {
@@ -269,18 +259,6 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             if (!newName.equals(category.getName())) {
                 category.setName(newName);
                 mutated = true;
-            }
-        }
-
-        // 2. Move parent if specified
-        if (command.parentIdSpecified()) {
-            UUID newParentId = command.parentId();
-            UUID currentParentId = category.getParentId();
-
-            if (!Objects.equals(newParentId, currentParentId)) {
-                affectedSubtree = moveCategoryTree(category, newParentId, actor);
-                mutated = true;
-                moved = true;
             }
         }
 
@@ -297,12 +275,12 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                             category.getId(),
                             category.getName(),
                             scope != null ? scope.name() : CategoryScope.GLOBAL.name(),
-                            initialParentId,
                             category.getParentId(),
-                            initialLevel,
+                            category.getParentId(),
                             category.getLevel(),
-                            moved,
-                            moved ? affectedSubtree : List.of(),
+                            category.getLevel(),
+                            false,
+                            List.of(),
                             category.getUpdatedBy(),
                             category.getUpdatedAt()
                     )
@@ -384,112 +362,6 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         category.getUpdatedBy()
                 )
         );
-    }
-
-    private List<SubtreeNodeUpdate> moveCategoryTree(
-            CategoryJpaEntity category,
-            UUID newParentId,
-            CategoryManagementActor actor
-    ) {
-        UUID categoryId = category.getId();
-
-        // Chặn Self-Parent
-        if (newParentId != null && newParentId.equals(categoryId)) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                    "Category cannot be its own parent");
-        }
-
-        // Chặn Circular Hierarchy
-        Set<UUID> descendantIds = new HashSet<>();
-        collectDescendants(categoryId, descendantIds);
-
-        if (newParentId != null && descendantIds.contains(newParentId)) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                    "Category cannot be moved into its own descendant");
-        }
-
-        // Resolve new parent context and target level
-        int targetLevel;
-        if (newParentId == null) {
-            targetLevel = 1;
-        } else {
-            CategoryJpaEntity newParent = categoryRepository.findByIdAndDeletedAtIsNull(newParentId)
-                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND,
-                            "Target parent category not found"));
-
-            // Enforce GLOBAL scope for target parent in Admin category management
-            if (newParent.getScope() != CategoryScope.GLOBAL) {
-                throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
-                        "Target parent category must have GLOBAL scope");
-            }
-
-            // Chặn Cross-Scope & Cross-Owner
-            if (newParent.getScope() != category.getScope()
-                    || !Objects.equals(newParent.getSellerId(), category.getSellerId())) {
-                throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                        "Parent and child categories must have the same context");
-            }
-
-            targetLevel = newParent.getLevel() + 1;
-        }
-
-        // Kiểm tra độ sâu tối đa (max depth = 3)
-        int maxSubtreeDepth = calculateSubtreeDepth(categoryId);
-        if (targetLevel + maxSubtreeDepth > CategoryHierarchyPolicy.maxDepth()) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
-                    "Category hierarchy exceeds the supported depth");
-        }
-
-        int deltaLevel = targetLevel - category.getLevel();
-
-        category.setParentId(newParentId);
-        category.setLevel(targetLevel);
-
-        List<SubtreeNodeUpdate> affectedSubtree = new ArrayList<>();
-        if (deltaLevel != 0 && !descendantIds.isEmpty()) {
-            updateDescendantsLevel(categoryId, deltaLevel, actor, affectedSubtree);
-        }
-        return affectedSubtree;
-    }
-
-    private void collectDescendants(UUID parentId, Set<UUID> descendantIds) {
-        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
-        for (CategoryJpaEntity child : children) {
-            if (descendantIds.add(child.getId())) {
-                collectDescendants(child.getId(), descendantIds);
-            }
-        }
-    }
-
-    private int calculateSubtreeDepth(UUID parentId) {
-        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
-        if (children.isEmpty()) {
-            return 0;
-        }
-        int maxChildDepth = 0;
-        for (CategoryJpaEntity child : children) {
-            maxChildDepth = Math.max(maxChildDepth, calculateSubtreeDepth(child.getId()));
-        }
-        return 1 + maxChildDepth;
-    }
-
-    private void updateDescendantsLevel(
-            UUID parentId,
-            int deltaLevel,
-            CategoryManagementActor actor,
-            List<SubtreeNodeUpdate> affectedSubtree
-    ) {
-        List<CategoryJpaEntity> children = categoryRepository.findByParentId(parentId);
-        for (CategoryJpaEntity child : children) {
-            int oldLevel = child.getLevel();
-            int newLevel = oldLevel + deltaLevel;
-            child.setLevel(newLevel);
-            child.setUpdatedAt(Instant.now());
-            child.setUpdatedBy(actor.userId());
-            categoryRepository.save(child);
-            affectedSubtree.add(new SubtreeNodeUpdate(child.getId(), oldLevel, newLevel));
-            updateDescendantsLevel(child.getId(), deltaLevel, actor, affectedSubtree);
-        }
     }
 
     private UUID resolveStoreOwner(CategoryManagementActor actor, UUID requestedSellerId) {
