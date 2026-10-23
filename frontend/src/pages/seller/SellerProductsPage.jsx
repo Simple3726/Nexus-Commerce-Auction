@@ -301,6 +301,7 @@ export function SellerProductsPage() {
           onToggleSelect={handleToggleSelect}
           onSelectAll={setSelectedIds}
           onToggleStatus={handleToggleStatus}
+          onEditProduct={(product) => navigate(`/seller/product/create?id=${product.id}&mode=edit`)}
           onDeleteProduct={handleOpenDelete}
           onBulkDelete={handleOpenBulkDelete}
           onBulkUpdateStatus={handleBulkUpdateStatus}

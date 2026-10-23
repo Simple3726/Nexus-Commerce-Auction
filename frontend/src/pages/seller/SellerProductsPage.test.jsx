@@ -113,4 +113,19 @@ describe('SellerProductsPage', () => {
     // Modal should close
     expect(screen.queryByText('Confirm deleting product?')).not.toBeInTheDocument()
   })
+
+  it('triggers editing existing product when clicking pencil edit button', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState')
+    render(<SellerProductsPage />)
+
+    const editButtons = screen.getAllByTitle('Edit product')
+    expect(editButtons.length).toBeGreaterThan(0)
+
+    fireEvent.click(editButtons[0])
+    expect(pushStateSpy).toHaveBeenCalledWith(
+      {},
+      '',
+      expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
+    )
+  })
 })

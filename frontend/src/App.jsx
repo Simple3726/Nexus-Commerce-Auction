@@ -222,12 +222,12 @@ function App() {
     return <AdminTicketListPage />
   }
 
-  if (currentPath === '/seller/products/create') {
-    window.history.replaceState({}, '', '/seller/product/create')
-    return <SellerCreateProductPage />
-  }
-
-  if (currentPath === '/seller/product/create') {
+  if (
+    currentPath === '/seller/products/create' ||
+    currentPath === '/seller/product/create' ||
+    currentPath.startsWith('/seller/product/edit') ||
+    currentPath.startsWith('/seller/products/edit')
+  ) {
     return <SellerCreateProductPage />
   }
 

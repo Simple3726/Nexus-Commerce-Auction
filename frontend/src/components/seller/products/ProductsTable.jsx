@@ -9,6 +9,7 @@ export function ProductsTable({
   onToggleSelect,
   onSelectAll,
   onToggleStatus,
+  onEditProduct,
   onDeleteProduct,
   onBulkDelete,
   onBulkUpdateStatus,
@@ -298,7 +299,13 @@ export function ProductsTable({
                         {/* Edit Product */}
                         <button
                           type="button"
-                          onClick={() => navigate('/seller/product/create')}
+                          onClick={() => {
+                            if (onEditProduct) {
+                              onEditProduct(product)
+                            } else {
+                              navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+                            }
+                          }}
                           className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
                           title="Edit product"
                         >
