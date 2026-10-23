@@ -45,6 +45,8 @@ function SellerDashboardPage() {
             navigate('/seller/products')
           } else if (tabId === 'categories') {
             navigate('/seller/categories')
+          } else if (tabId === 'inventory') {
+            navigate('/seller/inventory')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
           } else if (tabId === 'auctions') {

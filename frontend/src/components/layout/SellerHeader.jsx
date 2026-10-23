@@ -45,7 +45,7 @@ const SELLER_TAB_ROUTES = {
   dashboard: '/seller',
   products: '/seller/products',
   categories: '/seller/categories',
-  inventory: '/seller/products',
+  inventory: '/seller/inventory',
   orders: '/seller/orders',
   auctions: '/seller/auctions',
 }
