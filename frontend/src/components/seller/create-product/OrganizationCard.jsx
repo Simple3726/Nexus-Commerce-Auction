@@ -6,7 +6,7 @@ import { getStoredSellerCategories } from '../../../api/seller/categories'
 // Base default Category options
 const BASE_CATEGORY_OPTIONS = [
   {
-    id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    id: '22222222-2222-4222-8222-222222222222',
     label: 'Electronics > Audio > Headphones',
     icon: 'headphones',
     suggestedTypes: [

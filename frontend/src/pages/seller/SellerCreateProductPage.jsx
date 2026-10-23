@@ -11,6 +11,7 @@ import RealEstateFormCard from '../../components/seller/create-product/RealEstat
 import JobFormCard from '../../components/seller/create-product/JobFormCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
+import { getAuthUser } from '../../utils/auth'
 import {
   saveSellerProduct,
   updateStoredSellerProduct,
@@ -109,7 +110,7 @@ const INITIAL_FORM = {
   status: 'ACTIVE',
 
   // ── Organization ────────────────────────────────────────────
-  category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  category_id: '22222222-2222-4222-8222-222222222222',
   category_name: 'Electronics > Audio > Headphones',
   attributes: PRODUCT_ATTRIBUTES,
 
@@ -553,6 +554,7 @@ function SellerCreateProductPage() {
       name: formData.name.trim(),
       description: formData.description || '',
       categoryId: formData.category_id,
+      sellerId: getAuthUser()?.id,
       currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
       category: categoryName,
@@ -576,6 +578,7 @@ function SellerCreateProductPage() {
 
     saveSellerProduct(newProduct).catch((err) => {
       console.warn('Failed to save product draft via backend API:', err)
+      showToast(`Draft error: ${err?.message || 'Could not save to database'}`)
     })
 
     showToast(
@@ -641,6 +644,7 @@ function SellerCreateProductPage() {
       name: formData.name.trim(),
       description: formData.description || '',
       categoryId: formData.category_id,
+      sellerId: getAuthUser()?.id,
       currency: 'VND',
       sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
       category: categoryName,
@@ -664,6 +668,7 @@ function SellerCreateProductPage() {
 
     saveSellerProduct(newProduct).catch((err) => {
       console.warn('Failed to publish product via backend API:', err)
+      showToast(`Publish error: ${err?.message || 'Could not save to database'}`)
     })
 
     showToast(
@@ -807,7 +812,7 @@ function SellerCreateProductPage() {
               {[
                 {
                   id: 'PRODUCT',
-                  catId: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+                  catId: '22222222-2222-4222-8222-222222222222',
                   label: 'Products & Auctions',
                   icon: 'inventory_2',
                   activeStyle: 'bg-amber-50 text-amber-900 border-amber-300 shadow-xs',
