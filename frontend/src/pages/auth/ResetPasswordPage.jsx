@@ -65,7 +65,7 @@ function ResetPasswordPage() {
         if (window.nexusNavigate) {
           window.nexusNavigate('/login')
         } else {
-          window.location.href = '/login'
+          window.location.assign('/login')
         }
       }, 1000)
     } catch (err) {

@@ -16,7 +16,7 @@ export default function AccessDeniedPage({
     if (window.nexusNavigate) {
       window.nexusNavigate(homeRoute)
     } else {
-      window.location.href = homeRoute
+      window.location.assign(homeRoute)
     }
   }
 
@@ -30,7 +30,7 @@ export default function AccessDeniedPage({
       if (window.nexusNavigate) {
         window.nexusNavigate('/login')
       } else {
-        window.location.href = '/login'
+        window.location.assign('/login')
       }
     }
   }

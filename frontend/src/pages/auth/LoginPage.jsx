@@ -67,7 +67,7 @@ function LoginPage() {
         if (window.nexusNavigate) {
           window.nexusNavigate(targetPath)
         } else {
-          window.location.href = targetPath
+          window.location.assign(targetPath)
         }
       }, 250)
     } catch (err) {

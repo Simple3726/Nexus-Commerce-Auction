@@ -59,7 +59,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
       if (window.nexusNavigate) {
         window.nexusNavigate('/login')
       } else {
-        window.location.href = '/login'
+        window.location.assign('/login')
       }
     }
   }

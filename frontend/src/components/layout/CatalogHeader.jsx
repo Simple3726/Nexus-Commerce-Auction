@@ -336,7 +336,7 @@ export const CatalogHeader = ({
                         if (window.nexusNavigate) {
                           window.nexusNavigate('/admin/users');
                         } else {
-                          window.location.href = '/admin/users';
+                          window.location.assign('/admin/users');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
@@ -354,7 +354,7 @@ export const CatalogHeader = ({
                         if (window.nexusNavigate) {
                           window.nexusNavigate('/seller');
                         } else {
-                          window.location.href = '/seller';
+                          window.location.assign('/seller');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
@@ -372,7 +372,7 @@ export const CatalogHeader = ({
                         if (window.nexusNavigate) {
                           window.nexusNavigate('/orders');
                         } else {
-                          window.location.href = '/orders';
+                          window.location.assign('/orders');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
