@@ -130,6 +130,7 @@ export const CatalogHeader = ({
     clearAuthCookies();
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('nexus_user');
+      window.localStorage.removeItem('nexus_user_profile');
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
     }
     setSyncedUser(null);

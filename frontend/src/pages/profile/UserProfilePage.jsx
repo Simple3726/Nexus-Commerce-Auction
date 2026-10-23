@@ -73,7 +73,7 @@ export const UserProfilePage = () => {
   const handleSavePersonalInfo = async (formData) => {
     const res = await updateUserProfile(formData);
     if (res.success && res.data) {
-      setProfile((prev) => ({ ...prev, ...formData }));
+      setProfile((prev) => ({ ...prev, ...res.data }));
     }
   };
 
