@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { createAdminUser } from '../../../api/user'
 
 const VIETNAM_PHONE_REGEX = /^(0|\+84)[3|5|7|8|9][0-9]{8}$/
@@ -22,6 +22,7 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
   const [errors, setErrors] = useState({})
   const [apiError, setApiError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const mockIdCounter = useRef(0)
 
   if (!isOpen) return null
 
@@ -161,7 +162,8 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
             'Backend service unavailable, provisioning account locally for preview/test:',
             err
           )
-          createdUserId = `USR-${Math.floor(10000 + Math.random() * 90000)}`
+          mockIdCounter.current += 1
+          createdUserId = `USR-MOCK-${mockIdCounter.current}`
         } else {
           setApiError(err.message || 'Có lỗi xảy ra khi tạo tài khoản. Vui lòng thử lại.')
           setIsSubmitting(false)
@@ -186,7 +188,7 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
           : 'bg-blue-100 text-blue-800 border-blue-200'
 
       const newUser = {
-        id: createdUserId || `USR-${Math.floor(10000 + Math.random() * 90000)}`,
+        id: createdUserId || `USR-MOCK-${++mockIdCounter.current}`,
         name: formData.fullName.trim(),
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
