@@ -348,6 +348,11 @@ function App() {
     return <ProductDetailPage productId="job-senior-java-microservices-architect" />
   }
 
+  // Login routes
+  if (currentPath === '/login' || currentPath === '/signin') {
+    return <LoginPage />
+  }
+
   // Product List / Catalog Route
   if (
     currentPath === '/products' ||
