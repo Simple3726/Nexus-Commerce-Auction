@@ -286,7 +286,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
   // Find selected category
   const selectedCategory =
-    categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0]
+    categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0] || null
 
   // Read current Brand value
   const brandEntry = attributes.find((a) => a.attribute_id === BRAND_ATTR_ID)
@@ -361,7 +361,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   // Merge suggested types, user-added custom types, and currently selected types
   const allAvailableTypes = Array.from(
     new Set([
-      ...(selectedCategory.suggestedTypes || []),
+      ...(selectedCategory?.suggestedTypes || []),
       ...customTypes,
       ...selectedTypes,
     ])
@@ -421,7 +421,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                       : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
                   }`}
                 >
-                  <span className="truncate">{selectedCategory.label}</span>
+                  <span className="truncate">{selectedCategory?.label || 'Select Category...'}</span>
                   <Icon
                     name="expand_more"
                     className={`size-4 text-[#434343] transition-transform duration-200 shrink-0 ${
@@ -435,7 +435,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                   <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
                     <div className="max-h-60 overflow-y-auto">
                       {categoryOptions.map((cat) => {
-                        const isSelected = cat.id === selectedCategory.id
+                        const isSelected = selectedCategory && cat.id === selectedCategory.id
                         return (
                           <button
                             key={cat.id}
