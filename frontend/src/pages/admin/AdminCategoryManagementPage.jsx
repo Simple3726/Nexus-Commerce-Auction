@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
+import CategoryMappingTable from '../../components/admin/categories/CategoryMappingTable'
 import CreateCategoryModal from '../../components/admin/categories/CreateCategoryModal'
 import DeleteCategoryModal from '../../components/admin/categories/DeleteCategoryModal'
 import CreateProductModal from '../../components/admin/products/CreateProductModal'
@@ -12,6 +13,9 @@ import {
   deleteAdminCategory,
   buildCategoryTree,
   applyLiveProductCountsToTree,
+  fetchAdminCategoryMappings,
+  approveAdminCategoryMapping,
+  rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
 import { MOCK_ADMIN_CATEGORIES } from '../../data/mockAdminCategories'
 import { MOCK_ADMIN_PRODUCTS } from '../../data/mockAdminProducts'
@@ -76,6 +80,11 @@ export default function AdminCategoryManagementPage() {
   const [targetCategoryForProduct, setTargetCategoryForProduct] = useState(null)
   const [notificationToast, setNotificationToast] = useState(null)
 
+  // Active Tab: 'taxonomy' (Global Hierarchy) | 'mappings' (Seller Store Category Mapping Requests - F33-F36)
+  const [activeTab, setActiveTab] = useState('taxonomy')
+  const [mappingRequests, setMappingRequests] = useState([])
+  const [isLoadingMappings, setIsLoadingMappings] = useState(false)
+
   const searchInputRef = useRef(null)
 
   const showToast = (message) => {
@@ -83,6 +92,92 @@ export default function AdminCategoryManagementPage() {
     setTimeout(() => {
       setNotificationToast(null)
     }, 3500)
+  }
+
+  // Fetch Category Mapping Requests directly from service (No mock data)
+  const loadMappingRequests = async () => {
+    try {
+      setIsLoadingMappings(true)
+      const res = await fetchAdminCategoryMappings({ status: 'ALL' })
+      const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
+      setMappingRequests(items)
+    } catch (err) {
+      console.info('Failed to load category mapping requests from service:', err?.message || err)
+      setMappingRequests([])
+    } finally {
+      setIsLoadingMappings(false)
+    }
+  }
+
+  useEffect(() => {
+    let isMounted = true
+    const initMappings = async () => {
+      try {
+        const res = await fetchAdminCategoryMappings({ status: 'ALL' })
+        const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
+        if (isMounted) {
+          setMappingRequests(items)
+        }
+      } catch (err) {
+        console.info('Initial mapping fetch:', err?.message || err)
+      }
+    }
+    initMappings()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const pendingMappingCount = useMemo(() => {
+    return mappingRequests.filter((m) => !m.status || m.status === 'PENDING').length
+  }, [mappingRequests])
+
+  const handleQuickApproveMapping = async (item) => {
+    try {
+      const id = item.id || item.storeCategoryId
+      await approveAdminCategoryMapping(id, {
+        name: item.name || item.storeCategoryName,
+        storeCategoryName: item.storeCategoryName || item.name,
+        slug: item.slug,
+        globalCategoryId: item.globalCategoryId,
+        description: item.description,
+        suggestedTypes: item.suggestedTypes,
+        sellerId: item.sellerId,
+        reason: 'Fast-track approved by Administrator.',
+      })
+      showToast(`Approved store category mapping: ${item.name || item.storeCategoryName}`)
+      loadMappingRequests()
+    } catch (err) {
+      console.error('Failed to quick approve mapping:', err)
+      showToast(`Approval failed: ${err?.message || 'Error'}`)
+    }
+  }
+
+  const handleQuickRejectMapping = async (item) => {
+    const defaultReason = 'Category does not meet platform catalog taxonomy guidelines.'
+    const reason = typeof window !== 'undefined' && window.prompt
+      ? window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
+      : defaultReason
+    if (!reason) return
+
+    try {
+      const id = item.id || item.storeCategoryId
+      await rejectAdminCategoryMapping(id, {
+        name: item.name || item.storeCategoryName,
+        storeCategoryName: item.storeCategoryName || item.name,
+        slug: item.slug,
+        globalCategoryId: item.globalCategoryId,
+        description: item.description,
+        suggestedTypes: item.suggestedTypes,
+        sellerId: item.sellerId,
+        reason,
+      })
+      showToast(`Rejected store category mapping: ${item.name || item.storeCategoryName}`)
+      loadMappingRequests()
+    } catch (err) {
+      console.error('Failed to quick reject mapping:', err)
+      showToast(`Rejection failed: ${err?.message || 'Error'}`)
+    }
   }
 
   // Persist categories to localStorage on changes
@@ -706,6 +801,69 @@ export default function AdminCategoryManagementPage() {
             </div>
           </div>
 
+          {/* Main Navigation Tabs */}
+          <div className="flex items-center gap-3 border-b border-[#E5E5E0] pb-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('taxonomy')}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 -mb-[5px] cursor-pointer ${
+                activeTab === 'taxonomy'
+                  ? 'border-[#E46E2E] text-[#E46E2E] bg-white shadow-2xs'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">account_tree</span>
+              <span>Global Taxonomy Tree</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('mappings')}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 -mb-[5px] cursor-pointer ${
+                activeTab === 'mappings'
+                  ? 'border-[#E46E2E] text-[#E46E2E] bg-white shadow-2xs'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">rule_folder</span>
+              <span>Store Mapping Requests (Review &amp; Approve)</span>
+              {pendingMappingCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
+                  {pendingMappingCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activeTab === 'mappings' ? (
+            /* Tab 2: Category Mapping Requests (F33 - F36) */
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-[#222222]">
+                    Seller Store Category Mapping Requests
+                  </h2>
+                  <p className="text-xs text-[#737373] mt-0.5">
+                    Review, approve (F35), or reject (F36) store categories created by sellers. Transmits JSON data directly to backend catalog service.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg font-semibold">
+                    {pendingMappingCount} Pending Review
+                  </span>
+                </div>
+              </div>
+
+              <CategoryMappingTable
+                mappings={mappingRequests}
+                isLoading={isLoadingMappings}
+                onRefresh={loadMappingRequests}
+                onApproveQuick={handleQuickApproveMapping}
+                onRejectQuick={handleQuickRejectMapping}
+              />
+            </div>
+          ) : (
+            <>
           {/* Metric Summary Cards (4-column) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {/* Card 1: Root Categories */}
@@ -961,6 +1119,8 @@ export default function AdminCategoryManagementPage() {
             currentPage={currentPage}
             onPageChange={setCurrentPage}
           />
+          </>
+          )}
 
           {/* Bottom Governance / Integrity Rules Callout */}
           <div className="bg-[#FFFFFF] p-6 rounded-xl border border-[#E5E5E0] shadow-xs">
