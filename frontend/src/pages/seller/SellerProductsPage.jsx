@@ -10,7 +10,6 @@ import {
   getSellerProducts,
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
-  resetStoredSellerProducts,
 } from '../../api/seller/products'
 import { navigate } from '../../utils/navigation'
 
@@ -30,7 +29,7 @@ export function SellerProductsPage() {
     const loadLiveProducts = async () => {
       try {
         const live = await getSellerProducts()
-        if (!isCancelled && Array.isArray(live) && live.length > 0) {
+        if (!isCancelled && Array.isArray(live)) {
           setProducts(live)
         }
       } catch (err) {
@@ -40,10 +39,8 @@ export function SellerProductsPage() {
 
     loadLiveProducts()
 
-    const handleUpdate = (e) => {
-      if (Array.isArray(e?.detail)) {
-        setProducts(e.detail)
-      }
+    const handleUpdate = () => {
+      loadLiveProducts()
     }
 
     window.addEventListener('nexus_seller_products_updated', handleUpdate)
@@ -239,11 +236,15 @@ export function SellerProductsPage() {
     setSortBy('NEWEST')
   }
 
-  const handleRefresh = () => {
-    const refreshed = resetStoredSellerProducts()
-    setProducts(refreshed)
-    setSelectedIds([])
-    showToast('Product list refreshed!')
+  const handleRefresh = async () => {
+    try {
+      const refreshed = await getSellerProducts()
+      setProducts(Array.isArray(refreshed) ? refreshed : [])
+      setSelectedIds([])
+      showToast('Product list refreshed!')
+    } catch {
+      showToast('Failed to refresh product list')
+    }
   }
 
   const handleExport = () => {

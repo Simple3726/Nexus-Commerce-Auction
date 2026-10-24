@@ -222,33 +222,47 @@ export async function getSellerStoreCategories(sellerId) {
       method: 'GET',
     })
     const items = res?.items || res?.data?.items || res?.data || []
-    if (Array.isArray(items) && items.length > 0) {
-      const backendCats = items.map((cat) => ({
-        id: cat.id,
-        name: cat.name,
-        slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
-        globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-        status: cat.status || 'APPROVED',
-        isBackendCategory: true,
-        sellerId: cat.sellerId || cat.seller_id || activeSellerId,
-        suggestedTypes: cat.suggestedTypes || [],
-      }))
+    if (Array.isArray(items)) {
+      const backendCats = items
+        .filter((cat) => {
+          const catSeller = cat.sellerId || cat.seller_id
+          // Only include if owned by current seller, or if current seller is seed seller and category has no sellerId
+          return (
+            catSeller === activeSellerId ||
+            (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
+          )
+        })
+        .map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+          globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+          status: cat.status || 'APPROVED',
+          isBackendCategory: true,
+          sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+          suggestedTypes: cat.suggestedTypes || [],
+        }))
 
-      // Merge backend categories with stored ones
-      const backendIds = new Set(backendCats.map((b) => b.id))
-      const extraLocal = storedList.filter((l) => !backendIds.has(l.id))
-      const merged = [...backendCats, ...extraLocal]
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+      // For seed seller in mock/dev, merge with stored categories; for real sellers, return purely their backend categories
+      if (activeSellerId === DEFAULT_SELLER_UUID) {
+        const backendIds = new Set(backendCats.map((b) => b.id))
+        const extraLocal = storedList.filter((l) => !backendIds.has(l.id))
+        return [...backendCats, ...extraLocal]
       }
-      return merged
+
+      return backendCats
     }
   } catch (err) {
-    console.info('Backend store categories API offline or empty, using stored categories:', err?.message || err)
+    console.info('Backend store categories API offline or empty:', err?.message || err)
   }
 
-  return storedList
+  // Fallback: If seed seller, return storedList; otherwise return only categories owned by activeSellerId
+  if (activeSellerId === DEFAULT_SELLER_UUID) {
+    return storedList
+  }
+  return storedList.filter(
+    (c) => c.sellerId === activeSellerId || c.seller_id === activeSellerId
+  )
 }
 
 /**
@@ -273,39 +287,50 @@ export async function saveSellerCategory(categoryInput) {
     (g) => g.id === categoryInput.globalCategoryId
   )
 
-  const newCategory = {
-    id: generatedId,
+  const payload = {
     name: categoryInput.name.trim(),
-    slug: generatedSlug,
+    scope: 'STORE',
+    globalCategoryId: categoryInput.globalCategoryId,
+    parentId: categoryInput.parentId || null,
+  }
+
+  let backendCat = null
+
+  // Backend Catalog Service API call (scope=STORE)
+  try {
+    const res = await request('/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    backendCat = res?.data || res
+  } catch (apiErr) {
+    if (
+      !apiErr ||
+      apiErr.status === 0 ||
+      apiErr.code === 'NETWORK_ERROR' ||
+      (apiErr.message || '').includes('Failed to parse URL')
+    ) {
+      console.info('Backend category API offline in current environment:', apiErr?.message || apiErr)
+    } else {
+      console.error('Backend category API error:', apiErr)
+      throw apiErr
+    }
+  }
+
+  const newCategory = {
+    id: backendCat?.id || generatedId,
+    name: backendCat?.name || categoryInput.name.trim(),
+    slug: backendCat?.slug || generatedSlug,
     globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
-    globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Unclassified'),
-    status: categoryInput.status || 'APPROVED',
+    globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
+    status: backendCat?.status || categoryInput.status || 'APPROVED',
     productCount: 0,
     description: categoryInput.description?.trim() || '',
     suggestedTypes: Array.isArray(categoryInput.suggestedTypes)
       ? categoryInput.suggestedTypes
       : (mappedGlobal?.suggestedTypes || []),
-    createdAt: new Date().toISOString(),
+    createdAt: backendCat?.createdAt || new Date().toISOString(),
     sellerId,
-  }
-
-  // Attempt backend Catalog Service API call (scope=STORE)
-  try {
-    const res = await request('/categories', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: newCategory.name,
-        scope: 'STORE',
-        globalCategoryId: newCategory.globalCategoryId,
-        parentId: categoryInput.parentId || null,
-      }),
-    })
-    const backendCatId = res?.data?.id || res?.id
-    if (backendCatId && isUuid(backendCatId)) {
-      newCategory.id = backendCatId
-    }
-  } catch (apiErr) {
-    console.info('Backend category API offline, saving store category locally:', apiErr?.message || apiErr)
   }
 
   const updatedList = [newCategory, ...current]

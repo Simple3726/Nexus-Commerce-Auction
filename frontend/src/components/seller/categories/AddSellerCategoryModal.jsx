@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
 import {
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
   saveSellerCategory,
   updateSellerCategory,
 } from '../../../api/seller/categories'
+import { getCategories } from '../../../api/catalog'
 
 function AddSellerCategoryModalDialog({
   onClose,
   onSaved,
   categoryToEdit = null,
 }) {
+  const [globalCategories, setGlobalCategories] = useState(DEFAULT_GLOBAL_MAPPING_OPTIONS)
   const [name, setName] = useState(() => categoryToEdit?.name || '')
   const [slug, setSlug] = useState(() => categoryToEdit?.slug || '')
   const [globalCategoryId, setGlobalCategoryId] = useState(
@@ -25,6 +27,24 @@ function AddSellerCategoryModalDialog({
   )
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Fetch live global categories from Backend Catalog Service: GET /api/v1/categories?scope=GLOBAL
+  useEffect(() => {
+    let isCancelled = false
+    getCategories({ scope: 'GLOBAL' })
+      .then((res) => {
+        if (!isCancelled && Array.isArray(res?.data) && res.data.length > 0) {
+          setGlobalCategories(res.data)
+          if (!categoryToEdit) {
+            setGlobalCategoryId((prev) => (!prev || prev === DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id ? res.data[0].id : prev))
+          }
+        }
+      })
+      .catch(() => {})
+    return () => {
+      isCancelled = true
+    }
+  }, [categoryToEdit])
 
   // Auto-generate slug when name changes (if not in edit mode)
   const handleNameChange = (val) => {
@@ -192,9 +212,9 @@ function AddSellerCategoryModalDialog({
               onChange={(e) => handleGlobalCategoryChange(e.target.value)}
               className="w-full px-3.5 py-2 text-xs sm:text-sm bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] focus:outline-none focus:border-[#E46E2E] focus:bg-white focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
             >
-              {DEFAULT_GLOBAL_MAPPING_OPTIONS.map((g) => (
+              {globalCategories.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} (Level {g.level})
+                  {g.name} {g.level ? `(Level ${g.level})` : ''}
                 </option>
               ))}
             </select>

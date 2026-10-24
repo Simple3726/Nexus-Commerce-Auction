@@ -6,7 +6,6 @@ import {
   getSellerStoreCategories,
 } from '../../../api/seller/categories'
 import { getActiveSellerId, DEFAULT_SELLER_UUID } from '../../../api/seller/products'
-import { getCategories } from '../../../api/catalog'
 
 // Base default Category options
 const BASE_CATEGORY_OPTIONS = [
@@ -139,12 +138,11 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
   const [storeCategories, setStoreCategories] = useState(() => getStoredSellerCategories())
-  const [backendCategories, setBackendCategories] = useState([])
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live categories from Backend catalog-service (store categories & global categories)
+  // Fetch live store categories from Backend catalog-service
   useEffect(() => {
     let isCancelled = false
     const activeSellerId = getActiveSellerId()
@@ -153,14 +151,6 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       .then((cats) => {
         if (!isCancelled && Array.isArray(cats) && cats.length > 0) {
           setStoreCategories(cats)
-        }
-      })
-      .catch(() => {})
-
-    getCategories()
-      .then((res) => {
-        if (!isCancelled && res?.data && Array.isArray(res.data) && res.data.length > 0) {
-          setBackendCategories(res.data)
         }
       })
       .catch(() => {})
@@ -185,85 +175,99 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     }
   }, [])
 
-  // If active seller is not the default seed seller, auto-switch default category to their store category
-  useEffect(() => {
-    const sellerId = getActiveSellerId()
-    if (
-      sellerId &&
-      sellerId !== DEFAULT_SELLER_UUID &&
-      formData.category_id === '22222222-2222-4222-8222-222222222222'
-    ) {
-      const ownCategory = storeCategories.find(
-        (c) =>
-          (c.sellerId === sellerId || c.seller_id === sellerId) &&
-          c.id !== '22222222-2222-4222-8222-222222222222'
-      )
-      if (ownCategory) {
-        onChange('category_id', ownCategory.id)
-      }
-    }
-  }, [storeCategories, formData.category_id, onChange])
-
-  // Combine base options with live backend categories and seller store categories
+  // Combine owned store categories strictly for current seller (eliminating UX trap)
   const categoryOptions = useMemo(() => {
-    const combined = [...BASE_CATEGORY_OPTIONS]
     const activeSellerId = getActiveSellerId()
 
-    // Include real categories from backend database (e.g. created by Admin)
-    backendCategories.forEach((bc) => {
-      if (!combined.some((item) => item.id === bc.id)) {
-        combined.push({
-          id: bc.id,
-          label: `${bc.name} (Global)`,
-          icon: 'category',
-          suggestedTypes: ['Standard Edition', 'Pro Edition', 'Wireless', 'Noise-Cancelling'],
-        })
-      }
+    // For seed seller / test environment: initialize with BASE_CATEGORY_OPTIONS
+    const options = activeSellerId === DEFAULT_SELLER_UUID ? [...BASE_CATEGORY_OPTIONS] : []
+
+    // Filter storeCategories to strictly those belonging to this seller
+    const ownedStoreCats = storeCategories.filter((sc) => {
+      const catSeller = sc.sellerId || sc.seller_id
+      return (
+        catSeller === activeSellerId ||
+        (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
+      )
     })
 
-    // Include seller store categories
-    storeCategories.forEach((sc) => {
-      const isOwned =
-        sc.sellerId === activeSellerId ||
-        sc.seller_id === activeSellerId ||
-        (!sc.sellerId && activeSellerId === DEFAULT_SELLER_UUID)
-
-      const existing = combined.find((item) => item.id === sc.id)
+    ownedStoreCats.forEach((sc) => {
+      const existing = options.find((item) => item.id === sc.id)
       if (!existing) {
-        if (isOwned && activeSellerId !== DEFAULT_SELLER_UUID) {
-          combined.unshift({
-            id: sc.id,
-            label: `🏷️ ${sc.name} (Your Store)`,
-            icon: 'store',
-            isOwner: true,
-            suggestedTypes: sc.suggestedTypes || [],
-          })
-        } else {
-          combined.push({
-            id: sc.id,
-            label: isOwned ? `🏷️ ${sc.name} (Your Store)` : sc.name,
-            icon: 'store',
-            isOwner: isOwned,
-            suggestedTypes: sc.suggestedTypes || [],
-          })
-        }
-      } else if (isOwned) {
+        options.push({
+          id: sc.id,
+          label: sc.name,
+          icon: 'store',
+          isOwner: true,
+          suggestedTypes: sc.suggestedTypes || [],
+        })
+      } else {
         existing.isOwner = true
       }
     })
 
-    // Support category passed via URL or navigation
-    if (formData.category_id && !combined.some((item) => item.id === formData.category_id)) {
-      combined.unshift({
-        id: formData.category_id,
-        label: formData.category_name || formData.category_id,
-        icon: 'category',
-        suggestedTypes: ['Standard', 'Premium', 'Special Edition'],
-      })
+    // Support specialized listing types (e.g. real estate, jobs) if explicitly selected
+    if (formData.category_id === 'cat_real_estate') {
+      if (!options.some((o) => o.id === 'cat_real_estate')) {
+        options.unshift({
+          id: 'cat_real_estate',
+          label: 'Real Estate > Properties & Apartments',
+          icon: 'apartment',
+          suggestedTypes: [
+            'Apartment / Condominium',
+            'Private House / Townhouse',
+            'Villa / Garden Residence',
+            'Land Plot / Project Land',
+            'Penthouse / Duplex Suite',
+            'Commercial Space / Office',
+          ],
+        })
+      }
+    } else if (formData.category_id === 'cat_jobs') {
+      if (!options.some((o) => o.id === 'cat_jobs')) {
+        options.unshift({
+          id: 'cat_jobs',
+          label: 'Jobs & Careers > Recruitment & Employment',
+          icon: 'work',
+          suggestedTypes: [
+            'Information Technology',
+            'Sales & Business Development',
+            'Marketing & Communications',
+            'Finance & Accounting',
+            'Human Resources / Admin',
+            'Customer Support & Operations',
+          ],
+        })
+      }
+    } else if (formData.category_id && !options.some((item) => item.id === formData.category_id)) {
+      const matchingOwned = storeCategories.find((sc) => sc.id === formData.category_id)
+      if (matchingOwned) {
+        options.unshift({
+          id: matchingOwned.id,
+          label: matchingOwned.name,
+          icon: 'store',
+          isOwner: true,
+          suggestedTypes: matchingOwned.suggestedTypes || [],
+        })
+      }
     }
 
-    return combined
-  }, [backendCategories, storeCategories, formData.category_id, formData.category_name])
+    return options
+  }, [storeCategories, formData.category_id])
+
+  // Auto-switch to seller's owned store category if current selection is invalid or belonging to other seller
+  useEffect(() => {
+    const activeSellerId = getActiveSellerId()
+    if (categoryOptions.length > 0) {
+      const isCurrentValid = categoryOptions.some((o) => o.id === formData.category_id)
+      if (!isCurrentValid) {
+        if (activeSellerId !== DEFAULT_SELLER_UUID || !formData.category_id) {
+          onChange('category_id', categoryOptions[0].id)
+          onChange('category_name', categoryOptions[0].label)
+        }
+      }
+    }
+  }, [categoryOptions, formData.category_id, onChange])
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -385,95 +389,118 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
             </button>
           </div>
 
-          {/* Smooth Custom Category Dropdown */}
-          <div className="relative" ref={categoryRef}>
-            <button
-              type="button"
-              onClick={() => setDropdownOpen((prev) => !prev)}
-              className={`w-full h-[34px] flex items-center justify-between gap-2 text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none transition-all cursor-pointer text-left ${
-                dropdownOpen
-                  ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
-                  : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
-              }`}
-            >
-              <span className="truncate">{selectedCategory.label}</span>
-              <Icon
-                name="expand_more"
-                className={`size-4 text-[#434343] transition-transform duration-200 shrink-0 ${
-                  dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
-                }`}
-              />
-            </button>
+          {categoryOptions.length === 0 ? (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
+                <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
+                <span>Chưa có Danh mục Cửa hàng</span>
+              </div>
+              <p className="text-[11px] text-amber-700 leading-relaxed">
+                Gian hàng của bạn chưa có danh mục nào. Vui lòng tạo danh mục để gán sản phẩm đăng bán.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsAddCategoryModalOpen(true)}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+              >
+                <Icon name="add" className="size-4" />
+                <span>+ Thêm Danh mục Cửa hàng mới</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Smooth Custom Category Dropdown */}
+              <div className="relative" ref={categoryRef}>
+                <button
+                  type="button"
+                  onClick={() => setDropdownOpen((prev) => !prev)}
+                  className={`w-full h-[34px] flex items-center justify-between gap-2 text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none transition-all cursor-pointer text-left ${
+                    dropdownOpen
+                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
+                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                  }`}
+                >
+                  <span className="truncate">{selectedCategory.label}</span>
+                  <Icon
+                    name="expand_more"
+                    className={`size-4 text-[#434343] transition-transform duration-200 shrink-0 ${
+                      dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
+                    }`}
+                  />
+                </button>
 
-            {/* Floating Dropdown Menu (does not affect card layout) */}
-            {dropdownOpen && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
-                <div className="max-h-60 overflow-y-auto">
-                  {categoryOptions.map((cat) => {
-                    const isSelected = cat.id === selectedCategory.id
-                    return (
+                {/* Floating Dropdown Menu (does not affect card layout) */}
+                {dropdownOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+                    <div className="max-h-60 overflow-y-auto">
+                      {categoryOptions.map((cat) => {
+                        const isSelected = cat.id === selectedCategory.id
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => {
+                              onChange('category_id', cat.id)
+                              onChange('category_name', cat.label)
+                              setDropdownOpen(false)
+                            }}
+                            className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                                : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
+                            }`}
+                          >
+                            <span className="truncate">{cat.label}</span>
+                            {isSelected && (
+                              <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Dropdown bottom action to quickly add new category */}
+                    <div className="border-t border-[#E5E2DA] p-1.5 bg-[#FAF9F5]">
                       <button
-                        key={cat.id}
                         type="button"
                         onClick={() => {
-                          onChange('category_id', cat.id)
                           setDropdownOpen(false)
+                          setIsAddCategoryModalOpen(true)
                         }}
-                        className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-orange-50 text-[#E46E2E] font-medium'
-                            : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
-                        }`}
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
                       >
-                        <span className="truncate">{cat.label}</span>
-                        {isSelected && (
-                          <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
-                        )}
+                        <Icon name="add" className="size-3.5" />
+                        <span>+ Create New Category</span>
                       </button>
-                    )
-                  })}
-                </div>
-
-                {/* Dropdown bottom action to quickly add new category */}
-                <div className="border-t border-[#E5E2DA] p-1.5 bg-[#FAF9F5]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDropdownOpen(false)
-                      setIsAddCategoryModalOpen(true)
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
-                  >
-                    <Icon name="add" className="size-3.5" />
-                    <span>+ Create New Category</span>
-                  </button>
-                </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="flex items-center justify-between mt-1">
-            <span className="text-[11px] text-[#434343] font-mono truncate">
-              id: {formData.category_id}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleCopy(formData.category_id, 'cat_id')}
-              className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Icon
-                name={copiedId === 'cat_id' ? 'check' : 'content_copy'}
-                className="size-3"
-              />
-              <span>{copiedId === 'cat_id' ? 'Copied' : 'Copy'}</span>
-            </button>
-          </div>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-[11px] text-[#434343] font-mono truncate">
+                  id: {formData.category_id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(formData.category_id, 'cat_id')}
+                  className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Icon
+                    name={copiedId === 'cat_id' ? 'check' : 'content_copy'}
+                    className="size-3"
+                  />
+                  <span>{copiedId === 'cat_id' ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
 
-          {selectedCategory?.isOwner && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
-              <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
-              <span>Gian hàng của bạn (Store Category)</span>
-            </div>
+              {selectedCategory?.isOwner && (
+                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                  <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
+                  <span>Gian hàng của bạn (Store Category)</span>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -647,7 +674,9 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSaved={(newCat) => {
           if (newCat && newCat.id) {
+            setStoreCategories((prev) => [newCat, ...prev.filter((c) => c.id !== newCat.id)])
             onChange('category_id', newCat.id)
+            onChange('category_name', newCat.name)
             if (newCat.suggestedTypes && newCat.suggestedTypes.length > 0) {
               setCustomTypes((prev) => Array.from(new Set([...prev, ...newCat.suggestedTypes])))
             }

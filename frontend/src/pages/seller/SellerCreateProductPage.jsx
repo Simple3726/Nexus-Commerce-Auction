@@ -233,7 +233,7 @@ function SellerCreateProductPage() {
     }
 
     const activeSellerId = getActiveSellerId()
-    let initialCategoryId = INITIAL_FORM.category_id
+    let initialCategoryId = ''
     if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
       try {
         const storedCats = getStoredSellerCategories()
@@ -246,6 +246,8 @@ function SellerCreateProductPage() {
       } catch {
         // fallback
       }
+    } else if (activeSellerId === DEFAULT_SELLER_UUID) {
+      initialCategoryId = INITIAL_FORM.category_id
     }
 
     return {
@@ -529,6 +531,11 @@ function SellerCreateProductPage() {
       return
     }
 
+    if (!formData.category_id) {
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi lưu bản nháp!')
+      return
+    }
+
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
@@ -537,12 +544,16 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
 
-    let categoryName = 'Audio & Acoustics'
+    let categoryName = formData.category_name || 'Store Category'
     if (isRealEstate) {
       categoryName = 'Real Estate & Properties'
     } else if (isJob) {
       categoryName = 'Jobs & Recruitment'
     }
+
+    let navTimer = setTimeout(() => {
+      navigate('/seller/products')
+    }, 1200)
 
     if (isEditMode) {
       const updates = {
@@ -554,6 +565,7 @@ function SellerCreateProductPage() {
         compareAtPrice: parseFloat(formData.compare_at_price) || null,
         stock: Number(formData.variants?.[0]?.stock || 0),
         status: 'DRAFT',
+        categoryId: formData.category_id,
         isAuctionEnabled: Boolean(formData.is_auction_enabled),
         thumbnail: primaryImg,
         category: categoryName,
@@ -562,53 +574,43 @@ function SellerCreateProductPage() {
       }
 
       updateStoredSellerProduct(editId, updates).catch((err) => {
-        console.warn('Failed to update product draft via backend API:', err)
+        clearTimeout(navTimer)
+        console.error('Failed to update product draft via backend API:', err)
+        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
+        setIsSubmitting(false)
       })
-
-      showToast(`Draft for "${formData.name.trim()}" updated successfully! Redirecting to products list...`)
-      setTimeout(() => {
-        navigate('/seller/products')
-      }, 1000)
-      return
+    } else {
+      saveSellerProduct({
+        name: formData.name.trim(),
+        description: formData.description || '',
+        categoryId: formData.category_id,
+        sellerId: getActiveSellerId(),
+        currency: 'VND',
+        sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
+        category: categoryName,
+        condition: formData.condition || 'NEW',
+        displayPrice: price,
+        display_price: price,
+        compareAtPrice: parseFloat(formData.compare_at_price) || null,
+        stock: Number(formData.variants?.[0]?.stock || 0),
+        lowStockThreshold: 5,
+        status: 'DRAFT',
+        isAuctionEnabled: Boolean(formData.is_auction_enabled),
+        currentBid: formData.is_auction_enabled ? price : null,
+        bidCount: 0,
+        thumbnail: primaryImg,
+        salesCount: 0,
+        createdAt: new Date().toISOString(),
+        rating: 5.0,
+        property_details: formData.property_details || null,
+        job_details: formData.job_details || null,
+      }).catch((err) => {
+        clearTimeout(navTimer)
+        console.error('Failed to save product draft via backend API:', err)
+        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
+        setIsSubmitting(false)
+      })
     }
-
-    const newProduct = {
-      id: `prod-${Date.now()}`,
-      name: formData.name.trim(),
-      description: formData.description || '',
-      categoryId: formData.category_id,
-      sellerId: getActiveSellerId(),
-      currency: 'VND',
-      sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
-      category: categoryName,
-      condition: formData.condition || 'NEW',
-      displayPrice: price,
-      display_price: price,
-      compareAtPrice: parseFloat(formData.compare_at_price) || null,
-      stock: Number(formData.variants?.[0]?.stock || 0),
-      lowStockThreshold: 5,
-      status: 'DRAFT',
-      isAuctionEnabled: Boolean(formData.is_auction_enabled),
-      currentBid: formData.is_auction_enabled ? price : null,
-      bidCount: 0,
-      thumbnail: primaryImg,
-      salesCount: 0,
-      createdAt: new Date().toISOString(),
-      rating: 5.0,
-      property_details: formData.property_details || null,
-      job_details: formData.job_details || null,
-    }
-
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
-
-    saveSellerProduct(newProduct).catch((err) => {
-      clearTimeout(navTimer)
-      console.warn('Failed to save product draft via backend API:', err)
-      showToast(`Draft error: ${err?.message || 'Could not save to database'}`)
-      setIsSubmitting(false)
-    })
 
     showToast(
       isRealEstate
@@ -622,6 +624,11 @@ function SellerCreateProductPage() {
   const handlePublish = () => {
     if (!validateForm()) return
 
+    if (!formData.category_id) {
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi đăng bán!')
+      return
+    }
+
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
@@ -630,12 +637,16 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
 
-    let categoryName = 'Audio & Acoustics'
+    let categoryName = formData.category_name || 'Store Category'
     if (isRealEstate) {
       categoryName = 'Real Estate & Properties'
     } else if (isJob) {
       categoryName = 'Jobs & Recruitment'
     }
+
+    let navTimer = setTimeout(() => {
+      navigate('/seller/products')
+    }, 1200)
 
     if (isEditMode) {
       const updates = {
@@ -646,7 +657,8 @@ function SellerCreateProductPage() {
         display_price: price,
         compareAtPrice: parseFloat(formData.compare_at_price) || null,
         stock: Number(formData.variants?.[0]?.stock || 15),
-        status: formData.status || 'ACTIVE',
+        status: 'ACTIVE',
+        categoryId: formData.category_id,
         isAuctionEnabled: Boolean(formData.is_auction_enabled),
         thumbnail: primaryImg,
         category: categoryName,
@@ -655,53 +667,43 @@ function SellerCreateProductPage() {
       }
 
       updateStoredSellerProduct(editId, updates).catch((err) => {
-        console.warn('Failed to update product via backend API:', err)
+        clearTimeout(navTimer)
+        console.error('Failed to update product via backend API:', err)
+        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
+        setIsSubmitting(false)
       })
-
-      showToast(`Product "${formData.name.trim()}" updated successfully! Redirecting to products list...`)
-      setTimeout(() => {
-        navigate('/seller/products')
-      }, 1000)
-      return
+    } else {
+      saveSellerProduct({
+        name: formData.name.trim(),
+        description: formData.description || '',
+        categoryId: formData.category_id,
+        sellerId: getActiveSellerId(),
+        currency: 'VND',
+        sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
+        category: categoryName,
+        condition: formData.condition || 'NEW',
+        displayPrice: price,
+        display_price: price,
+        compareAtPrice: parseFloat(formData.compare_at_price) || null,
+        stock: Number(formData.variants?.[0]?.stock || 15),
+        lowStockThreshold: 5,
+        status: 'ACTIVE',
+        isAuctionEnabled: Boolean(formData.is_auction_enabled),
+        currentBid: formData.is_auction_enabled ? price : null,
+        bidCount: 0,
+        thumbnail: primaryImg,
+        salesCount: 0,
+        createdAt: new Date().toISOString(),
+        rating: 5.0,
+        property_details: formData.property_details || null,
+        job_details: formData.job_details || null,
+      }).catch((err) => {
+        clearTimeout(navTimer)
+        console.error('Failed to publish product via backend API:', err)
+        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
+        setIsSubmitting(false)
+      })
     }
-
-    const newProduct = {
-      id: `prod-${Date.now()}`,
-      name: formData.name.trim(),
-      description: formData.description || '',
-      categoryId: formData.category_id,
-      sellerId: getActiveSellerId(),
-      currency: 'VND',
-      sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
-      category: categoryName,
-      condition: formData.condition || 'NEW',
-      displayPrice: price,
-      display_price: price,
-      compareAtPrice: parseFloat(formData.compare_at_price) || null,
-      stock: Number(formData.variants?.[0]?.stock || 15),
-      lowStockThreshold: 5,
-      status: 'ACTIVE',
-      isAuctionEnabled: Boolean(formData.is_auction_enabled),
-      currentBid: formData.is_auction_enabled ? price : null,
-      bidCount: 0,
-      thumbnail: primaryImg,
-      salesCount: 0,
-      createdAt: new Date().toISOString(),
-      rating: 5.0,
-      property_details: formData.property_details || null,
-      job_details: formData.job_details || null,
-    }
-
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
-
-    saveSellerProduct(newProduct).catch((err) => {
-      clearTimeout(navTimer)
-      console.warn('Failed to publish product via backend API:', err)
-      showToast(`Publish error: ${err?.message || 'Could not save to database'}`)
-      setIsSubmitting(false)
-    })
 
     showToast(
       isRealEstate
