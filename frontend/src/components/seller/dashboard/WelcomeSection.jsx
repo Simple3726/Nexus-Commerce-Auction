@@ -1,10 +1,16 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { SELLER_PROFILE } from '../../../api/seller/dashboard.mock'
 import { getStoredAuthUser } from '../../../api/user'
 
+const DEFAULT_STATS = {
+  storeHealth: '100% Good',
+  slaFulfillment: '100%',
+  nextPayout: '0 đ',
+}
+
 function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, currentUser: propUser }) {
-  const { verifiedTitle, stats } = SELLER_PROFILE
+  const verifiedTitle = 'Verified Merchant'
+  const stats = DEFAULT_STATS
   const [syncedUser, setSyncedUser] = useState(null)
 
   const currentUser = propUser || syncedUser || getStoredAuthUser()
