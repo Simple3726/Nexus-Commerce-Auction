@@ -28,6 +28,10 @@ export function SellerProductsPage() {
 
     const loadLiveProducts = async () => {
       try {
+        if (typeof window !== 'undefined') {
+          // Clean stale legacy mock products from localStorage
+          window.localStorage.removeItem('seller_products')
+        }
         const live = await getSellerProducts()
         if (!isCancelled && Array.isArray(live)) {
           setProducts(live)
@@ -76,6 +80,18 @@ export function SellerProductsPage() {
     return { total, active, draft, inAuction, lowStock, outOfStock }
   }, [products])
 
+  // Dynamic category options derived from live products
+  const categoryOptions = useMemo(() => {
+    const set = new Set()
+    products.forEach((p) => {
+      const cat = p.category?.name || p.category
+      if (cat && typeof cat === 'string') {
+        set.add(cat)
+      }
+    })
+    return ['All Categories', ...Array.from(set)]
+  }, [products])
+
   // Filter & sort products purely with useMemo
   const filteredProducts = useMemo(() => {
     return products
@@ -92,11 +108,9 @@ export function SellerProductsPage() {
         if (activeTab === 'OUT_OF_STOCK' && product.stock !== 0) return false
 
         // Category filter
-        if (
-          selectedCategory !== 'All Categories' &&
-          product.category !== selectedCategory
-        ) {
-          return false
+        if (selectedCategory !== 'All Categories') {
+          const prodCat = product.category?.name || product.category || ''
+          if (prodCat !== selectedCategory) return false
         }
 
         // Search query filter
@@ -293,6 +307,7 @@ export function SellerProductsPage() {
           sortBy={sortBy}
           onSortChange={setSortBy}
           stats={stats}
+          categories={categoryOptions}
         />
 
         {/* Products Table with Pagination & Bulk Actions */}

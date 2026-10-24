@@ -4,9 +4,11 @@ import SellerFooter from '../../components/layout/SellerFooter'
 import Icon from '../../components/common/Icon'
 import {
   getStoredSellerCategories,
+  getSellerStoreCategories,
   deleteSellerCategory,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
 } from '../../api/seller/categories'
+import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
 
@@ -30,17 +32,36 @@ export function SellerCategoriesPage() {
     }, 3200)
   }
 
-  // Reactive listener for category changes
+  // Live backend sync on mount & real-time updates
   useEffect(() => {
-    const handleUpdated = (e) => {
-      if (e?.detail) {
-        setCategories(e.detail)
-      } else {
-        setCategories(getStoredSellerCategories())
+    let isCancelled = false
+
+    const loadLiveCategories = async () => {
+      try {
+        const activeSellerId = getActiveSellerId()
+        const data = await getSellerStoreCategories(activeSellerId)
+        if (!isCancelled && Array.isArray(data)) {
+          setCategories(data)
+        }
+      } catch (err) {
+        console.warn('Failed to load store categories:', err)
       }
     }
+
+    loadLiveCategories()
+
+    const handleUpdated = (e) => {
+      if (!isCancelled && Array.isArray(e?.detail)) {
+        setCategories(e.detail)
+      } else {
+        loadLiveCategories()
+      }
+    }
+
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
+
     return () => {
+      isCancelled = true
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
     }
   }, [])

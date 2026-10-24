@@ -1,5 +1,4 @@
 import Icon from '../../common/Icon'
-import { PRODUCT_CATEGORIES } from '../../../api/seller/products.mock'
 
 export function ProductsFilterToolbar({
   activeTab,
@@ -11,6 +10,7 @@ export function ProductsFilterToolbar({
   sortBy,
   onSortChange,
   stats,
+  categories = ['All Categories'],
 }) {
   const tabs = [
     { id: 'ALL', label: 'All Products', count: stats.total },
@@ -116,7 +116,7 @@ export function ProductsFilterToolbar({
               onChange={(e) => onCategoryChange(e.target.value)}
               className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
             >
-              {PRODUCT_CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
