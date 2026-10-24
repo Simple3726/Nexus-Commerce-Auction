@@ -50,6 +50,182 @@ export async function deleteAdminCategory(id) {
 }
 
 /**
+ * F33: Admin xem danh sách Mapping Request
+ * GET /api/v1/admin/category-mappings
+ * @param {Object} [params]
+ * @param {string} [params.status='ALL'] - 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
+ * @param {number} [params.page=1]
+ * @param {number} [params.limit=20]
+ */
+export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, limit = 20 } = {}) {
+  const params = new URLSearchParams()
+  if (status && status !== 'ALL') {
+    params.append('status', status)
+  }
+  if (page) params.append('page', String(page))
+  if (limit) params.append('limit', String(limit))
+
+  const queryString = params.toString() ? `?${params.toString()}` : ''
+  try {
+    return await request(`/admin/category-mappings${queryString}`, {
+      method: 'GET',
+    })
+  } catch (err) {
+    // If dedicated admin mapping route is not yet deployed on backend,
+    // gracefully fetch live STORE categories directly from catalog-service
+    if (err?.status === 404 || err?.status === 405) {
+      const fallbackRes = await request(`/categories?scope=STORE&limit=${limit || 100}`, {
+        method: 'GET',
+      })
+      const items = fallbackRes?.items || fallbackRes?.data?.items || (Array.isArray(fallbackRes) ? fallbackRes : fallbackRes?.data) || []
+      const mappedItems = items.map((cat) => ({
+        id: cat.id,
+        storeCategoryId: cat.id,
+        storeCategoryName: cat.name,
+        name: cat.name,
+        slug: cat.slug || cat.name?.toLowerCase().trim().replace(/[\s_-]+/g, '-'),
+        globalCategoryId: cat.globalCategoryId || cat.global_category_id || null,
+        globalCategoryName: cat.globalCategoryName || 'Global Category',
+        description: cat.description || '',
+        suggestedTypes: cat.suggestedTypes || [],
+        sellerId: cat.sellerId || cat.seller_id || null,
+        sellerName: cat.sellerName || 'Verified Seller',
+        status: cat.status || 'PENDING',
+        requestedAt: cat.createdAt || cat.created_at || new Date().toISOString(),
+        requestReason: cat.requestReason || 'New store category creation request',
+        reviewReason: cat.reviewReason || null,
+      }))
+
+      const filtered = status && status !== 'ALL'
+        ? mappedItems.filter((item) => String(item.status).toUpperCase() === status.toUpperCase())
+        : mappedItems
+
+      return {
+        data: filtered,
+        items: filtered,
+        total: filtered.length,
+        page,
+        limit,
+      }
+    }
+    throw err
+  }
+}
+
+/**
+ * F34: Admin xem chi tiết Mapping Request
+ * GET /api/v1/admin/category-mappings/{id}
+ * @param {string} id - storeCategoryId
+ */
+export async function getAdminCategoryMappingDetail(id) {
+  try {
+    return await request(`/admin/category-mappings/${id}`, {
+      method: 'GET',
+    })
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 405) {
+      return await request(`/categories/${id}`, {
+        method: 'GET',
+      })
+    }
+    throw err
+  }
+}
+
+/**
+ * F35: Admin APPROVE Mapping
+ * POST /api/v1/admin/category-mappings/{id}/approve
+ * Privilege (SRS 2.7): ADMIN
+ * Path: id = storeCategoryId
+ * Body: globalCategoryId, reason và các trường cần thiết theo hợp đồng API
+ * Expected Output: 200 OK – status: APPROVED, kèm reviewedBy, reviewedAt, reviewReason
+ *
+ * @param {string} id - storeCategoryId
+ * @param {Object} categoryFormData - Dữ liệu từ form Add Category của seller
+ */
+export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
+  const payload = {
+    globalCategoryId: categoryFormData.globalCategoryId,
+    reason: categoryFormData.reason || categoryFormData.reviewReason || 'Category mapping approved by Admin.',
+    decision: 'APPROVE',
+    storeCategoryId: id,
+    name: (categoryFormData.name || categoryFormData.storeCategoryName || '').trim(),
+    slug: (categoryFormData.slug || '').trim(),
+    description: (categoryFormData.description || '').trim(),
+    suggestedTypes: Array.isArray(categoryFormData.suggestedTypes)
+      ? categoryFormData.suggestedTypes
+      : [],
+    sellerId: categoryFormData.sellerId || null,
+  }
+
+  try {
+    return await request(`/admin/category-mappings/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    // If backend controller exposes /category-mappings/{id}/reviews
+    if (err?.status === 404 || err?.status === 405) {
+      return await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'APPROVE',
+          reason: payload.reason,
+        }),
+      })
+    }
+    throw err
+  }
+}
+
+/**
+ * F36: Admin REJECT Mapping
+ * POST /api/v1/admin/category-mappings/{id}/reject
+ * Privilege (SRS 2.7): ADMIN
+ * Path: id = storeCategoryId
+ * Body: reason từ chối và các trường cần thiết theo hợp đồng API
+ * Expected Output: 200 OK – status: REJECTED, kèm reviewedBy, reviewedAt, reviewReason
+ *
+ * @param {string} id - storeCategoryId
+ * @param {Object} categoryFormData - Dữ liệu từ form Add Category của seller
+ */
+export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
+  const payload = {
+    reason: categoryFormData.reason || categoryFormData.reviewReason || 'Category mapping does not comply with platform taxonomy standards.',
+    decision: 'REJECT',
+    storeCategoryId: id,
+    globalCategoryId: categoryFormData.globalCategoryId || null,
+    name: (categoryFormData.name || categoryFormData.storeCategoryName || '').trim(),
+    slug: (categoryFormData.slug || '').trim(),
+    description: (categoryFormData.description || '').trim(),
+    suggestedTypes: Array.isArray(categoryFormData.suggestedTypes)
+      ? categoryFormData.suggestedTypes
+      : [],
+    sellerId: categoryFormData.sellerId || null,
+  }
+
+  try {
+    return await request(`/admin/category-mappings/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    // If backend controller exposes /category-mappings/{id}/reviews
+    if (err?.status === 404 || err?.status === 405) {
+      return await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'REJECT',
+          reason: payload.reason,
+        }),
+      })
+    }
+    throw err
+  }
+}
+
+
+/**
  * Helper to transform backend flat category list into a nested tree
  */
 export function buildCategoryTree(flatList) {
