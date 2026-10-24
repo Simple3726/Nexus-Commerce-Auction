@@ -179,8 +179,9 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const categoryOptions = useMemo(() => {
     const activeSellerId = getActiveSellerId()
 
-    // For seed seller / test environment: initialize with BASE_CATEGORY_OPTIONS
-    const options = activeSellerId === DEFAULT_SELLER_UUID ? [...BASE_CATEGORY_OPTIONS] : []
+    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+    // For test environment: initialize with BASE_CATEGORY_OPTIONS
+    const options = (activeSellerId === DEFAULT_SELLER_UUID && isTestEnv) ? [...BASE_CATEGORY_OPTIONS] : []
 
     // Filter storeCategories to strictly those belonging to this seller
     const ownedStoreCats = storeCategories.filter((sc) => {

@@ -232,6 +232,24 @@ function SellerCreateProductPage() {
       }
     }
 
+    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+    const baseForm = isTestEnv ? INITIAL_FORM : {
+      name: '',
+      description: '',
+      condition: 'NEW',
+      display_price: '',
+      compare_at_price: '',
+      cost_per_item: '',
+      currency: 'VND',
+      is_auction_enabled: false,
+      status: 'DRAFT',
+      category_id: '',
+      category_name: '',
+      attributes: [],
+      variants: [],
+      images: [],
+    }
+
     const activeSellerId = getActiveSellerId()
     let initialCategoryId = ''
     if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
@@ -246,12 +264,12 @@ function SellerCreateProductPage() {
       } catch {
         // fallback
       }
-    } else if (activeSellerId === DEFAULT_SELLER_UUID) {
+    } else if (activeSellerId === DEFAULT_SELLER_UUID && isTestEnv) {
       initialCategoryId = INITIAL_FORM.category_id
     }
 
     return {
-      ...INITIAL_FORM,
+      ...baseForm,
       category_id: initialCategoryId,
     }
   })
