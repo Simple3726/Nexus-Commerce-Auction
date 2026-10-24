@@ -5,6 +5,13 @@
 
 SET search_path TO catalog_svc, public;
 
+-- 0. Ensure target GLOBAL categories exist (required for fresh environments / CI)
+INSERT INTO categories (id, parent_id, name, level, scope, seller_id, status)
+VALUES 
+    ('00000000-0000-0000-0000-000000000002', NULL, 'Precision Audio & Studio Gear', 1, 'GLOBAL', NULL, 'ACTIVE'),
+    ('00000000-0000-0000-0000-000000000003', NULL, 'Keyboards & Peripherals', 1, 'GLOBAL', NULL, 'ACTIVE')
+ON CONFLICT (id) DO NOTHING;
+
 -- 1. Store Category 1: Audio & Studio Gear
 INSERT INTO categories (id, parent_id, name, level, scope, seller_id, status)
 VALUES (
