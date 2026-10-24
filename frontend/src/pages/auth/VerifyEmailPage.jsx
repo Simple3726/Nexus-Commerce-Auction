@@ -3,6 +3,7 @@ import VerifyEmailForm from '../../components/auth/VerifyEmailForm'
 import Icon from '../../components/common/Icon'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi } from '../../api/auth'
+import { getOtpExpiresAt, markOtpSent } from '../../utils/otp'
 
 function VerifyEmailPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -21,7 +22,17 @@ function VerifyEmailPage() {
 
   const [currentEmail, setCurrentEmail] = useState(getResolvedEmail)
 
+  // Absolute OTP expiry (ms). Falls back to a fresh 15-minute window when the
+  // page is opened directly without going through Forgot Password.
+  const [otpExpiresAt, setOtpExpiresAt] = useState(() => getOtpExpiresAt() ?? markOtpSent())
+
   const handleVerify = ({ code }) => {
+    if (Date.now() >= otpExpiresAt) {
+      setSuccessMessage(null)
+      setErrorMessage('This verification code has expired. Please request a new code.')
+      return
+    }
+
     setIsSubmitting(true)
     setErrorMessage(null)
     setSuccessMessage(null)
@@ -48,6 +59,7 @@ function VerifyEmailPage() {
     setErrorMessage(null)
     try {
       await authApi.forgotPassword({ email: currentEmail })
+      setOtpExpiresAt(markOtpSent())
       setSuccessMessage(`A new 6-digit verification code has been dispatched to ${currentEmail}.`)
       setTimeout(() => setSuccessMessage(null), 4000)
     } catch (err) {
@@ -116,6 +128,7 @@ function VerifyEmailPage() {
             <div className="flex flex-col justify-between bg-white p-8 md:w-7/12 lg:p-10">
               <VerifyEmailForm
                 email={currentEmail}
+                expiresAt={otpExpiresAt}
                 onSubmit={handleVerify}
                 onResend={handleResend}
                 onChangeEmail={handleChangeEmail}

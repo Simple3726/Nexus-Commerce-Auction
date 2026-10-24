@@ -1,0 +1,242 @@
+import { useState, useMemo } from 'react'
+import Icon from '../../common/Icon'
+import CategoryMappingDetailModal from './CategoryMappingDetailModal'
+
+export default function CategoryMappingTable({
+  mappings = [],
+  isLoading = false,
+  onRefresh,
+  onApproveQuick,
+  onRejectQuick,
+}) {
+  const [selectedMapping, setSelectedMapping] = useState(null)
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const filteredMappings = useMemo(() => {
+    return mappings.filter((item) => {
+      const itemStatus = String(item.status || 'PENDING').toUpperCase()
+      if (statusFilter !== 'ALL' && itemStatus !== statusFilter) {
+        return false
+      }
+
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim()
+        const name = String(item.name || item.storeCategoryName || '').toLowerCase()
+        const globalName = String(item.globalCategoryName || '').toLowerCase()
+        const seller = String(item.sellerName || item.sellerId || '').toLowerCase()
+        return name.includes(query) || globalName.includes(query) || seller.includes(query)
+      }
+
+      return true
+    })
+  }, [mappings, statusFilter, searchQuery])
+
+  return (
+    <div className="space-y-4">
+      {/* Filter and Search Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-[#FAF9F5] border border-[#E5E2DA] rounded-2xl">
+        <div className="flex items-center gap-2">
+          {['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition-all ${
+                statusFilter === st
+                  ? 'bg-[#222222] text-white shadow-xs'
+                  : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#E5E2DA]'
+              }`}
+            >
+              {st === 'ALL' ? 'All Requests' : st}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search category or seller..."
+              className="pl-9 pr-3 py-1.5 text-xs rounded-xl border border-[#D5D2CA] bg-white text-[#222222] placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="p-1.5 text-neutral-600 hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl hover:bg-neutral-50 transition-colors"
+            title="Refresh requests from service"
+          >
+            <Icon name="refresh" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Table Container */}
+      <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[#737373] uppercase tracking-wider font-semibold">
+                <th className="py-3 px-4">Store Category</th>
+                <th className="py-3 px-4">Target Global Category</th>
+                <th className="py-3 px-4">Suggested Types</th>
+                <th className="py-3 px-4">Seller ID</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Requested</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E2DA]">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-neutral-400">
+                    <Icon name="progress_activity" className="size-6 animate-spin mx-auto mb-2 text-[#E46E2E]" />
+                    <span>Loading category mapping requests from service...</span>
+                  </td>
+                </tr>
+              ) : filteredMappings.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-neutral-400">
+                    <Icon name="inbox" className="size-8 mx-auto mb-2 text-neutral-300" />
+                    <span>No category mapping requests found.</span>
+                  </td>
+                </tr>
+              ) : (
+                filteredMappings.map((item) => {
+                  const itemId = item.id || item.storeCategoryId
+                  const isPending = !item.status || item.status === 'PENDING'
+                  const isApproved = item.status === 'APPROVED'
+                  const isRejected = item.status === 'REJECTED'
+
+                  return (
+                    <tr key={itemId} className="hover:bg-neutral-50/60 transition-colors">
+                      <td className="py-3.5 px-4 font-semibold text-[#111111]">
+                        <div className="flex flex-col">
+                          <span>{item.name || item.storeCategoryName || 'Untitled'}</span>
+                          <span className="font-mono text-[11px] text-[#888888]">
+                            /{item.slug || 'slug'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-neutral-700">
+                        <div className="flex items-center gap-1.5">
+                          <Icon name="folder_open" className="size-3.5 text-[#E46E2E] shrink-0" />
+                          <span className="truncate max-w-[220px]">
+                            {item.globalCategoryName || item.globalCategoryId || 'Global Mapping'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <div className="flex flex-wrap gap-1 max-w-[200px]">
+                          {Array.isArray(item.suggestedTypes) && item.suggestedTypes.length > 0 ? (
+                            item.suggestedTypes.slice(0, 2).map((tag, idx) => (
+                              <span
+                                key={idx}
+                                className="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded text-[10px] text-neutral-600"
+                              >
+                                {tag}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-neutral-400 italic text-[11px]">-</span>
+                          )}
+                          {Array.isArray(item.suggestedTypes) && item.suggestedTypes.length > 2 && (
+                            <span className="px-1 py-0.5 text-[10px] text-neutral-400">
+                              +{item.suggestedTypes.length - 2}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-neutral-600 font-mono text-[11px] truncate max-w-[120px]">
+                        {item.sellerId || 'N/A'}
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            isApproved
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : isRejected
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {item.status || 'PENDING'}
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-neutral-500 text-[11px]">
+                        {item.requestedAt
+                          ? new Date(item.requestedAt).toLocaleDateString()
+                          : 'Recent'}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* F34: View Details */}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMapping(item)}
+                            className="px-2.5 py-1 text-xs font-semibold text-neutral-700 bg-white border border-[#E5E2DA] hover:bg-neutral-50 rounded-lg transition-colors"
+                            title="View Mapping Details (F34)"
+                          >
+                            Details
+                          </button>
+
+                          {isPending && onApproveQuick && (
+                            <button
+                              type="button"
+                              onClick={() => onApproveQuick(item)}
+                              className="p-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                              title="Quick Approve (F35)"
+                            >
+                              <Icon name="check" className="size-4" />
+                            </button>
+                          )}
+
+                          {isPending && onRejectQuick && (
+                            <button
+                              type="button"
+                              onClick={() => onRejectQuick(item)}
+                              className="p-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                              title="Quick Reject (F36)"
+                            >
+                              <Icon name="close" className="size-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal chi tiết F34 kèm Approve (F35) / Reject (F36) */}
+      {selectedMapping && (
+        <CategoryMappingDetailModal
+          mapping={selectedMapping}
+          onClose={() => setSelectedMapping(null)}
+          onDecisionComplete={() => {
+            setSelectedMapping(null)
+            onRefresh?.()
+          }}
+        />
+      )}
+    </div>
+  )
+}

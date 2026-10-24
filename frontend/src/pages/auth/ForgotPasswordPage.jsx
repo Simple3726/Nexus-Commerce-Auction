@@ -3,6 +3,7 @@ import ForgotPasswordForm from '../../components/auth/ForgotPasswordForm'
 import Icon from '../../components/common/Icon'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi } from '../../api/auth'
+import { markOtpSent } from '../../utils/otp'
 
 function ForgotPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -20,6 +21,7 @@ function ForgotPasswordPage() {
       await authApi.forgotPassword({ email: normalizedEmail })
 
       sessionStorage.setItem('pending_verification_email', normalizedEmail)
+      markOtpSent()
       setSuccessMessage('Recovery instructions sent! Navigating to verification...')
 
       // Smoothly navigate to OTP verification page

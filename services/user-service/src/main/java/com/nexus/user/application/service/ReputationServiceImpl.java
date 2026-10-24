@@ -157,7 +157,12 @@ public class ReputationServiceImpl implements ReputationService {
 
         if (request.deltaScore() < 0) {
             eventPublisher.publish("USER", user.getId().toString(), "user.reputation.penalty.applied.v1",
-                    Map.of("userId", user.getId(), "penalty", request.deltaScore()));
+                    Map.of(
+                            "userId", user.getId(),
+                            "penaltyPoints", Math.abs(request.deltaScore()),
+                            "penalty", request.deltaScore(),
+                            "reason", request.reason() != null ? request.reason().trim() : ""
+                    ));
         }
 
         if (oldLevel != newLevel) {

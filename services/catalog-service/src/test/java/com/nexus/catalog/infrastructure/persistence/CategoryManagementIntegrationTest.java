@@ -439,7 +439,7 @@ class CategoryManagementIntegrationTest {
                 admin, new CreateGlobalCategoryCommand("Original Name", null)).id();
 
         categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(catId, "Updated Name", true, null, false));
+                admin, new UpdateCategoryCommand(catId, "Updated Name", true));
 
         assertThat(queryString("SELECT name FROM catalog_svc.categories WHERE id = ?", catId))
                 .isEqualTo("Updated Name");
@@ -450,93 +450,12 @@ class CategoryManagementIntegrationTest {
     }
 
     @Test
-    void moveCategorySubtreeUpdatesLevelsAndParentInPostgres() {
+    void updateCategoryNamePreservesProductCategoryMembershipsInPostgres() {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
         UUID rootA = categoryManagementService.createGlobalCategory(
                 admin, new CreateGlobalCategoryCommand("Root A", null)).id();
         UUID childA1 = categoryManagementService.createGlobalCategory(
                 admin, new CreateGlobalCategoryCommand("Child A1", rootA)).id();
-        UUID grandchildA1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Grandchild A1", childA1)).id();
-
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, rootA)).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, childA1)).isEqualTo(2);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, grandchildA1)).isEqualTo(3);
-
-        categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(childA1, "Child A1 as Root", true, null, true));
-
-        assertThat(queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", childA1)).isNull();
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, childA1)).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, grandchildA1)).isEqualTo(2);
-
-        categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(childA1, null, false, rootA, true));
-
-        assertThat(queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", childA1)).isEqualTo(rootA);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, childA1)).isEqualTo(2);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, grandchildA1)).isEqualTo(3);
-    }
-
-    @Test
-    void moveCategoryExceedingMaxDepthRollsBackWithoutModifyingPostgres() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        UUID rootA = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root A", null)).id();
-        UUID childA1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child A1", rootA)).id();
-        UUID grandchildA1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Grandchild A1", childA1)).id();
-
-        UUID rootB = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root B", null)).id();
-        UUID childB1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child B1", rootB)).id();
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(childA1, null, false, childB1, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThat(queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", childA1)).isEqualTo(rootA);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, childA1)).isEqualTo(2);
-        assertThat(jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, grandchildA1)).isEqualTo(3);
-    }
-
-    @Test
-    void moveCategoryRejectsSelfParentAndCircularHierarchyInPostgres() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        UUID root = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root", null)).id();
-        UUID child = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child", root)).id();
-        UUID grandchild = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Grandchild", child)).id();
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(root, null, false, root, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(root, null, false, grandchild, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(child, null, false, grandchild, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThat(queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", root)).isNull();
-        assertThat(queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", child)).isEqualTo(root);
-    }
-
-    @Test
-    void moveCategoryPreservesProductCategoryMembershipsInPostgres() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        UUID rootA = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root A", null)).id();
-        UUID childA1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child A1", rootA)).id();
-        UUID rootB = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root B", null)).id();
 
         UUID productId = UUID.randomUUID();
         UUID sellerId = UUID.randomUUID();
@@ -550,7 +469,7 @@ class CategoryManagementIntegrationTest {
                 """, productId, childA1);
 
         categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(childA1, "Moved Child", true, rootB, true));
+                admin, new UpdateCategoryCommand(childA1, "Updated Child", true));
 
         assertThat(count("""
                 SELECT COUNT(*) FROM catalog_svc.product_category_memberships
@@ -558,32 +477,8 @@ class CategoryManagementIntegrationTest {
                 """, productId, childA1)).isEqualTo(1);
         assertThat(queryUuid("SELECT category_id FROM catalog_svc.products WHERE id = ?", productId))
                 .isEqualTo(childA1);
-    }
-
-    @Test
-    void moveCategoryCrossScopeAndCrossOwnerRejectedInPostgres() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryManagementActor seller1 = actor(CatalogActorRole.SELLER);
-        CategoryManagementActor seller2 = actor(CatalogActorRole.SELLER);
-
-        UUID globalCat = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Global Root", null)).id();
-        UUID storeCat1 = categoryManagementService.createStoreCategory(seller1,
-                new CreateStoreCategoryCommand("Store Cat 1", null, globalCat, null)).id();
-        UUID storeCat2 = categoryManagementService.createStoreCategory(seller2,
-                new CreateStoreCategoryCommand("Store Cat 2", null, globalCat, null)).id();
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(storeCat1, null, false, globalCat, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(globalCat, null, false, storeCat1, true)))
-                .isInstanceOf(BusinessException.class);
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(storeCat1, null, false, storeCat2, true)))
-                .isInstanceOf(BusinessException.class);
+        assertThat(queryString("SELECT name FROM catalog_svc.categories WHERE id = ?", childA1))
+                .isEqualTo("Updated Child");
     }
 
     @Test
@@ -592,7 +487,7 @@ class CategoryManagementIntegrationTest {
         UUID nonExistentId = UUID.randomUUID();
 
         assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(nonExistentId, "New Name", true, null, false)))
+                admin, new UpdateCategoryCommand(nonExistentId, "New Name", true)))
                 .isInstanceOf(BusinessException.class);
 
         UUID activeId = categoryManagementService.createGlobalCategory(
@@ -600,7 +495,7 @@ class CategoryManagementIntegrationTest {
         jdbcTemplate.update("UPDATE catalog_svc.categories SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", activeId);
 
         assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(activeId, "New Name", true, null, false)))
+                admin, new UpdateCategoryCommand(activeId, "New Name", true)))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -614,175 +509,10 @@ class CategoryManagementIntegrationTest {
                 new CreateStoreCategoryCommand("Store", null, globalCat, null)).id();
 
         assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(storeCat, "Updated Store", true, null, false)))
+                admin, new UpdateCategoryCommand(storeCat, "Updated Store", true)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
-    }
-
-    @Test
-    void adminMoveGlobalIntoStoreCategoryRejectedInPostgres() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
-        UUID globalCat = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Global", null)).id();
-        UUID storeCat = categoryManagementService.createStoreCategory(seller,
-                new CreateStoreCategoryCommand("Store", null, globalCat, null)).id();
-
-        assertThatThrownBy(() -> categoryManagementService.updateCategory(
-                admin, new UpdateCategoryCommand(globalCat, null, false, storeCat, true)))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
-    }
-
-    @Test
-    void concurrentOppositeMovesPreventCycleAndSerializeThroughAdvisoryLock() throws Exception {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        UUID catA = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Category A", null)).id();
-        UUID catB = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Category B", null)).id();
-
-        // Attach a product to Category A to verify membership is preserved
-        UUID productId = UUID.randomUUID();
-        UUID sellerId = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO catalog_svc.products (id, category_id, seller_id, name, condition, display_price, status)
-                VALUES (?, ?, ?, 'Product on Cat A', 'NEW', 50000, 'ACTIVE')
-                """, productId, catA, sellerId);
-        jdbcTemplate.update("""
-                INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
-                VALUES (?, ?)
-                """, productId, catA);
-
-        CountDownLatch startTogether = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            Future<Throwable> moveAtoB = executor.submit(() -> {
-                try {
-                    startTogether.await(10, TimeUnit.SECONDS);
-                    categoryManagementService.updateCategory(
-                            admin, new UpdateCategoryCommand(catA, null, false, catB, true));
-                    return null;
-                } catch (Throwable t) {
-                    return t;
-                }
-            });
-
-            Future<Throwable> moveBtoA = executor.submit(() -> {
-                try {
-                    startTogether.await(10, TimeUnit.SECONDS);
-                    categoryManagementService.updateCategory(
-                            admin, new UpdateCategoryCommand(catB, null, false, catA, true));
-                    return null;
-                } catch (Throwable t) {
-                    return t;
-                }
-            });
-
-            startTogether.countDown();
-
-            Throwable resultA = moveAtoB.get(10, TimeUnit.SECONDS);
-            Throwable resultB = moveBtoA.get(10, TimeUnit.SECONDS);
-
-            // Exactly one must succeed and exactly one must fail with CATEGORY_HIERARCHY_INVALID
-            assertThat(Stream.of(resultA, resultB).filter(Objects::isNull).count()).isEqualTo(1);
-            Throwable failedResult = resultA != null ? resultA : resultB;
-            assertThat(failedResult).isInstanceOf(BusinessException.class);
-            assertThat(((BusinessException) failedResult).getErrorCode())
-                    .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_HIERARCHY_INVALID);
-
-            // Verify in PostgreSQL: valid tree hierarchy, no cycles, level bounds [1..3]
-            UUID parentOfA = queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", catA);
-            UUID parentOfB = queryUuid("SELECT parent_id FROM catalog_svc.categories WHERE id = ?", catB);
-            int levelOfA = jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, catA);
-            int levelOfB = jdbcTemplate.queryForObject("SELECT level FROM catalog_svc.categories WHERE id = ?", Integer.class, catB);
-
-            if (resultA == null) {
-                // T1 won: A is child of B
-                assertThat(parentOfA).isEqualTo(catB);
-                assertThat(parentOfB).isNull();
-                assertThat(levelOfB).isEqualTo(1);
-                assertThat(levelOfA).isEqualTo(2);
-            } else {
-                // T2 won: B is child of A
-                assertThat(parentOfB).isEqualTo(catA);
-                assertThat(parentOfA).isNull();
-                assertThat(levelOfA).isEqualTo(1);
-                assertThat(levelOfB).isEqualTo(2);
-            }
-
-            // Verify product membership is completely intact
-            assertThat(count("""
-                    SELECT COUNT(*) FROM catalog_svc.product_category_memberships
-                    WHERE product_id = ? AND category_id = ?
-                    """, productId, catA)).isEqualTo(1);
-            assertThat(queryUuid("SELECT category_id FROM catalog_svc.products WHERE id = ?", productId))
-                    .isEqualTo(catA);
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void concurrentCreateAndMoveSerializeThroughAdvisoryLockPreventingDepthViolation() throws Exception {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        UUID rootA = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root A", null)).id();
-        UUID childA1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child A1", rootA)).id();
-
-        UUID rootB = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Root B", null)).id();
-        UUID childB1 = categoryManagementService.createGlobalCategory(
-                admin, new CreateGlobalCategoryCommand("Child B1", rootB)).id();
-
-        CountDownLatch startTogether = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            Future<Throwable> createA2 = executor.submit(() -> {
-                try {
-                    startTogether.await(10, TimeUnit.SECONDS);
-                    categoryManagementService.createGlobalCategory(
-                            admin, new CreateGlobalCategoryCommand("Child A2", childA1));
-                    return null;
-                } catch (Throwable t) {
-                    return t;
-                }
-            });
-
-            Future<Throwable> moveA1toB1 = executor.submit(() -> {
-                try {
-                    startTogether.await(10, TimeUnit.SECONDS);
-                    categoryManagementService.updateCategory(
-                            admin, new UpdateCategoryCommand(childA1, null, false, childB1, true));
-                    return null;
-                } catch (Throwable t) {
-                    return t;
-                }
-            });
-
-            startTogether.countDown();
-
-            Throwable resultCreate = createA2.get(10, TimeUnit.SECONDS);
-            Throwable resultMove = moveA1toB1.get(10, TimeUnit.SECONDS);
-
-            // Because both operations together would violate max depth 3, advisory lock serializes them:
-            // One succeeds and the other fails with CATEGORY_HIERARCHY_INVALID!
-            assertThat(Stream.of(resultCreate, resultMove).filter(Objects::isNull).count()).isEqualTo(1);
-            Throwable failed = resultCreate != null ? resultCreate : resultMove;
-            assertThat(failed).isInstanceOf(BusinessException.class);
-            assertThat(((BusinessException) failed).getErrorCode())
-                    .isEqualTo(com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_HIERARCHY_INVALID);
-
-            // In all cases, no category in PostgreSQL ever has level > 3
-            int maxLevelInDb = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(MAX(level), 0) FROM catalog_svc.categories", Integer.class);
-            assertThat(maxLevelInDb).isLessThanOrEqualTo(3);
-        } finally {
-            executor.shutdownNow();
-        }
     }
 
     @Test

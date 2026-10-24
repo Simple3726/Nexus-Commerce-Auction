@@ -1,4 +1,4 @@
-<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'there'}">Member</span>,</p>
+<p>Hello <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Member'}">Member</span>,</p>
 
 <p>Welcome to <b>NEXUS – E-Commerce &amp; Online Auction Platform</b>.</p>
 
