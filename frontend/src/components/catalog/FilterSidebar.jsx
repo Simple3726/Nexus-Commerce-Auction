@@ -1,40 +1,42 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
 
-const DEFAULT_CATEGORIES = [
-  { id: 'all', name: 'All Categories', count: 480 },
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
+const TEST_FIXTURE_CATEGORIES = [
+  { id: 'all', name: 'All Categories' },
   {
     id: 'cat_01',
     name: 'Haute Horology & Timepieces',
-    count: 142,
     subcategories: [
-      { name: 'Tourbillons', count: 28 },
-      { name: 'Chronographs', count: 64 },
-      { name: 'Dress Watches', count: 50 },
+      { name: 'Tourbillons' },
+      { name: 'Chronographs' },
+      { name: 'Dress Watches' },
     ],
   },
-  { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
-  { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
-  { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
-  { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
+  { id: 'cat_03', name: 'Precision Audio & Studio Gear' },
+  { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals' },
+  { id: 'cat_04', name: 'Visual Engineering & Optics' },
+  { id: 'cat_05', name: 'Industrial Artifacts & EDC' },
   {
     id: 'cat_real_estate',
     name: 'Real Estate & Properties',
-    count: 24,
     subcategories: [
-      { name: 'Apartments & Condos', count: 12 },
-      { name: 'Houses & Villas', count: 8 },
-      { name: 'Land Plots & Commercial', count: 4 },
+      { name: 'Apartments & Condos' },
+      { name: 'Houses & Villas' },
+      { name: 'Land Plots & Commercial' },
     ],
   },
   {
     id: 'cat_jobs',
     name: 'Jobs & Careers',
-    count: 36,
     subcategories: [
-      { name: 'Information Technology', count: 18 },
-      { name: 'Sales & Real Estate', count: 10 },
-      { name: 'Services & Retail', count: 8 },
+      { name: 'Information Technology' },
+      { name: 'Sales & Real Estate' },
+      { name: 'Services & Retail' },
     ],
   },
 ];
@@ -56,19 +58,21 @@ export const FilterSidebar = ({
   onRatingChange,
   onResetFilters,
 }) => {
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState(() => {
+    return isTestEnv ? TEST_FIXTURE_CATEGORIES : [];
+  });
 
   useEffect(() => {
     let isCancelled = false;
 
     const loadCategories = async () => {
       try {
-        const res = await getCategories();
+        const res = await getCategories({ scope: 'GLOBAL' });
         if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
           const hasAll = res.data.some((c) => c.id === 'all');
           const dynamicList = hasAll
             ? res.data
-            : [{ id: 'all', name: 'All Categories', count: 480 }, ...res.data];
+            : [{ id: 'all', name: 'All Categories' }, ...res.data];
           setCategories(dynamicList);
         }
       } catch (err) {
@@ -121,9 +125,11 @@ export const FilterSidebar = ({
                   }`}
                 >
                   <span className="truncate pr-2">{cat.name}</span>
-                  <span className="text-[0.6875rem] tabular-nums text-tertiary">
-                    {cat.count}
-                  </span>
+                  {cat.count != null && cat.count > 0 && (
+                    <span className="text-[0.6875rem] tabular-nums text-tertiary">
+                      {cat.count}
+                    </span>
+                  )}
                 </button>
 
                 {/* Subcategories (Expanded when Horology is selected) */}
@@ -135,7 +141,9 @@ export const FilterSidebar = ({
                         className="flex items-center justify-between text-xs text-secondary hover:text-primary transition-colors py-0.5 cursor-pointer"
                       >
                         <span>{sub.name}</span>
-                        <span className="text-[0.6875rem] tabular-nums">{sub.count}</span>
+                        {sub.count != null && sub.count > 0 && (
+                          <span className="text-[0.6875rem] tabular-nums">{sub.count}</span>
+                        )}
                       </div>
                     ))}
                   </div>

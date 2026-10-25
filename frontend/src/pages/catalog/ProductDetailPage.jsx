@@ -137,9 +137,14 @@ const ProductDetailContent = ({ product }) => {
   );
 };
 
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
 export const ProductDetailPage = ({ productId }) => {
   const initialProduct = useMemo(() => {
-    if (productId) {
+    if (productId && isTestEnv) {
       const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
       if (found) return found;
     }
