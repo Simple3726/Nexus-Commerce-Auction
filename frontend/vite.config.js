@@ -189,6 +189,25 @@ const categoryMappingSyncPlugin = () => ({
         })
       }
 
+      // Delete route for store categories & mappings
+      const deleteMatch = pathname.match(/^\/api\/v1\/(admin\/category-mappings|admin\/categories|categories)\/([^/]+)$/)
+      if (deleteMatch && req.method === 'DELETE') {
+        const id = decodeURIComponent(deleteMatch[2])
+        const mappings = loadMappings()
+        const updated = mappings.filter(
+          (m) =>
+            String(m.id) !== id &&
+            String(m.storeCategoryId) !== id &&
+            m.slug !== id
+        )
+        saveMappings(updated)
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Category mapping deleted successfully',
+          data: { id },
+        })
+      }
+
       next()
     })
   },

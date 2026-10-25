@@ -124,11 +124,25 @@ export function SellerCategoriesPage() {
 
   const handleConfirmDelete = async () => {
     if (!categoryToDelete) return
+    const idToDelete = categoryToDelete.id || categoryToDelete.storeCategoryId
+    const nameToDelete = categoryToDelete.name
+    const slugToDelete = categoryToDelete.slug
+
     try {
-      await deleteSellerCategory(categoryToDelete.id)
-      showToast(`Category "${categoryToDelete.name}" deleted successfully`)
+      // Optimistically remove from state immediately
+      setCategories((prev) =>
+        prev.filter(
+          (c) =>
+            (idToDelete ? String(c.id) !== String(idToDelete) && String(c.storeCategoryId) !== String(idToDelete) : true) &&
+            (slugToDelete ? c.slug !== slugToDelete : true) &&
+            (nameToDelete ? c.name !== nameToDelete : true)
+        )
+      )
       setIsDeleteModalOpen(false)
       setCategoryToDelete(null)
+
+      await deleteSellerCategory(idToDelete, categoryToDelete)
+      showToast(`Category "${nameToDelete}" deleted successfully`)
     } catch (err) {
       console.error('Failed to delete category:', err)
       showToast('Error deleting category')

@@ -394,26 +394,55 @@ export async function updateSellerCategory(id, updates) {
 }
 
 /**
- * Delete a seller category via Backend API (DELETE /api/v1/categories/{id})
+ * Delete a seller category via Backend API & Shared Mappings Store
  */
-export async function deleteSellerCategory(id) {
-  if (isUuid(id)) {
+export async function deleteSellerCategory(id, extra = {}) {
+  if (!id && !extra.slug && !extra.name) return true
+  const targetId = id || extra.id || extra.storeCategoryId
+  const targetSlug = extra.slug || (typeof id === 'string' && !isUuid(id) ? id : null)
+
+  // 1. Delete from shared server store (Vite dev server middleware & Admin category mappings)
+  if (targetId) {
     try {
-      await request(`/categories/${id}`, {
+      await request(`/admin/category-mappings/${encodeURIComponent(targetId)}`, {
         method: 'DELETE',
       })
     } catch (err) {
-      console.warn('Backend DELETE category failed:', err?.message || err)
+      console.info('Delete mapping notice:', err?.message || err)
     }
   }
 
+  // 2. Also attempt backend category delete if supported
+  if (targetId && isUuid(targetId)) {
+    try {
+      await request(`/categories/${encodeURIComponent(targetId)}`, {
+        method: 'DELETE',
+      })
+    } catch (err) {
+      console.info('Backend DELETE category notice:', err?.message || err)
+    }
+  }
+
+  // 3. Remove from local storage
   if (typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed)) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed.filter((c) => c.id !== id)))
+          const filtered = parsed.filter((c) => {
+            if (targetId && (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))) {
+              return false
+            }
+            if (targetSlug && c.slug === targetSlug) {
+              return false
+            }
+            if (extra.name && c.name === extra.name) {
+              return false
+            }
+            return true
+          })
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered))
         }
       }
     } catch {
