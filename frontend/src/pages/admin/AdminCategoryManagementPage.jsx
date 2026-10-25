@@ -123,10 +123,19 @@ export default function AdminCategoryManagementPage() {
       }
     }
     initMappings()
+
+    const handleSync = () => {
+      initMappings()
+    }
+    window.addEventListener('nexus_seller_categories_updated', handleSync)
+    window.addEventListener('storage', handleSync)
+
     return () => {
       isMounted = false
+      window.removeEventListener('nexus_seller_categories_updated', handleSync)
+      window.removeEventListener('storage', handleSync)
     }
-  }, [])
+  }, [activeTab])
 
   const pendingMappingCount = useMemo(() => {
     return mappingRequests.filter((m) => !m.status || m.status === 'PENDING').length
@@ -818,7 +827,10 @@ export default function AdminCategoryManagementPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('mappings')}
+              onClick={() => {
+                setActiveTab('mappings')
+                loadMappingRequests()
+              }}
               className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 -mb-[5px] cursor-pointer ${
                 activeTab === 'mappings'
                   ? 'border-[#E46E2E] text-[#E46E2E] bg-white shadow-2xs'

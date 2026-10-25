@@ -245,6 +245,29 @@ export async function getSellerStoreCategories(sellerId) {
     combinedMap.set(String(cat.id), cat)
   })
 
+  // Try to merge with shared mappings from server store
+  try {
+    const serverRes = await request('/admin/category-mappings?status=ALL', {
+      method: 'GET',
+    })
+    const serverList =
+      serverRes?.items ||
+      serverRes?.data?.items ||
+      (Array.isArray(serverRes?.data) ? serverRes.data : Array.isArray(serverRes) ? serverRes : [])
+    if (Array.isArray(serverList)) {
+      serverList.forEach((cat) => {
+        const key = String(cat.id || cat.storeCategoryId)
+        if (combinedMap.has(key)) {
+          combinedMap.set(key, { ...combinedMap.get(key), ...cat })
+        } else {
+          combinedMap.set(key, cat)
+        }
+      })
+    }
+  } catch {
+    // continue
+  }
+
   localItems.forEach((cat) => {
     const key = String(cat.id || cat.storeCategoryId)
     if (combinedMap.has(key)) {
@@ -328,6 +351,16 @@ export async function saveSellerCategory(categoryInput) {
       // ignore
     }
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [newCategory] }))
+  }
+
+  // Also synchronize to the shared server store so other browsers/profiles immediately receive it
+  try {
+    await request('/admin/category-mappings', {
+      method: 'POST',
+      body: JSON.stringify(newCategory),
+    })
+  } catch {
+    // ignore
   }
 
   return newCategory

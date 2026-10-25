@@ -1,0 +1,32 @@
+[
+  {
+    "id": "7f000001-926d-1bf9-8192-6da5e82b0001",
+    "storeCategoryId": "7f000001-926d-1bf9-8192-6da5e82b0001",
+    "name": "Bàn phím cơ Custom cao cấp",
+    "storeCategoryName": "Bàn phím cơ Custom cao cấp",
+    "slug": "ban-phim-co-custom-cao-cap",
+    "globalCategoryId": "00000000-0000-0000-0000-000000000003",
+    "globalCategoryName": "Bespoke Keyboards & Peripherals",
+    "description": "Các dòng bàn phím cơ nhôm CNC và phụ kiện custom.",
+    "suggestedTypes": ["Chronograph", "Diver 300m", "Tourbillon"],
+    "sellerId": "33333333-3333-4333-8333-333333333333",
+    "sellerName": "Khánh Vân",
+    "status": "PENDING",
+    "requestedAt": "2026-10-25T06:20:00Z"
+  },
+  {
+    "id": "7f000001-926d-1bf9-8192-6da5e82b0002",
+    "storeCategoryId": "7f000001-926d-1bf9-8192-6da5e82b0002",
+    "name": "Bàn phím cơ",
+    "storeCategoryName": "Bàn phím cơ",
+    "slug": "ban-phim-co",
+    "globalCategoryId": "00000000-0000-0000-0000-000000000003",
+    "globalCategoryName": "Bespoke Keyboards & Peripherals",
+    "description": "Bàn phím cơ các loại",
+    "suggestedTypes": ["Automatic Movement", "Chronograph", "Diver 300m"],
+    "sellerId": "33333333-3333-4333-8333-333333333333",
+    "sellerName": "Khánh Vân",
+    "status": "PENDING",
+    "requestedAt": "2026-10-25T06:25:00Z"
+  }
+]
