@@ -1,10 +1,10 @@
 [
   {
-    "id": "a0c55693-7ab9-4b96-819e-de621d407dbe",
-    "storeCategoryId": "a0c55693-7ab9-4b96-819e-de621d407dbe",
-    "name": "iphone 18 pro max",
-    "storeCategoryName": "iphone 18 pro max",
-    "slug": "iphone-18-pro-max",
+    "id": "f7b22abc-0eae-42b7-b389-c548d558fc5d",
+    "storeCategoryId": "f7b22abc-0eae-42b7-b389-c548d558fc5d",
+    "name": "iphone 17",
+    "storeCategoryName": "iphone 17",
+    "slug": "iphone-17",
     "globalCategoryId": "00000000-0000-0000-0000-000000000003",
     "globalCategoryName": "Bespoke Keyboards & Peripherals",
     "description": "",
@@ -16,8 +16,8 @@
     ],
     "sellerId": "18f6fc85-5060-4e71-bfec-7754443e1922",
     "sellerName": "Khánh Văn",
-    "status": "ACTIVE",
-    "requestedAt": "2026-10-25T06:56:38.079Z",
+    "status": "PENDING",
+    "requestedAt": "2026-10-25T07:07:28.763Z",
     "requestReason": "New store category creation request"
   }
 ]

@@ -330,7 +330,7 @@ export async function saveSellerCategory(categoryInput) {
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
-    status: backendCat?.status || categoryInput.status || 'PENDING',
+    status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
     productCount: 0,
     description: categoryInput.description?.trim() || '',
     suggestedTypes: Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0

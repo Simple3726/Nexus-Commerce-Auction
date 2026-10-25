@@ -16,7 +16,7 @@ export default function CategoryMappingDetailModal({
 
   if (!mapping) return null
 
-  const isPending = !mapping.status || mapping.status === 'PENDING'
+  const isPending = !mapping.status || mapping.status === 'PENDING' || mapping.status === 'ACTIVE'
   const isApproved = mapping.status === 'APPROVED'
   const isRejected = mapping.status === 'REJECTED'
 

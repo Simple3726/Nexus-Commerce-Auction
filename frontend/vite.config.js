@@ -89,7 +89,7 @@ const categoryMappingSyncPlugin = () => ({
           suggestedTypes: body.suggestedTypes || [],
           sellerId: body.sellerId || null,
           sellerName: body.sellerName || 'Verified Seller',
-          status: body.status || 'PENDING',
+          status: (body.status === 'ACTIVE' ? 'PENDING' : body.status) || 'PENDING',
           requestedAt: body.createdAt || body.requestedAt || new Date().toISOString(),
           requestReason: body.reason || body.requestReason || 'New store category creation request',
         }

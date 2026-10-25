@@ -15,7 +15,8 @@ export default function CategoryMappingTable({
 
   const filteredMappings = useMemo(() => {
     return mappings.filter((item) => {
-      const itemStatus = String(item.status || 'PENDING').toUpperCase()
+      let itemStatus = String(item.status || 'PENDING').toUpperCase()
+      if (itemStatus === 'ACTIVE') itemStatus = 'PENDING'
       if (statusFilter !== 'ALL' && itemStatus !== statusFilter) {
         return false
       }
@@ -112,7 +113,7 @@ export default function CategoryMappingTable({
               ) : (
                 filteredMappings.map((item) => {
                   const itemId = item.id || item.storeCategoryId
-                  const isPending = !item.status || item.status === 'PENDING'
+                  const isPending = !item.status || item.status === 'PENDING' || item.status === 'ACTIVE'
                   const isApproved = item.status === 'APPROVED'
                   const isRejected = item.status === 'REJECTED'
 
@@ -172,7 +173,7 @@ export default function CategoryMappingTable({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {item.status || 'PENDING'}
+                          {isApproved ? 'APPROVED' : isRejected ? 'REJECTED' : 'PENDING'}
                         </span>
                       </td>
 

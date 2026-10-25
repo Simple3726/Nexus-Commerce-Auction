@@ -138,7 +138,9 @@ export default function AdminCategoryManagementPage() {
   }, [activeTab])
 
   const pendingMappingCount = useMemo(() => {
-    return mappingRequests.filter((m) => !m.status || m.status === 'PENDING').length
+    return mappingRequests.filter(
+      (m) => !m.status || m.status === 'PENDING' || m.status === 'ACTIVE'
+    ).length
   }, [mappingRequests])
 
   const handleQuickApproveMapping = async (item) => {
