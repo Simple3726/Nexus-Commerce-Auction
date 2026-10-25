@@ -23,6 +23,71 @@ export function generateUuid() {
 
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   {
+    id: '00000000-0000-0000-0000-000000000001',
+    name: 'Haute Horology & Timepieces',
+    level: 1,
+    suggestedTypes: [
+      'Automatic Movement',
+      'Chronograph',
+      'Diver 300m',
+      'Tourbillon',
+      'Vintage NOS',
+      'Luxury Swiss',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000002',
+    name: 'Precision Audio & Studio Gear',
+    level: 1,
+    suggestedTypes: [
+      'Noise-Cancelling',
+      'Wireless',
+      'Over-Ear',
+      'In-Ear',
+      'True Wireless (TWS)',
+      'Open-Back',
+      'Studio Monitor',
+      'Audiophile DAC',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000003',
+    name: 'Bespoke Keyboards & Peripherals',
+    level: 1,
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Ergonomic',
+      'Gaming',
+      'RGB Backlit',
+      'Bluetooth',
+      'Hot-Swap PCB',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000004',
+    name: 'Visual Engineering & Optics',
+    level: 1,
+    suggestedTypes: [
+      'Mirrorless Camera',
+      'Prime Lens',
+      'Cine Lens',
+      'Medium Format',
+      'Optic Glass',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000005',
+    name: 'Industrial Artifacts & EDC',
+    level: 1,
+    suggestedTypes: [
+      'Titanium',
+      'Pocket Tool',
+      'Minimalist Wallet',
+      'Machined Pen',
+    ],
+  },
+  {
     id: '22222222-2222-4222-8222-222222222222',
     name: 'Electronics > Audio > Headphones',
     level: 3,
@@ -141,7 +206,7 @@ export async function getSellerStoreCategories(sellerId) {
       method: 'GET',
     })
     const items = res?.items || res?.data?.items || res?.data || []
-    if (Array.isArray(items)) {
+    if (Array.isArray(items) && items.length > 0) {
       return items
         .filter((cat) => {
           const catSeller = cat.sellerId || cat.seller_id
@@ -163,6 +228,21 @@ export async function getSellerStoreCategories(sellerId) {
     }
   } catch (err) {
     console.info('Backend store categories API offline or empty:', err?.message || err)
+  }
+
+  // Fallback to local storage if backend is offline or returning 0 items
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
 
   return []
@@ -209,8 +289,12 @@ export async function saveSellerCategory(categoryInput) {
     if (
       !apiErr ||
       apiErr.status === 0 ||
+      apiErr.status === 502 ||
+      apiErr.status === 503 ||
+      apiErr.status === 504 ||
       apiErr.code === 'NETWORK_ERROR' ||
-      (apiErr.message || '').includes('Failed to parse URL')
+      (apiErr.message || '').includes('Failed to parse URL') ||
+      (apiErr.message || '').includes('connect')
     ) {
       console.info('Backend category API offline in current environment:', apiErr?.message || apiErr)
     } else {
@@ -236,6 +320,14 @@ export async function saveSellerCategory(categoryInput) {
   }
 
   if (typeof window !== 'undefined') {
+    try {
+      const existingRaw = localStorage.getItem(STORAGE_KEY)
+      const existing = existingRaw ? JSON.parse(existingRaw) : []
+      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id)]
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [newCategory] }))
   }
 

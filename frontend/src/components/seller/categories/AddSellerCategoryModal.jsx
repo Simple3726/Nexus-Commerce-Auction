@@ -34,9 +34,18 @@ function AddSellerCategoryModalDialog({
     getCategories({ scope: 'GLOBAL' })
       .then((res) => {
         if (!isCancelled && Array.isArray(res?.data) && res.data.length > 0) {
-          setGlobalCategories(res.data)
-          if (!categoryToEdit) {
-            setGlobalCategoryId((prev) => (!prev || prev === DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id ? res.data[0].id : prev))
+          const validGlobals = res.data.filter(
+            (c) => c.id !== 'all' && c.name !== 'All Categories'
+          )
+          if (validGlobals.length > 0) {
+            setGlobalCategories(validGlobals)
+            if (!categoryToEdit) {
+              setGlobalCategoryId((prev) =>
+                !prev || prev === 'all' || prev === DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
+                  ? validGlobals[0].id
+                  : prev
+              )
+            }
           }
         }
       })
