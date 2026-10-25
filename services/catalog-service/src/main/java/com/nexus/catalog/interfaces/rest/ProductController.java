@@ -35,15 +35,45 @@ public class ProductController {
     private final SellerVerificationService sellerVerificationService;
 
     @GetMapping
-    @Operation(summary = "List all products", description = "Public endpoint to list active products with pagination and ProductCard format")
+    @Operation(summary = "List all products", description = "Public or Seller scoped endpoint to list products")
     public ProductListEnvelope listProducts(
             @Parameter(description = "Page number (1-based)", example = "1")
             @RequestParam(defaultValue = "1") Integer page,
             @Parameter(description = "Items per page (1 to 100)", example = "20")
             @RequestParam(defaultValue = "20") Integer limit,
             @Parameter(description = "Sort criteria (newest, popular)", example = "newest")
-            @RequestParam(defaultValue = "newest") String sort) {
+            @RequestParam(defaultValue = "newest") String sort,
+            @Parameter(description = "Optional filter by sellerId (requires SELLER or ADMIN)")
+            @RequestParam(required = false) UUID sellerId,
+            @Parameter(description = "Optional filter by status (ALL, DRAFT, ACTIVE, INACTIVE)")
+            @RequestParam(required = false) String status,
+            Authentication auth) {
+        if (sellerId != null || (status != null && !status.isBlank() && !"ACTIVE".equalsIgnoreCase(status.trim()))) {
+            Jwt jwt = requireJwt(auth);
+            requireSellerOrAdmin(jwt);
+            UUID actorId = extractUserId(jwt);
+            UUID targetSellerId = resolveTargetSeller(jwt, actorId, sellerId != null ? sellerId : actorId);
+            return productService.getSellerProductCards(targetSellerId, status, page, limit, sort);
+        }
         return productService.getProductCards(page, limit, sort);
+    }
+
+    @GetMapping("/seller")
+    @Operation(summary = "List seller products", description = "Seller management endpoint to list own products including DRAFT and INACTIVE")
+    public ProductListEnvelope listSellerProducts(
+            @Parameter(description = "Page number (1-based)", example = "1")
+            @RequestParam(defaultValue = "1") Integer page,
+            @Parameter(description = "Items per page (1 to 100)", example = "20")
+            @RequestParam(defaultValue = "20") Integer limit,
+            @Parameter(description = "Sort criteria (newest, popular)", example = "newest")
+            @RequestParam(defaultValue = "newest") String sort,
+            @Parameter(description = "Filter by status (ALL, DRAFT, ACTIVE, INACTIVE)")
+            @RequestParam(required = false) String status,
+            Authentication auth) {
+        Jwt jwt = requireJwt(auth);
+        requireSellerOrAdmin(jwt);
+        UUID currentUserId = extractUserId(jwt);
+        return productService.getSellerProductCards(currentUserId, status, page, limit, sort);
     }
 
     @PostMapping
@@ -61,8 +91,20 @@ public class ProductController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get product by ID", description = "Retrieve product details by product ID")
-    public ApiResponse<PublicProductDetailResponse> getProductById(@PathVariable UUID id) {
-        PublicProductDetailResponse response = productService.getProductById(id);
+    public ApiResponse<PublicProductDetailResponse> getProductById(@PathVariable UUID id, Authentication auth) {
+        UUID currentUserId = null;
+        boolean isAdmin = false;
+        if (auth instanceof JwtAuthenticationToken jwtAuthentication && auth.isAuthenticated()) {
+            Jwt jwt = jwtAuthentication.getToken();
+            try {
+                currentUserId = UUID.fromString(jwt.getSubject());
+                isAdmin = isAdmin(jwt);
+            } catch (Exception ignored) {
+            }
+        }
+        PublicProductDetailResponse response = (currentUserId == null && !isAdmin)
+                ? productService.getProductById(id)
+                : productService.getProductById(id, currentUserId, isAdmin);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 

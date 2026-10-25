@@ -1,6 +1,7 @@
 package com.nexus.catalog.infrastructure.persistence;
 
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.domain.model.ProductStatus;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -419,6 +420,10 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
     );
 
     Page<ProductJpaEntity> findByDeletedAtIsNull(Pageable pageable);
+
+    Page<ProductJpaEntity> findBySellerIdAndDeletedAtIsNull(UUID sellerId, Pageable pageable);
+
+    Page<ProductJpaEntity> findBySellerIdAndStatusAndDeletedAtIsNull(UUID sellerId, ProductStatus status, Pageable pageable);
 
     Optional<ProductJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
