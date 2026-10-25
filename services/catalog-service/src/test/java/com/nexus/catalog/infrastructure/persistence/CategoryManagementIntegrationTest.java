@@ -110,6 +110,15 @@ class CategoryManagementIntegrationTest {
                 SELECT COUNT(*) FROM catalog_svc.store_category_global_mappings
                 WHERE store_category_id = ? AND global_category_id = ? AND status = 'PENDING'
                 """, storeId, globalId)).isEqualTo(1);
+        UUID currentRequestId = queryUuid("""
+                SELECT current_request_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId);
+        assertThat(currentRequestId).isNotNull().isNotEqualTo(storeId);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.category_mapping_requests
+                WHERE id = ? AND store_category_id = ? AND global_category_id = ? AND status = 'PENDING'
+                """, currentRequestId, storeId, globalId)).isEqualTo(1);
         assertThat(count("""
                 SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
                 WHERE store_category_id = ? AND event_type = 'INSERT' AND status = 'PENDING'
@@ -172,6 +181,14 @@ class CategoryManagementIntegrationTest {
                 SELECT status FROM catalog_svc.store_category_global_mappings
                 WHERE store_category_id = ?
                 """, storeId)).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED.name());
+        UUID reviewedRequestId = queryUuid("""
+                SELECT current_request_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId);
+        assertThat(queryString("""
+                SELECT status FROM catalog_svc.category_mapping_requests
+                WHERE id = ?
+                """, reviewedRequestId)).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED.name());
         assertThat(count("""
                 SELECT COUNT(*) FROM catalog_svc.store_category_global_mapping_audit
                 WHERE store_category_id = ?
@@ -286,6 +303,23 @@ class CategoryManagementIntegrationTest {
                 WHERE store_category_id = ? AND event_type = 'UPDATE' AND status = 'PENDING'
                   AND request_reason = 'Corrected taxonomy'
                   AND reviewed_by IS NULL AND reviewed_at IS NULL AND review_reason IS NULL
+                """, storeId)).isEqualTo(1);
+        UUID resubmittedRequestId = queryUuid("""
+                SELECT current_request_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeId);
+        assertThat(resubmittedRequestId).isNotNull();
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.category_mapping_requests
+                WHERE store_category_id = ?
+                """, storeId)).isEqualTo(2);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.category_mapping_requests
+                WHERE id = ? AND status = 'PENDING' AND request_reason = 'Corrected taxonomy'
+                """, resubmittedRequestId)).isEqualTo(1);
+        assertThat(count("""
+                SELECT COUNT(*) FROM catalog_svc.category_mapping_requests
+                WHERE store_category_id = ? AND status = 'REJECTED'
                 """, storeId)).isEqualTo(1);
 
         categoryManagementService.reviewStoreCategoryMapping(admin,
