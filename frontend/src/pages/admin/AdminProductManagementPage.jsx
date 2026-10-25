@@ -7,7 +7,7 @@ import CreateProductModal from '../../components/admin/products/CreateProductMod
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import { request } from '../../api/client'
 
-export function normalizeAdminProduct(p) {
+function normalizeAdminProduct(p) {
   const isAuction = Boolean(p.is_auction_enabled ?? p.isAuctionEnabled)
   const priceVal = parseFloat(p.display_price ?? p.displayPrice ?? p.price ?? 0)
   const categoryName = typeof p.category === 'object' && p.category?.name
@@ -63,7 +63,6 @@ export default function AdminProductManagementPage() {
     }
     return []
   })
-  const [isLoading, setIsLoading] = useState(false)
 
   // Dynamic live catalog metrics
   const metrics = useMemo(() => {
@@ -112,7 +111,6 @@ export default function AdminProductManagementPage() {
     let isMounted = true
     const loadProducts = async () => {
       try {
-        setIsLoading(true)
         const res = await request('/products?limit=100')
         const items =
           res?.data?.items ||
@@ -129,8 +127,6 @@ export default function AdminProductManagementPage() {
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
-      } finally {
-        if (isMounted) setIsLoading(false)
       }
     }
 

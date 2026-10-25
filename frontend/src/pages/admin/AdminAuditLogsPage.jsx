@@ -7,7 +7,7 @@ import AuditLogTable from '../../components/admin/audit/AuditLogTable'
 import AuditPayloadInspectorModal from '../../components/admin/audit/AuditPayloadInspectorModal'
 import AuditGovernanceCard from '../../components/admin/audit/AuditGovernanceCard'
 export default function AdminAuditLogsPage() {
-  const [logs, setLogs] = useState([])
+  const [logs] = useState([])
 
   const metrics = useMemo(() => {
     const count = logs.length

@@ -9,7 +9,7 @@ import CreateUserModal from '../../components/admin/users/CreateUserModal'
 import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
 import { request } from '../../api/client'
 
-export function normalizeAdminUser(u) {
+function normalizeAdminUser(u) {
   return {
     id: u.id,
     name: u.fullName || u.name || 'User',
@@ -47,7 +47,6 @@ export default function AdminUserManagementPage() {
     }
     return []
   })
-  const [isLoading, setIsLoading] = useState(false)
 
   // Live calculation of user metrics
   const metrics = useMemo(() => {
@@ -89,7 +88,6 @@ export default function AdminUserManagementPage() {
     let isMounted = true
     const loadUsers = async () => {
       try {
-        setIsLoading(true)
         const res = await request('/admin/users?limit=50')
         const items =
           res?.data?.items ||
@@ -106,8 +104,6 @@ export default function AdminUserManagementPage() {
         }
       } catch (err) {
         console.warn('Could not load users from backend:', err?.message || err)
-      } finally {
-        if (isMounted) setIsLoading(false)
       }
     }
 

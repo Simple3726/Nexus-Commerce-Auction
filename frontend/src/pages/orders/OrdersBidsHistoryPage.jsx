@@ -9,9 +9,9 @@ import { EditorialConsignmentBanner } from '../../components/orders/history/Edit
 import { getAuthUser } from '../../utils/auth';
 
 export const OrdersBidsHistoryPage = () => {
-  const [transactions, setTransactions] = useState([]);
+  const [transactions] = useState([]);
 
-  const user = typeof getAuthUser === 'function' ? getAuthUser() || {} : {};
+  const user = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);
   const profile = useMemo(() => ({
     name: user.fullName || user.name || 'Nexus Collector',
     email: user.email || 'collector@nexus.marketplace',
@@ -135,7 +135,7 @@ export const OrdersBidsHistoryPage = () => {
     }
 
     return list;
-  }, [activeTab, statusFilter, searchTerm, sortFilter]);
+  }, [transactions, activeTab, statusFilter, searchTerm, sortFilter]);
 
   const generateInvoiceDocument = (tx) => {
     const invNumber = `INV-2025-${tx.id || (tx.lotNumber ? tx.lotNumber.replace(/[^a-zA-Z0-9]/g, '') : 'ORD')}`;

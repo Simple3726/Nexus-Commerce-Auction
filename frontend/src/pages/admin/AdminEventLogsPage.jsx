@@ -7,7 +7,7 @@ import EventLogTable from '../../components/admin/events/EventLogTable'
 import EventPayloadModal from '../../components/admin/events/EventPayloadModal'
 import EventGovernanceNote from '../../components/admin/events/EventGovernanceNote'
 export default function AdminEventLogsPage() {
-  const [logs, setLogs] = useState([])
+  const [logs] = useState([])
 
   const metrics = useMemo(() => {
     const count = logs.length

@@ -3,7 +3,7 @@ import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { request } from '../../api/client'
 
-export function normalizeAdminUserDetail(u) {
+function normalizeAdminUserDetail(u) {
   if (!u) return null
   return {
     id: u.id || 'N/A',
