@@ -14,6 +14,20 @@ public record StoreCategoryMappingResponse(
         UUID reviewedBy,
         Instant reviewedAt,
         String reviewReason,
-        Long version
+        Long version,
+        UUID currentRequestId
 ) {
+    public StoreCategoryMappingResponse(
+            UUID storeCategoryId,
+            UUID globalCategoryId,
+            StoreCategoryGlobalMappingStatus status,
+            UUID requestedBy,
+            Instant requestedAt,
+            UUID reviewedBy,
+            Instant reviewedAt,
+            String reviewReason,
+            Long version
+    ) {
+        this(storeCategoryId, globalCategoryId, status, requestedBy, requestedAt, reviewedBy, reviewedAt, reviewReason, version, null);
+    }
 }
