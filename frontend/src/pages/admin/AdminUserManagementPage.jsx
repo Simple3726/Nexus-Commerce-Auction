@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import UserMetricsOverview from '../../components/admin/users/UserMetricsOverview'
@@ -7,14 +7,115 @@ import UserTable from '../../components/admin/users/UserTable'
 import UserPagination from '../../components/admin/users/UserPagination'
 import CreateUserModal from '../../components/admin/users/CreateUserModal'
 import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
-import {
-  MOCK_ADMIN_METRICS,
-  MOCK_ADMIN_USERS,
-} from '../../data/mockAdminUsers'
+import { request } from '../../api/client'
+
+export function normalizeAdminUser(u) {
+  return {
+    id: u.id,
+    name: u.fullName || u.name || 'User',
+    email: u.email || '',
+    phone: u.phone || u.phoneNumber || '',
+    role: (u.role || 'buyer').toLowerCase(),
+    roleLabel: (u.role || 'BUYER').toUpperCase(),
+    status: (u.status || 'active').toLowerCase(),
+    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
+    score: u.reputationScore ?? u.score ?? 100,
+    registeredDate: u.createdAt
+      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
+      : u.registeredDate || 'Recently',
+    avatar: u.avatarUrl || u.avatar || null,
+    idType: u.idType || 'National ID',
+    securityIcon: u.securityIcon || 'verified',
+    securityColor: u.securityColor || 'text-emerald-700',
+  }
+}
 
 export default function AdminUserManagementPage() {
-  const [users, setUsers] = useState(MOCK_ADMIN_USERS)
-  const [metrics] = useState(MOCK_ADMIN_METRICS)
+  const [users, setUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_admin_users')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const realOnly = parsed.filter((u) => !u.id || !String(u.id).startsWith('usr_'))
+          if (realOnly.length > 0) return realOnly
+          localStorage.removeItem('nexus_admin_users')
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return []
+  })
+  const [isLoading, setIsLoading] = useState(false)
+
+  // Live calculation of user metrics
+  const metrics = useMemo(() => {
+    const total = users.length
+    const active = users.filter((u) => u.status === 'active').length
+    const kycPending = users.filter(
+      (u) => u.status === 'pending_kyc' || u.status === 'pending'
+    ).length
+    const flagged = users.filter(
+      (u) => u.status === 'suspended' || u.status === 'flagged'
+    ).length
+
+    return {
+      totalUsers: {
+        total: total.toLocaleString(),
+        growth: '+0.0%',
+        subText: 'vs previous period',
+      },
+      activeNow: {
+        total: active.toLocaleString(),
+        percentage: total > 0 ? `${Math.round((active / total) * 100)}%` : '0%',
+        subText: 'of total platform users',
+      },
+      kycVerification: {
+        total: kycPending.toLocaleString(),
+        urgentNotice: kycPending > 0 ? `${kycPending} requires review` : 'All verified',
+        subText: 'KYC status',
+      },
+      flaggedAccounts: {
+        total: flagged.toLocaleString(),
+        activeDisputes: `${flagged} under review`,
+        subText: 'Security flag count',
+      },
+    }
+  }, [users])
+
+  // Live backend sync on mount
+  useEffect(() => {
+    let isMounted = true
+    const loadUsers = async () => {
+      try {
+        setIsLoading(true)
+        const res = await request('/admin/users?limit=50')
+        const items =
+          res?.data?.items ||
+          res?.items ||
+          (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+        if (isMounted && Array.isArray(items) && items.length > 0) {
+          const normalized = items.map(normalizeAdminUser)
+          setUsers(normalized)
+          try {
+            localStorage.setItem('nexus_admin_users', JSON.stringify(normalized))
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load users from backend:', err?.message || err)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+
+    loadUsers()
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('')
@@ -260,8 +361,8 @@ export default function AdminUserManagementPage() {
           {/* Section 4: Bottom Pagination Bar */}
           <UserPagination
             currentPage={currentPage}
-            totalPages={14285}
-            totalItemsCount={MOCK_ADMIN_METRICS.totalUsers.total}
+            totalPages={Math.max(1, Math.ceil(filteredUsers.length / rowsPerPage))}
+            totalItemsCount={filteredUsers.length}
             displayedCount={filteredUsers.length}
             selectedCount={selectedUserIds.length}
             rowsPerPage={rowsPerPage}
