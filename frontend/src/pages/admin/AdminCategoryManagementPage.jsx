@@ -17,32 +17,39 @@ import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
-import { MOCK_ADMIN_CATEGORIES } from '../../data/mockAdminCategories'
-import { MOCK_ADMIN_PRODUCTS } from '../../data/mockAdminProducts'
-
 export default function AdminCategoryManagementPage() {
-  // Initialize from persistent local storage, otherwise fallback to standard initial categories
+  // Initialize from persistent local storage, otherwise fallback to empty categories tree
   const [categories, setCategories] = useState(() => {
-    let initialTree = MOCK_ADMIN_CATEGORIES
+    let initialTree = []
     try {
       const saved = localStorage.getItem('nexus_admin_categories')
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          initialTree = parsed
+          const realOnly = parsed.filter((c) => !c.id || !String(c.id).startsWith('cat-'))
+          if (realOnly.length > 0) {
+            initialTree = realOnly
+          } else {
+            localStorage.removeItem('nexus_admin_categories')
+          }
         }
       }
     } catch {
       // ignore parsing error
     }
 
-    let products = MOCK_ADMIN_PRODUCTS
+    let products = []
     try {
       const savedProds = localStorage.getItem('nexus_admin_products')
       if (savedProds) {
         const parsedProds = JSON.parse(savedProds)
         if (Array.isArray(parsedProds) && parsedProds.length > 0) {
-          products = parsedProds
+          const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
+          if (realProds.length > 0) {
+            products = realProds
+          } else {
+            localStorage.removeItem('nexus_admin_products')
+          }
         }
       }
     } catch {
@@ -60,10 +67,8 @@ export default function AdminCategoryManagementPage() {
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'locked' | 'deletable'
   const [viewMode, setViewMode] = useState('tree') // 'tree' | 'flat'
 
-  // Tree branches state (all opened by default)
-  const [expandedBranchIds, setExpandedBranchIds] = useState(
-    new Set(['cat-1', 'cat-1-1', 'cat-1-2', 'cat-2', 'cat-2-1', 'cat-2-2'])
-  )
+  // Tree branches state (dynamically opened when loaded)
+  const [expandedBranchIds, setExpandedBranchIds] = useState(new Set())
 
   // Selection
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
@@ -234,7 +239,7 @@ export default function AdminCategoryManagementPage() {
         const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
         if (isMounted && Array.isArray(items) && items.length > 0) {
           const tree = buildCategoryTree(items)
-          let currentProds = MOCK_ADMIN_PRODUCTS
+          let currentProds = []
           try {
             const savedProds = localStorage.getItem('nexus_admin_products')
             if (savedProds) {
@@ -538,7 +543,7 @@ export default function AdminCategoryManagementPage() {
     let updatedProducts = []
     try {
       const existingRaw = localStorage.getItem('nexus_admin_products')
-      const existing = existingRaw ? JSON.parse(existingRaw) : MOCK_ADMIN_PRODUCTS
+      const existing = existingRaw ? JSON.parse(existingRaw) : []
       updatedProducts = [newProduct, ...existing]
       localStorage.setItem('nexus_admin_products', JSON.stringify(updatedProducts))
       window.dispatchEvent(new Event('nexus_admin_products_updated'))

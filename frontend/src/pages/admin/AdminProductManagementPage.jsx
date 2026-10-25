@@ -5,10 +5,46 @@ import AdminProductTable from '../../components/admin/products/AdminProductTable
 import ProductDetailModal from '../../components/admin/products/ProductDetailModal'
 import CreateProductModal from '../../components/admin/products/CreateProductModal'
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
-import {
-  MOCK_ADMIN_CATALOG_METRICS,
-  MOCK_ADMIN_PRODUCTS,
-} from '../../data/mockAdminProducts'
+import { request } from '../../api/client'
+
+export function normalizeAdminProduct(p) {
+  const isAuction = Boolean(p.is_auction_enabled ?? p.isAuctionEnabled)
+  const priceVal = parseFloat(p.display_price ?? p.displayPrice ?? p.price ?? 0)
+  const categoryName = typeof p.category === 'object' && p.category?.name
+    ? p.category.name
+    : (typeof p.category === 'string' ? p.category : 'Store Category')
+  const statusLower = (p.status || 'draft').toLowerCase()
+
+  return {
+    id: p.id,
+    title: p.title || p.name || 'Untitled Product',
+    sku: p.sku || `NX-${(p.id || '').slice(0, 8).toUpperCase()}`,
+    image:
+      p.image ||
+      p.thumbnail ||
+      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
+    seller: p.seller || {
+      name: p.seller_id ? `Seller #${p.seller_id.slice(0, 8)}` : 'Platform Seller',
+      handle: p.seller_id ? `@${p.seller_id.slice(0, 8)}` : '@seller',
+      tier: 'Standard',
+      verified: true,
+    },
+    category: categoryName,
+    price: priceVal,
+    priceFormatted: new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: p.currency || 'VND',
+    }).format(priceVal),
+    lotLabel: isAuction ? '(Auction Lot)' : null,
+    priceSubText: isAuction ? 'Auction Listing' : 'Direct Purchase',
+    status: statusLower,
+    statusLabel: statusLower.toUpperCase(),
+    type: isAuction ? 'auction' : 'fixed',
+    typeLabel: isAuction ? 'Auction' : 'Fixed Price',
+    stock: p.stock ?? 10,
+    description: p.description || '',
+  }
+}
 
 export default function AdminProductManagementPage() {
   const [products, setProducts] = useState(() => {
@@ -16,14 +52,102 @@ export default function AdminProductManagementPage() {
       const saved = localStorage.getItem('nexus_admin_products')
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const realProds = parsed.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
+          if (realProds.length > 0) return realProds
+          localStorage.removeItem('nexus_admin_products')
+        }
       }
     } catch {
       // ignore
     }
-    return MOCK_ADMIN_PRODUCTS
+    return []
   })
-  const metrics = MOCK_ADMIN_CATALOG_METRICS
+  const [isLoading, setIsLoading] = useState(false)
+
+  // Dynamic live catalog metrics
+  const metrics = useMemo(() => {
+    const totalCount = products.length
+    const activeCount = products.filter((p) => p.status === 'active').length
+    const auctionCount = products.filter((p) => p.type === 'auction').length
+    const fixedCount = products.filter((p) => p.type === 'fixed').length
+    const pendingCount = products.filter(
+      (p) => p.status === 'draft' || p.status === 'pending' || p.status === 'inactive'
+    ).length
+
+    return {
+      totalCatalog: {
+        count: totalCount.toLocaleString(),
+        growth: '+0.0%',
+        activeCount: `${activeCount.toLocaleString()} Active in market`,
+        subText: 'Catalog items',
+        progress: totalCount > 0 ? `${Math.round((activeCount / totalCount) * 100)}%` : '0%',
+      },
+      liveAuctions: {
+        count: auctionCount.toLocaleString(),
+        lotsLive: 'Lots live',
+        escrowReserve: 'Live Escrow Reserve',
+        validatedRate: '100% Validated',
+        progress: totalCount > 0 ? `${Math.round((auctionCount / totalCount) * 100)}%` : '0%',
+      },
+      fixedPrice: {
+        count: fixedCount.toLocaleString(),
+        itemsCount: 'Items',
+        coverage: totalCount > 0 ? `${Math.round((fixedCount / totalCount) * 100)}% Instant Buy` : '0% Instant Buy',
+        syncTime: 'Live synced',
+        progress: totalCount > 0 ? `${Math.round((fixedCount / totalCount) * 100)}%` : '0%',
+      },
+      moderationQueue: {
+        count: pendingCount.toLocaleString(),
+        flaggedLots: 'Pending / Draft',
+        actionRequired: pendingCount > 0 ? 'Requires Admin Action' : 'All clear',
+        sla: 'Live queue',
+        progress: totalCount > 0 ? `${Math.round((pendingCount / totalCount) * 100)}%` : '0%',
+      },
+    }
+  }, [products])
+
+  // Live backend sync on mount & real-time update listeners
+  useEffect(() => {
+    let isMounted = true
+    const loadProducts = async () => {
+      try {
+        setIsLoading(true)
+        const res = await request('/products?limit=100')
+        const items =
+          res?.data?.items ||
+          res?.items ||
+          (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+        if (isMounted && Array.isArray(items)) {
+          const normalized = items.map(normalizeAdminProduct)
+          setProducts(normalized)
+          try {
+            localStorage.setItem('nexus_admin_products', JSON.stringify(normalized))
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load products from backend:', err?.message || err)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+
+    loadProducts()
+
+    const handleUpdated = () => {
+      loadProducts()
+    }
+    window.addEventListener('nexus_admin_products_updated', handleUpdated)
+    window.addEventListener('nexus_seller_products_updated', handleUpdated)
+
+    return () => {
+      isMounted = false
+      window.removeEventListener('nexus_admin_products_updated', handleUpdated)
+      window.removeEventListener('nexus_seller_products_updated', handleUpdated)
+    }
+  }, [])
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')
@@ -306,7 +430,7 @@ export default function AdminProductManagementPage() {
                 <span className="w-2 h-2 rounded-full bg-[#16a34a]"></span>
                 <span className="text-[12px] text-[#434343]">Total Listed:</span>
                 <span className="text-[12px] font-semibold text-[#222222]">
-                  48,290 Products
+                  {products.length} Products
                 </span>
               </div>
 
@@ -314,7 +438,7 @@ export default function AdminProductManagementPage() {
                 <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse"></span>
                 <span className="text-[12px] text-[#434343]">Pending Review:</span>
                 <span className="text-[12px] font-bold text-[#E46E2E]">
-                  14 Items
+                  {products.filter((p) => p.status === 'draft' || p.status === 'inactive').length} Items
                 </span>
               </div>
             </div>
