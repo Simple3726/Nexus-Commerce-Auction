@@ -1,8 +1,24 @@
-﻿import Icon from '../../common/Icon'
-import { INVENTORY_ALERTS_DATA } from '../../../api/seller/dashboard.mock'
+import { useState, useEffect } from 'react'
+import Icon from '../../common/Icon'
+import { getStoredSellerProducts, getSellerProducts } from '../../../api/seller/products'
 
 function InventoryAlertsCard({ onRestock, onReorder }) {
-  const { outOfStockCount, summary, items } = INVENTORY_ALERTS_DATA
+  const [products, setProducts] = useState(() => getStoredSellerProducts())
+
+  useEffect(() => {
+    let isMounted = true
+    getSellerProducts().then((res) => {
+      if (isMounted && Array.isArray(res)) {
+        setProducts(res)
+      }
+    })
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const lowStockItems = products.filter((p) => (p.stock ?? 0) <= 5)
+  const outOfStockCount = products.filter((p) => (p.stock ?? 0) === 0).length
 
   return (
     <div
@@ -16,82 +32,74 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
           </span>
           <h2 className="text-sm font-bold text-[#222222]">Low Stock & Inventory Alerts</h2>
         </div>
-        <span className="text-xs text-red-600 font-semibold bg-red-50 px-2 py-0.5 rounded border border-red-200">
+        <span className={`text-xs font-semibold px-2 py-0.5 rounded border ${
+          outOfStockCount > 0
+            ? 'text-red-600 bg-red-50 border-red-200'
+            : 'text-neutral-600 bg-neutral-100 border-neutral-200'
+        }`}>
           {outOfStockCount} Out of Stock
         </span>
       </div>
 
-      {/* Alert summary banner */}
-      <p className="text-xs text-[#434343] mt-2">{summary}</p>
-
-      {/* List of low stock products */}
-      <div className="space-y-2 mt-3 text-xs">
-        {items.map((item) => (
-          <div
-            key={item.sku}
-            className={`flex items-center justify-between p-2 rounded-md ${
-              item.isOutOfStock
-                ? 'bg-red-50/50 border border-red-200'
-                : 'bg-[#FAF9F5] border border-[#E5E2DA]'
-            }`}
-          >
-            <div>
-              <div
-                className={`font-semibold ${
-                  item.isOutOfStock
-                    ? 'text-red-900 flex items-center gap-1.5 flex-wrap'
-                    : 'text-[#222222]'
-                }`}
-              >
-                <span>
-                  {item.name} ({item.sku})
-                </span>
-                {item.isOutOfStock && (
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold bg-red-600 text-white rounded">
-                    OUT OF STOCK
-                  </span>
-                )}
-              </div>
-              <div
-                className={`text-[11px] ${
-                  item.isOutOfStock ? 'text-red-700' : 'text-[#737373]'
-                }`}
-              >
-                {item.detail}
-              </div>
-            </div>
-
-            {item.isOutOfStock ? (
-              <button
-                type="button"
-                onClick={() => onReorder && onReorder(item.sku)}
-                className="px-2.5 py-1 text-xs font-semibold bg-red-600 text-white hover:bg-red-700 rounded transition cursor-pointer"
-              >
-                {item.action}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onRestock && onRestock(item.sku)}
-                className="px-2.5 py-1 text-xs font-semibold bg-white border border-[#E5E2DA] hover:border-[#E46E2E] hover:text-[#E46E2E] text-[#222222] rounded transition cursor-pointer"
-              >
-                {item.action}
-              </button>
-            )}
+      {lowStockItems.length === 0 ? (
+        <div className="py-6 px-4 text-center">
+          <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-1.5 border border-emerald-100">
+            <Icon name="check" className="size-4" />
           </div>
-        ))}
-      </div>
+          <p className="text-xs font-semibold text-[#222222]">Inventory levels are healthy</p>
+          <p className="text-[11px] text-[#737373] mt-0.5">
+            No items currently exceed safety threshold limits.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2 mt-3 text-xs">
+          {lowStockItems.map((item) => {
+            const isOut = (item.stock ?? 0) === 0
+            return (
+              <div
+                key={item.id || item.sku}
+                className={`flex items-center justify-between p-2 rounded-md ${
+                  isOut
+                    ? 'bg-red-50/50 border border-red-200'
+                    : 'bg-[#FAF9F5] border border-[#E5E2DA]'
+                }`}
+              >
+                <div>
+                  <div
+                    className={`font-semibold ${
+                      isOut ? 'text-red-900 flex items-center gap-1.5 flex-wrap' : 'text-[#222222]'
+                    }`}
+                  >
+                    <span>{item.name} ({item.sku || 'N/A'})</span>
+                    {isOut && (
+                      <span className="px-1.5 py-0.2 text-[9px] font-bold bg-red-600 text-white rounded">
+                        OUT OF STOCK
+                      </span>
+                    )}
+                  </div>
+                  <div className={`text-[11px] ${isOut ? 'text-red-700' : 'text-[#737373]'}`}>
+                    {item.stock ?? 0} units remaining in stock
+                  </div>
+                </div>
 
-      <a
-        className="inline-block mt-3 text-xs font-semibold text-[#E46E2E] hover:underline"
-        href="#supply-chain"
-      >
-        Manage Inventory & Supply Chain â†’
-      </a>
+                <button
+                  type="button"
+                  onClick={() => (isOut ? onReorder && onReorder(item.sku) : onRestock && onRestock(item.sku))}
+                  className={`text-xs font-semibold px-2.5 py-1 rounded transition cursor-pointer ${
+                    isOut
+                      ? 'bg-red-600 text-white hover:bg-red-700'
+                      : 'bg-white text-[#222222] border border-[#E5E2DA] hover:bg-neutral-100'
+                  }`}
+                >
+                  {isOut ? 'Reorder' : 'Restock'}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
 
 export default InventoryAlertsCard
-
-

@@ -1,16 +1,79 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
-import { getAdminUserById } from '../../data/mockAdminUsers'
+import { request } from '../../api/client'
+
+function normalizeAdminUserDetail(u) {
+  if (!u) return null
+  return {
+    id: u.id || 'N/A',
+    name: u.fullName || u.name || 'User Profile',
+    email: u.email || 'user@nexus.marketplace',
+    phone: u.phone || u.phoneNumber || '+84 000 000 000',
+    role: (u.role || 'buyer').toLowerCase(),
+    roleLabel: (u.role || 'BUYER').toUpperCase(),
+    status: (u.status || 'active').toLowerCase(),
+    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
+    tier: u.tier || 'STANDARD TIER',
+    score: u.reputationScore ?? u.score ?? 100,
+    registeredDate: u.createdAt
+      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
+      : u.registeredDate || 'Recently',
+    avatar: u.avatarUrl || u.avatar || null,
+    idType: u.idType || 'National Citizen ID Card',
+    securityIcon: u.securityIcon || 'verified',
+    securityColor: u.securityColor || 'text-emerald-700',
+    activityTrail: u.activityTrail || [],
+    addresses: u.addresses || [],
+    sessions: u.sessions || [],
+    stats: u.stats || {
+      lifetimeVolume: '$0.00',
+      totalAuctionsJoined: 0,
+      wonLots: 0,
+      escrowCleared: '$0.00',
+      activeListings: 0,
+    },
+  }
+}
 
 export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
   const [toast, setToast] = useState(null)
   const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_admin_users')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          const found = parsed.find((u) => u.id === userId)
+          if (found) return normalizeAdminUserDetail(found)
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return normalizeAdminUserDetail({ id: userId })
+  })
 
-  const user = useMemo(() => {
-    return getAdminUserById(userId)
+  useEffect(() => {
+    let isMounted = true
+    const fetchUser = async () => {
+      try {
+        const res = await request(`/admin/users/${userId}`)
+        const data = res?.data || res
+        if (isMounted && data?.id) {
+          setUser(normalizeAdminUserDetail(data))
+        }
+      } catch (err) {
+        console.warn('Could not load user details from backend:', err?.message || err)
+      }
+    }
+    fetchUser()
+    return () => {
+      isMounted = false
+    }
   }, [userId])
 
   const showToast = (message, icon = 'check_circle') => {

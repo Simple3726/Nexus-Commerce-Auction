@@ -7,14 +7,42 @@ import DisputeTable from '../../components/admin/disputes/DisputeTable'
 import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDrawer'
 import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
 import DisputeGovernanceCard from '../../components/admin/disputes/DisputeGovernanceCard'
-import {
-  MOCK_DISPUTE_METRICS,
-  MOCK_ADMIN_DISPUTES,
-} from '../../data/mockAdminDisputes'
-
 export default function AdminDisputeManagementPage() {
-  const [disputes, setDisputes] = useState(MOCK_ADMIN_DISPUTES)
-  const [metrics] = useState(MOCK_DISPUTE_METRICS)
+  const [disputes, setDisputes] = useState([])
+
+  const metrics = useMemo(() => {
+    const count = disputes.length
+    const openCount = disputes.filter((d) => d.status !== 'resolved' && d.status !== 'closed').length
+    return {
+      quickChips: {
+        activeDisputes: `${openCount} Open Cases`,
+        escrowLocked: '$0.00 USD',
+        avgResolutionSla: 'Nominal (Target ≤ 12h)',
+      },
+      overview: {
+        totalDisputes: {
+          count: count.toString(),
+          badge: 'Live',
+          backlog: `${openCount} Open & Under Review`,
+        },
+        escrowHold: {
+          amount: '$0.00',
+          badge: 'Safe Bonded',
+          lockedCount: '0 Transactions Locked',
+        },
+        avgResolutionTime: {
+          time: '0.0 Hours',
+          badge: '100% on-time',
+          target: 'Target SLA ≤ 12h',
+        },
+        reputationFlags: {
+          count: '0 Flagged',
+          badge: 'Nominal',
+          primaryCause: 'None',
+        },
+      },
+    }
+  }, [disputes])
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')

@@ -77,6 +77,7 @@ describe('seller/products API security and payload resolution', () => {
   describe('createSellerProduct payload resolution', () => {
     it('sends correct sellerId and categoryId in request body', async () => {
       const mockSellerId = '44444444-5555-6666-7777-888888888888'
+      const mockCategoryId = '11112222-3333-4444-5555-666677778888'
       vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
         id: mockSellerId,
         name: 'Khánh Vân',
@@ -92,7 +93,7 @@ describe('seller/products API security and payload resolution', () => {
         name: 'Sony WH-1000XM5',
         display_price: 349.0,
         status: 'ACTIVE',
-        category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c', // fake id that should be sanitized
+        category_id: mockCategoryId,
       })
 
       expect(requestSpy).toHaveBeenCalled()
@@ -101,10 +102,32 @@ describe('seller/products API security and payload resolution', () => {
       const sentPayload = JSON.parse(postCall[1].body)
 
       expect(sentPayload.sellerId).toBe(mockSellerId)
-      expect(sentPayload.categoryId).toBe(DEFAULT_CATEGORY_UUID)
+      expect(sentPayload.categoryId).toBe(mockCategoryId)
       expect(sentPayload.name).toBe('Sony WH-1000XM5')
       expect(sentPayload.currency).toBe('VND')
       expect(created.id).toBe('99999999-9999-4999-8999-999999999999')
+    })
+
+    it('does not fallback to DEFAULT_CATEGORY_UUID for a non-seed seller (prevents STORE_CATEGORY_OWNER_MISMATCH)', async () => {
+      const mockSellerId = '44444444-5555-6666-7777-888888888888'
+      vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+        id: mockSellerId,
+        role: 'SELLER',
+      })
+
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: '99999999-9999-4999-8999-999999999999',
+      })
+
+      await createSellerProduct({
+        name: 'Product without store category',
+        category_id: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+      })
+
+      const postCall = requestSpy.mock.calls[0]
+      const sentPayload = JSON.parse(postCall[1].body)
+      expect(sentPayload.sellerId).toBe(mockSellerId)
+      expect(sentPayload.categoryId).toBeNull()
     })
 
     it('throws error when backend responds with HTTP 403 or 404', async () => {

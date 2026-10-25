@@ -2,6 +2,57 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { SellerProductsPage } from './SellerProductsPage'
 
+const { FIXTURE_PRODUCTS } = vi.hoisted(() => ({
+  FIXTURE_PRODUCTS: [
+    {
+      id: 'prod-001',
+      name: 'Rolex Submariner Date Ref. 126610LN',
+      sku: 'NX-SUB-126610',
+      category: 'Haute Horology',
+      condition: 'USED',
+      displayPrice: 350000000,
+      compareAtPrice: 380000000,
+      stock: 2,
+      lowStockThreshold: 5,
+      status: 'ACTIVE',
+      isAuctionEnabled: true,
+      currentBid: 355000000,
+      bidCount: 12,
+      thumbnail: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
+      salesCount: 4,
+      createdAt: '2026-09-15T08:30:00Z',
+      rating: 5.0,
+    },
+    {
+      id: 'prod-002',
+      name: 'Keychron Q1 Pro Custom Wireless Keyboard',
+      sku: 'NX-Q1PRO-WHT',
+      category: 'Keyboards',
+      condition: 'NEW',
+      displayPrice: 4900000,
+      compareAtPrice: 5200000,
+      stock: 0,
+      lowStockThreshold: 5,
+      status: 'ACTIVE',
+      isAuctionEnabled: false,
+      currentBid: null,
+      bidCount: 0,
+      thumbnail: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3',
+      salesCount: 19,
+      createdAt: '2026-09-18T10:15:00Z',
+      rating: 4.8,
+    },
+  ],
+}))
+
+vi.mock('../../api/seller/products', () => ({
+  getSellerProducts: vi.fn().mockImplementation(() => Promise.resolve([...FIXTURE_PRODUCTS])),
+  getStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+  updateStoredSellerProduct: vi.fn().mockResolvedValue({}),
+  deleteStoredSellerProduct: vi.fn().mockResolvedValue({}),
+  resetStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+}))
+
 describe('SellerProductsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()

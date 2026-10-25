@@ -4,9 +4,11 @@ import SellerFooter from '../../components/layout/SellerFooter'
 import Icon from '../../components/common/Icon'
 import {
   getStoredSellerCategories,
+  getSellerStoreCategories,
   deleteSellerCategory,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
 } from '../../api/seller/categories'
+import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
 
@@ -30,18 +32,48 @@ export function SellerCategoriesPage() {
     }, 3200)
   }
 
-  // Reactive listener for category changes
+  // Live backend sync on mount & real-time updates
   useEffect(() => {
-    const handleUpdated = (e) => {
-      if (e?.detail) {
-        setCategories(e.detail)
-      } else {
-        setCategories(getStoredSellerCategories())
+    let isCancelled = false
+
+    const loadLiveCategories = async () => {
+      try {
+        const activeSellerId = getActiveSellerId()
+        const data = await getSellerStoreCategories(activeSellerId)
+        if (!isCancelled && Array.isArray(data)) {
+          setCategories(data)
+        }
+      } catch (err) {
+        console.warn('Failed to load store categories:', err)
       }
     }
+
+    loadLiveCategories()
+
+    const handleUpdated = (e) => {
+      if (!isCancelled && Array.isArray(e?.detail)) {
+        setCategories(e.detail)
+      } else {
+        loadLiveCategories()
+      }
+    }
+
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
+    window.addEventListener('focus', loadLiveCategories)
+    window.addEventListener('storage', loadLiveCategories)
+
+    const pollInterval = setInterval(() => {
+      if (!isCancelled) {
+        loadLiveCategories()
+      }
+    }, 4000)
+
     return () => {
+      isCancelled = true
+      clearInterval(pollInterval)
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
+      window.removeEventListener('focus', loadLiveCategories)
+      window.removeEventListener('storage', loadLiveCategories)
     }
   }, [])
 
@@ -103,11 +135,25 @@ export function SellerCategoriesPage() {
 
   const handleConfirmDelete = async () => {
     if (!categoryToDelete) return
+    const idToDelete = categoryToDelete.id || categoryToDelete.storeCategoryId
+    const nameToDelete = categoryToDelete.name
+    const slugToDelete = categoryToDelete.slug
+
     try {
-      await deleteSellerCategory(categoryToDelete.id)
-      showToast(`Category "${categoryToDelete.name}" deleted successfully`)
+      // Optimistically remove from state immediately
+      setCategories((prev) =>
+        prev.filter(
+          (c) =>
+            (idToDelete ? String(c.id) !== String(idToDelete) && String(c.storeCategoryId) !== String(idToDelete) : true) &&
+            (slugToDelete ? c.slug !== slugToDelete : true) &&
+            (nameToDelete ? c.name !== nameToDelete : true)
+        )
+      )
       setIsDeleteModalOpen(false)
       setCategoryToDelete(null)
+
+      await deleteSellerCategory(idToDelete, categoryToDelete)
+      showToast(`Category "${nameToDelete}" deleted successfully`)
     } catch (err) {
       console.error('Failed to delete category:', err)
       showToast('Error deleting category')

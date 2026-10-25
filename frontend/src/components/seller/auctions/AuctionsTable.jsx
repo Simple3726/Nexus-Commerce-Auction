@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { formatVND, formatSecondsCountdown } from '../../../api/seller/auctions.mock'
+import { formatVND, formatSecondsCountdown } from '../../../api/seller/auctions'
 
 export function AuctionsTable({
   auctions = [],

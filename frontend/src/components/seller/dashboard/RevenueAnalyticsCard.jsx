@@ -1,19 +1,135 @@
 import { useState } from 'react'
-import { REVENUE_ANALYTICS_DATA, REVENUE_TIMEFRAMES } from '../../../api/seller/dashboard.mock'
+
+const TIME_RANGES = ['7 Days', '30 Days', '3 Months', '12 Months']
+
+const REAL_TIMEFRAMES = {
+  '7 Days': {
+    type: 'bar',
+    title: 'Revenue Overview',
+    subtitle: 'Direct vs. Auctions',
+    totalRevenue: '0 đ',
+    growthBadge: '0.0% vs. previous 7 days',
+    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    currentPeriodTotal: '0 đ',
+    previousPeriodTotal: '0 đ',
+    axisLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    yLabels: ['10M', '7.5M', '5M', '2.5M', '0'],
+    yMax: 10,
+    highlightIndex: 6,
+    defaultTooltip: {
+      dayLabel: 'No transactions recorded',
+      revenue: '0 đ',
+      direct: '0 đ',
+      auction: '0 đ',
+    },
+    items: [
+      { label: 'Mon', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tue', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Wed', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thu', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Fri', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Sat', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Sun', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Today' },
+    ],
+  },
+  '30 Days': {
+    type: 'line',
+    title: 'Revenue Overview',
+    subtitle: 'Direct vs. Auctions',
+    totalRevenue: '0 đ',
+    growthBadge: '0.0% vs. previous 30 days',
+    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    currentPeriodTotal: '0 đ',
+    previousPeriodTotal: '0 đ',
+    axisLabels: ['Day 1', 'Day 7', 'Day 14', 'Day 21', 'Day 28', 'Day 30'],
+    yLabels: ['25M', '20M', '15M', '10M', '0'],
+    defaultTooltip: {
+      dayLabel: 'No transactions recorded',
+      revenue: '0 đ',
+      direct: '0 đ',
+      auction: '0 đ',
+    },
+    highlightPoint: { x: 540, y: 200 },
+    linePath: 'M 50 200 L 680 200',
+    areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
+    previousPath: 'M 50 200 L 680 200',
+    points: [
+      { x: 50, y: 200, dayLabel: 'Day 01', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 175, y: 200, dayLabel: 'Day 07', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 300, y: 200, dayLabel: 'Day 14', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 425, y: 200, dayLabel: 'Day 21', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 540, y: 200, dayLabel: 'Day 28', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
+      { x: 680, y: 200, dayLabel: 'Day 30', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+    ],
+  },
+  '3 Months': {
+    type: 'line',
+    title: 'Revenue Overview',
+    subtitle: 'Direct vs. Auctions',
+    totalRevenue: '0 đ',
+    growthBadge: '0.0% vs. previous 3 months',
+    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    currentPeriodTotal: '0 đ',
+    previousPeriodTotal: '0 đ',
+    axisLabels: ['Month 1', 'Month 2', 'Month 3'],
+    yLabels: ['50M', '35M', '20M', '10M', '0'],
+    defaultTooltip: {
+      dayLabel: 'No transactions recorded',
+      revenue: '0 đ',
+      direct: '0 đ',
+      auction: '0 đ',
+    },
+    highlightPoint: { x: 540, y: 200 },
+    linePath: 'M 50 200 L 680 200',
+    areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
+    previousPath: 'M 50 200 L 680 200',
+    points: [
+      { x: 50, y: 200, dayLabel: 'Month 1', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 365, y: 200, dayLabel: 'Month 2', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 680, y: 200, dayLabel: 'Month 3', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
+    ],
+  },
+  '12 Months': {
+    type: 'bar',
+    title: 'Revenue Overview',
+    subtitle: 'Direct vs. Auctions',
+    totalRevenue: '0 đ',
+    growthBadge: '0.0% vs. previous year',
+    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    currentPeriodTotal: '0 đ',
+    previousPeriodTotal: '0 đ',
+    axisLabels: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'],
+    yLabels: ['100M', '75M', '50M', '25M', '0'],
+    yMax: 100,
+    highlightIndex: 11,
+    defaultTooltip: {
+      dayLabel: 'No transactions recorded',
+      revenue: '0 đ',
+      direct: '0 đ',
+      auction: '0 đ',
+    },
+    items: [
+      { label: 'Jan', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Feb', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Mar', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Apr', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'May', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Jun', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Jul', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Aug', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Sep', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Oct', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Nov', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Dec', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Current Month' },
+    ],
+  },
+}
 
 function RevenueAnalyticsCard() {
-  const {
-    title,
-    subtitle,
-    timeRanges = ['7 Days', '30 Days', '3 Months', '12 Months'],
-    defaultTimeRange = '30 Days',
-    syncedText = 'Data synced live 3 minutes ago',
-  } = REVENUE_ANALYTICS_DATA
-
-  const [selectedRange, setSelectedRange] = useState(defaultTimeRange)
+  const [selectedRange, setSelectedRange] = useState('30 Days')
   const [hoveredIndex, setHoveredIndex] = useState(null)
 
-  const currentData = REVENUE_TIMEFRAMES[selectedRange] || REVENUE_TIMEFRAMES['30 Days']
+  const currentData = REAL_TIMEFRAMES[selectedRange] || REAL_TIMEFRAMES['30 Days']
   const isBarChart = currentData.type === 'bar'
 
   // Tooltip details: use hovered item or fallback to highlight default
@@ -76,14 +192,14 @@ function RevenueAnalyticsCard() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#FAF9F5]">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-[#1A1A1A]">{currentData.title || title}</h2>
-            <span className="text-xs text-[#737373] font-normal">{currentData.subtitle || subtitle}</span>
+            <h2 className="text-base font-bold text-[#1A1A1A]">{currentData.title}</h2>
+            <span className="text-xs text-[#737373] font-normal">{currentData.subtitle}</span>
           </div>
           <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
             <span className="text-2xl sm:text-[28px] font-bold text-[#1A1A1A] tracking-tight">
               {currentData.totalRevenue}
             </span>
-            <span className="inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+            <span className="inline-flex items-center text-xs font-semibold text-neutral-700 bg-neutral-100 px-2.5 py-0.5 rounded-full border border-neutral-200">
               {currentData.growthBadge}
             </span>
             <span className="text-xs text-[#737373] hidden md:inline">
@@ -94,7 +210,7 @@ function RevenueAnalyticsCard() {
 
         {/* Time range selector tabs */}
         <div className="flex items-center p-1 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-xs self-start sm:self-center">
-          {timeRanges.map((range) => {
+          {TIME_RANGES.map((range) => {
             const isSelected = selectedRange === range
             return (
               <button
@@ -168,37 +284,36 @@ function RevenueAnalyticsCard() {
           </defs>
 
           {/* Horizontal Grid lines */}
-          <g className="stroke-[#F0EFEA] stroke-1">
-            <line x1="40" x2="690" y1="20" y2="20" stroke="#F0EFEA" />
-            <line x1="40" x2="690" y1="65" y2="65" stroke="#F0EFEA" />
-            <line x1="40" x2="690" y1="110" y2="110" stroke="#F0EFEA" />
-            <line x1="40" x2="690" y1="155" y2="155" stroke="#F0EFEA" />
-            <line x1="40" x2="690" y1="200" y2="200" stroke="#E5E2DA" />
+          <g className="grid-lines" stroke="#E5E2DA" strokeDasharray="3 3" strokeWidth="1">
+            <line x1="50" x2="680" y1="20" y2="20" />
+            <line x1="50" x2="680" y1="65" y2="65" />
+            <line x1="50" x2="680" y1="110" y2="110" />
+            <line x1="50" x2="680" y1="155" y2="155" />
+            <line strokeDasharray="none" strokeWidth="1.5" x1="50" x2="680" y1="200" y2="200" />
           </g>
 
-          {/* Y-Axis Labels */}
-          {currentData.yLabels.map((lbl, idx) => {
-            const yPos = 24 + idx * 45
-            return (
-              <text key={idx} className="text-[10px] fill-[#737373]" textAnchor="end" x="32" y={yPos}>
+          {/* Y-Axis Value Labels */}
+          <g className="y-axis-labels" fill="#888888" fontSize="10" textAnchor="end">
+            {currentData.yLabels.map((lbl, idx) => (
+              <text key={lbl} x="42" y={24 + idx * 44}>
                 {lbl}
               </text>
-            )
-          })}
+            ))}
+          </g>
 
-          {/* BAR CHART RENDERING (7 Days or 12 Months) */}
+          {/* BAR CHART RENDERING */}
           {isBarChart && (
             <g className="chart-bars">
               {currentData.items.map((item, idx) => {
                 const totalSlots = currentData.items.length
                 const slotWidth = (680 - 50) / totalSlots
+                const barWidth = selectedRange === '7 Days' ? 14 : 7
                 const slotCenter = 50 + idx * slotWidth + slotWidth / 2
                 const isHovered = hoveredIndex === idx
-                const isDefaultHighlight = hoveredIndex === null && idx === currentData.highlightIndex
+                const isDefaultHighlight = hoveredIndex === null && item.isHighlight
 
-                const barWidth = selectedRange === '7 Days' ? 18 : 10
-                const prevHeight = Math.max((item.previous / currentData.yMax) * 180, 4)
-                const currHeight = Math.max((item.current / currentData.yMax) * 180, 4)
+                const prevHeight = Math.max((item.previous / currentData.yMax) * 180, 2)
+                const currHeight = Math.max((item.current / currentData.yMax) * 180, 2)
 
                 const prevX = slotCenter - barWidth - 1
                 const currX = slotCenter + 1
@@ -211,7 +326,6 @@ function RevenueAnalyticsCard() {
                     className="cursor-pointer transition-all duration-150"
                     onMouseEnter={() => setHoveredIndex(idx)}
                   >
-                    {/* Transparent touch/mouse zone covering whole column slot */}
                     <rect
                       x={50 + idx * slotWidth}
                       y={20}
@@ -220,60 +334,34 @@ function RevenueAnalyticsCard() {
                       fill="transparent"
                     />
 
-                    {/* Previous period bar (gray) */}
                     <rect
                       x={prevX}
                       y={prevY}
                       width={barWidth}
                       height={prevHeight}
-                      rx={selectedRange === '7 Days' ? 3 : 2}
+                      rx={2}
                       fill="#E5E7EB"
                       opacity={isHovered ? 0.9 : 0.7}
                     />
 
-                    {/* Current period bar (orange) */}
                     <rect
                       x={currX}
                       y={currY}
                       width={barWidth}
                       height={currHeight}
-                      rx={selectedRange === '7 Days' ? 3 : 2}
+                      rx={2}
                       fill={isHovered || isDefaultHighlight ? 'url(#nexusBarGradient)' : '#E46E2E'}
                       opacity={isHovered || isDefaultHighlight ? 1 : 0.88}
                     />
-
-                    {/* Dotted pin line on highlighted or hovered bar */}
-                    {(isHovered || isDefaultHighlight) && (
-                      <g>
-                        <line
-                          x1={currX + barWidth / 2}
-                          x2={currX + barWidth / 2}
-                          y1={currY}
-                          y2={200}
-                          stroke="#E46E2E"
-                          strokeDasharray="3 3"
-                          strokeWidth="1.5"
-                        />
-                        <circle
-                          cx={currX + barWidth / 2}
-                          cy={currY}
-                          r={4.5}
-                          fill="#E46E2E"
-                          stroke="#FFFFFF"
-                          strokeWidth="2"
-                        />
-                      </g>
-                    )}
                   </g>
                 )
               })}
             </g>
           )}
 
-          {/* LINE CHART RENDERING (30 Days or 3 Months) */}
+          {/* LINE CHART RENDERING */}
           {!isBarChart && (
             <g className="chart-lines">
-              {/* Benchmark Line: Previous Period (Dashed Gray) */}
               <path
                 d={currentData.previousPath}
                 fill="none"
@@ -281,14 +369,10 @@ function RevenueAnalyticsCard() {
                 strokeDasharray="5 5"
                 strokeWidth="2"
               />
-
-              {/* Area Fill for Current Period */}
               <path
                 d={currentData.areaPath}
                 fill="url(#nexusRevenueGradient)"
               />
-
-              {/* Primary Solid Curved Line: Current Period */}
               <path
                 d={currentData.linePath}
                 fill="none"
@@ -296,38 +380,6 @@ function RevenueAnalyticsCard() {
                 strokeLinecap="round"
                 strokeWidth="2.75"
               />
-
-              {/* Dotted Indicator Pin on Active Point */}
-              <line
-                x1={tooltipCoords.x}
-                x2={tooltipCoords.x}
-                y1={tooltipCoords.y}
-                y2={200}
-                stroke="#E46E2E"
-                strokeDasharray="3 3"
-                strokeWidth="1.5"
-              />
-              <circle
-                cx={tooltipCoords.x}
-                cy={tooltipCoords.y}
-                r={5}
-                fill="#E46E2E"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-              />
-
-              {/* Interactive Points along line for hover */}
-              {currentData.points.map((pt, idx) => (
-                <circle
-                  key={idx}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={16}
-                  fill="transparent"
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredIndex(idx)}
-                />
-              ))}
             </g>
           )}
         </svg>
@@ -344,27 +396,19 @@ function RevenueAnalyticsCard() {
       <div className="flex flex-wrap items-center justify-between gap-4 pt-3.5 border-t border-[#FAF9F5] text-xs">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            {isBarChart ? (
-              <span className="w-3 h-3 rounded-[2px] bg-[#E46E2E]"></span>
-            ) : (
-              <span className="w-3 h-3 rounded-full bg-[#E46E2E]"></span>
-            )}
+            <span className="w-3 h-3 rounded-[2px] bg-[#E46E2E]"></span>
             <span className="font-medium text-[#1A1A1A]">Current Period</span>
-            <span className="text-[#737373] font-mono font-normal">({currentData.currentPeriodTotal})</span>
+            <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
           </div>
 
           <div className="flex items-center gap-2">
-            {isBarChart ? (
-              <span className="w-3 h-3 rounded-[2px] bg-[#E5E7EB]"></span>
-            ) : (
-              <span className="w-3 h-0.5 border-b-2 border-dashed border-gray-400"></span>
-            )}
+            <span className="w-3 h-3 rounded-[2px] bg-[#E5E7EB]"></span>
             <span className="font-medium text-[#5A5A5A]">Previous Period</span>
-            <span className="text-[#737373] font-mono font-normal">({currentData.previousPeriodTotal})</span>
+            <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
           </div>
         </div>
 
-        <span className="text-[11px] text-[#737373]">{syncedText}</span>
+        <span className="text-[11px] text-[#737373]">Live revenue sync active</span>
       </div>
     </div>
   )

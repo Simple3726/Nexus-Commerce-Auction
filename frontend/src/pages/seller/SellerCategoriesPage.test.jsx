@@ -8,11 +8,76 @@ vi.mock('../../utils/navigation', () => ({
   navigate: vi.fn(),
 }))
 
+const FIXTURE_CATEGORIES = [
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    name: 'Studio Reference Headphones',
+    slug: 'studio-reference-headphones',
+    globalCategoryId: '22222222-2222-4222-8222-222222222222',
+    globalCategoryName: 'Electronics > Audio > Headphones',
+    status: 'APPROVED',
+    productCount: 14,
+    description: 'High-fidelity planar and dynamic driver headphones for audiophiles and producers.',
+    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear', 'Studio Monitor'],
+    createdAt: '2026-09-15T08:30:00Z',
+  },
+  {
+    id: '44444444-4444-4444-8444-111111111111',
+    name: 'Custom Mechanical Keyboards',
+    slug: 'custom-mechanical-keyboards',
+    globalCategoryId: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
+    globalCategoryName: 'Electronics > Computers > Peripherals',
+    status: 'APPROVED',
+    productCount: 8,
+    description: 'Enthusiast aluminum keyboards, hot-swap PCB kits, and premium tactile switches.',
+    suggestedTypes: ['Mechanical', 'Wireless', 'RGB Backlit', 'Ergonomic'],
+    createdAt: '2026-09-18T10:15:00Z',
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    name: 'High-Tech Engineering Careers',
+    slug: 'high-tech-engineering-careers',
+    globalCategoryId: 'cat_jobs',
+    globalCategoryName: 'Jobs & Careers > Recruitment & Employment',
+    status: 'PENDING',
+    productCount: 2,
+    description: 'Senior software engineering, system architecture, and AI research opportunities.',
+    suggestedTypes: ['Information Technology', 'Operations & Architecture'],
+    createdAt: '2026-10-12T16:00:00Z',
+  },
+]
+
 describe('SellerCategoriesPage Component', () => {
+  let currentCategories = [...FIXTURE_CATEGORIES]
+
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    categoriesApi.resetSellerCategories()
+    currentCategories = [...FIXTURE_CATEGORIES]
+
+    vi.spyOn(categoriesApi, 'getSellerStoreCategories').mockImplementation(async () => [...currentCategories])
+    vi.spyOn(categoriesApi, 'getStoredSellerCategories').mockImplementation(() => [...currentCategories])
+    vi.spyOn(categoriesApi, 'saveSellerCategory').mockImplementation(async (input) => {
+      const created = {
+        id: '99999999-9999-4999-8999-999999999999',
+        name: input.name,
+        slug: input.name.toLowerCase().replace(/\s+/g, '-'),
+        globalCategoryId: input.globalCategoryId || '22222222-2222-4222-8222-222222222222',
+        globalCategoryName: 'Electronics',
+        status: 'APPROVED',
+        productCount: 0,
+        suggestedTypes: [],
+        createdAt: new Date().toISOString(),
+      }
+      currentCategories = [created, ...currentCategories]
+      window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: currentCategories }))
+      return created
+    })
+    vi.spyOn(categoriesApi, 'deleteSellerCategory').mockImplementation(async (id) => {
+      currentCategories = currentCategories.filter((c) => c.id !== id)
+      window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: currentCategories }))
+      return true
+    })
   })
 
   it('renders page header, metrics summary cards, and category table', () => {

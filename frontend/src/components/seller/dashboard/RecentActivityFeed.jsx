@@ -1,22 +1,4 @@
-﻿import Icon from '../../common/Icon'
-import { RECENT_ACTIVITIES_DATA } from '../../../api/seller/dashboard.mock'
-
-function getActivityIcon(iconType) {
-  switch (iconType) {
-    case 'lightning':
-      return { name: 'bolt', fill: false }
-    case 'check':
-      return { name: 'check_circle', fill: false }
-    case 'plus':
-      return { name: 'add_circle', fill: false }
-    case 'star':
-      return { name: 'star', fill: true }
-    case 'dollar':
-      return { name: 'payments', fill: false }
-    default:
-      return { name: iconType, fill: false }
-  }
-}
+import Icon from '../../common/Icon'
 
 function RecentActivityFeed() {
   return (
@@ -32,39 +14,18 @@ function RecentActivityFeed() {
         <span className="text-[11px] text-[#737373]">Real-time Stream</span>
       </div>
 
-      {/* Feed timeline list */}
-      <div className="mt-3 space-y-3 text-xs">
-        {RECENT_ACTIVITIES_DATA.map((item) => {
-          const { name, fill } = getActivityIcon(item.iconType)
-          return (
-            <div key={item.id} className="flex items-start gap-2.5">
-              <span className={`mt-0.5 p-1 rounded flex items-center justify-center ${item.iconBg}`}>
-                <Icon name={name} className="size-3.5" fill={fill} />
-              </span>
-              <div className="flex-1">
-                <p className="text-[#434343] leading-snug">
-                  {item.leadingText}{' '}
-                  {item.highlightText && (
-                    <span className="font-semibold text-[#222222]">{item.highlightText} </span>
-                  )}
-                  {item.trailingText && <span>{item.trailingText} </span>}
-                  {item.quoteText && (
-                    <em className="text-[#737373]">{item.quoteText} </em>
-                  )}
-                  {item.amountText && (
-                    <span className="font-bold text-[#222222]">{item.amountText}</span>
-                  )}
-                </p>
-                <span className="text-[10px] text-[#737373]">{item.time}</span>
-              </div>
-            </div>
-          )
-        })}
+      {/* Feed timeline list / empty state */}
+      <div className="py-8 px-4 text-center">
+        <div className="w-8 h-8 rounded-full bg-neutral-100 text-[#737373] flex items-center justify-center mx-auto mb-1.5 border border-neutral-200">
+          <Icon name="history" className="size-4" />
+        </div>
+        <p className="text-xs font-semibold text-[#222222]">No recent activity yet</p>
+        <p className="text-[11px] text-[#737373] mt-0.5">
+          New bids, customer orders, and verified reviews will stream here in real time.
+        </p>
       </div>
     </div>
   )
 }
 
 export default RecentActivityFeed
-
-
