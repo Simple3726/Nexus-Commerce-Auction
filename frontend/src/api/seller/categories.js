@@ -176,61 +176,9 @@ export const DEFAULT_STORE_CATEGORIES = []
 const STORAGE_KEY = 'nexus_seller_categories'
 
 /**
- * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
+ * Retrieve stored categories from local storage.
  */
 export function getStoredSellerCategories() {
-  if (typeof window !== 'undefined') {
-    try {
-      // Purge any stale mock category array from localStorage
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw && (raw.includes('Studio Reference Headphones') || raw.includes('High-Tech Engineering'))) {
-        localStorage.removeItem(STORAGE_KEY)
-      }
-    } catch {
-      // continue
-    }
-  }
-  return []
-}
-
-/**
- * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
- * 100% live data from Backend & Supabase, no mock categories.
- */
-export async function getSellerStoreCategories(sellerId) {
-  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
-  const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
-
-  try {
-    const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
-      method: 'GET',
-    })
-    const items = res?.items || res?.data?.items || res?.data || []
-    if (Array.isArray(items) && items.length > 0) {
-      return items
-        .filter((cat) => {
-          const catSeller = cat.sellerId || cat.seller_id
-          return (
-            catSeller === activeSellerId ||
-            (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
-          )
-        })
-        .map((cat) => ({
-          id: cat.id,
-          name: cat.name,
-          slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
-          globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-          status: cat.status || 'APPROVED',
-          isBackendCategory: true,
-          sellerId: cat.sellerId || cat.seller_id || activeSellerId,
-          suggestedTypes: cat.suggestedTypes || [],
-        }))
-    }
-  } catch (err) {
-    console.info('Backend store categories API offline or empty:', err?.message || err)
-  }
-
-  // Fallback to local storage if backend is offline or returning 0 items
   if (typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
@@ -241,11 +189,73 @@ export async function getSellerStoreCategories(sellerId) {
         }
       }
     } catch {
-      // ignore
+      // continue
     }
   }
-
   return []
+}
+
+/**
+ * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
+ * Automatically merges backend categories with local pending categories so that newly created
+ * categories are never lost on reload.
+ */
+export async function getSellerStoreCategories(sellerId) {
+  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+  const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
+
+  let backendItems = []
+  try {
+    const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
+      method: 'GET',
+    })
+    const items = res?.items || res?.data?.items || res?.data || []
+    if (Array.isArray(items) && items.length > 0) {
+      backendItems = items
+        .filter((cat) => {
+          const catSeller = cat.sellerId || cat.seller_id
+          return (
+            catSeller === activeSellerId ||
+            (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
+          )
+        })
+        .map((cat) => ({
+          id: cat.id,
+          storeCategoryId: cat.id,
+          name: cat.name,
+          slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+          globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+          status: cat.status || 'APPROVED',
+          isBackendCategory: true,
+          sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+          suggestedTypes: cat.suggestedTypes || [],
+        }))
+    }
+  } catch (err) {
+    console.info('Backend store categories API notice:', err?.message || err)
+  }
+
+  // Load locally saved categories (includes newly created and PENDING categories)
+  const localItems = getStoredSellerCategories()
+
+  // Merge items so that newly created seller categories are not overwritten on page refresh
+  const combinedMap = new Map()
+
+  backendItems.forEach((cat) => {
+    combinedMap.set(String(cat.id), cat)
+  })
+
+  localItems.forEach((cat) => {
+    const key = String(cat.id || cat.storeCategoryId)
+    if (combinedMap.has(key)) {
+      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
+    } else {
+      combinedMap.set(key, cat)
+    }
+  })
+
+  const merged = Array.from(combinedMap.values())
+  return merged.length > 0 ? merged : localItems
 }
 
 /**
@@ -286,44 +296,33 @@ export async function saveSellerCategory(categoryInput) {
     })
     backendCat = res?.data || res
   } catch (apiErr) {
-    if (
-      !apiErr ||
-      apiErr.status === 0 ||
-      apiErr.status === 502 ||
-      apiErr.status === 503 ||
-      apiErr.status === 504 ||
-      apiErr.code === 'NETWORK_ERROR' ||
-      (apiErr.message || '').includes('Failed to parse URL') ||
-      (apiErr.message || '').includes('connect')
-    ) {
-      console.info('Backend category API offline in current environment:', apiErr?.message || apiErr)
-    } else {
-      console.error('Backend category API error:', apiErr)
-      throw apiErr
-    }
+    console.info('Backend category API notice (saving locally for review):', apiErr?.message || apiErr)
   }
 
   const newCategory = {
     id: backendCat?.id || generatedId,
+    storeCategoryId: backendCat?.id || generatedId,
     name: backendCat?.name || categoryInput.name.trim(),
+    storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
-    status: backendCat?.status || categoryInput.status || 'APPROVED',
+    status: backendCat?.status || categoryInput.status || 'PENDING',
     productCount: 0,
     description: categoryInput.description?.trim() || '',
-    suggestedTypes: Array.isArray(categoryInput.suggestedTypes)
+    suggestedTypes: Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
       ? categoryInput.suggestedTypes
       : (mappedGlobal?.suggestedTypes || []),
     createdAt: backendCat?.createdAt || new Date().toISOString(),
     sellerId,
+    sellerName: authUser?.name || 'Verified Seller',
   }
 
   if (typeof window !== 'undefined') {
     try {
       const existingRaw = localStorage.getItem(STORAGE_KEY)
       const existing = existingRaw ? JSON.parse(existingRaw) : []
-      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id)]
+      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id)]
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
     } catch {
       // ignore

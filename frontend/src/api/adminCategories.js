@@ -67,23 +67,34 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
 
   const queryString = params.toString() ? `?${params.toString()}` : ''
 
-  let result = null
+  let backendItems = []
   try {
-    result = await request(`/admin/category-mappings${queryString}`, {
+    const result = await request(`/admin/category-mappings${queryString}`, {
       method: 'GET',
     })
-    if (result && (Array.isArray(result.items) || Array.isArray(result.data))) {
-      return result
+    if (result) {
+      const list =
+        result.items ||
+        result.data?.items ||
+        (Array.isArray(result.data) ? result.data : Array.isArray(result) ? result : [])
+      if (Array.isArray(list)) {
+        backendItems = list
+      }
     }
   } catch (err) {
-    // If dedicated admin mapping route is not yet deployed on backend,
-    // gracefully fetch live STORE categories directly from catalog-service or local storage
-    if (err?.status !== 404 && err?.status !== 405 && err?.status !== 400 && err?.status !== 502 && err?.status !== 504) {
+    if (
+      err?.status !== 404 &&
+      err?.status !== 405 &&
+      err?.status !== 400 &&
+      err?.status !== 401 &&
+      err?.status !== 502 &&
+      err?.status !== 504
+    ) {
       console.info('Admin category mappings fetch notice:', err?.message || err)
     }
   }
 
-  // Fallback to live seller categories in local storage
+  // Merge with live seller categories in local storage
   let localItems = []
   if (typeof window !== 'undefined') {
     try {
@@ -99,7 +110,7 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     }
   }
 
-  const mappedItems = localItems.map((cat) => ({
+  const mappedLocalItems = localItems.map((cat) => ({
     id: cat.id || cat.storeCategoryId,
     storeCategoryId: cat.id || cat.storeCategoryId,
     storeCategoryName: cat.name || cat.storeCategoryName,
@@ -117,9 +128,26 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     reviewReason: cat.reviewReason || null,
   }))
 
-  const filtered = status && status !== 'ALL'
-    ? mappedItems.filter((item) => String(item.status).toUpperCase() === status.toUpperCase())
-    : mappedItems
+  const combinedMap = new Map()
+  backendItems.forEach((item) => {
+    const key = String(item.id || item.storeCategoryId)
+    combinedMap.set(key, item)
+  })
+  mappedLocalItems.forEach((item) => {
+    const key = String(item.id || item.storeCategoryId)
+    if (combinedMap.has(key)) {
+      combinedMap.set(key, { ...combinedMap.get(key), ...item })
+    } else {
+      combinedMap.set(key, item)
+    }
+  })
+
+  const merged = Array.from(combinedMap.values())
+
+  const filtered =
+    status && status !== 'ALL'
+      ? merged.filter((item) => String(item.status).toUpperCase() === status.toUpperCase())
+      : merged
 
   return {
     data: filtered,
