@@ -25,6 +25,8 @@ import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaRepository;
@@ -36,6 +38,7 @@ import com.nexus.catalog.domain.event.CategoryDeletedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.common.exception.BusinessException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -58,6 +61,9 @@ class CategoryManagementServiceImplTest {
 
     @Mock
     private StoreCategoryGlobalMappingJpaRepository mappingRepository;
+
+    @Mock
+    private CategoryMappingRequestJpaRepository categoryMappingRequestRepository;
 
     @Mock
     private SellerVerificationService sellerVerificationService;
@@ -114,6 +120,23 @@ class CategoryManagementServiceImplTest {
         });
         lenient().when(mappingRepository.save(any(StoreCategoryGlobalMappingJpaEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(categoryMappingRequestRepository.save(any(CategoryMappingRequestJpaEntity.class)))
+                .thenAnswer(invocation -> {
+                    CategoryMappingRequestJpaEntity req = invocation.getArgument(0);
+                    if (req.getId() == null) {
+                        req.setId(UUID.randomUUID());
+                    }
+                    return req;
+                });
+        lenient().when(categoryMappingRequestRepository.findByIdForUpdate(any(UUID.class)))
+                .thenAnswer(invocation -> Optional.of(CategoryMappingRequestJpaEntity.builder()
+                        .id(invocation.getArgument(0))
+                        .storeCategoryId(UUID.randomUUID())
+                        .globalCategoryId(UUID.randomUUID())
+                        .status(StoreCategoryGlobalMappingStatus.PENDING)
+                        .requestedBy(UUID.randomUUID())
+                        .requestedAt(Instant.now())
+                        .build()));
         lenient().when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), any(UUID.class)))
                 .thenReturn(0L);
     }
@@ -664,10 +687,129 @@ class CategoryManagementServiceImplTest {
     ) {
         return StoreCategoryGlobalMappingJpaEntity.builder()
                 .storeCategoryId(storeCategoryId)
+                .currentRequestId(UUID.randomUUID())
                 .globalCategoryId(globalCategoryId)
                 .status(status)
                 .requestedBy(UUID.randomUUID())
                 .build();
+    }
+
+    // =========================================================================
+    // Mapping Request Core Tests (Feature 1)
+    // =========================================================================
+
+    @Test
+    void createStoreCategory_persistsIndependentMappingRequestAndLinksCurrentRequestId() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalTarget = globalRoot("Target Global");
+
+        ManagedCategoryResponse response = service.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Electronics", null, globalTarget.getId(), null));
+
+        assertThat(response.mapping()).isNotNull();
+        assertThat(response.mapping().currentRequestId()).isNotNull();
+        assertThat(response.mapping().currentRequestId()).isNotEqualTo(response.id());
+
+        ArgumentCaptor<CategoryMappingRequestJpaEntity> requestCaptor =
+                ArgumentCaptor.forClass(CategoryMappingRequestJpaEntity.class);
+        verify(categoryMappingRequestRepository).save(requestCaptor.capture());
+
+        CategoryMappingRequestJpaEntity savedRequest = requestCaptor.getValue();
+        assertThat(savedRequest.getStoreCategoryId()).isEqualTo(response.id());
+        assertThat(savedRequest.getGlobalCategoryId()).isEqualTo(globalTarget.getId());
+        assertThat(savedRequest.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(savedRequest.getRequestedBy()).isEqualTo(seller.userId());
+        assertThat(response.mapping().currentRequestId()).isEqualTo(savedRequest.getId());
+    }
+
+    @Test
+    void resubmitStoreCategoryMapping_createsNewPendingRequestWithoutMutatingOldRequest() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity originalGlobal = globalRoot("Original Global");
+        CategoryJpaEntity replacementGlobal = globalRoot("Replacement Global");
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "My Store");
+
+        UUID oldRequestId = UUID.randomUUID();
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCategory.getId())
+                .currentRequestId(oldRequestId)
+                .globalCategoryId(originalGlobal.getId())
+                .status(StoreCategoryGlobalMappingStatus.REJECTED)
+                .requestedBy(seller.userId())
+                .reviewReason("Rejected initially")
+                .build();
+
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        StoreCategoryMappingResponse response = service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), replacementGlobal.getId(), "Updated proof"));
+
+        assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(response.currentRequestId()).isNotNull();
+        assertThat(response.currentRequestId()).isNotEqualTo(oldRequestId);
+
+        ArgumentCaptor<CategoryMappingRequestJpaEntity> captor =
+                ArgumentCaptor.forClass(CategoryMappingRequestJpaEntity.class);
+        verify(categoryMappingRequestRepository).save(captor.capture());
+
+        CategoryMappingRequestJpaEntity newReq = captor.getValue();
+        assertThat(newReq.getStoreCategoryId()).isEqualTo(storeCategory.getId());
+        assertThat(newReq.getGlobalCategoryId()).isEqualTo(replacementGlobal.getId());
+        assertThat(newReq.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(newReq.getRequestReason()).isEqualTo("Updated proof");
+        assertThat(mapping.getCurrentRequestId()).isEqualTo(newReq.getId());
+    }
+
+    @Test
+    void reviewStoreCategoryMapping_updatesBothMappingAndRequestAtomically() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID sellerId = UUID.randomUUID();
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+        CategoryJpaEntity storeCategory = storeRoot(sellerId, "Store");
+
+        UUID requestId = UUID.randomUUID();
+        CategoryMappingRequestJpaEntity request = CategoryMappingRequestJpaEntity.builder()
+                .id(requestId)
+                .storeCategoryId(storeCategory.getId())
+                .globalCategoryId(globalTarget.getId())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .requestedAt(Instant.now())
+                .build();
+
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCategory.getId())
+                .currentRequestId(requestId)
+                .globalCategoryId(globalTarget.getId())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .build();
+
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+        when(categoryMappingRequestRepository.findByIdForUpdate(requestId)).thenReturn(Optional.of(request));
+
+        StoreCategoryMappingResponse response = service.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeCategory.getId(), MappingReviewDecision.APPROVE, "Good"));
+
+        assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED);
+        assertThat(mapping.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED);
+        assertThat(request.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED);
+        assertThat(request.getReviewedBy()).isEqualTo(admin.userId());
+        assertThat(request.getReviewReason()).isEqualTo("Good");
+        verify(categoryMappingRequestRepository).save(request);
+        verify(mappingRepository).save(mapping);
+    }
+
+    @Test
+    void deleteCategory_rejectsWhenCategoryHasMappingRequests() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryJpaEntity category = globalRoot("Global with mapping request");
+        when(categoryMappingRequestRepository.existsByGlobalCategoryId(category.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteCategory(admin, category.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
     }
 
     // =========================================================================
