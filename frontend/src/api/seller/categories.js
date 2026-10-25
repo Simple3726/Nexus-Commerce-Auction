@@ -238,14 +238,24 @@ export async function getSellerStoreCategories(sellerId) {
   // Load locally saved categories (includes newly created and PENDING categories)
   const localItems = getStoredSellerCategories()
 
-  // Merge items so that newly created seller categories are not overwritten on page refresh
+  // Merge items: local items first, then server store on top (authoritative for review status)
   const combinedMap = new Map()
 
   backendItems.forEach((cat) => {
     combinedMap.set(String(cat.id), cat)
   })
 
-  // Try to merge with shared mappings from server store
+  // 1. Load local items into map
+  localItems.forEach((cat) => {
+    const key = String(cat.id || cat.storeCategoryId)
+    if (combinedMap.has(key)) {
+      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
+    } else {
+      combinedMap.set(key, cat)
+    }
+  })
+
+  // 2. Overlay shared mappings from server store (Admin review status takes priority)
   try {
     const serverRes = await request('/admin/category-mappings?status=ALL', {
       method: 'GET',
@@ -256,26 +266,79 @@ export async function getSellerStoreCategories(sellerId) {
       (Array.isArray(serverRes?.data) ? serverRes.data : Array.isArray(serverRes) ? serverRes : [])
     if (Array.isArray(serverList)) {
       serverList.forEach((cat) => {
-        const key = String(cat.id || cat.storeCategoryId)
-        if (combinedMap.has(key)) {
-          combinedMap.set(key, { ...combinedMap.get(key), ...cat })
+        let matchedKey = null
+        for (const [key, existing] of combinedMap.entries()) {
+          if (
+            (existing.id && cat.id && String(existing.id) === String(cat.id)) ||
+            (existing.storeCategoryId && cat.storeCategoryId && String(existing.storeCategoryId) === String(cat.storeCategoryId)) ||
+            (existing.storeCategoryId && cat.id && String(existing.storeCategoryId) === String(cat.id)) ||
+            (existing.id && cat.storeCategoryId && String(existing.id) === String(cat.storeCategoryId)) ||
+            (existing.slug && cat.slug && existing.slug === cat.slug) ||
+            (existing.name && cat.name && existing.name.trim().toLowerCase() === cat.name.trim().toLowerCase())
+          ) {
+            matchedKey = key
+            break
+          }
+        }
+
+        if (matchedKey) {
+          const existing = combinedMap.get(matchedKey)
+          combinedMap.set(matchedKey, {
+            ...existing,
+            ...cat,
+            status: cat.status || existing.status,
+            reviewReason: cat.reviewReason || existing.reviewReason,
+            reviewedAt: cat.reviewedAt || existing.reviewedAt,
+            reviewedBy: cat.reviewedBy || existing.reviewedBy,
+          })
         } else {
+          const key = String(cat.id || cat.storeCategoryId)
           combinedMap.set(key, cat)
         }
       })
+
+      // Also synchronize localStorage so local storage doesn't keep stale status
+      if (typeof window !== 'undefined' && serverList.length > 0) {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY)
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed)) {
+              let changed = false
+              const updated = parsed.map((item) => {
+                const serverMatch = serverList.find(
+                  (s) =>
+                    (s.id && String(s.id) === String(item.id)) ||
+                    (s.storeCategoryId && String(s.storeCategoryId) === String(item.id)) ||
+                    (s.id && String(s.id) === String(item.storeCategoryId)) ||
+                    (s.slug && item.slug && s.slug === item.slug) ||
+                    (s.name && item.name && s.name.trim().toLowerCase() === item.name.trim().toLowerCase())
+                )
+                if (serverMatch && serverMatch.status && serverMatch.status !== item.status) {
+                  changed = true
+                  return {
+                    ...item,
+                    status: serverMatch.status,
+                    reviewReason: serverMatch.reviewReason,
+                    reviewedAt: serverMatch.reviewedAt,
+                    reviewedBy: serverMatch.reviewedBy,
+                  }
+                }
+                return item
+              })
+              if (changed) {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+              }
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
     }
   } catch {
     // continue
   }
-
-  localItems.forEach((cat) => {
-    const key = String(cat.id || cat.storeCategoryId)
-    if (combinedMap.has(key)) {
-      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
-    } else {
-      combinedMap.set(key, cat)
-    }
-  })
 
   const merged = Array.from(combinedMap.values())
   return merged.length > 0 ? merged : localItems

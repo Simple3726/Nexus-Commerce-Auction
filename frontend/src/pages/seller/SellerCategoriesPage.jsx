@@ -59,10 +59,21 @@ export function SellerCategoriesPage() {
     }
 
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
+    window.addEventListener('focus', loadLiveCategories)
+    window.addEventListener('storage', loadLiveCategories)
+
+    const pollInterval = setInterval(() => {
+      if (!isCancelled) {
+        loadLiveCategories()
+      }
+    }, 4000)
 
     return () => {
       isCancelled = true
+      clearInterval(pollInterval)
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
+      window.removeEventListener('focus', loadLiveCategories)
+      window.removeEventListener('storage', loadLiveCategories)
     }
   }, [])
 

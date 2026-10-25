@@ -16,8 +16,11 @@
     ],
     "sellerId": "18f6fc85-5060-4e71-bfec-7754443e1922",
     "sellerName": "Khánh Văn",
-    "status": "PENDING",
+    "status": "APPROVED",
     "requestedAt": "2026-10-25T07:07:28.763Z",
-    "requestReason": "New store category creation request"
+    "requestReason": "New store category creation request",
+    "reviewReason": "Fast-track approved by Administrator.",
+    "reviewedAt": "2026-10-25T08:36:25.243Z",
+    "reviewedBy": "Admin"
   }
 ]
