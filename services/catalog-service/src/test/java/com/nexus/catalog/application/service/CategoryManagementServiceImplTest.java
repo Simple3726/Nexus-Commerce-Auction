@@ -53,8 +53,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.List;
+import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse;
 import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,6 +102,8 @@ class CategoryManagementServiceImplTest {
                     CategoryJpaEntity c = categories.get(invocation.getArgument(0));
                     return c != null && c.getDeletedAt() == null ? Optional.of(c) : Optional.empty();
                 });
+        lenient().when(categoryRepository.findById(any(UUID.class)))
+                .thenAnswer(invocation -> Optional.ofNullable(categories.get(invocation.getArgument(0))));
         lenient().when(categoryRepository.findByIdForUpdate(any(UUID.class)))
                 .thenAnswer(invocation -> Optional.ofNullable(categories.get(invocation.getArgument(0))));
         lenient().when(categoryRepository.existsByParentIdAndDeletedAtIsNull(any(UUID.class)))
@@ -1363,5 +1368,90 @@ class CategoryManagementServiceImplTest {
         assertThat(captor.getValue().categoryId()).isEqualTo(cat.getId());
         assertThat(cat.getStatus()).isEqualTo("INACTIVE");
         assertThat(cat.getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void getAdminCategoryMappings_requiresAdminRole() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        assertThatThrownBy(() -> service.getAdminCategoryMappings(seller, "ALL", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+    }
+
+    @Test
+    void getAdminCategoryMappings_validatesStatusFilter() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        assertThatThrownBy(() -> service.getAdminCategoryMappings(admin, "INVALID_STATUS", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void getAdminCategoryMappings_returnsPageWithBreadcrumbsAndDescriptions() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+
+        UUID globalRootId = UUID.randomUUID();
+        CategoryJpaEntity globalRoot = CategoryJpaEntity.builder()
+                .id(globalRootId)
+                .name("Electronics")
+                .level(1)
+                .scope(CategoryScope.GLOBAL)
+                .status("ACTIVE")
+                .build();
+        categories.put(globalRootId, globalRoot);
+
+        UUID globalChildId = UUID.randomUUID();
+        CategoryJpaEntity globalChild = CategoryJpaEntity.builder()
+                .id(globalChildId)
+                .name("Audio")
+                .parentId(globalRootId)
+                .level(2)
+                .scope(CategoryScope.GLOBAL)
+                .status("ACTIVE")
+                .build();
+        categories.put(globalChildId, globalChild);
+
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        CategoryJpaEntity storeCat = CategoryJpaEntity.builder()
+                .id(storeCatId)
+                .name("HiFi Store Headphones")
+                .description("Audiophile headphone selection")
+                .level(1)
+                .scope(CategoryScope.STORE)
+                .sellerId(sellerId)
+                .status("ACTIVE")
+                .build();
+        categories.put(storeCatId, storeCat);
+
+        UUID requestId = UUID.randomUUID();
+        CategoryMappingRequestJpaEntity request = CategoryMappingRequestJpaEntity.builder()
+                .id(requestId)
+                .storeCategoryId(storeCatId)
+                .globalCategoryId(globalChildId)
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .requestedAt(Instant.now())
+                .requestReason("Initial mapping")
+                .build();
+
+        when(categoryMappingRequestRepository.findAllByOrderByRequestedAtDescIdDesc(PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(request), PageRequest.of(0, 20), 1));
+
+        Page<AdminCategoryMappingResponse> page = service.getAdminCategoryMappings(admin, "ALL", PageRequest.of(0, 20));
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        AdminCategoryMappingResponse item = page.getContent().get(0);
+        assertThat(item.mappingRequestId()).isEqualTo(requestId);
+        assertThat(item.storeCategoryId()).isEqualTo(storeCatId);
+        assertThat(item.name()).isEqualTo("HiFi Store Headphones");
+        assertThat(item.description()).isEqualTo("Audiophile headphone selection");
+        assertThat(item.globalCategoryId()).isEqualTo(globalChildId);
+        assertThat(item.globalCategoryName()).isEqualTo("Electronics > Audio");
+        assertThat(item.globalCategoryLevel()).isEqualTo(2);
+        assertThat(item.sellerId()).isEqualTo(sellerId);
+        assertThat(item.status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
     }
 }

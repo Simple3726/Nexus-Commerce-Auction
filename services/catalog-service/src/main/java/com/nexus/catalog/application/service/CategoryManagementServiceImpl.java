@@ -46,6 +46,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collections;
+import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse;
 import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 /**
@@ -1053,6 +1055,87 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         category.getUpdatedBy()
                 )
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminCategoryMappingResponse> getAdminCategoryMappings(
+            CategoryManagementActor actor,
+            String statusFilter,
+            Pageable pageable
+    ) {
+        requireAuthenticatedActor(actor);
+        requireAdmin(actor);
+
+        StoreCategoryGlobalMappingStatus targetStatus = null;
+        if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter.trim())) {
+            try {
+                targetStatus = StoreCategoryGlobalMappingStatus.valueOf(statusFilter.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "status must be PENDING, APPROVED, REJECTED, or ALL");
+            }
+        }
+
+        Page<CategoryMappingRequestJpaEntity> requestsPage;
+        if (targetStatus != null) {
+            requestsPage = categoryMappingRequestRepository.findByStatusOrderByRequestedAtDescIdDesc(targetStatus, pageable);
+        } else {
+            requestsPage = categoryMappingRequestRepository.findAllByOrderByRequestedAtDescIdDesc(pageable);
+        }
+
+        List<AdminCategoryMappingResponse> items = requestsPage.getContent().stream()
+                .map(this::toAdminCategoryMappingResponse)
+                .toList();
+
+        return new PageImpl<>(items, pageable, requestsPage.getTotalElements());
+    }
+
+    AdminCategoryMappingResponse toAdminCategoryMappingResponse(CategoryMappingRequestJpaEntity request) {
+        CategoryJpaEntity storeCategory = categoryRepository.findById(request.getStoreCategoryId()).orElse(null);
+        CategoryJpaEntity globalCategory = categoryRepository.findById(request.getGlobalCategoryId()).orElse(null);
+
+        String globalCategoryName = getGlobalCategoryBreadcrumb(request.getGlobalCategoryId());
+        Integer globalCategoryLevel = globalCategory != null ? globalCategory.getLevel() : null;
+
+        return new AdminCategoryMappingResponse(
+                request.getId(),
+                request.getStoreCategoryId(),
+                request.getGlobalCategoryId(),
+                storeCategory != null ? storeCategory.getName() : null,
+                null, // slug
+                globalCategoryName,
+                globalCategoryLevel,
+                storeCategory != null ? storeCategory.getDescription() : null,
+                null, // suggestedTypes
+                storeCategory != null ? storeCategory.getSellerId() : null,
+                null, // sellerName
+                request.getStatus(),
+                request.getRequestedAt(),
+                request.getRequestReason(),
+                request.getReviewedBy(),
+                request.getReviewedAt(),
+                request.getReviewReason()
+        );
+    }
+
+    String getGlobalCategoryBreadcrumb(UUID globalCategoryId) {
+        if (globalCategoryId == null) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        UUID currentId = globalCategoryId;
+        Set<UUID> visited = new HashSet<>();
+        while (currentId != null && visited.add(currentId) && names.size() < 10) {
+            CategoryJpaEntity cat = categoryRepository.findById(currentId).orElse(null);
+            if (cat == null) {
+                break;
+            }
+            names.add(cat.getName());
+            currentId = cat.getParentId();
+        }
+        Collections.reverse(names);
+        return names.isEmpty() ? null : String.join(" > ", names);
     }
 
     private record ParentContext(UUID parentId, int nextLevel) {

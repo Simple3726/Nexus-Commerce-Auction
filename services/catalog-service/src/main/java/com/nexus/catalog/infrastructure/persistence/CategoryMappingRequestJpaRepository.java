@@ -40,4 +40,13 @@ public interface CategoryMappingRequestJpaRepository
             @Param("storeCategoryId") UUID storeCategoryId,
             @Param("status") StoreCategoryGlobalMappingStatus status
     );
+
+    org.springframework.data.domain.Page<CategoryMappingRequestJpaEntity> findAllByOrderByRequestedAtDescIdDesc(
+            org.springframework.data.domain.Pageable pageable
+    );
+
+    org.springframework.data.domain.Page<CategoryMappingRequestJpaEntity> findByStatusOrderByRequestedAtDescIdDesc(
+            StoreCategoryGlobalMappingStatus status,
+            org.springframework.data.domain.Pageable pageable
+    );
 }
