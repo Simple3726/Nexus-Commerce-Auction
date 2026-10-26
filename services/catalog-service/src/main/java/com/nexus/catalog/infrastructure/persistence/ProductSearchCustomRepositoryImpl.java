@@ -219,14 +219,6 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("categoryId", query.categoryId());
         }
 
-        String countSql = cte + " SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p " + filterBuilder;
-        Query countQuery = entityManager.createNativeQuery(countSql);
-        bind(countQuery, parameters);
-        long total = ((Number) countQuery.getSingleResult()).longValue();
-        if (total == 0) {
-            return new PageImpl<>(List.of(), pageable, 0);
-        }
-
         StringBuilder orderBuilder = new StringBuilder(" ORDER BY ");
         String sortOption = query.sort() != null ? query.sort().toUpperCase(java.util.Locale.ROOT) : "NEWEST";
         if ("RELEVANCE".equals(sortOption) && hasQuery) {
@@ -256,7 +248,21 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
-        return new PageImpl<>(dataQuery.getResultList(), pageable, total);
+        @SuppressWarnings("unchecked")
+        List<ProductJpaEntity> results = dataQuery.getResultList();
+
+        // Short-circuit: If first page returns fewer items than pageSize,
+        // the total is known (results.size()), avoiding the COUNT query.
+        if (pageable.getOffset() == 0 && results.size() < pageable.getPageSize()) {
+            return new PageImpl<>(results, pageable, results.size());
+        }
+
+        String countSql = cte + " SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p " + filterBuilder;
+        Query countQuery = entityManager.createNativeQuery(countSql);
+        bind(countQuery, parameters);
+        long total = ((Number) countQuery.getSingleResult()).longValue();
+
+        return new PageImpl<>(results, pageable, total);
     }
 
     @Override
