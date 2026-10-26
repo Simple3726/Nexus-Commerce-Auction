@@ -52,6 +52,9 @@ export default function AdminUserManagementPage() {
   const metrics = useMemo(() => {
     const total = users.length
     const active = users.filter((u) => u.status === 'active').length
+    const sellerList = users.filter((u) => u.role === 'seller')
+    const buyerList = users.filter((u) => u.role === 'buyer')
+    const staffList = users.filter((u) => u.role === 'admin' || u.role === 'staff')
     const kycPending = users.filter(
       (u) => u.status === 'pending_kyc' || u.status === 'pending'
     ).length
@@ -62,8 +65,22 @@ export default function AdminUserManagementPage() {
     return {
       totalUsers: {
         total: total.toLocaleString(),
+        active: active.toLocaleString(),
         growth: '+0.0%',
         subText: 'vs previous period',
+      },
+      sellers: {
+        total: sellerList.length.toLocaleString(),
+        percentage: total > 0 ? `${Math.round((sellerList.length / total) * 100)}%` : '0%',
+      },
+      buyers: {
+        total: buyerList.length.toLocaleString(),
+        percentage: total > 0 ? `${Math.round((buyerList.length / total) * 100)}%` : '0%',
+      },
+      staff: {
+        total: staffList.length.toLocaleString(),
+        badge: `${staffList.length} Accounts`,
+        activeSessions: `${staffList.filter((s) => s.status === 'active').length} active staff`,
       },
       activeNow: {
         total: active.toLocaleString(),
