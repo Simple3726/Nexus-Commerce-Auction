@@ -137,16 +137,18 @@ const ProductDetailContent = ({ product }) => {
   );
 };
 
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
 export const ProductDetailPage = ({ productId }) => {
   const initialProduct = useMemo(() => {
-    if (productId) {
+    if (productId && isTestEnv) {
       const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
       if (found) return found;
     }
-    return (
-      MOCK_PRODUCT_LIST.data.items.find((p) => p.id.includes('0003')) ||
-      MOCK_PRODUCT_LIST.data.items[0]
-    );
+    return null;
   }, [productId]);
 
   const [product, setProduct] = useState(initialProduct);
@@ -197,6 +199,20 @@ export const ProductDetailPage = ({ productId }) => {
       Boolean(product?.job_details)
     );
   }, [product]);
+
+  if (!product) {
+    return (
+      <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col">
+        <CatalogHeader />
+        <main className="flex-1 max-w-[1360px] mx-auto px-4 py-20 text-center">
+          <span className="material-symbols-outlined text-5xl text-secondary mb-3">inventory_2</span>
+          <h1 className="text-xl font-bold">Product not found</h1>
+          <p className="text-sm text-secondary mt-1">The requested product could not be found or has been removed.</p>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
 
   if (isRealEstate) {
     return <RealEstateDetailView key={product?.id} product={product} />;

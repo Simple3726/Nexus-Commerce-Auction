@@ -20,6 +20,7 @@ vi.mock('../../api/user', async () => {
     addAddress: vi.fn().mockResolvedValue({ success: true }),
     deleteAddress: vi.fn().mockResolvedValue({ success: true }),
     setDefaultAddress: vi.fn().mockResolvedValue({ success: true }),
+    getStoredAuthUser: vi.fn().mockReturnValue(null),
   };
 });
 

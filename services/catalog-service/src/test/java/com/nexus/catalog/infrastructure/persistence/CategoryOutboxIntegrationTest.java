@@ -168,7 +168,7 @@ class CategoryOutboxIntegrationTest {
 
         categoryManagementService.updateCategory(
                 adminActor(),
-                new UpdateCategoryCommand(created.id(), "New Name", true, null, false)
+                new UpdateCategoryCommand(created.id(), "New Name", true)
         );
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
@@ -192,52 +192,6 @@ class CategoryOutboxIntegrationTest {
         assertThat(payload.get("newLevel").asInt()).isEqualTo(1);
         assertThat(payload.get("isMoved").asBoolean()).isFalse();
         assertThat(payload.get("affectedSubtree").isEmpty()).isTrue();
-    }
-
-    // 3. F29 move subtree tạo event với affectedSubtree chính xác
-    @Test
-    void f29_moveSubtree_persistsCategoryUpdatedWithExactAffectedSubtree() throws Exception {
-        ManagedCategoryResponse root = categoryManagementService.createGlobalCategory(
-                adminActor(), new CreateGlobalCategoryCommand("Root", null));
-        ManagedCategoryResponse child = categoryManagementService.createGlobalCategory(
-                adminActor(), new CreateGlobalCategoryCommand("Child", root.id()));
-        ManagedCategoryResponse grandChild = categoryManagementService.createGlobalCategory(
-                adminActor(), new CreateGlobalCategoryCommand("GrandChild", child.id()));
-
-        jdbcTemplate.execute("TRUNCATE TABLE catalog_svc.outbox_event");
-
-        // Move Child to Root (newParentId = null): Child becomes lvl 1 (was 2), GrandChild becomes lvl 2 (was 3)
-        categoryManagementService.updateCategory(
-                adminActor(),
-                new UpdateCategoryCommand(child.id(), null, false, null, true)
-        );
-
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT event_type, aggregate_type, aggregate_id, payload::text " +
-                "FROM catalog_svc.outbox_event WHERE aggregate_id = ?",
-                child.id()
-        );
-
-        assertThat(rows).hasSize(1);
-        Map<String, Object> row = rows.get(0);
-        assertThat(row.get("aggregate_type")).isEqualTo("CATEGORY");
-        assertThat(row.get("event_type")).isEqualTo("catalog.category_updated.v1");
-
-        JsonNode payload = objectMapper.readTree((String) row.get("payload"));
-        assertThat(payload.get("categoryId").asText()).isEqualTo(child.id().toString());
-        assertThat(payload.get("isMoved").asBoolean()).isTrue();
-        assertThat(payload.get("oldParentId").asText()).isEqualTo(root.id().toString());
-        assertThat(payload.get("newParentId").isNull()).isTrue();
-        assertThat(payload.get("oldLevel").asInt()).isEqualTo(2);
-        assertThat(payload.get("newLevel").asInt()).isEqualTo(1);
-
-        JsonNode subtree = payload.get("affectedSubtree");
-        assertThat(subtree.isArray()).isTrue();
-        assertThat(subtree.size()).isEqualTo(1);
-        JsonNode affectedNode = subtree.get(0);
-        assertThat(affectedNode.get("categoryId").asText()).isEqualTo(grandChild.id().toString());
-        assertThat(affectedNode.get("oldLevel").asInt()).isEqualTo(3);
-        assertThat(affectedNode.get("newLevel").asInt()).isEqualTo(2);
     }
 
     // 4. F30 Soft Delete tạo CategoryDeleted
@@ -394,10 +348,10 @@ class CategoryOutboxIntegrationTest {
         );
         jdbcTemplate.execute("TRUNCATE TABLE catalog_svc.outbox_event");
 
-        // Submit exact same name and null parentId
+        // Submit exact same name
         categoryManagementService.updateCategory(
                 adminActor(),
-                new UpdateCategoryCommand(created.id(), "Exact Name", true, null, true)
+                new UpdateCategoryCommand(created.id(), "Exact Name", true)
         );
 
         Integer count = jdbcTemplate.queryForObject(

@@ -6,14 +6,40 @@ import AuditToolbar from '../../components/admin/audit/AuditToolbar'
 import AuditLogTable from '../../components/admin/audit/AuditLogTable'
 import AuditPayloadInspectorModal from '../../components/admin/audit/AuditPayloadInspectorModal'
 import AuditGovernanceCard from '../../components/admin/audit/AuditGovernanceCard'
-import {
-  MOCK_AUDIT_METRICS,
-  MOCK_ADMIN_AUDIT_LOGS,
-} from '../../data/mockAdminAuditLogs'
-
 export default function AdminAuditLogsPage() {
-  const [logs] = useState(MOCK_ADMIN_AUDIT_LOGS)
-  const [metrics] = useState(MOCK_AUDIT_METRICS)
+  const [logs] = useState([])
+
+  const metrics = useMemo(() => {
+    const count = logs.length
+    return {
+      consensus: {
+        status: 'SYNCHRONIZED',
+        blockNumber: `#${(14000000 + count).toLocaleString()}`,
+      },
+      overview: {
+        totalAuditTrails: {
+          count: count.toLocaleString(),
+          delta: '+0.0%',
+          note: 'Zero record mutations allowed',
+        },
+        securityAuthAudits: {
+          count: logs.filter((l) => l.category === 'auth').length.toLocaleString(),
+          delta: 'Live tracked',
+          note: 'MFA cryptographically signed',
+        },
+        financialSettlement: {
+          count: logs.filter((l) => l.category === 'payment' || l.category === 'financial').length.toLocaleString(),
+          badge: 'Escrow Active',
+          note: 'GMV transactions ledgered',
+        },
+        integrityTamper: {
+          count: '0 Violations',
+          badge: 'Nominal',
+          note: 'Merkle root hash matches consensus',
+        },
+      },
+    }
+  }, [logs])
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')

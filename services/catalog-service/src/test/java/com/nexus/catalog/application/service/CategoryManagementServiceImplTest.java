@@ -34,7 +34,6 @@ import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJp
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
-import com.nexus.catalog.domain.event.SubtreeNodeUpdate;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.common.exception.BusinessException;
 import java.util.HashMap;
@@ -433,7 +432,7 @@ class CategoryManagementServiceImplTest {
 
         ManagedCategoryResponse response = service.updateCategory(
                 admin,
-                new UpdateCategoryCommand(root.getId(), "New Name", true, null, false)
+                new UpdateCategoryCommand(root.getId(), "New Name", true)
         );
 
         assertThat(response.name()).isEqualTo("New Name");
@@ -441,119 +440,19 @@ class CategoryManagementServiceImplTest {
     }
 
     @Test
-    void adminMovesCategoryToAnotherParentAndUpdatesSubtreeLevel() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity parent1 = globalRoot("Parent 1");
-        CategoryJpaEntity parent2 = globalRoot("Parent 2");
-        CategoryJpaEntity child = category(parent1.getId(), "Child", 2, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity grandchild = category(child.getId(), "Grandchild", 3, CategoryScope.GLOBAL, null);
-
-        // Move child from parent1 to parent2 (level stays 2)
-        ManagedCategoryResponse response = service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(child.getId(), null, false, parent2.getId(), true)
-        );
-
-        assertThat(response.parentId()).isEqualTo(parent2.getId());
-        assertThat(response.level()).isEqualTo(2);
-        assertThat(categories.get(grandchild.getId()).getLevel()).isEqualTo(3);
-    }
-
-    @Test
-    void adminMovesCategoryToRootAndDecreasesSubtreeLevel() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = globalRoot("Root");
-        CategoryJpaEntity levelTwo = category(root.getId(), "Level 2", 2, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity levelThree = category(levelTwo.getId(), "Level 3", 3, CategoryScope.GLOBAL, null);
-
-        // Move levelTwo to root (parentId = null, level becomes 1, levelThree becomes 2)
-        ManagedCategoryResponse response = service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(levelTwo.getId(), null, false, null, true)
-        );
-
-        assertThat(response.parentId()).isNull();
-        assertThat(response.level()).isEqualTo(1);
-        assertThat(categories.get(levelThree.getId()).getLevel()).isEqualTo(2);
-    }
-
-    @Test
-    void parentIdOmittedPreservesCurrentParent() {
+    void updateCategoryNamePreservesCurrentParentAndLevel() {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
         CategoryJpaEntity root = globalRoot("Root");
         CategoryJpaEntity child = category(root.getId(), "Child", 2, CategoryScope.GLOBAL, null);
 
         ManagedCategoryResponse response = service.updateCategory(
                 admin,
-                new UpdateCategoryCommand(child.getId(), "Updated Child", true, null, false)
+                new UpdateCategoryCommand(child.getId(), "Updated Child", true)
         );
 
         assertThat(response.name()).isEqualTo("Updated Child");
         assertThat(response.parentId()).isEqualTo(root.getId());
         assertThat(response.level()).isEqualTo(2);
-    }
-
-    @Test
-    void moveRejectsSelfParent() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = globalRoot("Root");
-
-        assertThatThrownBy(() -> service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(root.getId(), null, false, root.getId(), true)
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
-    }
-
-    @Test
-    void moveRejectsCircularHierarchy() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = globalRoot("Root");
-        CategoryJpaEntity child = category(root.getId(), "Child", 2, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity grandchild = category(child.getId(), "Grandchild", 3, CategoryScope.GLOBAL, null);
-
-        // Try to move root under grandchild -> Cycle!
-        assertThatThrownBy(() -> service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(root.getId(), null, false, grandchild.getId(), true)
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
-    }
-
-    @Test
-    void moveRejectsExceedingMaxDepth() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = globalRoot("Root");
-        CategoryJpaEntity levelTwo = category(root.getId(), "Level 2", 2, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity levelThree = category(levelTwo.getId(), "Level 3", 3, CategoryScope.GLOBAL, null);
-
-        CategoryJpaEntity branchRoot = globalRoot("Branch Root");
-        CategoryJpaEntity branchChild = category(branchRoot.getId(), "Branch Child", 2, CategoryScope.GLOBAL, null);
-
-        // Try to move branchRoot (which has branchChild) under levelTwo (targetLevel = 3, maxSubtreeDepth = 1 -> 4 > 3)
-        assertThatThrownBy(() -> service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(branchRoot.getId(), null, false, levelTwo.getId(), true)
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID));
-    }
-
-    @Test
-    void moveRejectsCrossScopeOrOwner() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity globalRoot = globalRoot("Global");
-        CategoryJpaEntity storeRoot = storeRoot(UUID.randomUUID(), "Store");
-
-        // Try to move globalRoot under storeRoot -> Target parent must have GLOBAL scope!
-        assertThatThrownBy(() -> service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(globalRoot.getId(), null, false, storeRoot.getId(), true)
-        )).isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
     }
 
     @Test
@@ -563,7 +462,7 @@ class CategoryManagementServiceImplTest {
 
         assertThatThrownBy(() -> service.updateCategory(
                 admin,
-                new UpdateCategoryCommand(storeCategory.getId(), "Updated Store", true, null, false)
+                new UpdateCategoryCommand(storeCategory.getId(), "Updated Store", true)
         )).isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
@@ -572,12 +471,7 @@ class CategoryManagementServiceImplTest {
     @Test
     void hierarchyLockAcquiredOnHierarchyMutations() {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity global = globalRoot("Global");
-
-        service.updateCategory(
-                admin,
-                new UpdateCategoryCommand(global.getId(), "New Name", true, null, false)
-        );
+        service.createGlobalCategory(admin, new CreateGlobalCategoryCommand("New Tree Node", null));
         verify(hierarchyLockManager).acquireHierarchyMutationLock();
     }
 
@@ -588,7 +482,7 @@ class CategoryManagementServiceImplTest {
 
         assertThatThrownBy(() -> service.updateCategory(
                 admin,
-                new UpdateCategoryCommand(nonExistentId, "New Name", true, null, false)
+                new UpdateCategoryCommand(nonExistentId, "New Name", true)
         )).isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
@@ -601,7 +495,7 @@ class CategoryManagementServiceImplTest {
 
         assertThatThrownBy(() -> service.updateCategory(
                 seller,
-                new UpdateCategoryCommand(root.getId(), "Hacked", true, null, false)
+                new UpdateCategoryCommand(root.getId(), "Hacked", true)
         )).isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
@@ -822,7 +716,7 @@ class CategoryManagementServiceImplTest {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
         CategoryJpaEntity cat = category(null, "Old Name", 1, CategoryScope.GLOBAL, null);
 
-        UpdateCategoryCommand command = new UpdateCategoryCommand(cat.getId(), "New Name", true, null, false);
+        UpdateCategoryCommand command = new UpdateCategoryCommand(cat.getId(), "New Name", true);
         service.updateCategory(admin, command);
 
         ArgumentCaptor<CategoryUpdatedEvent> captor = ArgumentCaptor.forClass(CategoryUpdatedEvent.class);
@@ -848,64 +742,13 @@ class CategoryManagementServiceImplTest {
     }
 
     @Test
-    void updateCategory_moveSubtree_publishesCategoryUpdatedEventWithAffectedSubtree() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = category(null, "Root", 1, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity child = category(root.getId(), "Child", 2, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity grandChild = category(child.getId(), "GrandChild", 3, CategoryScope.GLOBAL, null);
-
-        // Move Child to Root (newParentId = null): targetLevel = 1 (was 2), deltaLevel = -1
-        // grandChild was 3, becomes 2
-        UpdateCategoryCommand command = new UpdateCategoryCommand(child.getId(), null, false, null, true);
-        service.updateCategory(admin, command);
-
-        ArgumentCaptor<CategoryUpdatedEvent> captor = ArgumentCaptor.forClass(CategoryUpdatedEvent.class);
-        verify(outboxPublisher).publish(
-                eq("CATEGORY"),
-                eq("catalog.category_updated.v1"),
-                eq(child.getId()),
-                captor.capture()
-        );
-
-        CategoryUpdatedEvent event = captor.getValue();
-        assertThat(event.categoryId()).isEqualTo(child.getId());
-        assertThat(event.isMoved()).isTrue();
-        assertThat(event.oldParentId()).isEqualTo(root.getId());
-        assertThat(event.newParentId()).isNull();
-        assertThat(event.oldLevel()).isEqualTo(2);
-        assertThat(event.newLevel()).isEqualTo(1);
-        assertThat(event.affectedSubtree()).hasSize(1);
-
-        SubtreeNodeUpdate nodeUpdate = event.affectedSubtree().get(0);
-        assertThat(nodeUpdate.categoryId()).isEqualTo(grandChild.getId());
-        assertThat(nodeUpdate.oldLevel()).isEqualTo(3);
-        assertThat(nodeUpdate.newLevel()).isEqualTo(2);
-    }
-
-    @Test
     void updateCategory_noOp_doesNotPublishEvent() {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
         CategoryJpaEntity cat = category(null, "Exact Name", 1, CategoryScope.GLOBAL, null);
 
-        // Update with identical name and null parentId
-        UpdateCategoryCommand command = new UpdateCategoryCommand(cat.getId(), "Exact Name", true, null, true);
+        // Update with identical name
+        UpdateCategoryCommand command = new UpdateCategoryCommand(cat.getId(), "Exact Name", true);
         service.updateCategory(admin, command);
-
-        verifyNoInteractions(outboxPublisher);
-    }
-
-    @Test
-    void updateCategory_cycleDetected_doesNotPublishEvent() {
-        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
-        CategoryJpaEntity root = category(null, "Root", 1, CategoryScope.GLOBAL, null);
-        CategoryJpaEntity child = category(root.getId(), "Child", 2, CategoryScope.GLOBAL, null);
-
-        // Attempt moving root under its child
-        UpdateCategoryCommand command = new UpdateCategoryCommand(root.getId(), null, false, child.getId(), true);
-
-        assertThatThrownBy(() -> service.updateCategory(admin, command))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("descendant");
 
         verifyNoInteractions(outboxPublisher);
     }

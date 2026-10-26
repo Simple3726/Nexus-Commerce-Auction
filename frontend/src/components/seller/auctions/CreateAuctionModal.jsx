@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Icon from '../../common/Icon'
-import { AUCTION_CATEGORIES } from '../../../api/seller/auctions.mock'
+import { AUCTION_CATEGORIES } from '../../../api/seller/auctions'
 
 export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
   const [title, setTitle] = useState('')

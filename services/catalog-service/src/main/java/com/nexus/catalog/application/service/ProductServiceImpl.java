@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,48 @@ public class ProductServiceImpl implements ProductService {
         int pageNumber = page != null ? page : 1;
         int pageSize = limit != null ? limit : 20;
 
+        validatePagination(pageNumber, pageSize, sort);
+
+        // The native public-product query owns its stable SQL ordering
+        // (created_at DESC, id ASC). Pageable supplies only offset and limit.
+        PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize);
+
+        Page<ProductJpaEntity> productPage = productRepository.findActivePublicProducts(
+                CategoryHierarchyPolicy.maxDepth(), pageRequest);
+        return buildProductListEnvelope(productPage, pageNumber, pageSize);
+    }
+
+    @Override
+    public ProductListEnvelope getSellerProductCards(UUID sellerId, String status, Integer page, Integer limit, String sort) {
+        if (sellerId == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "sellerId is required");
+        }
+        int pageNumber = page != null ? page : 1;
+        int pageSize = limit != null ? limit : 20;
+
+        validatePagination(pageNumber, pageSize, sort);
+
+        PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id")));
+
+        Page<ProductJpaEntity> productPage;
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            productPage = productRepository.findBySellerIdAndDeletedAtIsNull(sellerId, pageRequest);
+        } else {
+            ProductStatus productStatus;
+            try {
+                productStatus = ProductStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "Invalid status filter. Allowed values: ALL, DRAFT, ACTIVE, INACTIVE");
+            }
+            productPage = productRepository.findBySellerIdAndStatusAndDeletedAtIsNull(sellerId, productStatus, pageRequest);
+        }
+
+        return buildProductListEnvelope(productPage, pageNumber, pageSize);
+    }
+
+    private void validatePagination(int pageNumber, int pageSize, String sort) {
         if (pageNumber < 1) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Page must be greater than or equal to 1");
         }
@@ -57,13 +100,13 @@ public class ProductServiceImpl implements ProductService {
         if (!"newest".equalsIgnoreCase(sortParam)) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Unsupported sort option: " + sortParam);
         }
+    }
 
-        // The native public-product query owns its stable SQL ordering
-        // (created_at DESC, id ASC). Pageable supplies only offset and limit.
-        PageRequest pageRequest = PageRequest.of(pageNumber - 1, pageSize);
-
-        Page<ProductJpaEntity> productPage = productRepository.findActivePublicProducts(
-                CategoryHierarchyPolicy.maxDepth(), pageRequest);
+    private ProductListEnvelope buildProductListEnvelope(
+            Page<ProductJpaEntity> productPage,
+            int pageNumber,
+            int pageSize
+    ) {
         long total = productPage.getTotalElements();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
 
@@ -76,13 +119,31 @@ public class ProductServiceImpl implements ProductService {
 
         List<ProductJpaEntity> products = productPage.getContent();
         List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
-        Map<UUID, CategoryBriefResponse> categoryByProductId = productRepository
-                .findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
-                .stream()
-                .collect(Collectors.toMap(
-                        ProductPublicCategoryRow::productId,
-                        category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
-                ));
+        Map<UUID, CategoryBriefResponse> categoryByProductId = new HashMap<>(
+                productRepository.findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                ProductPublicCategoryRow::productId,
+                                category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                        ))
+        );
+
+        Set<UUID> missingCategoryIds = products.stream()
+                .filter(p -> !categoryByProductId.containsKey(p.getId()) && p.getCategoryId() != null)
+                .map(ProductJpaEntity::getCategoryId)
+                .collect(Collectors.toSet());
+        if (!missingCategoryIds.isEmpty()) {
+            Map<UUID, String> categoryNames = categoryRepository.findAllById(missingCategoryIds).stream()
+                    .collect(Collectors.toMap(CategoryJpaEntity::getId, CategoryJpaEntity::getName));
+            for (ProductJpaEntity p : products) {
+                if (!categoryByProductId.containsKey(p.getId()) && p.getCategoryId() != null) {
+                    String name = categoryNames.get(p.getCategoryId());
+                    if (name != null) {
+                        categoryByProductId.put(p.getId(), new CategoryBriefResponse(p.getCategoryId(), name));
+                    }
+                }
+            }
+        }
 
         Map<UUID, List<ProductVariantJpaEntity>> variantMap = variantRepository
                 .findByProductIdInAndDeletedAtIsNull(productIds).stream()
@@ -199,13 +260,26 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public PublicProductDetailResponse getProductById(UUID id) {
-        log.debug("Fetching product with ID: {}", id);
-        // This method is called only by the public GET /api/v1/products/{id}
-        // endpoint. Management reads need their own scoped contract and must not
-        // reuse the public M:N visibility gate.
-        ProductJpaEntity entity = productRepository.findActivePublicById(id, CategoryHierarchyPolicy.maxDepth())
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        return PublicProductDetailResponse.fromEntity(entity);
+        return getProductById(id, null, false);
+    }
+
+    @Override
+    public PublicProductDetailResponse getProductById(UUID id, UUID currentUserId, boolean isAdmin) {
+        log.debug("Fetching product with ID: {}, user: {}, isAdmin: {}", id, currentUserId, isAdmin);
+        Optional<ProductJpaEntity> publicEntity = productRepository.findActivePublicById(id, CategoryHierarchyPolicy.maxDepth());
+        if (publicEntity.isPresent()) {
+            return PublicProductDetailResponse.fromEntity(publicEntity.get());
+        }
+
+        if (currentUserId != null || isAdmin) {
+            ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
+                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+            if (isAdmin || entity.getSellerId().equals(currentUserId)) {
+                return PublicProductDetailResponse.fromEntity(entity);
+            }
+        }
+
+        throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
     }
 
     @Override

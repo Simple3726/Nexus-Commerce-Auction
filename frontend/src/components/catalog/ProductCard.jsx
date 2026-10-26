@@ -127,13 +127,19 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          <div className="flex items-center gap-1.5 text-xs pt-0.5">
-            <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-            <span className="font-bold text-on-surface tabular-nums">{rating}</span>
-            <span className="text-secondary tabular-nums">
-              ({review_count} {isJob ? 'applicants' : 'reviews'})
-            </span>
-          </div>
+          {rating ? (
+            <div className="flex items-center gap-1.5 text-xs pt-0.5">
+              <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
+              <span className="font-bold text-on-surface tabular-nums">{rating}</span>
+              <span className="text-secondary tabular-nums">
+                ({review_count || 0} {isJob ? 'applicants' : 'reviews'})
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
+              <span className="text-[0.75rem]">Verified Listing</span>
+            </div>
+          )}
         </div>
       </div>
 

@@ -6,14 +6,62 @@ import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilte
 import { TransactionCard } from '../../components/orders/history/TransactionCard';
 import { OrdersPagination } from '../../components/orders/history/OrdersPagination';
 import { EditorialConsignmentBanner } from '../../components/orders/history/EditorialConsignmentBanner';
-import {
-  mockCollectorProfile,
-  mockCollectorMetrics,
-  mockOrdersBidsTabs,
-  mockTransactions,
-} from '../../data/mockOrdersBidsHistory';
+import { getAuthUser } from '../../utils/auth';
 
 export const OrdersBidsHistoryPage = () => {
+  const [transactions] = useState([]);
+
+  const user = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);
+  const profile = useMemo(() => ({
+    name: user.fullName || user.name || 'Nexus Collector',
+    email: user.email || 'collector@nexus.marketplace',
+    membership: 'Nexus Member',
+    avatar: user.avatarUrl || user.avatar || null,
+    tier: 'Verified Collector',
+    trustScore: user.reputationScore ?? 100,
+    trustMax: 100,
+    isKycVerified: Boolean(user.isKycVerified),
+  }), [user]);
+
+  const metrics = useMemo(() => [
+    {
+      id: 'active_orders',
+      label: 'Active Orders',
+      value: `${transactions.filter((t) => t.category === 'active_order').length} In Transit`,
+      subtext: '$0.00 bonded',
+      highlightClass: 'text-on-surface',
+    },
+    {
+      id: 'live_bids',
+      label: 'Live Bids',
+      value: `${transactions.filter((t) => t.category === 'active_bid').length} Active Lots`,
+      subtext: '0 Winning • 0 Active',
+      highlightClass: 'text-primary-container',
+    },
+    {
+      id: 'realized_spend',
+      label: 'Realized Spend',
+      value: '$0.00',
+      subtext: 'Lifetime Verified',
+      highlightClass: 'text-on-surface',
+    },
+    {
+      id: 'escrow_vault',
+      label: 'Escrow Vault',
+      value: '$0.00',
+      subtext: 'Available Guarantee',
+      highlightClass: 'text-emerald-800',
+      subtextClass: 'text-emerald-700',
+    },
+  ], [transactions]);
+
+  const tabs = useMemo(() => [
+    { id: 'all', label: 'All Orders & Shipments', count: transactions.length },
+    { id: 'active_bids', label: 'Active Bids', count: transactions.filter((t) => t.category === 'active_bid').length },
+    { id: 'won_auctions', label: 'Won Auctions', count: transactions.filter((t) => t.category === 'auction_won').length },
+    { id: 'watchlist', label: 'Wishlist & Watchlist', count: transactions.filter((t) => t.category === 'watchlist').length },
+  ], [transactions]);
+
   // Navigation & Tabs
   const [activeTab, setActiveTab] = useState('all');
 
@@ -49,7 +97,7 @@ export const OrdersBidsHistoryPage = () => {
 
   // Filter & Sort Logic
   const filteredTransactions = useMemo(() => {
-    let list = [...mockTransactions];
+    let list = [...transactions];
 
     // Filter by Tab
     if (activeTab === 'active_bids') {
@@ -87,7 +135,7 @@ export const OrdersBidsHistoryPage = () => {
     }
 
     return list;
-  }, [activeTab, statusFilter, searchTerm, sortFilter]);
+  }, [transactions, activeTab, statusFilter, searchTerm, sortFilter]);
 
   const generateInvoiceDocument = (tx) => {
     const invNumber = `INV-2025-${tx.id || (tx.lotNumber ? tx.lotNumber.replace(/[^a-zA-Z0-9]/g, '') : 'ORD')}`;
@@ -240,7 +288,7 @@ export const OrdersBidsHistoryPage = () => {
     const csvContent =
       'data:text/csv;charset=utf-8,' +
       'ID,Type,Title,Status,Price,PlacedDate\n' +
-      mockTransactions
+      transactions
         .map(
           (t) =>
             `"${t.id || t.lotNumber}","${t.typeLabel}","${t.title}","${t.statusBadge}","$${t.price}","${t.placedDate || 'N/A'}"`
@@ -250,7 +298,7 @@ export const OrdersBidsHistoryPage = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'nexus_orders_ledger_alex_vance.csv');
+    link.setAttribute('download', `nexus_orders_ledger_${user.name ? user.name.replace(/\s+/g, '_').toLowerCase() : 'user'}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -312,9 +360,9 @@ export const OrdersBidsHistoryPage = () => {
 
         {/* 3. User Overview & Tab Navigation Bar */}
         <CollectorOverviewHero
-          profile={mockCollectorProfile}
-          metrics={mockCollectorMetrics}
-          tabs={mockOrdersBidsTabs}
+          profile={profile}
+          metrics={metrics}
+          tabs={tabs}
           activeTab={activeTab}
           onTabChange={setActiveTab}
         />

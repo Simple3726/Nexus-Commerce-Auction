@@ -1,8 +1,7 @@
 import { request } from '../client'
-import { INITIAL_SELLER_PRODUCTS } from './products.mock'
 import { getAuthUser } from '../../utils/auth'
+import { getStoredSellerCategories } from './categories'
 
-const STORAGE_KEY = 'nexus_seller_products'
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
 
@@ -22,13 +21,50 @@ const FAKE_MOCK_CATEGORY_IDS = new Set([
 ])
 
 /**
- * Resolves a valid category UUID existing in the database.
- * Replaces any mock or invalid category UUIDs with DEFAULT_CATEGORY_UUID.
+ * Resolves a valid category UUID existing in the database for the current seller.
+ * Strictly avoids falling back to DEFAULT_CATEGORY_UUID for other sellers to prevent
+ * STORE_CATEGORY_OWNER_MISMATCH errors.
  */
-export function resolveCategoryId(rawCategoryId) {
+export function resolveCategoryId(rawCategoryId, sellerId) {
+  const activeSellerId = sellerId || getActiveSellerId()
+
   if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
+    if (rawCategoryId === DEFAULT_CATEGORY_UUID) {
+      if (!activeSellerId || activeSellerId === DEFAULT_SELLER_UUID) {
+        return DEFAULT_CATEGORY_UUID
+      }
+      try {
+        const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+        const ownCat = stored.find(
+          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+        )
+        if (ownCat) {
+          return ownCat.id
+        }
+      } catch {
+        // continue
+      }
+      return null
+    }
     return rawCategoryId
   }
+
+  // If active seller is NOT the default seed seller, prioritize their own store category
+  if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+    try {
+      const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+      const ownCat = stored.find(
+        (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+      )
+      if (ownCat) {
+        return ownCat.id
+      }
+    } catch {
+      // continue
+    }
+    return null
+  }
+
   return DEFAULT_CATEGORY_UUID
 }
 
@@ -99,95 +135,86 @@ export function getActiveSellerId(overrideSellerId) {
 }
 
 /**
- * Get stored seller products from localStorage or default mocks.
+ * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
  */
 export function getStoredSellerProducts() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return [...INITIAL_SELLER_PRODUCTS]
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return [...INITIAL_SELLER_PRODUCTS]
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...INITIAL_SELLER_PRODUCTS]
-  } catch {
-    return [...INITIAL_SELLER_PRODUCTS]
-  }
+  return []
 }
 
 /**
- * Fetch seller products directly from Backend catalog-service (GET /api/v1/products).
- * Merges with local storage cache for smooth offline/dev operation.
+ * Fetch seller products directly from Backend (GET /api/v1/seller/products or GET /api/v1/products?sellerId=...).
+ * No mock data, no localStorage caching.
  */
 export async function getSellerProducts(params = {}) {
-  const localList = getStoredSellerProducts()
-  try {
-    const queryParams = new URLSearchParams()
-    queryParams.append('page', params.page || 1)
-    queryParams.append('limit', params.limit || 50)
-    queryParams.append('sort', params.sort || 'newest')
+  const activeSellerId = getActiveSellerId(params.sellerId)
 
-    const res = await request(`/products?${queryParams.toString()}`, {
+  const queryParams = new URLSearchParams()
+  queryParams.append('page', params.page || 1)
+  queryParams.append('limit', params.limit || 50)
+  if (params.sort) queryParams.append('sort', params.sort)
+  if (params.status && params.status !== 'ALL') queryParams.append('status', params.status)
+
+  let res = null
+
+  // Try endpoint 1: /seller/products (Task BE-1)
+  try {
+    res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
     })
-
-    const items = res?.items || res?.data?.items
-    if (Array.isArray(items) && items.length > 0) {
-      const mapped = items.map((p) => ({
-        id: p.id,
-        name: p.name,
-        sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
-        category: p.category?.name || 'Electronics',
-        condition: p.condition || 'NEW',
-        displayPrice: p.display_price ?? p.displayPrice ?? 0,
-        compareAtPrice: p.original_price ?? p.compareAtPrice ?? null,
-        stock: p.stock ?? 10,
-        lowStockThreshold: 5,
-        status: p.status || 'ACTIVE',
-        isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
-        currentBid: p.current_bid ?? null,
-        bidCount: p.bid_count ?? 0,
-        thumbnail:
-          p.thumbnail ||
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
-        salesCount: p.sales_count ?? 0,
-        createdAt: p.created_at || new Date().toISOString(),
-        rating: p.rating ?? 5.0,
-      }))
-
-      // Merge: backend products + any extra local-only products
-      const backendIds = new Set(mapped.map((m) => m.id))
-      const extraLocal = localList.filter((l) => !backendIds.has(l.id))
-      const merged = [...extraLocal, ...mapped]
-
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-      }
-      return merged
-    }
   } catch (err) {
-    console.info('Backend product list API offline, using local store:', err?.message || err)
+    // If /seller/products is 404 or not implemented yet, fallback to /products?sellerId=...
+    if (err?.status === 404 || err?.status === 405 || !res) {
+      try {
+        const fallbackParams = new URLSearchParams(queryParams)
+        if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
+        res = await request(`/products?${fallbackParams.toString()}`, {
+          method: 'GET',
+        })
+      } catch (fallbackErr) {
+        console.warn('Backend product list API error:', fallbackErr?.message || fallbackErr)
+        return []
+      }
+    } else {
+      console.warn('Backend /seller/products API error:', err?.message || err)
+      return []
+    }
   }
 
-  return localList
+  const items = res?.data?.items || res?.items || res?.data || []
+  if (!Array.isArray(items)) {
+    return []
+  }
+
+  return items.map((p) => ({
+    id: p.id,
+    name: p.name,
+    sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
+    category: p.category?.name || p.category || 'Store Category',
+    condition: p.condition || 'NEW',
+    displayPrice: p.display_price ?? p.displayPrice ?? 0,
+    compareAtPrice: p.original_price ?? p.compareAtPrice ?? null,
+    stock: p.stock ?? 10,
+    lowStockThreshold: p.lowStockThreshold ?? 5,
+    status: p.status || 'DRAFT',
+    isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+    currentBid: p.current_bid ?? p.currentBid ?? null,
+    bidCount: p.bid_count ?? p.bidCount ?? 0,
+    thumbnail:
+      p.thumbnail ||
+      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
+    salesCount: p.sales_count ?? p.salesCount ?? 0,
+    createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
+    rating: p.rating ?? 5.0,
+  }))
 }
 
 /**
- * Create a new product.
- * Calls Backend: POST /api/v1/products
- * If status is ACTIVE, transitions from DRAFT to ACTIVE via PATCH /api/v1/products/{id}.
- */
-/**
  * Check if the backend error is due to catalog-service being offline/unreachable
- * (e.g. Vite proxy returning 502 Bad Gateway, 503, 504, 500 ECONNREFUSED, or network error 0).
  */
 export function isBackendOffline(err) {
   if (!err) return true
-  // Network connection failed
   if (err.status === 0 || err.code === 'NETWORK_ERROR') return true
-  // Vite proxy / Gateway errors when port 8082 is not running
   if (err.status === 502 || err.status === 503 || err.status === 504) return true
-  // Proxy ECONNREFUSED returns 500 or standard error message
   if (err.status === 500) {
     const msg = (err.message || '').toLowerCase()
     if (
@@ -202,146 +229,161 @@ export function isBackendOffline(err) {
   return false
 }
 
+/**
+ * Create a new product directly in database via Backend API.
+ * Calls Backend: POST /api/v1/products (creates as DRAFT)
+ * If status is ACTIVE, transitions to ACTIVE via PATCH /api/v1/products/{id}.
+ */
 export async function createSellerProduct(product) {
-  let backendResponse = null
-  const price = parseFloat(product.displayPrice || product.display_price) || 0
+  const activeSellerId = getActiveSellerId(product.sellerId)
+  const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
 
-  const sellerId = getActiveSellerId(product.sellerId)
-  const categoryId = resolveCategoryId(product.categoryId || product.category_id)
+  const price = parseFloat(product.displayPrice ?? product.display_price) || 0
 
   const payload = {
-    categoryId,
-    sellerId,
     name: (product.name || '').trim(),
     description: product.description || '',
     condition: product.condition || 'NEW',
     displayPrice: price,
-    currency: 'VND',
+    currency: product.currency || 'VND',
+    categoryId,
+    sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
   }
 
+  let backendResponse = null
+
   try {
-    backendResponse = await request('/products', {
+    const res = await request('/products', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
-
-    // If requested status is ACTIVE, transition DRAFT -> ACTIVE
-    if (backendResponse?.id && product.status === 'ACTIVE') {
-      try {
-        await request(`/products/${backendResponse.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ status: 'ACTIVE' }),
-        })
-        backendResponse.status = 'ACTIVE'
-      } catch (patchErr) {
-        console.warn('Failed to activate newly created product:', patchErr?.message || patchErr)
-      }
-    }
+    backendResponse = res?.data || res
   } catch (apiErr) {
-    console.warn('Backend create product API error:', apiErr?.message || apiErr)
-    // If backend is actively running and returned a real business error (400, 401, 403, 404), throw so caller knows
-    if (apiErr?.status && !isBackendOffline(apiErr)) {
+    console.error('Backend POST /products error:', apiErr)
+
+    const errMsg = (apiErr?.message || '').toLowerCase()
+    if (
+      errMsg.includes('seller does not own the store category') ||
+      errMsg.includes('store_category_owner_mismatch')
+    ) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Danh mục đã chọn không thuộc quyền sở hữu của gian hàng bạn. Vui lòng chọn hoặc tạo Danh mục Cửa hàng của chính bạn!'
+      )
+      err.status = 400
+      throw err
+    }
+    if (
+      errMsg.includes('category must have an approved global mapping') ||
+      errMsg.includes('category_hierarchy_invalid')
+    ) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Danh mục Cửa hàng chưa được liên kết hoặc chưa được Admin phê duyệt (Pending Approval).'
+      )
+      err.status = 400
+      throw err
+    }
+    if (errMsg.includes('products cannot be directly assigned to global categories')) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Không thể gán trực tiếp vào Danh mục Sàn (Global). Vui lòng chọn hoặc tạo Danh mục Cửa hàng (Store Category)!'
+      )
+      err.status = 400
+      throw err
+    }
+
+    if (isBackendOffline(apiErr)) {
+      console.info('Catalog backend offline in current environment:', apiErr?.message || apiErr)
+    } else {
       throw apiErr
     }
-    // For 502 Bad Gateway / offline dev server / proxy error, save seamlessly to local store
-    console.info('Catalog backend unreachable on port 8082, saving locally:', apiErr?.message || apiErr)
   }
 
-  const current = getStoredSellerProducts()
-  const newProduct = {
+  // Task FE-5: If requested status is ACTIVE, transition DRAFT -> ACTIVE
+  if (backendResponse?.id && product.status === 'ACTIVE') {
+    try {
+      await request(`/products/${backendResponse.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ACTIVE' }),
+      })
+      backendResponse.status = 'ACTIVE'
+    } catch (patchErr) {
+      console.error('Failed to activate newly created product:', patchErr)
+      const err = new Error(
+        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${
+          patchErr?.message || 'Lỗi publish'
+        }`
+      )
+      err.status = patchErr.status || 500
+      throw err
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return {
     ...product,
     id: backendResponse?.id || product.id || `prod-${Date.now()}`,
     status: backendResponse?.status || product.status || 'DRAFT',
-    sellerId,
+    sellerId: activeSellerId,
     categoryId,
-    createdAt: product.createdAt || new Date().toISOString(),
+    createdAt: backendResponse?.createdAt || new Date().toISOString(),
   }
-
-  const updated = [newProduct, ...current]
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-      window.dispatchEvent(new CustomEvent('nexus_seller_products_updated', { detail: updated }))
-    } catch {
-      // ignore
-    }
-  }
-
-  return newProduct
 }
 
 /**
- * Update product (supports partial update & status toggle DRAFT <-> ACTIVE).
- * Calls Backend: PATCH /api/v1/products/{id}
+ * Update product via Backend PATCH /api/v1/products/{id}.
  */
 export async function updateSellerProduct(id, updates) {
-  if (isUuid(id)) {
-    try {
-      const payload = {}
-      if (updates.name) payload.name = updates.name.trim()
-      if (updates.description !== undefined) payload.description = updates.description
-      if (updates.condition) payload.condition = updates.condition
-      if (updates.displayPrice !== undefined || updates.display_price !== undefined) {
-        payload.displayPrice = parseFloat(updates.displayPrice || updates.display_price)
-      }
-      if (updates.isAuctionEnabled !== undefined || updates.is_auction_enabled !== undefined) {
-        payload.isAuctionEnabled = Boolean(updates.isAuctionEnabled ?? updates.is_auction_enabled)
-      }
-      if (updates.status) payload.status = updates.status
+  if (!id) throw new Error('Product ID is required for update')
 
-      await request(`/products/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      })
-    } catch (err) {
-      console.info('Backend update product API offline, updating locally:', err?.message || err)
-    }
+  const payload = {}
+  if (updates.name !== undefined) payload.name = updates.name.trim()
+  if (updates.description !== undefined) payload.description = updates.description
+  if (updates.condition !== undefined) payload.condition = updates.condition
+  if (updates.displayPrice !== undefined || updates.display_price !== undefined) {
+    payload.displayPrice = parseFloat(updates.displayPrice ?? updates.display_price)
+  }
+  if (updates.isAuctionEnabled !== undefined || updates.is_auction_enabled !== undefined) {
+    payload.isAuctionEnabled = Boolean(updates.isAuctionEnabled ?? updates.is_auction_enabled)
+  }
+  if (updates.status !== undefined) payload.status = updates.status
+  if (updates.categoryId !== undefined || updates.category_id !== undefined) {
+    payload.categoryId = updates.categoryId || updates.category_id
   }
 
-  const current = getStoredSellerProducts()
-  const updated = current.map((p) => (p.id === id ? { ...p, ...updates } : p))
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-      window.dispatchEvent(new CustomEvent('nexus_seller_products_updated', { detail: updated }))
-    } catch {
-      // ignore
-    }
+  const res = await request(`/products/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
   }
-  return updated
+
+  return res?.data || res
 }
 
 /**
- * Soft delete product.
- * Calls Backend: DELETE /api/v1/products/{id}
+ * Soft delete product via Backend DELETE /api/v1/products/{id}.
  */
 export async function deleteSellerProduct(idOrIds) {
   const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
 
   for (const id of ids) {
     if (isUuid(id)) {
-      try {
-        await request(`/products/${id}`, {
-          method: 'DELETE',
-        })
-      } catch (err) {
-        console.info('Backend delete product API offline, deleting locally:', err?.message || err)
-      }
+      await request(`/products/${id}`, {
+        method: 'DELETE',
+      })
     }
   }
 
-  const current = getStoredSellerProducts()
-  const updated = current.filter((p) => !ids.includes(p.id))
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-      window.dispatchEvent(new CustomEvent('nexus_seller_products_updated', { detail: updated }))
-    } catch {
-      // ignore
-    }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
   }
-  return updated
+
+  return true
 }
 
 /**
@@ -351,12 +393,5 @@ export const saveSellerProduct = createSellerProduct
 export const updateStoredSellerProduct = updateSellerProduct
 export const deleteStoredSellerProduct = deleteSellerProduct
 export function resetStoredSellerProducts() {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY)
-    } catch {
-      // ignore
-    }
-  }
-  return [...INITIAL_SELLER_PRODUCTS]
+  return []
 }

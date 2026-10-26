@@ -1,11 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
-import {
-  NAVIGATION_TABS_DATA,
-} from '../../api/seller/dashboard.mock'
 import { navigate } from '../../utils/navigation'
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
 import { clearAuthCookies } from '../../api/auth'
+
+const NAVIGATION_TABS = [
+  { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
+  { id: 'products', label: 'Products', iconType: 'products' },
+  { id: 'categories', label: 'Categories', iconType: 'categories' },
+  { id: 'orders', label: 'Orders', iconType: 'orders' },
+  { id: 'auctions', label: 'Auctions', iconType: 'auctions' },
+]
 
 function getTabIconName(iconType) {
   switch (iconType) {
@@ -371,7 +376,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               }}
             />
 
-            {NAVIGATION_TABS_DATA.map((item) => {
+            {NAVIGATION_TABS.map((item) => {
               const isActive = resolvedTab === item.id
               return (
                 <button

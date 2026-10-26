@@ -13,11 +13,17 @@ public interface ProductService {
 
     ProductListEnvelope getProductCards(Integer page, Integer limit, String sort);
 
+    ProductListEnvelope getSellerProductCards(UUID sellerId, String status, Integer page, Integer limit, String sort);
+
     ProductResponse createProduct(UUID actorId, UUID targetSellerId, CreateProductRequest request);
 
     Page<ProductResponse> getProducts(Pageable pageable);
 
-    PublicProductDetailResponse getProductById(UUID id);
+    default PublicProductDetailResponse getProductById(UUID id) {
+        return getProductById(id, null, false);
+    }
+
+    PublicProductDetailResponse getProductById(UUID id, UUID currentUserId, boolean isAdmin);
 
     ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request);
 

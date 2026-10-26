@@ -1,14 +1,13 @@
 import Icon from '../../common/Icon'
-import { AUCTION_PERFORMANCE_DATA } from '../../../api/seller/dashboard.mock'
+import { navigate } from '../../../utils/navigation'
 
 function AuctionPerformanceCard({ onLaunchAuction }) {
-  const {
-    badge,
-    metrics,
-    uplift,
-    endingSoonAuctions,
-    totalAuctions,
-  } = AUCTION_PERFORMANCE_DATA
+  const metrics = [
+    { label: 'Active Lots', value: '0', isHighlight: false },
+    { label: 'Total Bids', value: '0', isHighlight: true },
+    { label: 'Avg Bids/Lot', value: '0.0', isHighlight: false },
+    { label: 'Avg Uplift', value: '0.0%', isHighlight: false },
+  ]
 
   return (
     <div
@@ -24,8 +23,8 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
             </span>
             <h2 className="text-base font-bold text-[#222222]">Auction Performance</h2>
           </div>
-          <span className="text-xs font-semibold text-[#E46E2E] bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
-            {badge}
+          <span className="text-xs font-semibold text-[#737373] bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200">
+            0 Active
           </span>
         </div>
 
@@ -48,24 +47,24 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
         {/* Price Uplift Visual Bar */}
         <div className="p-3 bg-neutral-50 rounded-lg border border-[#E5E2DA] my-3">
           <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="text-[#434343] font-medium">{uplift.label}</span>
-            <span className="font-bold text-emerald-700">{uplift.premiumBadge}</span>
+            <span className="text-[#434343] font-medium">Reserve vs Final Price Uplift</span>
+            <span className="font-bold text-neutral-600">+0.0% Premium</span>
           </div>
           <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden flex">
             <div
-              className="bg-neutral-400 h-full"
-              style={{ width: uplift.startFloorRatio }}
-              title={`Starting Floor: ${uplift.startTotal}`}
+              className="bg-neutral-300 h-full"
+              style={{ width: '0%' }}
+              title="Starting Floor: 0 đ"
             ></div>
             <div
               className="bg-[#E46E2E] h-full"
-              style={{ width: uplift.highestBidRatio }}
-              title={`Current Highest Bid: ${uplift.currentTotal}`}
+              style={{ width: '0%' }}
+              title="Current Highest Bid: 0 đ"
             ></div>
           </div>
           <div className="flex items-center justify-between text-[11px] text-[#737373] mt-1.5">
-            <span>Start Total: {uplift.startTotal}</span>
-            <span className="font-semibold text-[#222222]">Current Total: {uplift.currentTotal}</span>
+            <span>Start Total: 0 đ</span>
+            <span className="font-semibold text-[#222222]">Current Total: 0 đ</span>
           </div>
         </div>
 
@@ -73,52 +72,33 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
         <div className="mt-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-[#222222] uppercase tracking-wide">
-              Ending Soon (Urgent)
+              Ending Soon
             </span>
-            <span className="text-[11px] text-[#737373]">Pulsing countdown</span>
+            <span className="text-[11px] text-[#737373]">Live countdown</span>
           </div>
-          <div className="space-y-2.5">
-            {endingSoonAuctions.map((auction) => (
-              <div
-                key={auction.id}
-                className="p-2.5 bg-white border border-[#E5E2DA] rounded-lg hover:border-orange-300 transition flex items-center justify-between"
-              >
-                <div>
-                  <h3 className="text-xs font-semibold text-[#222222]">{auction.title}</h3>
-                  <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#737373]">
-                    <span>{auction.bids}</span>
-                    <span>•</span>
-                    <span className={`font-medium ${auction.statusColor}`}>{auction.status}</span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs font-bold text-[#E46E2E]">{auction.price}</div>
-                  {auction.isUrgent ? (
-                    <div className="text-[11px] font-semibold text-orange-700 bg-orange-100 px-1.5 py-0.2 rounded mt-0.5 inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-orange-600 animate-pulse-subtle"></span>
-                      {auction.countdown}
-                    </div>
-                  ) : (
-                    <div className="text-[11px] font-semibold text-neutral-700 bg-neutral-100 px-1.5 py-0.2 rounded mt-0.5 inline-flex items-center gap-1">
-                      {auction.countdown}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="py-6 px-4 bg-[#FAF9F5] border border-dashed border-[#E5E2DA] rounded-lg text-center space-y-1">
+            <Icon name="gavel" className="size-5 text-[#999999] mx-auto" />
+            <p className="text-xs font-semibold text-[#333333]">No active auctions running</p>
+            <p className="text-[11px] text-[#737373]">
+              Launch a live lot to start receiving real-time competitive bids.
+            </p>
           </div>
         </div>
       </div>
 
       {/* Action Row */}
       <div className="flex items-center justify-between gap-3 pt-4 mt-4 border-t border-[#FAF9F5]">
-        <a className="text-xs font-semibold text-[#434343] hover:text-[#222222] transition" href="#auctions">
-          View All {totalAuctions} Auctions â†’
-        </a>
+        <button
+          type="button"
+          onClick={() => navigate('/seller/auctions')}
+          className="text-xs font-semibold text-[#434343] hover:text-[#222222] transition cursor-pointer"
+        >
+          View All Auctions →
+        </button>
         <button
           className="px-3.5 py-1.5 bg-[#E46E2E] text-white text-xs font-semibold rounded-lg hover:bg-[#CE5E20] transition shadow-sm cursor-pointer"
           type="button"
-          onClick={onLaunchAuction}
+          onClick={onLaunchAuction || (() => navigate('/seller/auctions'))}
         >
           + Launch Live Auction
         </button>
@@ -128,5 +108,3 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
 }
 
 export default AuctionPerformanceCard
-
-
