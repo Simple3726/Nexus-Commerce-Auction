@@ -9,37 +9,98 @@ export const DEFAULT_USER_AVATAR =
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
 
 /**
+ * Safely decode a Base64URL-encoded JWT payload with proper padding and UTF-8 support.
+ */
+function decodeJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = base64.length % 4;
+    if (pad) {
+      base64 += '='.repeat(4 - pad);
+    }
+
+    if (typeof window !== 'undefined' && typeof window.atob === 'function') {
+      const binary = window.atob(base64);
+      try {
+        const jsonStr = decodeURIComponent(
+          binary
+            .split('')
+            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+            .join('')
+        );
+        return JSON.parse(jsonStr);
+      } catch {
+        return JSON.parse(binary);
+      }
+    }
+
+    if (typeof globalThis !== 'undefined' && globalThis.Buffer) {
+      return JSON.parse(globalThis.Buffer.from(base64, 'base64').toString('utf8'));
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Get current authenticated user from cookie/localStorage if available.
  */
 export function getStoredAuthUser() {
-  if (typeof document === 'undefined') return null;
+  if (typeof window === 'undefined') return null;
 
-  const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
-  const token = match ? decodeURIComponent(match[2]) : null;
-
-  if (token) {
+  let savedUser = null;
+  if (typeof window.localStorage !== 'undefined') {
     try {
-      const savedUser =
-        typeof window !== 'undefined' && window.localStorage && localStorage.getItem('nexus_user')
-          ? JSON.parse(localStorage.getItem('nexus_user'))
-          : null;
-      const base64Url = token.split('.')[1];
-      const payload = base64Url
-        ? JSON.parse(window.atob(base64Url.replace(/-/g, '+').replace(/_/g, '/')))
-        : {};
-
-      return {
-        name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
-        email: savedUser?.email || payload.email,
-        role: (payload.role || 'BUYER').toUpperCase(),
-        storeName: savedUser?.storeName || 'Seller Partner',
-        avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
-      };
+      const item = localStorage.getItem('nexus_user');
+      if (item) {
+        savedUser = JSON.parse(item);
+      }
     } catch {
-      return null;
+      savedUser = null;
     }
   }
-  return null;
+
+  let token = null;
+  if (typeof document !== 'undefined') {
+    const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
+    token = match ? decodeURIComponent(match[2]) : null;
+  }
+
+  // If neither token nor savedUser exists, user is not authenticated
+  if (!token && !savedUser) {
+    return null;
+  }
+
+  const payload = decodeJwtPayload(token) || {};
+
+  // Token expiration check (exp claim is in seconds)
+  if (payload.exp && Date.now() >= payload.exp * 1000) {
+    if (typeof document !== 'undefined') {
+      document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
+      document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
+    }
+    if (!savedUser) return null;
+  }
+
+  const role = (
+    savedUser?.role ||
+    payload.role ||
+    'BUYER'
+  ).toUpperCase();
+
+  return {
+    id: payload.sub || payload.id || savedUser?.id,
+    name: savedUser?.name || payload.name || payload.fullName || payload.email?.split('@')[0] || 'User',
+    email: savedUser?.email || payload.email,
+    role,
+    storeName: savedUser?.storeName || 'Seller Partner',
+    avatar: savedUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
+  };
 }
 
 /**
