@@ -35,6 +35,7 @@ import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJp
 import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaRepository;
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
+import com.nexus.catalog.domain.event.CategoryMappingReviewedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.common.exception.BusinessException;
@@ -51,7 +52,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 @ExtendWith(MockitoExtension.class)
 class CategoryManagementServiceImplTest {
@@ -978,6 +982,23 @@ class CategoryManagementServiceImplTest {
         assertThat(response.reviewReason()).isEqualTo("Taxonomy verified");
         assertThat(mapping.getReviewReason()).isEqualTo("Taxonomy verified");
         assertThat(request.getReviewReason()).isEqualTo("Taxonomy verified");
+
+        ArgumentCaptor<CategoryMappingReviewedEvent> eventCaptor = ArgumentCaptor.forClass(CategoryMappingReviewedEvent.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_reviewed.v1"),
+                eq(storeCategory.getId()),
+                eventCaptor.capture()
+        );
+        CategoryMappingReviewedEvent event = eventCaptor.getValue();
+        assertThat(event.status()).isEqualTo("APPROVED");
+        assertThat(event.sellerId()).isEqualTo(sellerId);
+        assertThat(event.mappingRequestId()).isEqualTo(requestId);
+        assertThat(event.storeCategoryId()).isEqualTo(storeCategory.getId());
+        assertThat(event.globalCategoryId()).isEqualTo(globalTarget.getId());
+        assertThat(event.reviewReason()).isEqualTo("Taxonomy verified");
+        assertThat(event.reviewedBy()).isEqualTo(admin.userId());
+        assertThat(event.reviewedAt()).isNotNull();
     }
 
     @Test
@@ -1049,6 +1070,20 @@ class CategoryManagementServiceImplTest {
         assertThat(request.getReviewReason()).isEqualTo("Invalid category target");
         assertThat(request.getReviewedBy()).isEqualTo(admin.userId());
         assertThat(request.getReviewedAt()).isNotNull();
+
+        ArgumentCaptor<CategoryMappingReviewedEvent> eventCaptor = ArgumentCaptor.forClass(CategoryMappingReviewedEvent.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_reviewed.v1"),
+                eq(storeCategory.getId()),
+                eventCaptor.capture()
+        );
+        CategoryMappingReviewedEvent event = eventCaptor.getValue();
+        assertThat(event.status()).isEqualTo("REJECTED");
+        assertThat(event.sellerId()).isEqualTo(sellerId);
+        assertThat(event.mappingRequestId()).isEqualTo(requestId);
+        assertThat(event.reviewReason()).isEqualTo("Invalid category target");
+        assertThat(event.reviewedBy()).isEqualTo(admin.userId());
     }
 
     @Test
@@ -1061,6 +1096,108 @@ class CategoryManagementServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void getSellerCategories_requiresSellerRole() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        assertThatThrownBy(() -> service.getSellerCategories(admin, "ALL", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+    }
+
+    @Test
+    void getSellerCategories_validatesStatusFilter() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        assertThatThrownBy(() -> service.getSellerCategories(seller, "INVALID_STATUS", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void getSellerCategories_returnsEmptyPageWhenNoCategories() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), eq(seller.userId()))).thenReturn(0L);
+
+        Page<SellerCategoryResponse> result = service.getSellerCategories(seller, "ALL", PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isZero();
+        assertThat(result.getContent()).isEmpty();
+    }
+
+    @Test
+    void updateSellerCategory_requiresSellerOwner() {
+        CategoryManagementActor otherSeller = actor(CatalogActorRole.SELLER);
+        UUID realSellerId = UUID.randomUUID();
+        CategoryJpaEntity cat = storeRoot(realSellerId, "Seller Cat");
+        categories.put(cat.getId(), cat);
+
+        assertThatThrownBy(() -> service.updateSellerCategory(otherSeller, cat.getId(), "New Name", null, null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+    }
+
+    @Test
+    void updateSellerCategory_rejectsResubmitWhenMappingNotRejected() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Seller Cat");
+        categories.put(cat.getId(), cat);
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(cat.getId())
+                .currentRequestId(UUID.randomUUID())
+                .globalCategoryId(UUID.randomUUID())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(seller.userId())
+                .build();
+        when(mappingRepository.findByStoreCategoryIdForUpdate(cat.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.updateSellerCategory(seller, cat.getId(), null, UUID.randomUUID(), null, "Resubmit reason"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsWhenHasChildCategories() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity parent = storeRoot(seller.userId(), "Parent Cat");
+        categories.put(parent.getId(), parent);
+        when(categoryRepository.existsByParentIdAndDeletedAtIsNull(parent.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, parent.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsWhenHasAssociatedProducts() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Cat With Products");
+        categories.put(cat.getId(), cat);
+        when(productRepository.existsByCategoryIdAndDeletedAtIsNull(cat.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, cat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_softDeletesSuccessfully() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Store Cat To Delete");
+        categories.put(cat.getId(), cat);
+        when(categoryRepository.save(any(CategoryJpaEntity.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.deleteSellerCategory(seller, cat.getId());
+
+        assertThat(cat.getDeletedAt()).isNotNull();
+        assertThat(cat.getStatus()).isEqualTo("INACTIVE");
+        verify(outboxPublisher).publish(eq("CATEGORY"), eq("catalog.category_deleted.v1"), eq(cat.getId()), any(CategoryDeletedEvent.class));
     }
 
     // =========================================================================

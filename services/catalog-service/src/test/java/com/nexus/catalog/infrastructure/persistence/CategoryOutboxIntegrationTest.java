@@ -583,4 +583,124 @@ class CategoryOutboxIntegrationTest {
         );
         assertThat(outboxCount).isEqualTo(0);
     }
+
+    // 15. Review Outbox Event - APPROVE tạo Review Event
+    @Test
+    void reviewStoreCategoryMapping_approve_persistsOutboxRowWithCategoryMappingReviewedEvent() throws Exception {
+        ManagedCategoryResponse globalCat = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Target", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+        ManagedCategoryResponse storeCat = categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("Store Source", null, globalCat.id(), null, "Initial request")
+        );
+
+        jdbcTemplate.execute("TRUNCATE TABLE catalog_svc.outbox_event");
+
+        categoryManagementService.reviewStoreCategoryMapping(
+                adminActor(),
+                new ReviewStoreCategoryMappingCommand(storeCat.id(), MappingReviewDecision.APPROVE, "Taxonomy approved")
+        );
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT event_type, aggregate_type, aggregate_id, payload::text FROM catalog_svc.outbox_event WHERE aggregate_id = ?",
+                storeCat.id()
+        );
+
+        assertThat(rows).hasSize(1);
+        Map<String, Object> row = rows.get(0);
+        assertThat(row.get("aggregate_type")).isEqualTo("CATEGORY_MAPPING");
+        assertThat(row.get("event_type")).isEqualTo("catalog.category_mapping_reviewed.v1");
+        assertThat(row.get("aggregate_id")).isEqualTo(storeCat.id());
+
+        JsonNode payload = objectMapper.readTree((String) row.get("payload"));
+        assertThat(payload.get("status").asText()).isEqualTo("APPROVED");
+        assertThat(payload.get("sellerId").asText()).isEqualTo(sellerId.toString());
+        assertThat(payload.get("storeCategoryId").asText()).isEqualTo(storeCat.id().toString());
+        assertThat(payload.get("globalCategoryId").asText()).isEqualTo(globalCat.id().toString());
+        assertThat(payload.get("mappingRequestId").asText()).isEqualTo(storeCat.mapping().currentRequestId().toString());
+        assertThat(payload.get("reviewedBy").asText()).isEqualTo(adminActor().userId().toString());
+        assertThat(payload.get("reviewedAt")).isNotNull();
+        assertThat(payload.get("reviewReason").asText()).isEqualTo("Taxonomy approved");
+    }
+
+    // 16. Review Outbox Event - REJECT tạo Review Event
+    @Test
+    void reviewStoreCategoryMapping_reject_persistsOutboxRowWithRejectionReason() throws Exception {
+        ManagedCategoryResponse globalCat = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Target 2", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+        ManagedCategoryResponse storeCat = categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("Store Source 2", null, globalCat.id(), null, "Initial request")
+        );
+
+        jdbcTemplate.execute("TRUNCATE TABLE catalog_svc.outbox_event");
+
+        categoryManagementService.reviewStoreCategoryMapping(
+                adminActor(),
+                new ReviewStoreCategoryMappingCommand(storeCat.id(), MappingReviewDecision.REJECT, "Invalid store taxonomy")
+        );
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT event_type, aggregate_type, aggregate_id, payload::text FROM catalog_svc.outbox_event WHERE aggregate_id = ?",
+                storeCat.id()
+        );
+
+        assertThat(rows).hasSize(1);
+        Map<String, Object> row = rows.get(0);
+        assertThat(row.get("aggregate_type")).isEqualTo("CATEGORY_MAPPING");
+        assertThat(row.get("event_type")).isEqualTo("catalog.category_mapping_reviewed.v1");
+
+        JsonNode payload = objectMapper.readTree((String) row.get("payload"));
+        assertThat(payload.get("status").asText()).isEqualTo("REJECTED");
+        assertThat(payload.get("sellerId").asText()).isEqualTo(sellerId.toString());
+        assertThat(payload.get("reviewReason").asText()).isEqualTo("Invalid store taxonomy");
+    }
+
+    // 17. Review Outbox Event - Duplicate review không sinh thêm event
+    @Test
+    void reviewStoreCategoryMapping_conflictDoesNotEmitExtraEvent() {
+        ManagedCategoryResponse globalCat = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Target 3", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+        ManagedCategoryResponse storeCat = categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("Store Source 3", null, globalCat.id(), null, "Initial request")
+        );
+
+        categoryManagementService.reviewStoreCategoryMapping(
+                adminActor(),
+                new ReviewStoreCategoryMappingCommand(storeCat.id(), MappingReviewDecision.APPROVE, null)
+        );
+
+        int countBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE aggregate_id = ? AND event_type = 'catalog.category_mapping_reviewed.v1'",
+                Integer.class, storeCat.id()
+        );
+        assertThat(countBefore).isEqualTo(1);
+
+        // Second review attempt fails with CONFLICT
+        assertThatThrownBy(() -> categoryManagementService.reviewStoreCategoryMapping(
+                adminActor(),
+                new ReviewStoreCategoryMappingCommand(storeCat.id(), MappingReviewDecision.REJECT, "Second attempt")
+        )).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT));
+
+        int countAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE aggregate_id = ? AND event_type = 'catalog.category_mapping_reviewed.v1'",
+                Integer.class, storeCat.id()
+        );
+        assertThat(countAfter).isEqualTo(1);
+    }
 }
