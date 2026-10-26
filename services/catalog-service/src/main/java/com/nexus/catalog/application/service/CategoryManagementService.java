@@ -49,4 +49,18 @@ public interface CategoryManagementService {
             String mappingStatusFilter,
             org.springframework.data.domain.Pageable pageable
     );
+
+    com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse updateSellerCategory(
+            CategoryManagementActor actor,
+            UUID categoryId,
+            String name,
+            UUID globalCategoryId,
+            String description,
+            String requestReason
+    );
+
+    void deleteSellerCategory(
+            CategoryManagementActor actor,
+            UUID categoryId
+    );
 }

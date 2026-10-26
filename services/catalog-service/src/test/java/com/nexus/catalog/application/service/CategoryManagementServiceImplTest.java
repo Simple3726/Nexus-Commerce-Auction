@@ -1095,6 +1095,79 @@ class CategoryManagementServiceImplTest {
         assertThat(result.getContent()).isEmpty();
     }
 
+    @Test
+    void updateSellerCategory_requiresSellerOwner() {
+        CategoryManagementActor otherSeller = actor(CatalogActorRole.SELLER);
+        UUID realSellerId = UUID.randomUUID();
+        CategoryJpaEntity cat = storeRoot(realSellerId, "Seller Cat");
+        categories.put(cat.getId(), cat);
+
+        assertThatThrownBy(() -> service.updateSellerCategory(otherSeller, cat.getId(), "New Name", null, null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+    }
+
+    @Test
+    void updateSellerCategory_rejectsResubmitWhenMappingNotRejected() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Seller Cat");
+        categories.put(cat.getId(), cat);
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(cat.getId())
+                .currentRequestId(UUID.randomUUID())
+                .globalCategoryId(UUID.randomUUID())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(seller.userId())
+                .build();
+        when(mappingRepository.findByStoreCategoryIdForUpdate(cat.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.updateSellerCategory(seller, cat.getId(), null, UUID.randomUUID(), null, "Resubmit reason"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsWhenHasChildCategories() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity parent = storeRoot(seller.userId(), "Parent Cat");
+        categories.put(parent.getId(), parent);
+        when(categoryRepository.existsByParentIdAndDeletedAtIsNull(parent.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, parent.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsWhenHasAssociatedProducts() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Cat With Products");
+        categories.put(cat.getId(), cat);
+        when(productRepository.existsByCategoryIdAndDeletedAtIsNull(cat.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, cat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void deleteSellerCategory_softDeletesSuccessfully() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Store Cat To Delete");
+        categories.put(cat.getId(), cat);
+        when(categoryRepository.save(any(CategoryJpaEntity.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.deleteSellerCategory(seller, cat.getId());
+
+        assertThat(cat.getDeletedAt()).isNotNull();
+        assertThat(cat.getStatus()).isEqualTo("INACTIVE");
+        verify(outboxPublisher).publish(eq("CATEGORY"), eq("catalog.category_deleted.v1"), eq(cat.getId()), any(CategoryDeletedEvent.class));
+    }
+
     // =========================================================================
     // Outbox Event Publishing Tests (F28 / F29 / F30)
     // =========================================================================

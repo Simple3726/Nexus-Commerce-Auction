@@ -189,6 +189,62 @@ class SellerCategoryControllerSecurityTest {
                 .andExpect(jsonPath("$.data.pagination.limit").value(20));
     }
 
+    @Test
+    void sellerCanUpdateCategory() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        UUID globalCatId = UUID.randomUUID();
+        UUID mappingReqId = UUID.randomUUID();
+        when(jwtDecoder.decode("seller-token")).thenReturn(jwt(sellerId, "SELLER"));
+
+        SellerCategoryResponse updatedResponse = new SellerCategoryResponse(
+                storeCatId,
+                storeCatId,
+                "Updated Name",
+                null,
+                1,
+                globalCatId,
+                "Electronics",
+                mappingReqId,
+                StoreCategoryGlobalMappingStatus.PENDING,
+                StoreCategoryGlobalMappingStatus.PENDING,
+                null,
+                null,
+                null,
+                0L,
+                null,
+                Instant.now()
+        );
+
+        when(categoryManagementService.updateSellerCategory(any(), eq(storeCatId), eq("Updated Name"), eq(globalCatId), any(), any()))
+                .thenReturn(updatedResponse);
+
+        com.nexus.catalog.interfaces.rest.dto.SellerUpdateCategoryRequest request =
+                new com.nexus.catalog.interfaces.rest.dto.SellerUpdateCategoryRequest(
+                        "Updated Name", globalCatId, "Description", "Resubmitting");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/seller/categories/{id}", storeCatId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Updated Name"))
+                .andExpect(jsonPath("$.data.mappingStatus").value("PENDING"));
+    }
+
+    @Test
+    void sellerCanDeleteCategory() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        when(jwtDecoder.decode("seller-token")).thenReturn(jwt(sellerId, "SELLER"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/seller/categories/{id}", storeCatId)
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isOk());
+
+        verify(categoryManagementService).deleteSellerCategory(any(), eq(storeCatId));
+    }
+
     private Jwt jwt(UUID userId, String role) {
         return new Jwt(
                 "token-value",

@@ -105,6 +105,42 @@ public class SellerCategoryController {
         return ApiResponse.ok(new SellerCategoryPageResponse(result.getContent(), pagination), traceId());
     }
 
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}")
+    @Operation(summary = "Seller updates STORE Category name or resubmits rejected mapping")
+    public ApiResponse<SellerCategoryResponse> updateCategory(
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID id,
+            @Valid @RequestBody com.nexus.catalog.interfaces.rest.dto.SellerUpdateCategoryRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireSeller(actor);
+
+        SellerCategoryResponse response = categoryManagementService.updateSellerCategory(
+                actor,
+                id,
+                request.name(),
+                request.globalCategoryId(),
+                request.description(),
+                request.requestReason()
+        );
+
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{id}")
+    @Operation(summary = "Seller soft deletes STORE Category preserving historical mappings")
+    public ApiResponse<Void> deleteCategory(
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID id,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireSeller(actor);
+
+        categoryManagementService.deleteSellerCategory(actor, id);
+
+        return ApiResponse.ok(null, traceId());
+    }
+
     private void requireSeller(CategoryManagementActor actor) {
         if (actor.role() != CatalogActorRole.SELLER) {
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
