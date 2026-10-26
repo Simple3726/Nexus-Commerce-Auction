@@ -35,6 +35,7 @@ import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJp
 import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaRepository;
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
+import com.nexus.catalog.domain.event.CategoryMappingReviewedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.common.exception.BusinessException;
@@ -981,6 +982,23 @@ class CategoryManagementServiceImplTest {
         assertThat(response.reviewReason()).isEqualTo("Taxonomy verified");
         assertThat(mapping.getReviewReason()).isEqualTo("Taxonomy verified");
         assertThat(request.getReviewReason()).isEqualTo("Taxonomy verified");
+
+        ArgumentCaptor<CategoryMappingReviewedEvent> eventCaptor = ArgumentCaptor.forClass(CategoryMappingReviewedEvent.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_reviewed.v1"),
+                eq(storeCategory.getId()),
+                eventCaptor.capture()
+        );
+        CategoryMappingReviewedEvent event = eventCaptor.getValue();
+        assertThat(event.status()).isEqualTo("APPROVED");
+        assertThat(event.sellerId()).isEqualTo(sellerId);
+        assertThat(event.mappingRequestId()).isEqualTo(requestId);
+        assertThat(event.storeCategoryId()).isEqualTo(storeCategory.getId());
+        assertThat(event.globalCategoryId()).isEqualTo(globalTarget.getId());
+        assertThat(event.reviewReason()).isEqualTo("Taxonomy verified");
+        assertThat(event.reviewedBy()).isEqualTo(admin.userId());
+        assertThat(event.reviewedAt()).isNotNull();
     }
 
     @Test
@@ -1052,6 +1070,20 @@ class CategoryManagementServiceImplTest {
         assertThat(request.getReviewReason()).isEqualTo("Invalid category target");
         assertThat(request.getReviewedBy()).isEqualTo(admin.userId());
         assertThat(request.getReviewedAt()).isNotNull();
+
+        ArgumentCaptor<CategoryMappingReviewedEvent> eventCaptor = ArgumentCaptor.forClass(CategoryMappingReviewedEvent.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_reviewed.v1"),
+                eq(storeCategory.getId()),
+                eventCaptor.capture()
+        );
+        CategoryMappingReviewedEvent event = eventCaptor.getValue();
+        assertThat(event.status()).isEqualTo("REJECTED");
+        assertThat(event.sellerId()).isEqualTo(sellerId);
+        assertThat(event.mappingRequestId()).isEqualTo(requestId);
+        assertThat(event.reviewReason()).isEqualTo("Invalid category target");
+        assertThat(event.reviewedBy()).isEqualTo(admin.userId());
     }
 
     @Test

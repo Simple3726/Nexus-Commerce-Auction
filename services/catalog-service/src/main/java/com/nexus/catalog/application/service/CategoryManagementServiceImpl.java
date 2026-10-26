@@ -27,6 +27,7 @@ import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJp
 import com.nexus.common.exception.BusinessException;
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
+import com.nexus.catalog.domain.event.CategoryMappingReviewedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import java.sql.Timestamp;
@@ -229,7 +230,30 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         currentRequest.setReviewReason(reason);
         categoryMappingRequestRepository.save(currentRequest);
 
-        return toMappingResponse(mappingRepository.save(mapping));
+        mapping = mappingRepository.save(mapping);
+
+        UUID eventId = UUID.randomUUID();
+        String eventType = "catalog.category_mapping_reviewed.v1";
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                eventType,
+                mapping.getStoreCategoryId(),
+                new CategoryMappingReviewedEvent(
+                        eventId,
+                        eventType,
+                        now,
+                        currentRequest.getId(),
+                        mapping.getStoreCategoryId(),
+                        mapping.getGlobalCategoryId(),
+                        mappingSource.getSellerId(),
+                        newStatus.name(),
+                        actor.userId(),
+                        now,
+                        reason
+                )
+        );
+
+        return toMappingResponse(mapping);
     }
 
     @Override
