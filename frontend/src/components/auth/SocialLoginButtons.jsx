@@ -25,12 +25,25 @@ function GoogleIcon() {
   )
 }
 
+function FacebookIcon() {
+  return (
+    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#1877F2"
+        d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
+      />
+    </svg>
+  )
+}
+
 /**
  * Social login component.
- * Integrates Google Identity Services to obtain real ID token and calls backend user-service.
+ * Integrates Google Identity Services and Facebook JavaScript SDK.
+ * Calls backend user-service POST /api/v1/auth/social-login with provider GOOGLE / FACEBOOK.
  */
 function SocialLoginButtons({ onError = null }) {
-  const [isLoading, setIsLoading] = useState(false)
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false)
+  const [isFbLoading, setIsFbLoading] = useState(false)
   const [internalError, setInternalError] = useState(null)
   const [isGsiLoaded, setIsGsiLoaded] = useState(false)
   const googleBtnContainerRef = useRef(null)
@@ -39,16 +52,20 @@ function SocialLoginButtons({ onError = null }) {
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
     '521021268837-fmtn7l9udhme4ku1r5kh1iorulo6o8j3.apps.googleusercontent.com'
 
-  const handleCredentialResponse = useCallback(async (idToken) => {
-    if (!idToken) return
-    setIsLoading(true)
+  const facebookAppId =
+    import.meta.env.VITE_FACEBOOK_APP_ID ||
+    '1660038452178129'
+
+  // Common authentication flow for all OAuth2 providers
+  const handleSocialAuthSuccess = useCallback(async (provider, authToken) => {
+    if (!authToken) return
     setInternalError(null)
 
     try {
-      // Gửi Google ID token xuống backend user-service xử lý
+      // Gửi token (Google ID Token hoặc Facebook User Access Token) xuống backend user-service
       const result = await authApi.socialLogin({
-        provider: 'GOOGLE',
-        token: idToken,
+        provider: provider.toUpperCase(),
+        token: authToken,
       })
 
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
@@ -109,14 +126,14 @@ function SocialLoginButtons({ onError = null }) {
 
       navigate(targetPath)
     } catch (err) {
-      const msg = err.message || 'Google sign-in failed. Please try again.'
+      const msg = err.message || `${provider} sign-in failed. Please try again.`
       setInternalError(msg)
       onError?.(msg)
-    } finally {
-      setIsLoading(false)
+      throw err
     }
   }, [onError])
 
+  // 1. Google GIS Init
   useEffect(() => {
     if (typeof window === 'undefined') return
 
@@ -128,7 +145,9 @@ function SocialLoginButtons({ onError = null }) {
           client_id: googleClientId,
           callback: (res) => {
             if (res?.credential) {
-              handleCredentialResponse(res.credential)
+              setIsGoogleLoading(true)
+              handleSocialAuthSuccess('GOOGLE', res.credential)
+                .finally(() => setIsGoogleLoading(false))
             }
           },
           auto_select: false,
@@ -167,9 +186,46 @@ function SocialLoginButtons({ onError = null }) {
     } else if (window.google?.accounts?.id) {
       initializeGsi()
     }
-  }, [googleClientId, handleCredentialResponse])
+  }, [googleClientId, handleSocialAuthSuccess])
 
-  const handleManualClick = () => {
+  // 2. Facebook SDK Init
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const initFacebook = () => {
+      if (!window.FB) return
+      try {
+        window.FB.init({
+          appId: facebookAppId,
+          cookie: true,
+          xfbml: true,
+          version: 'v19.0',
+        })
+      } catch (err) {
+        console.warn('Facebook SDK init warning:', err)
+      }
+    }
+
+    if (window.FB) {
+      initFacebook()
+      return
+    }
+
+    window.fbAsyncInit = initFacebook
+
+    const scriptId = 'facebook-jssdk'
+    if (!document.getElementById(scriptId)) {
+      const js = document.createElement('script')
+      js.id = scriptId
+      js.src = 'https://connect.facebook.net/en_US/sdk.js'
+      js.async = true
+      js.defer = true
+      js.crossOrigin = 'anonymous'
+      document.body.appendChild(js)
+    }
+  }, [facebookAppId])
+
+  const handleGoogleManualClick = () => {
     setInternalError(null)
     if (window.google?.accounts?.id) {
       window.google.accounts.id.prompt((notification) => {
@@ -180,30 +236,88 @@ function SocialLoginButtons({ onError = null }) {
     }
   }
 
+  const handleFacebookLogin = () => {
+    setInternalError(null)
+    setIsFbLoading(true)
+
+    if (typeof window === 'undefined' || !window.FB) {
+      setIsFbLoading(false)
+      const msg = 'Facebook SDK is loading or blocked by your browser. Please try again.'
+      setInternalError(msg)
+      onError?.(msg)
+      return
+    }
+
+    try {
+      window.FB.login(
+        (response) => {
+          if (response?.authResponse?.accessToken) {
+            handleSocialAuthSuccess('FACEBOOK', response.authResponse.accessToken)
+              .finally(() => setIsFbLoading(false))
+          } else {
+            setIsFbLoading(false)
+            if (response?.status === 'not_authorized') {
+              const msg = 'Facebook authorization was not granted.'
+              setInternalError(msg)
+              onError?.(msg)
+            } else {
+              const msg = 'Facebook login was cancelled.'
+              setInternalError(msg)
+              onError?.(msg)
+            }
+          }
+        },
+        { scope: 'public_profile,email', return_scopes: true }
+      )
+    } catch (err) {
+      setIsFbLoading(false)
+      const msg = err.message || 'Facebook login request failed.'
+      setInternalError(msg)
+      onError?.(msg)
+    }
+  }
+
+  const isAnyLoading = isGoogleLoading || isFbLoading
+
   return (
-    <div className="w-full space-y-2">
+    <div className="w-full space-y-2.5">
       {/* Official Google GIS Button Container */}
       <div
         ref={googleBtnContainerRef}
         className={`w-full flex justify-center [&>div]:w-full ${isGsiLoaded ? 'block' : 'hidden'}`}
       />
 
-      {/* Fallback button shown while GIS is initializing */}
+      {/* Fallback Google button shown while GIS is initializing */}
       {!isGsiLoaded && (
         <button
           type="button"
-          disabled={isLoading}
-          onClick={handleManualClick}
+          disabled={isAnyLoading}
+          onClick={handleGoogleManualClick}
           className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E5E2DA] bg-white px-4 py-2.5 text-xs font-semibold text-[#222222] shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isLoading ? (
+          {isGoogleLoading ? (
             <div className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
           ) : (
             <GoogleIcon />
           )}
-          <span>{isLoading ? 'Connecting to Google...' : 'Sign in with Google'}</span>
+          <span>{isGoogleLoading ? 'Connecting to Google...' : 'Sign in with Google'}</span>
         </button>
       )}
+
+      {/* Facebook Login Button */}
+      <button
+        type="button"
+        disabled={isAnyLoading}
+        onClick={handleFacebookLogin}
+        className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E5E2DA] bg-white px-4 py-2.5 text-xs font-semibold text-[#222222] shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isFbLoading ? (
+          <div className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#1877F2]" />
+        ) : (
+          <FacebookIcon />
+        )}
+        <span>{isFbLoading ? 'Connecting to Facebook...' : 'Continue with Facebook'}</span>
+      </button>
 
       {internalError && (
         <p className="text-center text-xs text-red-600">{internalError}</p>
