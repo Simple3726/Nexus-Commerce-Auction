@@ -76,7 +76,14 @@ public class CategoryMappingReviewController {
 
     private StoreCategoryMappingReviewResponse toResponse(StoreCategoryMappingResponse response) {
         return new StoreCategoryMappingReviewResponse(
-                response.storeCategoryId(), response.globalCategoryId(), response.status());
+                response.storeCategoryId(),
+                response.globalCategoryId(),
+                response.status(),
+                response.currentRequestId(),
+                response.reviewedAt(),
+                response.reviewedBy(),
+                response.reviewReason()
+        );
     }
 
     private String traceId() {
