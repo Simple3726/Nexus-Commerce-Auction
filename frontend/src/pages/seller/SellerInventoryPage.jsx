@@ -64,13 +64,21 @@ export function SellerInventoryPage() {
             const prevMap = new Map(prev.map((p) => [p.id, p]))
             return live.map((p) => {
               const current = prevMap.get(p.id)
-              return current
-                ? {
-                    ...p,
-                    stock: current.stock,
-                    lowStockThreshold: current.lowStockThreshold,
-                  }
-                : p
+              return {
+                ...p,
+                stock:
+                  current?.stock !== undefined
+                    ? current.stock
+                    : p.stock !== undefined
+                    ? p.stock
+                    : 10,
+                lowStockThreshold:
+                  current?.lowStockThreshold !== undefined
+                    ? current.lowStockThreshold
+                    : p.lowStockThreshold !== undefined
+                    ? p.lowStockThreshold
+                    : 5,
+              }
             })
           })
         }

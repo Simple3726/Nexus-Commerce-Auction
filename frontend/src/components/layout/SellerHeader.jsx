@@ -7,6 +7,7 @@ import { clearAuthCookies } from '../../api/auth'
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
   { id: 'products', label: 'Products', iconType: 'products' },
+  { id: 'inventory', label: 'Inventory', iconType: 'inventory' },
   { id: 'categories', label: 'Categories', iconType: 'categories' },
   { id: 'orders', label: 'Orders', iconType: 'orders' },
   { id: 'auctions', label: 'Auctions', iconType: 'auctions' },
