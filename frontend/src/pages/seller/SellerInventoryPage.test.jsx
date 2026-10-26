@@ -2,6 +2,53 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { SellerInventoryPage } from './SellerInventoryPage'
 
+const { FIXTURE_PRODUCTS } = vi.hoisted(() => ({
+  FIXTURE_PRODUCTS: [
+    {
+      id: 'prod-001',
+      name: 'Vintage Chrono Mechanical Watch 1970s',
+      sku: 'NX-WATCH-70S',
+      category: 'Haute Horology',
+      condition: 'USED',
+      displayPrice: 350000000,
+      stock: 7,
+      lowStockThreshold: 5,
+      status: 'ACTIVE',
+      thumbnail: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
+    },
+    {
+      id: 'prod-002',
+      name: 'Sony WH-1000XM5 Wireless Headphones',
+      sku: 'NX-WHXM5-BLK',
+      category: 'Audio Gear',
+      condition: 'NEW',
+      displayPrice: 8490000,
+      stock: 4,
+      lowStockThreshold: 10,
+      status: 'ACTIVE',
+      thumbnail: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b',
+    },
+    {
+      id: 'prod-003',
+      name: 'Keychron Q1 Pro Custom Wireless Keyboard',
+      sku: 'NX-Q1PRO-WHT',
+      category: 'Keyboards',
+      condition: 'NEW',
+      displayPrice: 4900000,
+      stock: 0,
+      lowStockThreshold: 5,
+      status: 'ACTIVE',
+      thumbnail: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3',
+    },
+  ],
+}))
+
+vi.mock('../../api/seller/products', () => ({
+  getSellerProducts: vi.fn().mockImplementation(() => Promise.resolve([...FIXTURE_PRODUCTS])),
+  getStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+  updateSellerProduct: vi.fn().mockResolvedValue({}),
+}))
+
 describe('SellerInventoryPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
