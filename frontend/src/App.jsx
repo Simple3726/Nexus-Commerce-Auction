@@ -59,13 +59,11 @@ function App() {
     }
 
     window.addEventListener('popstate', handlePopState)
-    window.addEventListener('storage', handleAuthChange)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
-      window.removeEventListener('storage', handleAuthChange)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
       delete window.nexusNavigate

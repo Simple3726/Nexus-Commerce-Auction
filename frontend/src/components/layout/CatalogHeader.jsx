@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user';
-import { clearAuthCookies } from '../../api/auth';
+import { authApi, clearAuthCookies } from '../../api/auth';
+import { getAccessToken } from '../../api/client';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -48,35 +49,30 @@ export const CatalogHeader = ({
     };
 
     window.addEventListener('nexus_user_updated', handleUserUpdate);
-    window.addEventListener('storage', handleUserUpdate);
     document.addEventListener('mousedown', handleClickOutside);
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
-    if (typeof document !== 'undefined') {
-      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
-      const token = match ? decodeURIComponent(match[2]) : null;
-      if (token) {
-        getUserProfile()
-          .then((res) => {
-            if (res?.success && res.data) {
-              const userData = {
-                name: res.data.fullName,
-                email: res.data.email,
-                avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-              };
-              setSyncedUser((prev) => ({
-                ...prev,
-                ...userData,
-              }));
-            }
-          })
-          .catch(() => {});
-      }
+    const token = getAccessToken();
+    if (token) {
+      getUserProfile()
+        .then((res) => {
+          if (res?.success && res.data) {
+            const userData = {
+              name: res.data.fullName,
+              email: res.data.email,
+              avatar: res.data.avatar || DEFAULT_USER_AVATAR,
+            };
+            setSyncedUser((prev) => ({
+              ...prev,
+              ...userData,
+            }));
+          }
+        })
+        .catch(() => {});
     }
 
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
-      window.removeEventListener('storage', handleUserUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
@@ -99,18 +95,25 @@ export const CatalogHeader = ({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const handleLogout = (e) => {
+  const handleLogout = async (e) => {
     e?.preventDefault();
     setIsDropdownOpen(false);
-    clearAuthCookies();
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem('nexus_user');
-      window.localStorage.removeItem('nexus_user_profile');
-      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+    try {
+      await authApi.logout();
+    } catch {
+      clearAuthCookies();
     }
     setSyncedUser(null);
-    window.history.pushState({}, '', '/login');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }));
+      if (window.nexusNavigate) {
+        window.nexusNavigate('/login');
+      } else {
+        window.history.pushState({}, '', '/login');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
   };
 
   return (

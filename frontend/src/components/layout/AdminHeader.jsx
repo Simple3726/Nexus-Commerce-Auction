@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
-import { authApi } from '../../api/auth'
+import { authApi, clearAuthCookies } from '../../api/auth'
 
 const ADMIN_NAV_LINKS = [
   { label: 'Dashboard', path: '/admin', id: 'dashboard', icon: 'dashboard' },
@@ -30,11 +30,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
       }
     }
     window.addEventListener('nexus_auth_changed', handleAuth)
-    window.addEventListener('storage', handleAuth)
+    window.addEventListener('nexus_user_updated', handleAuth)
     document.addEventListener('mousedown', handleClickOutside)
     return () => {
       window.removeEventListener('nexus_auth_changed', handleAuth)
-      window.removeEventListener('storage', handleAuth)
+      window.removeEventListener('nexus_user_updated', handleAuth)
       document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [])
@@ -52,9 +52,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
     try {
       await authApi.logout()
     } catch {
-      // ignore
+      clearAuthCookies()
     } finally {
-      window.dispatchEvent(new CustomEvent('nexus_auth_changed'))
+      setCurrentUser(null)
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
       if (window.nexusNavigate) {
         window.nexusNavigate('/login')
       } else {

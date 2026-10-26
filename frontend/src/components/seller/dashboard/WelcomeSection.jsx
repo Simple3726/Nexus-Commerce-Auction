@@ -30,11 +30,9 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
     }
 
     window.addEventListener('nexus_user_updated', handleUserUpdate)
-    window.addEventListener('storage', handleUserUpdate)
 
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate)
-      window.removeEventListener('storage', handleUserUpdate)
     }
   }, [])
 
