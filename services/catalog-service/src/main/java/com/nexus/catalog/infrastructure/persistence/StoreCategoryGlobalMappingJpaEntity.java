@@ -37,6 +37,9 @@ public class StoreCategoryGlobalMappingJpaEntity {
     @Column(name = "store_category_id", nullable = false, updatable = false)
     private UUID storeCategoryId;
 
+    @Column(name = "current_request_id", nullable = false)
+    private UUID currentRequestId;
+
     @Column(name = "global_category_id", nullable = false)
     private UUID globalCategoryId;
 
