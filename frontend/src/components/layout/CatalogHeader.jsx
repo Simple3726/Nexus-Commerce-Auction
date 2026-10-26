@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { DEFAULT_USER_AVATAR, getUserProfile } from '../../api/user';
+import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user';
 import { clearAuthCookies } from '../../api/auth';
 
 function getStoredUser(propUser) {
@@ -9,32 +9,7 @@ function getStoredUser(propUser) {
       avatar: propUser.avatar || DEFAULT_USER_AVATAR,
     };
   }
-  if (typeof document === 'undefined') return null;
-
-  const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
-  const token = match ? decodeURIComponent(match[2]) : null;
-
-  if (token) {
-    try {
-      const savedUser = localStorage.getItem('nexus_user')
-        ? JSON.parse(localStorage.getItem('nexus_user'))
-        : null;
-      const base64Url = token.split('.')[1];
-      const payload = base64Url
-        ? JSON.parse(window.atob(base64Url.replace(/-/g, '+').replace(/_/g, '/')))
-        : {};
-
-      return {
-        name: savedUser?.name || payload.name || payload.email?.split('@')[0] || 'User',
-        email: savedUser?.email || payload.email,
-        role: (payload.role || 'BUYER').toUpperCase(),
-        avatar: savedUser?.avatar || DEFAULT_USER_AVATAR,
-      };
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return typeof getStoredAuthUser === 'function' ? getStoredAuthUser() : null;
 }
 
 export const CatalogHeader = ({
