@@ -176,14 +176,17 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
 
-        CategoryMappingRequestJpaEntity currentRequest = null;
-        if (mapping.getCurrentRequestId() != null) {
-            currentRequest = categoryMappingRequestRepository.findByIdForUpdate(mapping.getCurrentRequestId())
-                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
-                            "Mapping request not found"));
-            if (currentRequest.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
-                throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
-            }
+        if (mapping.getCurrentRequestId() == null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                    "Mapping request reference is missing");
+        }
+
+        CategoryMappingRequestJpaEntity currentRequest = categoryMappingRequestRepository
+                .findByIdForUpdate(mapping.getCurrentRequestId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Mapping request not found"));
+        if (currentRequest.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
 
         CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
@@ -209,13 +212,11 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         mapping.setReviewedAt(now);
         mapping.setReviewReason(reason);
 
-        if (currentRequest != null) {
-            currentRequest.setStatus(newStatus);
-            currentRequest.setReviewedBy(actor.userId());
-            currentRequest.setReviewedAt(now);
-            currentRequest.setReviewReason(reason);
-            categoryMappingRequestRepository.save(currentRequest);
-        }
+        currentRequest.setStatus(newStatus);
+        currentRequest.setReviewedBy(actor.userId());
+        currentRequest.setReviewedAt(now);
+        currentRequest.setReviewReason(reason);
+        categoryMappingRequestRepository.save(currentRequest);
 
         return toMappingResponse(mappingRepository.save(mapping));
     }

@@ -801,6 +801,71 @@ class CategoryManagementServiceImplTest {
     }
 
     @Test
+    void reviewStoreCategoryMapping_throwsWhenCurrentRequestIdIsNull() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID sellerId = UUID.randomUUID();
+        CategoryJpaEntity storeCategory = storeRoot(sellerId, "Store");
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCategory.getId())
+                .currentRequestId(null)
+                .globalCategoryId(globalTarget.getId())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .build();
+
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        assertThatThrownBy(() -> service.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeCategory.getId(), MappingReviewDecision.APPROVE, "Good")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND);
+                    assertThat(be.getMessage()).isEqualTo("Mapping request reference is missing");
+                });
+
+        assertThat(mapping.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(mapping.getReviewedBy()).isNull();
+        verify(categoryMappingRequestRepository, never()).findByIdForUpdate(any());
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    void reviewStoreCategoryMapping_throwsWhenCurrentRequestNotFound() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID sellerId = UUID.randomUUID();
+        CategoryJpaEntity storeCategory = storeRoot(sellerId, "Store");
+        CategoryJpaEntity globalTarget = globalRoot("Global");
+        UUID nonExistentRequestId = UUID.randomUUID();
+
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCategory.getId())
+                .currentRequestId(nonExistentRequestId)
+                .globalCategoryId(globalTarget.getId())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .build();
+
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+        when(categoryMappingRequestRepository.findByIdForUpdate(nonExistentRequestId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reviewStoreCategoryMapping(admin,
+                new ReviewStoreCategoryMappingCommand(storeCategory.getId(), MappingReviewDecision.APPROVE, "Good")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND);
+                    assertThat(be.getMessage()).isEqualTo("Mapping request not found");
+                });
+
+        assertThat(mapping.getStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+        assertThat(mapping.getReviewedBy()).isNull();
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
     void deleteCategory_rejectsWhenCategoryHasMappingRequests() {
         CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
         CategoryJpaEntity category = globalRoot("Global with mapping request");
