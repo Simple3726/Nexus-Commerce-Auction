@@ -224,7 +224,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                             .userId(userId)
                             .email(email)
                             .emailStatus("VALID")
-                            .locale("en")
+                            .locale("vi")
                             .build()
             );
             contact.setEmail(email);
@@ -371,7 +371,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                             .userId(userId)
                             .email(email)
                             .emailStatus("VALID")
-                            .locale("en")
+                            .locale("vi")
                             .build()
             );
             contact.setEmail(email);

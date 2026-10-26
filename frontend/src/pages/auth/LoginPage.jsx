@@ -23,15 +23,32 @@ function LoginPage() {
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })
 
-      // Extract user role from token payload
+      // Extract user role and info from token payload
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
       if (token) {
         try {
           const base64Url = token.split('.')[1]
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          const payload = JSON.parse(window.atob(base64))
+          let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          while (base64.length % 4 !== 0) base64 += '='
+          const jsonStr = decodeURIComponent(
+            window
+              .atob(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+          const payload = JSON.parse(jsonStr)
           userRole = (payload.role || 'BUYER').toUpperCase().trim()
+          const userObj = {
+            id: payload.userId || payload.user_id || payload.sub || payload.id || null,
+            email: payload.email || identifier || '',
+            role: userRole,
+            name: payload.name || payload.fullName || identifier?.split('@')[0] || 'User',
+          }
+          if (typeof window !== 'undefined' && window.sessionStorage) {
+            window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+          }
         } catch {
           // fallback
         }
