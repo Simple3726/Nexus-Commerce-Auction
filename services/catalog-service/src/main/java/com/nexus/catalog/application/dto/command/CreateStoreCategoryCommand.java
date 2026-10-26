@@ -10,6 +10,15 @@ public record CreateStoreCategoryCommand(
         String name,
         UUID parentId,
         UUID globalCategoryId,
-        UUID targetSellerId
+        UUID targetSellerId,
+        String requestReason
 ) {
+    public CreateStoreCategoryCommand(
+            String name,
+            UUID parentId,
+            UUID globalCategoryId,
+            UUID targetSellerId
+    ) {
+        this(name, parentId, globalCategoryId, targetSellerId, null);
+    }
 }

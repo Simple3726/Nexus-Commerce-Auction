@@ -29,17 +29,23 @@ import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 /**
  * Transactional internal implementation of category creation and mapping
@@ -135,6 +141,9 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
 
         Instant now = Instant.now();
         UUID targetGlobalId = targetGlobalLineage.getFirst().getId();
+        String reason = (command.requestReason() != null && !command.requestReason().isBlank())
+                ? command.requestReason().trim()
+                : null;
 
         CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.save(
                 CategoryMappingRequestJpaEntity.builder()
@@ -143,6 +152,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         .status(StoreCategoryGlobalMappingStatus.PENDING)
                         .requestedBy(actor.userId())
                         .requestedAt(now)
+                        .requestReason(reason)
                         .build());
 
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.save(
@@ -153,6 +163,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         .status(StoreCategoryGlobalMappingStatus.PENDING)
                         .requestedBy(actor.userId())
                         .requestedAt(now)
+                        .requestReason(reason)
                         .build());
 
         return toCategoryResponse(category, toMappingResponse(mapping));
@@ -676,6 +687,125 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 mapping.getReviewReason(),
                 mapping.getVersion(),
                 mapping.getCurrentRequestId());
+    }
+
+    @Override
+    public Page<SellerCategoryResponse> getSellerCategories(
+            CategoryManagementActor actor,
+            String mappingStatusFilter,
+            Pageable pageable
+    ) {
+        requireAuthenticatedActor(actor);
+        requireSeller(actor);
+
+        StoreCategoryGlobalMappingStatus targetStatus = null;
+        if (mappingStatusFilter != null && !mappingStatusFilter.isBlank() && !"ALL".equalsIgnoreCase(mappingStatusFilter.trim())) {
+            try {
+                targetStatus = StoreCategoryGlobalMappingStatus.valueOf(mappingStatusFilter.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "status must be PENDING, APPROVED, REJECTED, or ALL");
+            }
+        }
+
+        String countSql;
+        Long total;
+        if (targetStatus != null) {
+            countSql = "SELECT COUNT(*) FROM catalog_svc.categories c " +
+                    "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                    "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL AND m.status = ?";
+            total = jdbcTemplate.queryForObject(countSql, Long.class, actor.userId(), targetStatus.name());
+        } else {
+            countSql = "SELECT COUNT(*) FROM catalog_svc.categories c " +
+                    "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                    "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL";
+            total = jdbcTemplate.queryForObject(countSql, Long.class, actor.userId());
+        }
+
+        if (total == null || total == 0) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+
+        String selectSql = "SELECT " +
+                "c.id AS store_category_id, " +
+                "c.name AS name, " +
+                "c.parent_id AS parent_id, " +
+                "c.level AS level, " +
+                "c.created_at AS created_at, " +
+                "m.global_category_id AS global_category_id, " +
+                "g.name AS global_category_name, " +
+                "m.current_request_id AS mapping_request_id, " +
+                "m.status AS mapping_status, " +
+                "r.review_reason AS review_reason, " +
+                "r.reviewed_at AS reviewed_at, " +
+                "r.reviewed_by AS reviewed_by, " +
+                "COALESCE(prod_cnt.cnt, 0) AS product_count " +
+                "FROM catalog_svc.categories c " +
+                "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                "JOIN catalog_svc.categories g ON g.id = m.global_category_id " +
+                "LEFT JOIN catalog_svc.category_mapping_requests r ON r.id = m.current_request_id " +
+                "LEFT JOIN (" +
+                "    SELECT cat_id, COUNT(DISTINCT p_id) AS cnt " +
+                "    FROM (" +
+                "        SELECT p.category_id AS cat_id, p.id AS p_id FROM catalog_svc.products p WHERE p.deleted_at IS NULL " +
+                "        UNION " +
+                "        SELECT pcm.category_id AS cat_id, pcm.product_id AS p_id FROM catalog_svc.product_category_memberships pcm " +
+                "        JOIN catalog_svc.products p2 ON p2.id = pcm.product_id WHERE p2.deleted_at IS NULL " +
+                "    ) active_prods GROUP BY cat_id" +
+                ") prod_cnt ON prod_cnt.cat_id = c.id " +
+                "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL ";
+
+        List<Object> params = new ArrayList<>();
+        params.add(actor.userId());
+        if (targetStatus != null) {
+            selectSql += "AND m.status = ? ";
+            params.add(targetStatus.name());
+        }
+        selectSql += "ORDER BY c.created_at DESC, c.id ASC LIMIT ? OFFSET ?";
+        params.add(pageable.getPageSize());
+        params.add(pageable.getOffset());
+
+        List<SellerCategoryResponse> items = jdbcTemplate.query(selectSql, (rs, rowNum) -> {
+            UUID storeCatId = rs.getObject("store_category_id", UUID.class);
+            String name = rs.getString("name");
+            UUID parentId = rs.getObject("parent_id", UUID.class);
+            int level = rs.getInt("level");
+            Timestamp createdAtTs = rs.getTimestamp("created_at");
+            Instant createdAt = createdAtTs != null ? createdAtTs.toInstant() : null;
+            UUID globalCatId = rs.getObject("global_category_id", UUID.class);
+            String globalCatName = rs.getString("global_category_name");
+            UUID mappingReqId = rs.getObject("mapping_request_id", UUID.class);
+            String mappingStatusStr = rs.getString("mapping_status");
+            StoreCategoryGlobalMappingStatus mappingStatus = mappingStatusStr != null
+                    ? StoreCategoryGlobalMappingStatus.valueOf(mappingStatusStr)
+                    : null;
+            String reviewReason = rs.getString("review_reason");
+            Timestamp reviewedAtTs = rs.getTimestamp("reviewed_at");
+            Instant reviewedAt = reviewedAtTs != null ? reviewedAtTs.toInstant() : null;
+            UUID reviewedBy = rs.getObject("reviewed_by", UUID.class);
+            long productCount = rs.getLong("product_count");
+
+            return new SellerCategoryResponse(
+                    storeCatId,
+                    storeCatId,
+                    name,
+                    parentId,
+                    level,
+                    globalCatId,
+                    globalCatName,
+                    mappingReqId,
+                    mappingStatus,
+                    mappingStatus,
+                    reviewReason,
+                    reviewedAt,
+                    reviewedBy,
+                    productCount,
+                    null,
+                    createdAt
+            );
+        }, params.toArray());
+
+        return new PageImpl<>(items, pageable, total);
     }
 
     private record ParentContext(UUID parentId, int nextLevel) {

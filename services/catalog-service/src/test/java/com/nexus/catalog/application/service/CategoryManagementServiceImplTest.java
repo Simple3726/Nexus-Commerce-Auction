@@ -51,7 +51,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 @ExtendWith(MockitoExtension.class)
 class CategoryManagementServiceImplTest {
@@ -1061,6 +1064,35 @@ class CategoryManagementServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+    }
+
+    @Test
+    void getSellerCategories_requiresSellerRole() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        assertThatThrownBy(() -> service.getSellerCategories(admin, "ALL", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+    }
+
+    @Test
+    void getSellerCategories_validatesStatusFilter() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        assertThatThrownBy(() -> service.getSellerCategories(seller, "INVALID_STATUS", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void getSellerCategories_returnsEmptyPageWhenNoCategories() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), eq(seller.userId()))).thenReturn(0L);
+
+        Page<SellerCategoryResponse> result = service.getSellerCategories(seller, "ALL", PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isZero();
+        assertThat(result.getContent()).isEmpty();
     }
 
     // =========================================================================
