@@ -13,6 +13,9 @@ describe('ShoppingCartPage Integration Tests', () => {
     render(<ShoppingCartPage />);
     expect(screen.getByText('Your cart is currently empty.')).toBeInTheDocument();
     expect(screen.getByText('0 Lots Reserved')).toBeInTheDocument();
+    expect(screen.queryByText('Order Summary')).not.toBeInTheDocument();
+    expect(screen.queryByText('Shipping Details')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Shipping & Consignee Address/i)).not.toBeInTheDocument();
   });
 
   it('displays items loaded from cart storage with quantity and prices', () => {

@@ -126,8 +126,8 @@ export const ShoppingCartPage = () => {
       {/* Top App Bar Header */}
       <CatalogHeader />
 
-      {/* Stepper Banner */}
-      <CheckoutStepper currentStep={2} />
+      {/* Stepper Banner - only display when checkout has items and is not completed */}
+      {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
 
       {/* Main Checkout Workspace */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-8 lg:py-12">
@@ -203,6 +203,56 @@ export const ShoppingCartPage = () => {
                 className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
               >
                 Browse More Catalog Lots
+              </a>
+            </div>
+          </div>
+        ) : items.length === 0 ? (
+          /* Empty Cart State - Only show empty cart notice, hide checkout forms & summary */
+          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-10 sm:p-14 shadow-sm text-center space-y-6 my-8 animate-fadeIn">
+            <div className="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center mx-auto text-secondary shadow-xs">
+              <span className="material-symbols-outlined text-4xl text-secondary">
+                shopping_bag
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-secondary">
+                <span>0 Lots Reserved</span>
+              </div>
+              <h2 className="text-2xl font-bold text-ink">
+                Your cart is currently empty.
+              </h2>
+              <p className="text-sm text-secondary max-w-md mx-auto leading-relaxed">
+                Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
+              </p>
+            </div>
+
+            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <a
+                href="/products"
+                onClick={(e) => {
+                  if (window.nexusNavigate) {
+                    e.preventDefault();
+                    window.nexusNavigate('/products');
+                  }
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-all shadow-sm cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span>Discover Curated Lots & Direct Buy Products →</span>
+              </a>
+              <a
+                href="/auctions"
+                onClick={(e) => {
+                  if (window.nexusNavigate) {
+                    e.preventDefault();
+                    window.nexusNavigate('/auctions');
+                  }
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-line hover:border-ink text-ink text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">gavel</span>
+                <span>Explore Live Auctions</span>
               </a>
             </div>
           </div>
