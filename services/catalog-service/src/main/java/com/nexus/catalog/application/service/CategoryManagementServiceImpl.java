@@ -138,6 +138,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 .status(ACTIVE_STATUS)
                 .createdBy(actor.userId())
                 .updatedBy(actor.userId())
+                .description(command.description())
                 .build());
 
         Instant now = Instant.now();
@@ -755,6 +756,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 "c.name AS name, " +
                 "c.parent_id AS parent_id, " +
                 "c.level AS level, " +
+                "c.description AS description, " +
                 "c.created_at AS created_at, " +
                 "m.global_category_id AS global_category_id, " +
                 "g.name AS global_category_name, " +
@@ -794,6 +796,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             String name = rs.getString("name");
             UUID parentId = rs.getObject("parent_id", UUID.class);
             int level = rs.getInt("level");
+            String description = rs.getString("description");
             Timestamp createdAtTs = rs.getTimestamp("created_at");
             Instant createdAt = createdAtTs != null ? createdAtTs.toInstant() : null;
             UUID globalCatId = rs.getObject("global_category_id", UUID.class);
@@ -824,7 +827,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     reviewedAt,
                     reviewedBy,
                     productCount,
-                    null,
+                    description,
                     createdAt
             );
         }, params.toArray());
@@ -862,34 +865,45 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
 
         Instant now = Instant.now();
 
-        // 1. Metadata update (Name)
+        // 1. Metadata update (Name & Description)
+        boolean metadataChanged = false;
         if (name != null && !name.isBlank()) {
             String newName = requireName(name);
             if (!newName.equals(category.getName())) {
                 category.setName(newName);
-                category.setUpdatedAt(now);
-                category.setUpdatedBy(actor.userId());
-                category = categoryRepository.save(category);
-
-                outboxPublisher.publish(
-                        "CATEGORY",
-                        "catalog.category_updated.v1",
-                        category.getId(),
-                        new CategoryUpdatedEvent(
-                                category.getId(),
-                                category.getName(),
-                                CategoryScope.STORE.name(),
-                                category.getParentId(),
-                                category.getParentId(),
-                                category.getLevel(),
-                                category.getLevel(),
-                                false,
-                                List.of(),
-                                category.getUpdatedBy(),
-                                category.getUpdatedAt()
-                        )
-                );
+                metadataChanged = true;
             }
+        }
+        if (description != null) {
+            String newDesc = description.trim();
+            if (!java.util.Objects.equals(category.getDescription(), newDesc)) {
+                category.setDescription(newDesc);
+                metadataChanged = true;
+            }
+        }
+        if (metadataChanged) {
+            category.setUpdatedAt(now);
+            category.setUpdatedBy(actor.userId());
+            category = categoryRepository.save(category);
+
+            outboxPublisher.publish(
+                    "CATEGORY",
+                    "catalog.category_updated.v1",
+                    category.getId(),
+                    new CategoryUpdatedEvent(
+                            category.getId(),
+                            category.getName(),
+                            CategoryScope.STORE.name(),
+                            category.getParentId(),
+                            category.getParentId(),
+                            category.getLevel(),
+                            category.getLevel(),
+                            false,
+                            List.of(),
+                            category.getUpdatedBy(),
+                            category.getUpdatedAt()
+                    )
+            );
         }
 
         // 2. Mapping Resubmit (if globalCategoryId provided)
@@ -962,7 +976,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 mapping.getReviewedAt(),
                 mapping.getReviewedBy(),
                 productCount != null ? productCount : 0L,
-                null,
+                category.getDescription(),
                 category.getCreatedAt()
         );
     }
