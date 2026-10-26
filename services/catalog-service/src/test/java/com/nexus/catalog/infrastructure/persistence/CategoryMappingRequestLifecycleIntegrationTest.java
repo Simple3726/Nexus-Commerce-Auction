@@ -387,6 +387,65 @@ class CategoryMappingRequestLifecycleIntegrationTest {
                         .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
     }
 
+    @Test
+    @DisplayName("Admin approves mapping without reason: review_reason is persisted as NULL in DB")
+    void adminApproveWithoutReason_persistsNullReviewReasonInDb() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+
+        UUID globalId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Electronics Null Reason", null)).id();
+        UUID storeCategoryId = categoryManagementService.createStoreCategory(
+                seller, new CreateStoreCategoryCommand("Audio Null Reason", null, globalId, null)).id();
+
+        categoryManagementService.reviewStoreCategoryMapping(
+                admin, new ReviewStoreCategoryMappingCommand(storeCategoryId, MappingReviewDecision.APPROVE, null));
+
+        UUID currentRequestId = queryUuid("""
+                SELECT current_request_id FROM catalog_svc.store_category_global_mappings
+                WHERE store_category_id = ?
+                """, storeCategoryId);
+
+        String mappingReason = jdbcTemplate.queryForObject(
+                "SELECT review_reason FROM catalog_svc.store_category_global_mappings WHERE store_category_id = ?",
+                String.class, storeCategoryId);
+        String requestReason = jdbcTemplate.queryForObject(
+                "SELECT review_reason FROM catalog_svc.category_mapping_requests WHERE id = ?",
+                String.class, currentRequestId);
+
+        assertThat(mappingReason).isNull();
+        assertThat(requestReason).isNull();
+
+        UUID reviewedBy = queryUuid(
+                "SELECT reviewed_by FROM catalog_svc.store_category_global_mappings WHERE store_category_id = ?",
+                storeCategoryId);
+        assertThat(reviewedBy).isEqualTo(admin.userId());
+    }
+
+    @Test
+    @DisplayName("Admin rejects mapping without reason: rejected by business validation with HTTP 400 error code")
+    void adminRejectWithoutReason_isRejectedByBusinessValidation() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+
+        UUID globalId = categoryManagementService.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Electronics Reject Test", null)).id();
+        UUID storeCategoryId = categoryManagementService.createStoreCategory(
+                seller, new CreateStoreCategoryCommand("Audio Reject Test", null, globalId, null)).id();
+
+        assertThatThrownBy(() -> categoryManagementService.reviewStoreCategoryMapping(
+                admin, new ReviewStoreCategoryMappingCommand(storeCategoryId, MappingReviewDecision.REJECT, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+
+        assertThatThrownBy(() -> categoryManagementService.reviewStoreCategoryMapping(
+                admin, new ReviewStoreCategoryMappingCommand(storeCategoryId, MappingReviewDecision.REJECT, "   ")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
+
     private CategoryManagementActor actor(CatalogActorRole role) {
         return new CategoryManagementActor(UUID.randomUUID(), role, "trusted-jwt");
     }

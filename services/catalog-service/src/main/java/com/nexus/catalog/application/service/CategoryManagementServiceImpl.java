@@ -168,7 +168,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         requireCommand(command);
         UUID storeCategoryId = requireId(command.storeCategoryId(), "storeCategoryId");
         MappingReviewDecision decision = requireDecision(command.decision());
-        String reason = requireReason(command.reason());
+        String reason = normalizeReviewReason(decision, command.reason());
 
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
@@ -619,6 +619,19 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
     private String requireReason(String reason) {
         if (reason == null || reason.isBlank()) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review reason is required");
+        }
+        return reason.trim();
+    }
+
+    private String normalizeReviewReason(MappingReviewDecision decision, String reason) {
+        if (decision == MappingReviewDecision.REJECT) {
+            if (reason == null || reason.isBlank()) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review reason is required for rejection");
+            }
+            return reason.trim();
+        }
+        if (reason == null || reason.isBlank()) {
+            return null;
         }
         return reason.trim();
     }

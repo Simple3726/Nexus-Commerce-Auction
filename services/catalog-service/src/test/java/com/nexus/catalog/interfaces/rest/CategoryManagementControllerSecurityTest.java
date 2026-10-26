@@ -289,7 +289,57 @@ class CategoryManagementControllerSecurityTest {
     }
 
     @Test
-    void blankReviewReasonIsRejectedBeforeTheService() throws Exception {
+    void adminCanApprovePendingMapping_withoutReason() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID storeCategoryId = UUID.randomUUID();
+        UUID globalCategoryId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        when(categoryManagementService.reviewStoreCategoryMapping(any(), any()))
+                .thenReturn(mapping(storeCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.APPROVED));
+
+        mockMvc.perform(post("/api/v1/category-mappings/{storeCategoryId}/reviews", storeCategoryId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"APPROVE"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+
+        verify(categoryManagementService).reviewStoreCategoryMapping(
+                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
+                argThat(command -> command.storeCategoryId().equals(storeCategoryId)
+                        && command.decision().name().equals("APPROVE")
+                        && command.reason() == null));
+    }
+
+    @Test
+    void adminCanApprovePendingMapping_withNullReason() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID storeCategoryId = UUID.randomUUID();
+        UUID globalCategoryId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        when(categoryManagementService.reviewStoreCategoryMapping(any(), any()))
+                .thenReturn(mapping(storeCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.APPROVED));
+
+        mockMvc.perform(post("/api/v1/category-mappings/{storeCategoryId}/reviews", storeCategoryId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"APPROVE","reason":null}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+
+        verify(categoryManagementService).reviewStoreCategoryMapping(
+                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
+                argThat(command -> command.storeCategoryId().equals(storeCategoryId)
+                        && command.decision().name().equals("APPROVE")
+                        && command.reason() == null));
+    }
+
+    @Test
+    void adminReject_withoutReason_isRejectedBeforeTheService() throws Exception {
         UUID adminId = UUID.randomUUID();
         authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
 
@@ -297,7 +347,58 @@ class CategoryManagementControllerSecurityTest {
                         .header("Authorization", "Bearer admin-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"decision":"APPROVE","reason":"   "}
+                                {"decision":"REJECT"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+
+        verify(categoryManagementService, never()).reviewStoreCategoryMapping(any(), any());
+    }
+
+    @Test
+    void adminReject_withNullReason_isRejectedBeforeTheService() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/category-mappings/{storeCategoryId}/reviews", UUID.randomUUID())
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REJECT","reason":null}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+
+        verify(categoryManagementService, never()).reviewStoreCategoryMapping(any(), any());
+    }
+
+    @Test
+    void adminReject_withEmptyReason_isRejectedBeforeTheService() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/category-mappings/{storeCategoryId}/reviews", UUID.randomUUID())
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REJECT","reason":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+
+        verify(categoryManagementService, never()).reviewStoreCategoryMapping(any(), any());
+    }
+
+    @Test
+    void adminReject_withBlankReason_isRejectedBeforeTheService() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/category-mappings/{storeCategoryId}/reviews", UUID.randomUUID())
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REJECT","reason":"   "}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
