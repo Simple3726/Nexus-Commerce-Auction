@@ -6,7 +6,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hibernate.type.StandardBasicTypes;
 import org.springframework.data.domain.Page;
@@ -141,43 +143,123 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             int maxDepth,
             Pageable pageable
     ) {
-        String dataSql = PUBLIC_SEARCH_CTE
-                + "SELECT p.* FROM catalog_svc.products p "
-                + PUBLIC_PRODUCT_FILTER
-                + """
-                  ORDER BY
-                    CASE WHEN UPPER(CAST(:sort AS varchar)) = 'RELEVANCE'
-                              AND CAST(:q AS varchar) IS NOT NULL
-                         THEN (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
-                            + (CASE WHEN REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                                         AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
-                                               ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%'
-                                    THEN 8.0 ELSE 0.0 END)
-                            + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
-                            + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
-                            + extensions.similarity(catalog_svc.f_unaccent(coalesce(p.description, '')), catalog_svc.f_unaccent(:q))
-                    END DESC,
-                    CASE WHEN UPPER(CAST(:sort AS varchar)) = 'POPULAR' THEN p.is_auction_enabled END DESC,
-                    CASE WHEN UPPER(CAST(:sort AS varchar)) = 'PRICE_ASC' THEN p.display_price END ASC,
-                    CASE WHEN UPPER(CAST(:sort AS varchar)) = 'PRICE_DESC' THEN p.display_price END DESC,
-                    p.created_at DESC,
-                    p.id ASC
-                  """;
+        boolean hasQuery = query.q() != null && !query.q().isBlank();
+        boolean hasCategory = query.categoryId() != null;
+
+        String cte = hasCategory ? PUBLIC_SEARCH_CTE : PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE;
+
+        StringBuilder filterBuilder = new StringBuilder();
+        filterBuilder.append(" JOIN effective_public_products visible ON visible.product_id = p.id ");
+        filterBuilder.append(" WHERE p.currency = :currency ");
+
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("maxDepth", maxDepth);
+        parameters.put("currency", ProductCurrencyPolicy.VND);
+
+        if (hasQuery) {
+            filterBuilder.append("""
+              AND (catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
+                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
+                   OR to_tsvector('simple', catalog_svc.f_unaccent(p.name) || ' ' || coalesce(catalog_svc.f_unaccent(p.description), ''))
+                        @@ plainto_tsquery('simple', catalog_svc.f_unaccent(:q))
+                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
+                   OR extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) >= 0.25
+                   OR catalog_svc.f_unaccent(coalesce(p.description, '')) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(coalesce(p.description, '')), '[-_./ ]', '', 'g')
+                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
+                   OR EXISTS (
+                       SELECT 1
+                       FROM catalog_svc.product_variants pv
+                       WHERE pv.product_id = p.id
+                         AND pv.deleted_at IS NULL
+                         AND (
+                             pv.sku ILIKE '%%' || :q || '%%'
+                             OR (REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') <> ''
+                                 AND REGEXP_REPLACE(pv.sku, '[-_./ ]', '', 'g')
+                                       ILIKE '%%' || REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') || '%%')
+                         )
+                   ))
+            """);
+            parameters.put("q", query.q().trim());
+        }
+
+        if (query.minPrice() != null) {
+            filterBuilder.append(" AND p.display_price >= :minPrice ");
+            parameters.put("minPrice", query.minPrice());
+        }
+
+        if (query.maxPrice() != null) {
+            filterBuilder.append(" AND p.display_price <= :maxPrice ");
+            parameters.put("maxPrice", query.maxPrice());
+        }
+
+        if (query.condition() != null) {
+            filterBuilder.append(" AND p.condition = :condition ");
+            parameters.put("condition", query.condition().name());
+        }
+
+        if (query.isAuction() != null) {
+            filterBuilder.append(" AND p.is_auction_enabled = :isAuction ");
+            parameters.put("isAuction", query.isAuction());
+        }
+
+        if (hasCategory) {
+            filterBuilder.append("""
+              AND EXISTS (
+                  SELECT 1
+                  FROM visible_own_store_memberships membership
+                  JOIN selected_global_categories selected
+                    ON selected.category_id = membership.global_category_id
+                  WHERE membership.product_id = p.id
+              )
+            """);
+            parameters.put("categoryId", query.categoryId());
+        }
+
+        StringBuilder orderBuilder = new StringBuilder(" ORDER BY ");
+        String sortOption = query.sort() != null ? query.sort().toUpperCase(java.util.Locale.ROOT) : "NEWEST";
+        if ("RELEVANCE".equals(sortOption) && hasQuery) {
+            orderBuilder.append("""
+              (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
+                 + (CASE WHEN REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
+                              AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
+                                    ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%'
+                         THEN 8.0 ELSE 0.0 END)
+                 + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
+                 + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
+                 + extensions.similarity(catalog_svc.f_unaccent(coalesce(p.description, '')), catalog_svc.f_unaccent(:q))
+              DESC,
+            """);
+        } else if ("POPULAR".equals(sortOption)) {
+            orderBuilder.append(" p.is_auction_enabled DESC, ");
+        } else if ("PRICE_ASC".equals(sortOption)) {
+            orderBuilder.append(" p.display_price ASC, ");
+        } else if ("PRICE_DESC".equals(sortOption)) {
+            orderBuilder.append(" p.display_price DESC, ");
+        }
+        orderBuilder.append(" p.created_at DESC, p.id ASC ");
+
+        String dataSql = cte + " SELECT p.* FROM catalog_svc.products p " + filterBuilder + orderBuilder;
         Query dataQuery = entityManager.createNativeQuery(dataSql, ProductJpaEntity.class);
-        bindSearchParameters(dataQuery, query, maxDepth, true);
+        bind(dataQuery, parameters);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
+        @SuppressWarnings("unchecked")
         List<ProductJpaEntity> results = dataQuery.getResultList();
+
+        // Short-circuit: If first page returns fewer items than pageSize,
+        // the total is known (results.size()), avoiding the COUNT query.
         if (pageable.getOffset() == 0 && results.size() < pageable.getPageSize()) {
             return new PageImpl<>(results, pageable, results.size());
         }
 
-        String countSql = PUBLIC_SEARCH_CTE
-                + "SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p "
-                + PUBLIC_PRODUCT_FILTER;
+        String countSql = cte + " SELECT COUNT(DISTINCT p.id) FROM catalog_svc.products p " + filterBuilder;
         Query countQuery = entityManager.createNativeQuery(countSql);
-        bindSearchParameters(countQuery, query, maxDepth, false);
+        bind(countQuery, parameters);
         long total = ((Number) countQuery.getSingleResult()).longValue();
 
         return new PageImpl<>(results, pageable, total);
@@ -219,27 +301,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                 .toList();
     }
 
-    private void bindSearchParameters(
-            Query query,
-            SearchProductQuery searchQuery,
-            int maxDepth,
-            boolean includeSort
-    ) {
-        org.hibernate.query.Query<?> hibernateQuery = query.unwrap(org.hibernate.query.Query.class);
-        hibernateQuery.setParameter("maxDepth", maxDepth, StandardBasicTypes.INTEGER);
-        hibernateQuery.setParameter("categoryId", searchQuery.categoryId(), StandardBasicTypes.UUID);
-        hibernateQuery.setParameter("q", searchQuery.q(), StandardBasicTypes.STRING);
-        hibernateQuery.setParameter("minPrice", searchQuery.minPrice(), StandardBasicTypes.BIG_DECIMAL);
-        hibernateQuery.setParameter("maxPrice", searchQuery.maxPrice(), StandardBasicTypes.BIG_DECIMAL);
-        hibernateQuery.setParameter(
-                "condition",
-                searchQuery.condition() == null ? null : searchQuery.condition().name(),
-                StandardBasicTypes.STRING
-        );
-        hibernateQuery.setParameter("isAuction", searchQuery.isAuction(), StandardBasicTypes.BOOLEAN);
-        hibernateQuery.setParameter("currency", ProductCurrencyPolicy.VND, StandardBasicTypes.STRING);
-        if (includeSort) {
-            hibernateQuery.setParameter("sort", searchQuery.sort(), StandardBasicTypes.STRING);
-        }
+    private void bind(Query query, Map<String, Object> parameters) {
+        parameters.forEach(query::setParameter);
     }
 }
