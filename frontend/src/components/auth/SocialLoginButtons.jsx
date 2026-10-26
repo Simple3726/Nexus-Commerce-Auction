@@ -158,8 +158,11 @@ function SocialLoginButtons({ onError = null }) {
       window.google.accounts.id.prompt((notification) => {
         if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
           console.info('Google One-Tap dismissed or skipped')
+          setInternalError('Google OAuth chưa khai báo origin http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Password bên dưới.')
         }
       })
+    } else {
+      setInternalError('Google OAuth chưa sẵn sàng. Bạn vui lòng đăng nhập bằng Email/Password bên dưới.')
     }
   }
 

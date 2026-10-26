@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { addToCart } from '../../utils/cart';
 
 export const ProductConfigPanel = ({
   product,
@@ -58,10 +59,35 @@ export const ProductConfigPanel = ({
   const discountPercent = Math.round((discountAmount / originalPrice) * 100);
   const currency = product?.currency === 'USD' ? '$' : 'đ';
 
-  const handleNavigateCart = (e) => {
-    e.preventDefault();
-    window.history.pushState({}, '', '/cart');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+  const [addedSuccess, setAddedSuccess] = useState(false);
+
+  const handleAddToCart = (e) => {
+    e?.preventDefault();
+    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
+    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+
+    addToCart(product, quantity, {
+      selectedFinish,
+      selectedSecondary,
+      variantName: selectedFinish?.name || product?.variant_name,
+      variantId: activeFinishId,
+      thumbnail: selectedFinish?.image || product?.thumbnail,
+    });
+
+    setAddedSuccess(true);
+    setTimeout(() => {
+      setAddedSuccess(false);
+    }, 2500);
+  };
+
+  const handleBuyNow = (e) => {
+    handleAddToCart(e);
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/cart');
+    } else {
+      window.history.pushState({}, '', '/cart');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   return (
@@ -252,20 +278,42 @@ export const ProductConfigPanel = ({
         <div className="flex flex-col gap-3 pt-2">
           <button
             type="button"
-            onClick={handleNavigateCart}
-            className="w-full bg-primary-container hover:bg-primary active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer"
+            onClick={handleAddToCart}
+            className={`w-full py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold ${
+              addedSuccess
+                ? 'bg-emerald-600 text-white'
+                : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-white'
+            }`}
           >
-            <span className="material-symbols-outlined text-[20px] fill">shopping_bag</span>
-            <span>Add to Cart</span>
+            <span className="material-symbols-outlined text-[20px] fill">
+              {addedSuccess ? 'check_circle' : 'shopping_bag'}
+            </span>
+            <span>{addedSuccess ? 'Added to Cart!' : 'Add to Cart'}</span>
             <span className="mx-1 opacity-60">•</span>
             <span className="tabular-nums font-bold">
               {(price * quantity).toLocaleString('en-US')} {currency}
             </span>
           </button>
 
+          {addedSuccess && (
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 animate-fadeIn">
+              <span className="flex items-center gap-1.5 font-medium">
+                <span className="material-symbols-outlined text-[16px] text-emerald-600">done</span>
+                {quantity} item(s) added to your cart
+              </span>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                className="font-bold underline hover:text-emerald-950 cursor-pointer"
+              >
+                View Cart & Checkout →
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={handleNavigateCart}
+            onClick={handleBuyNow}
             className="w-full bg-ink hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
           >
             <span className="material-symbols-outlined text-[18px]">bolt</span>
