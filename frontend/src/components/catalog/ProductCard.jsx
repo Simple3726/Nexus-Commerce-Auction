@@ -1,3 +1,5 @@
+import { addToCart } from '../../utils/cart';
+
 export const ProductCard = ({ product }) => {
   const {
     name,
@@ -165,16 +167,31 @@ export const ProductCard = ({ product }) => {
           onClick={(e) => {
             e.preventDefault();
             if (isRealEstate || isJob) {
-              window.history.pushState({}, '', `/products/${product.id}`);
-              window.dispatchEvent(new PopStateEvent('popstate'));
+              if (window.nexusNavigate) {
+                window.nexusNavigate(`/products/${product.id}`);
+              } else {
+                window.history.pushState({}, '', `/products/${product.id}`);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
               return;
             }
-            window.history.pushState(
-              {},
-              '',
-              is_auction_enabled ? `/auctions/${product.id}` : '/cart'
-            );
-            window.dispatchEvent(new PopStateEvent('popstate'));
+            if (is_auction_enabled) {
+              if (window.nexusNavigate) {
+                window.nexusNavigate(`/auctions/${product.id}`);
+              } else {
+                window.history.pushState({}, '', `/auctions/${product.id}`);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
+              return;
+            }
+            // Direct buy product -> Add to cart & navigate
+            addToCart(product, 1);
+            if (window.nexusNavigate) {
+              window.nexusNavigate('/cart');
+            } else {
+              window.history.pushState({}, '', '/cart');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
           }}
           className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
             isRealEstate

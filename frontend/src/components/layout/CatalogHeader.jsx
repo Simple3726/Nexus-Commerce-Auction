@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user';
 import { clearAuthCookies } from '../../api/auth';
+import { getCartCount } from '../../utils/cart';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -15,12 +16,15 @@ function getStoredUser(propUser) {
 export const CatalogHeader = ({
   searchTerm = '',
   onSearchChange,
-  cartCount = 2,
+  cartCount: propCartCount,
   user = null,
 }) => {
+  const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+
+  const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
   const currentUser = user
     ? { ...user, avatar: user.avatar || DEFAULT_USER_AVATAR }
@@ -47,8 +51,20 @@ export const CatalogHeader = ({
       }
     };
 
+    const handleCartUpdate = (e) => {
+      if (typeof e?.detail === 'number') {
+        setLiveCartCount(e.detail);
+      } else if (Array.isArray(e?.detail)) {
+        setLiveCartCount(e.detail.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+      } else {
+        setLiveCartCount(getCartCount());
+      }
+    };
+
     window.addEventListener('nexus_user_updated', handleUserUpdate);
+    window.addEventListener('nexus_cart_updated', handleCartUpdate);
     window.addEventListener('storage', handleUserUpdate);
+    window.addEventListener('storage', handleCartUpdate);
     document.addEventListener('mousedown', handleClickOutside);
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
@@ -76,15 +92,21 @@ export const CatalogHeader = ({
 
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
+      window.removeEventListener('nexus_cart_updated', handleCartUpdate);
       window.removeEventListener('storage', handleUserUpdate);
+      window.removeEventListener('storage', handleCartUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
 
   const handleNavigateCart = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', '/cart');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/cart');
+    } else {
+      window.history.pushState({}, '', '/cart');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleNavigateLogin = (e) => {
@@ -246,9 +268,9 @@ export const CatalogHeader = ({
             title="Shopping Cart"
           >
             <span className="material-symbols-outlined text-[1.35rem]">shopping_bag</span>
-            {cartCount > 0 && (
+            {displayCartCount > 0 && (
               <span className="absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums">
-                {cartCount}
+                {displayCartCount}
               </span>
             )}
           </button>
