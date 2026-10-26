@@ -74,9 +74,15 @@ function App() {
   // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
   // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
   // =========================================================================
+
+  // When url is /login or /signin, always stay on LoginPage without redirecting away
+  if (routePath === '/login' || routePath === '/signin') {
+    return <LoginPage />
+  }
+
   const access = checkRouteAccess(routePath, currentUser)
 
-  // 1. If user is already authenticated and visits /login or /signup
+  // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
   if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
     if (routePath !== access.redirectTo) {
       window.history.replaceState({}, '', access.redirectTo)
@@ -85,10 +91,8 @@ function App() {
 
   // 2. If unauthenticated user attempts to visit protected route
   if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
-    if (routePath !== '/login') {
-      window.history.replaceState({}, '', access.redirectTo)
-      return <LoginPage />
-    }
+    window.history.replaceState({}, '', access.redirectTo)
+    return <LoginPage />
   }
 
   // 3. If authenticated user attempts to access route without sufficient role permission
