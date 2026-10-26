@@ -1454,4 +1454,97 @@ class CategoryManagementServiceImplTest {
         assertThat(item.sellerId()).isEqualTo(sellerId);
         assertThat(item.status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
     }
+
+    @Test
+    void getAdminCategoryMappingDetail_success() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        UUID globalRootId = UUID.randomUUID();
+        UUID globalChildId = UUID.randomUUID();
+
+        CategoryJpaEntity rootGlobal = CategoryJpaEntity.builder()
+                .id(globalRootId)
+                .name("Electronics")
+                .scope(CategoryScope.GLOBAL)
+                .level(1)
+                .status("ACTIVE")
+                .build();
+        CategoryJpaEntity childGlobal = CategoryJpaEntity.builder()
+                .id(globalChildId)
+                .parentId(globalRootId)
+                .name("Audio")
+                .scope(CategoryScope.GLOBAL)
+                .level(2)
+                .status("ACTIVE")
+                .build();
+        CategoryJpaEntity storeCategory = CategoryJpaEntity.builder()
+                .id(storeCatId)
+                .sellerId(sellerId)
+                .name("HiFi Store Headphones")
+                .description("Audiophile headphone selection")
+                .scope(CategoryScope.STORE)
+                .level(1)
+                .status("ACTIVE")
+                .build();
+
+        categories.put(globalRootId, rootGlobal);
+        categories.put(globalChildId, childGlobal);
+        categories.put(storeCatId, storeCategory);
+
+        UUID reviewerId = UUID.randomUUID();
+        Instant reviewedTime = Instant.now();
+        CategoryMappingRequestJpaEntity request = CategoryMappingRequestJpaEntity.builder()
+                .id(requestId)
+                .storeCategoryId(storeCatId)
+                .globalCategoryId(globalChildId)
+                .status(StoreCategoryGlobalMappingStatus.APPROVED)
+                .requestedBy(sellerId)
+                .requestedAt(Instant.now().minusSeconds(3600))
+                .requestReason("Initial mapping")
+                .reviewedBy(reviewerId)
+                .reviewedAt(reviewedTime)
+                .reviewReason("Approved by admin")
+                .build();
+
+        when(categoryMappingRequestRepository.findById(requestId)).thenReturn(Optional.of(request));
+
+        AdminCategoryMappingResponse detail = service.getAdminCategoryMappingDetail(admin, requestId);
+
+        assertThat(detail.mappingRequestId()).isEqualTo(requestId);
+        assertThat(detail.storeCategoryId()).isEqualTo(storeCatId);
+        assertThat(detail.name()).isEqualTo("HiFi Store Headphones");
+        assertThat(detail.description()).isEqualTo("Audiophile headphone selection");
+        assertThat(detail.globalCategoryId()).isEqualTo(globalChildId);
+        assertThat(detail.globalCategoryName()).isEqualTo("Electronics > Audio");
+        assertThat(detail.globalCategoryLevel()).isEqualTo(2);
+        assertThat(detail.sellerId()).isEqualTo(sellerId);
+        assertThat(detail.status()).isEqualTo(StoreCategoryGlobalMappingStatus.APPROVED);
+        assertThat(detail.reviewedBy()).isEqualTo(reviewerId);
+        assertThat(detail.reviewedAt()).isEqualTo(reviewedTime);
+        assertThat(detail.reviewReason()).isEqualTo("Approved by admin");
+    }
+
+    @Test
+    void getAdminCategoryMappingDetail_notFoundThrows404() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID nonExistentId = UUID.randomUUID();
+        when(categoryMappingRequestRepository.findById(nonExistentId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getAdminCategoryMappingDetail(admin, nonExistentId))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND);
+    }
+
+    @Test
+    void getAdminCategoryMappingDetail_nonAdminThrowsForbidden() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        UUID requestId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.getAdminCategoryMappingDetail(seller, requestId))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
+    }
 }

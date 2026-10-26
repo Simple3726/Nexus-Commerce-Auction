@@ -69,4 +69,9 @@ public interface CategoryManagementService {
             String statusFilter,
             org.springframework.data.domain.Pageable pageable
     );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse getAdminCategoryMappingDetail(
+            CategoryManagementActor actor,
+            UUID mappingRequestId
+    );
 }

@@ -15,12 +15,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -70,6 +72,20 @@ public class AdminCategoryMappingController {
         );
 
         return ApiResponse.ok(new AdminCategoryMappingPageResponse(result.getContent(), pagination), traceId());
+    }
+
+    @GetMapping("/{mappingRequestId}")
+    @Operation(summary = "Admin views category mapping request detail (F34)")
+    public ApiResponse<AdminCategoryMappingResponse> getCategoryMappingDetail(
+            @Parameter(description = "Mapping Request ID", example = "33333333-3333-4333-8333-333333333333")
+            @PathVariable UUID mappingRequestId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireAdmin(actor);
+
+        AdminCategoryMappingResponse response = categoryManagementService.getAdminCategoryMappingDetail(actor, mappingRequestId);
+        return ApiResponse.ok(response, traceId());
     }
 
     private void requireAdmin(CategoryManagementActor actor) {

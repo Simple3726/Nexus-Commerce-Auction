@@ -1091,6 +1091,17 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         return new PageImpl<>(items, pageable, requestsPage.getTotalElements());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public AdminCategoryMappingResponse getAdminCategoryMappingDetail(CategoryManagementActor actor, UUID mappingRequestId) {
+        requireAdmin(actor);
+        UUID requestId = requireId(mappingRequestId, "mappingRequestId");
+        CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.findById(requestId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Category mapping request not found"));
+        return toAdminCategoryMappingResponse(request);
+    }
+
     AdminCategoryMappingResponse toAdminCategoryMappingResponse(CategoryMappingRequestJpaEntity request) {
         CategoryJpaEntity storeCategory = categoryRepository.findById(request.getStoreCategoryId()).orElse(null);
         CategoryJpaEntity globalCategory = categoryRepository.findById(request.getGlobalCategoryId()).orElse(null);
