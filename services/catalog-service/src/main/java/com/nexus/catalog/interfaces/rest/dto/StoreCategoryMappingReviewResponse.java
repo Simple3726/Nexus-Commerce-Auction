@@ -1,5 +1,6 @@
 package com.nexus.catalog.interfaces.rest.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -20,5 +21,10 @@ public record StoreCategoryMappingReviewResponse(
             StoreCategoryGlobalMappingStatus status
     ) {
         this(storeCategoryId, globalCategoryId, status, null, null, null, null);
+    }
+
+    @JsonProperty("mappingRequestId")
+    public UUID mappingRequestId() {
+        return currentRequestId;
     }
 }

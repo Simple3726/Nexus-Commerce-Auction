@@ -80,11 +80,10 @@ export default function UserPagination({
         <button
           type="button"
           onClick={() => onPageChange?.(1)}
-          className={`w-8 h-8 rounded text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
-            currentPage === 1
+          className={`w-8 h-8 rounded text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${currentPage === 1
               ? 'bg-[#E46E2E] text-white'
               : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-          }`}
+            }`}
         >
           1
         </button>
@@ -92,11 +91,10 @@ export default function UserPagination({
         <button
           type="button"
           onClick={() => onPageChange?.(2)}
-          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${
-            currentPage === 2
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === 2
               ? 'bg-[#E46E2E] text-white font-bold'
               : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-          }`}
+            }`}
         >
           2
         </button>
@@ -104,11 +102,10 @@ export default function UserPagination({
         <button
           type="button"
           onClick={() => onPageChange?.(3)}
-          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${
-            currentPage === 3
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === 3
               ? 'bg-[#E46E2E] text-white font-bold'
               : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-          }`}
+            }`}
         >
           3
         </button>
@@ -118,11 +115,10 @@ export default function UserPagination({
         <button
           type="button"
           onClick={() => onPageChange?.(totalPages)}
-          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${
-            currentPage === totalPages
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === totalPages
               ? 'bg-[#E46E2E] text-white font-bold'
               : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-          }`}
+            }`}
         >
           14,285
         </button>

@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import { navigate } from '../../utils/navigation'
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
-import { clearAuthCookies } from '../../api/auth'
+import { authApi, clearAuthCookies } from '../../api/auth'
+import { getAccessToken } from '../../api/client'
 
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
@@ -90,32 +91,27 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     }
 
     window.addEventListener('nexus_user_updated', handleUserUpdate)
-    window.addEventListener('storage', handleUserUpdate)
     document.addEventListener('mousedown', handleClickOutside)
 
-    if (typeof document !== 'undefined') {
-      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
-      const token = match ? decodeURIComponent(match[2]) : null
-      if (token) {
-        getUserProfile()
-          .then((res) => {
-            if (res?.success && res.data) {
-              setSyncedUser((prev) => ({
-                ...prev,
-                name: res.data.fullName,
-                email: res.data.email,
-                avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-                storeName: 'Seller Partner',
-              }))
-            }
-          })
-          .catch(() => {})
-      }
+    const token = getAccessToken()
+    if (token) {
+      getUserProfile()
+        .then((res) => {
+          if (res?.success && res.data) {
+            setSyncedUser((prev) => ({
+              ...prev,
+              name: res.data.fullName,
+              email: res.data.email,
+              avatar: res.data.avatar || DEFAULT_USER_AVATAR,
+              storeName: 'Seller Partner',
+            }))
+          }
+        })
+        .catch(() => {})
     }
 
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate)
-      window.removeEventListener('storage', handleUserUpdate)
       document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [])
@@ -164,15 +160,18 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     }
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setIsDropdownOpen(false)
-    clearAuthCookies()
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem('nexus_user')
-      window.localStorage.removeItem('nexus_user_profile')
-      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
+    try {
+      await authApi.logout()
+    } catch {
+      clearAuthCookies()
     }
     setSyncedUser(null)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
+    }
     navigate('/login')
   }
 

@@ -54,7 +54,17 @@ export function getStoredAuthUser() {
   if (typeof window === 'undefined') return null;
 
   let savedUser = null;
-  if (typeof window.localStorage !== 'undefined') {
+  if (typeof window.sessionStorage !== 'undefined') {
+    try {
+      const item = sessionStorage.getItem('nexus_user');
+      if (item) {
+        savedUser = JSON.parse(item);
+      }
+    } catch {
+      savedUser = null;
+    }
+  }
+  if (!savedUser && typeof window.localStorage !== 'undefined') {
     try {
       const item = localStorage.getItem('nexus_user');
       if (item) {
@@ -66,13 +76,23 @@ export function getStoredAuthUser() {
   }
 
   let token = null;
-  if (typeof document !== 'undefined') {
+  if (typeof window.sessionStorage !== 'undefined') {
+    token = sessionStorage.getItem('nexus_access_token');
+  }
+  if (!token && typeof document !== 'undefined') {
     const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
     token = match ? decodeURIComponent(match[2]) : null;
+    if (token && typeof window.sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem('nexus_access_token', token);
+      } catch {
+        // ignore
+      }
+    }
   }
 
-  // If neither token nor savedUser exists, user is not authenticated
-  if (!token && !savedUser) {
+  // If neither token nor savedUser exists, or savedUser has no id/email, user is not authenticated
+  if (!token && (!savedUser || (!savedUser.id && !savedUser.email))) {
     return null;
   }
 
@@ -80,27 +100,45 @@ export function getStoredAuthUser() {
 
   // Token expiration check (exp claim is in seconds)
   if (payload.exp && Date.now() >= payload.exp * 1000) {
+    if (typeof window.sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('nexus_access_token');
+      sessionStorage.removeItem('nexus_refresh_token');
+    }
     if (typeof document !== 'undefined') {
       document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
     }
-    if (!savedUser) return null;
+    if (!savedUser || (!savedUser.id && !savedUser.email)) return null;
   }
 
+  const tokenUserId = payload.userId || payload.user_id || payload.sub || payload.id;
+  const isMatchingSavedUser = savedUser && (!tokenUserId || !savedUser.id || savedUser.id === tokenUserId);
+  const activeUser = isMatchingSavedUser ? savedUser : null;
+
   const role = (
-    savedUser?.role ||
+    activeUser?.role ||
     payload.role ||
     'BUYER'
   ).toUpperCase();
 
-  return {
-    id: payload.sub || payload.id || savedUser?.id,
-    name: savedUser?.name || payload.name || payload.fullName || payload.email?.split('@')[0] || 'User',
-    email: savedUser?.email || payload.email,
+  const userResult = {
+    id: tokenUserId || activeUser?.id,
+    name: activeUser?.name || payload.name || payload.fullName || payload.email?.split('@')[0] || 'User',
+    email: activeUser?.email || payload.email,
     role,
-    storeName: savedUser?.storeName || 'Seller Partner',
-    avatar: savedUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
+    storeName: activeUser?.storeName || 'Seller Partner',
+    avatar: activeUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
   };
+
+  if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user') && (userResult.id || userResult.email)) {
+    try {
+      window.sessionStorage.setItem('nexus_user', JSON.stringify(userResult));
+    } catch {
+      // ignore
+    }
+  }
+
+  return userResult;
 }
 
 /**
@@ -119,9 +157,14 @@ export async function getUserProfile() {
 
   // Load custom profile saved locally
   let localSavedProfile = {};
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      localSavedProfile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      if (sess) {
+        localSavedProfile = JSON.parse(sess);
+      } else if (window.localStorage) {
+        localSavedProfile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      }
     } catch {
       localSavedProfile = {};
     }
@@ -129,9 +172,10 @@ export async function getUserProfile() {
 
   // Check if a custom avatar was saved locally
   let savedLocalAvatar = null;
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       if (saved.avatar) savedLocalAvatar = saved.avatar;
     } catch {
       // ignore
@@ -229,16 +273,23 @@ export async function getUserProfile() {
     ],
   };
 
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       const updatedUser = {
         ...saved,
+        id: profile.id || saved.id,
         name: profile.fullName || profile.alias || saved.name,
         email: profile.email || saved.email,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
       };
-      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      }
+      if (window.localStorage) {
+        window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      }
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
     } catch {
       // ignore
@@ -258,9 +309,14 @@ export async function getUserProfile() {
  */
 export async function updateUserProfile(updateData) {
   let savedProfile = {};
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      savedProfile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      if (sess) {
+        savedProfile = JSON.parse(sess);
+      } else if (window.localStorage) {
+        savedProfile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      }
     } catch {
       savedProfile = {};
     }
@@ -283,17 +339,28 @@ export async function updateUserProfile(updateData) {
     avatar: updateData.avatar || savedProfile.avatar || DEFAULT_USER_AVATAR,
   };
 
-  // Sync with localStorage & custom event immediately
-  if (typeof window !== 'undefined' && window.localStorage) {
+  // Sync with sessionStorage, localStorage & custom event immediately
+  if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem('nexus_user_profile', JSON.stringify(mergedProfile));
-      const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(mergedProfile));
+      }
+      if (window.localStorage) {
+        window.localStorage.setItem('nexus_user_profile', JSON.stringify(mergedProfile));
+      }
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       const updatedUser = {
         ...saved,
         name: mergedProfile.fullName || mergedProfile.alias || saved.name,
         avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
       };
-      window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      }
+      if (window.localStorage) {
+        window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
+      }
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
     } catch {
       // ignore
