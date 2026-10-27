@@ -223,6 +223,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         String reason = normalizeReviewReason(reviewDecision, rawReason);
 
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByCurrentRequestIdForUpdate(requestId)
+                .or(() -> mappingRepository.findByStoreCategoryIdForUpdate(requestId))
                 .orElse(null);
 
         if (mapping == null) {
@@ -238,8 +239,12 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     "Store category mapping has already been reviewed");
         }
 
+        UUID effectiveRequestId = (mapping.getCurrentRequestId() != null)
+                ? mapping.getCurrentRequestId()
+                : requestId;
+
         CategoryMappingRequestJpaEntity currentRequest = categoryMappingRequestRepository
-                .findByIdForUpdate(requestId)
+                .findByIdForUpdate(effectiveRequestId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
                         "Mapping request not found"));
 

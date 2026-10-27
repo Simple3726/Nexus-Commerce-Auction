@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import {
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
+  isUuid,
   saveSellerCategory,
   updateSellerCategory,
 } from '../../../api/seller/categories'
@@ -438,9 +439,9 @@ function AddSellerCategoryModalDialog({
       setError(null)
 
       const resolvedGlobalId =
-        currentLevel3?.id ||
-        currentLevel2?.id ||
-        currentLevel1?.id ||
+        (isUuid(currentLevel3?.id) && currentLevel3.id) ||
+        (isUuid(currentLevel2?.id) && currentLevel2.id) ||
+        (isUuid(currentLevel1?.id) && currentLevel1.id) ||
         DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
 
       const fullPathName = [currentLevel1?.name, currentLevel2?.name, currentLevel3?.name]
