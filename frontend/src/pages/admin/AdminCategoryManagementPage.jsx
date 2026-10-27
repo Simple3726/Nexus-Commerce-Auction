@@ -38,7 +38,10 @@ export default function AdminCategoryManagementPage() {
       // ignore parsing error
     }
 
-    let products = []
+    return initialTree
+  })
+
+  const [products, setProducts] = useState(() => {
     try {
       const savedProds = localStorage.getItem('nexus_admin_products')
       if (savedProds) {
@@ -46,7 +49,7 @@ export default function AdminCategoryManagementPage() {
         if (Array.isArray(parsedProds) && parsedProds.length > 0) {
           const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
           if (realProds.length > 0) {
-            products = realProds
+            return realProds
           } else {
             localStorage.removeItem('nexus_admin_products')
           }
@@ -55,8 +58,7 @@ export default function AdminCategoryManagementPage() {
     } catch {
       // ignore
     }
-
-    return applyLiveProductCountsToTree(initialTree, products)
+    return []
   })
 
   const [isLoadingApi, setIsLoadingApi] = useState(false)
@@ -89,6 +91,11 @@ export default function AdminCategoryManagementPage() {
   const [activeTab, setActiveTab] = useState('taxonomy')
   const [mappingRequests, setMappingRequests] = useState([])
   const [isLoadingMappings, setIsLoadingMappings] = useState(false)
+
+  // Dynamically compute live categories with synchronized SKU counts and store mapping locks
+  const liveCategories = useMemo(() => {
+    return applyLiveProductCountsToTree(categories, products, mappingRequests)
+  }, [categories, products, mappingRequests])
 
   const searchInputRef = useRef(null)
 
@@ -213,7 +220,7 @@ export default function AdminCategoryManagementPage() {
         if (savedProds) {
           const parsed = JSON.parse(savedProds)
           if (Array.isArray(parsed)) {
-            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed, mappingRequests))
+            setProducts(parsed)
           }
         }
       } catch {
@@ -227,26 +234,7 @@ export default function AdminCategoryManagementPage() {
       window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
       window.removeEventListener('storage', handleProductsUpdated)
     }
-  }, [mappingRequests])
-
-  // Synchronize category tree when mappingRequests change without re-fetching entire tree
-  useEffect(() => {
-    if (mappingRequests && mappingRequests.length > 0) {
-      let currentProds = []
-      try {
-        const savedProds = localStorage.getItem('nexus_admin_products')
-        if (savedProds) {
-          const parsed = JSON.parse(savedProds)
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            currentProds = parsed
-          }
-        }
-      } catch {
-        // ignore
-      }
-      setCategories((prev) => applyLiveProductCountsToTree(prev, currentProds, mappingRequests))
-    }
-  }, [mappingRequests])
+  }, [])
 
   // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
   useEffect(() => {
@@ -258,20 +246,7 @@ export default function AdminCategoryManagementPage() {
         const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
         if (isMounted && Array.isArray(items) && items.length > 0) {
           const tree = buildCategoryTree(items)
-          let currentProds = []
-          try {
-            const savedProds = localStorage.getItem('nexus_admin_products')
-            if (savedProds) {
-              const parsed = JSON.parse(savedProds)
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                currentProds = parsed
-              }
-            }
-          } catch {
-            // ignore
-          }
-          const liveTree = applyLiveProductCountsToTree(tree, currentProds, mappingRequests)
-          setCategories(liveTree)
+          setCategories(tree)
           const branchIds = []
           const collect = (nodes) => {
             nodes.forEach((n) => {
@@ -281,7 +256,7 @@ export default function AdminCategoryManagementPage() {
               }
             })
           }
-          collect(liveTree)
+          collect(tree)
           setExpandedBranchIds(new Set(branchIds))
           showToast(`Synced ${items.length} live categories from Catalog API`)
         }
@@ -324,9 +299,9 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    countNodes(categories)
+    countNodes(liveCategories)
 
-    const rootNames = categories
+    const rootNames = liveCategories
       .slice(0, 3)
       .map((c) => c.name)
       .join(', ')
@@ -361,7 +336,7 @@ export default function AdminCategoryManagementPage() {
         badge: 'Enforced',
       },
     }
-  }, [categories, viewMode])
+  }, [liveCategories, viewMode])
 
   // Keyboard shortcut ⌘K / Ctrl+K
   useEffect(() => {
@@ -401,7 +376,7 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    collectIds(categories)
+    collectIds(liveCategories)
 
     if (expandedBranchIds.size >= allIds.length) {
       setExpandedBranchIds(new Set())
@@ -465,8 +440,8 @@ export default function AdminCategoryManagementPage() {
       }
     }
 
-    return categories.map(filterNode).filter((item) => item !== null)
-  }, [categories, searchQuery, levelFilter, statusFilter])
+    return liveCategories.map(filterNode).filter((item) => item !== null)
+  }, [liveCategories, searchQuery, levelFilter, statusFilter])
 
   // Selection
   const handleToggleSelectAll = () => {
@@ -571,7 +546,7 @@ export default function AdminCategoryManagementPage() {
     }
 
     // 2. Cascade SKU counts to the category node and all its ancestors
-    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts, mappingRequests))
+    setProducts(updatedProducts)
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
@@ -596,15 +571,13 @@ export default function AdminCategoryManagementPage() {
             const currentSkus = n.skus || 0
             const hasStoreMappings = Boolean(n.hasStoreMappings)
             const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(n.locked && currentSkus > 0)
-            let ruleText = n.ruleText
+            let ruleText = 'Empty • Deletable'
             if (currentSkus > 0) {
               ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
             } else if (hasChildren) {
               ruleText = 'Locked • Has Subcategories'
             } else if (hasStoreMappings) {
               ruleText = 'Locked • Has Store Mappings'
-            } else {
-              ruleText = 'Empty • Deletable'
             }
             return {
               ...n,
@@ -1190,7 +1163,7 @@ export default function AdminCategoryManagementPage() {
         onSaveCategory={handleSaveCategory}
         categoryToEdit={categoryToEdit}
         parentCategory={parentCategoryForSub}
-        allCategories={categories}
+        allCategories={liveCategories}
       />
 
       {/* Delete Category Modal */}
