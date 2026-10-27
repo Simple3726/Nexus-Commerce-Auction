@@ -61,6 +61,13 @@
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
     </dependency>
 
+    <!-- Object storage: AWS S3 SDK v2 (S3-compatible, works with MinIO in local dev) -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <version>2.28.29</version>
+    </dependency>
+
     <!-- Actuator & Monitoring -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
