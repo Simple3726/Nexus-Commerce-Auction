@@ -194,6 +194,12 @@ export default function AdminUserManagementPage() {
     })
   }, [users, searchQuery, roleFilter, statusFilter, genderFilter])
 
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / rowsPerPage))
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage
+    return filteredUsers.slice(start, start + rowsPerPage)
+  }, [filteredUsers, currentPage, rowsPerPage])
+
   // Selection Handlers
   const handleToggleSelectAll = () => {
     if (selectedUserIds.length === filteredUsers.length) {
@@ -360,7 +366,7 @@ export default function AdminUserManagementPage() {
 
           {/* Section 3: User Data Table */}
           <UserTable
-            users={filteredUsers}
+            users={paginatedUsers}
             selectedUserIds={selectedUserIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectUser={handleToggleSelectUser}
@@ -374,12 +380,15 @@ export default function AdminUserManagementPage() {
           {/* Section 4: Bottom Pagination Bar */}
           <UserPagination
             currentPage={currentPage}
-            totalPages={Math.max(1, Math.ceil(filteredUsers.length / rowsPerPage))}
+            totalPages={totalPages}
             totalItemsCount={filteredUsers.length}
-            displayedCount={filteredUsers.length}
+            displayedCount={paginatedUsers.length}
             selectedCount={selectedUserIds.length}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
+            onRowsPerPageChange={(n) => {
+              setRowsPerPage(n)
+              setCurrentPage(1)
+            }}
             onPageChange={setCurrentPage}
           />
         </div>

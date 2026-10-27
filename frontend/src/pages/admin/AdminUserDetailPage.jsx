@@ -91,6 +91,49 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
     showToast('Email copied to clipboard', 'content_copy')
   }
 
+  const handleToggleSuspend = async () => {
+    const isCurrentlySuspended = user.status?.toLowerCase() === 'suspended'
+    const newStatus = isCurrentlySuspended ? 'active' : 'suspended'
+    const newStatusLabel = isCurrentlySuspended ? 'ACTIVE' : 'SUSPENDED'
+
+    setUser((prev) => ({
+      ...prev,
+      status: newStatus,
+      statusLabel: newStatusLabel,
+    }))
+
+    try {
+      const saved = localStorage.getItem('nexus_admin_users')
+      if (saved) {
+        const list = JSON.parse(saved)
+        if (Array.isArray(list)) {
+          const updated = list.map((u) =>
+            u.id === user.id ? { ...u, status: newStatus, statusLabel: newStatusLabel } : u
+          )
+          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
+      await request(`/admin/users/${user.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus.toUpperCase() }),
+      })
+    } catch {
+      // ignore
+    }
+
+    showToast(
+      isCurrentlySuspended
+        ? `Account reinstated: ${user.name} is now ACTIVE`
+        : `Account suspended: ${user.name} is now SUSPENDED`,
+      isCurrentlySuspended ? 'check_circle' : 'block'
+    )
+  }
+
   const handleRefreshAudit = () => {
     setIsRefreshingTrail(true)
     setTimeout(() => {
@@ -131,9 +174,8 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
       <div
         id="actionToast"
         aria-live="polite"
-        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${
-          toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
-        }`}
+        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
+          }`}
       >
         <span className="material-symbols-outlined text-[20px] text-emerald-400">
           {toast?.icon || 'check_circle'}
@@ -224,18 +266,19 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
 
               <button
                 type="button"
-                onClick={() =>
-                  showToast(
-                    'Initiating suspension safeguard dialog...',
-                    'gpp_maybe'
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#ffdad6]/60 text-[#ba1a1a] text-xs font-medium transition-colors border border-[#ffdad6] shadow-xs cursor-pointer"
+                onClick={handleToggleSuspend}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors shadow-xs cursor-pointer ${
+                  user.status?.toLowerCase() === 'suspended'
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-white hover:bg-[#ffdad6]/60 text-[#ba1a1a] border border-[#ffdad6]'
+                }`}
               >
                 <span className="material-symbols-outlined text-[18px]">
-                  lock_person
+                  {user.status?.toLowerCase() === 'suspended' ? 'lock_open' : 'lock_person'}
                 </span>
-                <span>Suspend Account</span>
+                <span>
+                  {user.status?.toLowerCase() === 'suspended' ? 'Unsuspend Account' : 'Suspend Account'}
+                </span>
               </button>
 
               <button
@@ -878,9 +921,8 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                           <td className="py-3 px-3.5">
                             <div className="flex items-center gap-2">
                               <span
-                                className={`material-symbols-outlined text-[16px] ${
-                                  log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
-                                }`}
+                                className={`material-symbols-outlined text-[16px] ${log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
+                                  }`}
                               >
                                 {log.icon || 'verified'}
                               </span>
@@ -926,11 +968,10 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     <button
                       type="button"
                       onClick={() => setIsFilterActive(!isFilterActive)}
-                      className={`p-1.5 rounded-lg border text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer ${
-                        isFilterActive
+                      className={`p-1.5 rounded-lg border text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer ${isFilterActive
                           ? 'bg-[#efeeea] border-[#dec0b4] text-[#1b1c1a]'
                           : 'border-transparent'
-                      }`}
+                        }`}
                       title="Filter log entries"
                     >
                       <span className="material-symbols-outlined text-[18px]">
@@ -944,9 +985,8 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       title="Refresh feed"
                     >
                       <span
-                        className={`material-symbols-outlined text-[18px] ${
-                          isRefreshingTrail ? 'animate-spin' : ''
-                        }`}
+                        className={`material-symbols-outlined text-[18px] ${isRefreshingTrail ? 'animate-spin' : ''
+                          }`}
                       >
                         sync
                       </span>
@@ -1019,11 +1059,10 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                             <td className="py-3 px-3.5">
                               <div className="flex items-start gap-2.5">
                                 <span
-                                  className={`material-symbols-outlined text-[18px] shrink-0 mt-0.5 ${
-                                    act.iconPrimary
+                                  className={`material-symbols-outlined text-[18px] shrink-0 mt-0.5 ${act.iconPrimary
                                       ? 'text-[#000000]'
                                       : 'text-[#574239]'
-                                  }`}
+                                    }`}
                                 >
                                   {act.icon || 'history'}
                                 </span>

@@ -35,6 +35,8 @@ export default function CategoryTreeTable({
 
   const flattenedCategories = flattenTree(categories)
 
+
+
   const renderCategoryRow = (cat) => {
     const isSelected = selectedCategoryIds.includes(cat.id)
     const hasChildren = cat.children && cat.children.length > 0
