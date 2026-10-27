@@ -46,6 +46,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collections;
+import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse;
 import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 /**
@@ -138,6 +140,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 .status(ACTIVE_STATUS)
                 .createdBy(actor.userId())
                 .updatedBy(actor.userId())
+                .description(command.description() != null ? command.description().trim() : null)
                 .build());
 
         Instant now = Instant.now();
@@ -755,6 +758,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 "c.name AS name, " +
                 "c.parent_id AS parent_id, " +
                 "c.level AS level, " +
+                "c.description AS description, " +
                 "c.created_at AS created_at, " +
                 "m.global_category_id AS global_category_id, " +
                 "g.name AS global_category_name, " +
@@ -794,6 +798,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             String name = rs.getString("name");
             UUID parentId = rs.getObject("parent_id", UUID.class);
             int level = rs.getInt("level");
+            String description = rs.getString("description");
             Timestamp createdAtTs = rs.getTimestamp("created_at");
             Instant createdAt = createdAtTs != null ? createdAtTs.toInstant() : null;
             UUID globalCatId = rs.getObject("global_category_id", UUID.class);
@@ -824,7 +829,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     reviewedAt,
                     reviewedBy,
                     productCount,
-                    null,
+                    description,
                     createdAt
             );
         }, params.toArray());
@@ -862,34 +867,45 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
 
         Instant now = Instant.now();
 
-        // 1. Metadata update (Name)
+        // 1. Metadata update (Name & Description)
+        boolean metadataChanged = false;
         if (name != null && !name.isBlank()) {
             String newName = requireName(name);
             if (!newName.equals(category.getName())) {
                 category.setName(newName);
-                category.setUpdatedAt(now);
-                category.setUpdatedBy(actor.userId());
-                category = categoryRepository.save(category);
-
-                outboxPublisher.publish(
-                        "CATEGORY",
-                        "catalog.category_updated.v1",
-                        category.getId(),
-                        new CategoryUpdatedEvent(
-                                category.getId(),
-                                category.getName(),
-                                CategoryScope.STORE.name(),
-                                category.getParentId(),
-                                category.getParentId(),
-                                category.getLevel(),
-                                category.getLevel(),
-                                false,
-                                List.of(),
-                                category.getUpdatedBy(),
-                                category.getUpdatedAt()
-                        )
-                );
+                metadataChanged = true;
             }
+        }
+        if (description != null) {
+            String newDesc = description.trim();
+            if (!java.util.Objects.equals(category.getDescription(), newDesc)) {
+                category.setDescription(newDesc);
+                metadataChanged = true;
+            }
+        }
+        if (metadataChanged) {
+            category.setUpdatedAt(now);
+            category.setUpdatedBy(actor.userId());
+            category = categoryRepository.save(category);
+
+            outboxPublisher.publish(
+                    "CATEGORY",
+                    "catalog.category_updated.v1",
+                    category.getId(),
+                    new CategoryUpdatedEvent(
+                            category.getId(),
+                            category.getName(),
+                            CategoryScope.STORE.name(),
+                            category.getParentId(),
+                            category.getParentId(),
+                            category.getLevel(),
+                            category.getLevel(),
+                            false,
+                            List.of(),
+                            category.getUpdatedBy(),
+                            category.getUpdatedAt()
+                    )
+            );
         }
 
         // 2. Mapping Resubmit (if globalCategoryId provided)
@@ -962,7 +978,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 mapping.getReviewedAt(),
                 mapping.getReviewedBy(),
                 productCount != null ? productCount : 0L,
-                null,
+                category.getDescription(),
                 category.getCreatedAt()
         );
     }
@@ -1039,6 +1055,148 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         category.getUpdatedBy()
                 )
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminCategoryMappingResponse> getAdminCategoryMappings(
+            CategoryManagementActor actor,
+            String statusFilter,
+            Pageable pageable
+    ) {
+        requireAuthenticatedActor(actor);
+        requireAdmin(actor);
+
+        StoreCategoryGlobalMappingStatus targetStatus = null;
+        if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter.trim())) {
+            try {
+                targetStatus = StoreCategoryGlobalMappingStatus.valueOf(statusFilter.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "status must be PENDING, APPROVED, REJECTED, or ALL");
+            }
+        }
+
+        Page<CategoryMappingRequestJpaEntity> requestsPage;
+        if (targetStatus != null) {
+            requestsPage = categoryMappingRequestRepository.findByStatusOrderByRequestedAtDescIdDesc(targetStatus, pageable);
+        } else {
+            requestsPage = categoryMappingRequestRepository.findAllByOrderByRequestedAtDescIdDesc(pageable);
+        }
+
+        List<CategoryMappingRequestJpaEntity> requests = requestsPage.getContent();
+        if (requests.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, requestsPage.getTotalElements());
+        }
+
+        // Batch pre-fetch all referenced store and global categories to eliminate N+1 queries
+        Set<UUID> categoryIdsToFetch = new HashSet<>();
+        for (CategoryMappingRequestJpaEntity r : requests) {
+            if (r.getStoreCategoryId() != null) {
+                categoryIdsToFetch.add(r.getStoreCategoryId());
+            }
+            if (r.getGlobalCategoryId() != null) {
+                categoryIdsToFetch.add(r.getGlobalCategoryId());
+            }
+        }
+
+        java.util.Map<UUID, CategoryJpaEntity> categoryCache = new java.util.HashMap<>();
+        if (!categoryIdsToFetch.isEmpty()) {
+            categoryRepository.findAllById(categoryIdsToFetch).forEach(c -> categoryCache.put(c.getId(), c));
+        }
+
+        List<AdminCategoryMappingResponse> items = requests.stream()
+                .map(req -> toAdminCategoryMappingResponse(req, categoryCache))
+                .toList();
+
+        return new PageImpl<>(items, pageable, requestsPage.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminCategoryMappingResponse getAdminCategoryMappingDetail(CategoryManagementActor actor, UUID mappingRequestId) {
+        requireAdmin(actor);
+        UUID requestId = requireId(mappingRequestId, "mappingRequestId");
+        CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.findById(requestId)
+                .or(() -> mappingRepository.findById(requestId)
+                        .flatMap(m -> categoryMappingRequestRepository.findById(m.getCurrentRequestId())))
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Category mapping request not found"));
+        return toAdminCategoryMappingResponse(request);
+    }
+
+    AdminCategoryMappingResponse toAdminCategoryMappingResponse(CategoryMappingRequestJpaEntity request) {
+        return toAdminCategoryMappingResponse(request, null);
+    }
+
+    AdminCategoryMappingResponse toAdminCategoryMappingResponse(
+            CategoryMappingRequestJpaEntity request,
+            java.util.Map<UUID, CategoryJpaEntity> cache
+    ) {
+        CategoryJpaEntity storeCategory = findCategoryWithCache(request.getStoreCategoryId(), cache);
+        CategoryJpaEntity globalCategory = findCategoryWithCache(request.getGlobalCategoryId(), cache);
+
+        String globalCategoryName = getGlobalCategoryBreadcrumb(globalCategory, cache);
+        Integer globalCategoryLevel = globalCategory != null ? globalCategory.getLevel() : null;
+
+        return new AdminCategoryMappingResponse(
+                request.getId(),
+                request.getStoreCategoryId(),
+                request.getGlobalCategoryId(),
+                storeCategory != null ? storeCategory.getName() : null,
+                null, // slug
+                globalCategoryName,
+                globalCategoryLevel,
+                storeCategory != null ? storeCategory.getDescription() : null,
+                null, // suggestedTypes
+                storeCategory != null && storeCategory.getSellerId() != null
+                        ? storeCategory.getSellerId()
+                        : request.getRequestedBy(),
+                null, // sellerName
+                request.getStatus(),
+                request.getRequestedAt(),
+                request.getRequestReason(),
+                request.getReviewedBy(),
+                request.getReviewedAt(),
+                request.getReviewReason()
+        );
+    }
+
+    private CategoryJpaEntity findCategoryWithCache(UUID id, java.util.Map<UUID, CategoryJpaEntity> cache) {
+        if (id == null) {
+            return null;
+        }
+        if (cache != null) {
+            return cache.computeIfAbsent(id, k -> categoryRepository.findById(k).orElse(null));
+        }
+        return categoryRepository.findById(id).orElse(null);
+    }
+
+    String getGlobalCategoryBreadcrumb(UUID globalCategoryId) {
+        if (globalCategoryId == null) {
+            return null;
+        }
+        CategoryJpaEntity cat = categoryRepository.findById(globalCategoryId).orElse(null);
+        return getGlobalCategoryBreadcrumb(cat, null);
+    }
+
+    String getGlobalCategoryBreadcrumb(CategoryJpaEntity globalCategory, java.util.Map<UUID, CategoryJpaEntity> cache) {
+        if (globalCategory == null) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        CategoryJpaEntity current = globalCategory;
+        Set<UUID> visited = new HashSet<>();
+        while (current != null && visited.add(current.getId()) && names.size() < 10) {
+            names.add(current.getName());
+            UUID parentId = current.getParentId();
+            if (parentId == null) {
+                break;
+            }
+            current = findCategoryWithCache(parentId, cache);
+        }
+        Collections.reverse(names);
+        return names.isEmpty() ? null : String.join(" > ", names);
     }
 
     private record ParentContext(UUID parentId, int nextLevel) {
