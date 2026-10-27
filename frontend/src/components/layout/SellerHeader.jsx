@@ -331,7 +331,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="storefront" className="size-4 text-[#737373]" />
-                      <span>Storefront & Marketplace</span>
+                      <span>Marketplace</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
