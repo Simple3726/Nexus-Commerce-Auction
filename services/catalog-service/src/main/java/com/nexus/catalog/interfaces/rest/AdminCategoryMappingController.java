@@ -29,13 +29,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nexus.catalog.interfaces.rest.dto.AdminApproveCategoryMappingRequest;
 import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse;
+import com.nexus.catalog.interfaces.rest.dto.AdminRejectCategoryMappingRequest;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @RestController
 @RequestMapping("/api/v1/admin/category-mappings")
 @RequiredArgsConstructor
-@Tag(name = "Admin Category Mapping", description = "Administrator Category Mapping Management APIs (F33, F34, F35)")
+@Tag(name = "Admin Category Mapping", description = "Administrator Category Mapping Management APIs (F33, F34, F35, F36)")
 public class AdminCategoryMappingController {
 
     private final CategoryManagementService categoryManagementService;
@@ -107,6 +109,22 @@ public class AdminCategoryMappingController {
         String reason = request != null ? request.reason() : null;
         AdminCategoryMappingReviewResponse response = categoryManagementService.approveAdminCategoryMapping(
                 actor, mappingRequestId, reason);
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @PostMapping("/{mappingRequestId}/reject")
+    @Operation(summary = "Admin rejects category mapping request (F36)")
+    public ApiResponse<AdminCategoryMappingReviewResponse> rejectCategoryMapping(
+            @Parameter(description = "Mapping Request ID", example = "8a000002-926d-1bf9-8192-6da5e82b0102")
+            @PathVariable UUID mappingRequestId,
+            @Valid @RequestBody AdminRejectCategoryMappingRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireAdmin(actor);
+
+        AdminCategoryMappingReviewResponse response = categoryManagementService.rejectAdminCategoryMapping(
+                actor, mappingRequestId, request.reason());
         return ApiResponse.ok(response, traceId());
     }
 
