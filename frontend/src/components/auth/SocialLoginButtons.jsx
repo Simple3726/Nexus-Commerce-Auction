@@ -2,9 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
-function GoogleIcon() {
+function GoogleIcon({ className = 'size-5 shrink-0' }) {
   return (
-    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
@@ -25,9 +25,9 @@ function GoogleIcon() {
   )
 }
 
-function FacebookIcon() {
+function FacebookIcon({ className = 'size-5 shrink-0' }) {
   return (
-    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#1877F2"
         d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
@@ -38,6 +38,7 @@ function FacebookIcon() {
 
 /**
  * Social login component.
+ * Displays Google and Facebook logo buttons side-by-side in a single row.
  * Integrates Google Identity Services and Facebook JavaScript SDK.
  * Calls backend user-service POST /api/v1/auth/social-login with provider GOOGLE / FACEBOOK.
  */
@@ -45,7 +46,6 @@ function SocialLoginButtons({ onError = null }) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [isFbLoading, setIsFbLoading] = useState(false)
   const [internalError, setInternalError] = useState(null)
-  const [isGsiLoaded, setIsGsiLoaded] = useState(false)
   const googleBtnContainerRef = useRef(null)
 
   const googleClientId =
@@ -54,7 +54,7 @@ function SocialLoginButtons({ onError = null }) {
 
   const facebookAppId =
     import.meta.env.VITE_FACEBOOK_APP_ID ||
-    '1660038452178129'
+    '4557969894522215'
 
   // Common authentication flow for all OAuth2 providers
   const handleSocialAuthSuccess = useCallback(async (provider, authToken) => {
@@ -160,13 +160,11 @@ function SocialLoginButtons({ onError = null }) {
             theme: 'outline',
             size: 'large',
             type: 'standard',
-            text: 'signin_with',
             shape: 'rectangular',
             logo_alignment: 'left',
             locale: 'en',
-            width: googleBtnContainerRef.current.offsetWidth || 380,
+            width: googleBtnContainerRef.current.offsetWidth || 180,
           })
-          setIsGsiLoaded(true)
         }
       } catch (e) {
         console.warn('Google GSI init failed:', e)
@@ -280,44 +278,50 @@ function SocialLoginButtons({ onError = null }) {
   const isAnyLoading = isGoogleLoading || isFbLoading
 
   return (
-    <div className="w-full space-y-2.5">
-      {/* Official Google GIS Button Container */}
-      <div
-        ref={googleBtnContainerRef}
-        className={`w-full flex justify-center [&>div]:w-full ${isGsiLoaded ? 'block' : 'hidden'}`}
-      />
+    <div className="w-full space-y-2">
+      {/* Side-by-side single row for Google and Facebook logo buttons */}
+      <div className="grid grid-cols-2 gap-3 w-full">
+        {/* Google Logo Button */}
+        <div className="relative w-full">
+          {/* Invisible overlay for official Google GIS button to capture clicks */}
+          <div
+            ref={googleBtnContainerRef}
+            className="absolute inset-0 opacity-0 overflow-hidden pointer-events-auto z-10 w-full h-full flex items-center justify-center [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full"
+            title="Sign in with Google"
+          />
 
-      {/* Fallback Google button shown while GIS is initializing */}
-      {!isGsiLoaded && (
+          <button
+            type="button"
+            disabled={isAnyLoading}
+            onClick={handleGoogleManualClick}
+            title="Google"
+            aria-label="Sign in with Google"
+            className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isGoogleLoading ? (
+              <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
+            ) : (
+              <GoogleIcon className="size-5" />
+            )}
+          </button>
+        </div>
+
+        {/* Facebook Logo Button */}
         <button
           type="button"
           disabled={isAnyLoading}
-          onClick={handleGoogleManualClick}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E5E2DA] bg-white px-4 py-2.5 text-xs font-semibold text-[#222222] shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={handleFacebookLogin}
+          title="Facebook"
+          aria-label="Continue with Facebook"
+          className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isGoogleLoading ? (
-            <div className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
+          {isFbLoading ? (
+            <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#1877F2]" />
           ) : (
-            <GoogleIcon />
+            <FacebookIcon className="size-5" />
           )}
-          <span>{isGoogleLoading ? 'Connecting to Google...' : 'Sign in with Google'}</span>
         </button>
-      )}
-
-      {/* Facebook Login Button */}
-      <button
-        type="button"
-        disabled={isAnyLoading}
-        onClick={handleFacebookLogin}
-        className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E5E2DA] bg-white px-4 py-2.5 text-xs font-semibold text-[#222222] shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {isFbLoading ? (
-          <div className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#1877F2]" />
-        ) : (
-          <FacebookIcon />
-        )}
-        <span>{isFbLoading ? 'Connecting to Facebook...' : 'Continue with Facebook'}</span>
-      </button>
+      </div>
 
       {internalError && (
         <p className="text-center text-xs text-red-600">{internalError}</p>

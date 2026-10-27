@@ -15,18 +15,21 @@ describe('SocialLoginButtons Component', () => {
     delete window.google
   })
 
-  it('renders Google and Facebook login buttons', () => {
+  it('renders Google and Facebook logo buttons in a single row', () => {
     render(<SocialLoginButtons />)
 
-    expect(screen.getByText(/sign in with google/i)).toBeInTheDocument()
-    expect(screen.getByText(/continue with facebook/i)).toBeInTheDocument()
+    const googleBtn = screen.getByRole('button', { name: /google/i })
+    const fbBtn = screen.getByRole('button', { name: /facebook/i })
+
+    expect(googleBtn).toBeInTheDocument()
+    expect(fbBtn).toBeInTheDocument()
   })
 
   it('displays warning when Facebook SDK is not loaded and user clicks Facebook button', async () => {
     const onErrorMock = vi.fn()
     render(<SocialLoginButtons onError={onErrorMock} />)
 
-    const fbButton = screen.getByText(/continue with facebook/i)
+    const fbButton = screen.getByRole('button', { name: /facebook/i })
     fireEvent.click(fbButton)
 
     await waitFor(() => {
@@ -73,7 +76,7 @@ describe('SocialLoginButtons Component', () => {
 
     render(<SocialLoginButtons />)
 
-    const fbButton = screen.getByText(/continue with facebook/i)
+    const fbButton = screen.getByRole('button', { name: /facebook/i })
     fireEvent.click(fbButton)
 
     expect(window.FB.login).toHaveBeenCalledWith(
@@ -108,7 +111,7 @@ describe('SocialLoginButtons Component', () => {
 
     render(<SocialLoginButtons onError={onErrorMock} />)
 
-    const fbButton = screen.getByText(/continue with facebook/i)
+    const fbButton = screen.getByRole('button', { name: /facebook/i })
     fireEvent.click(fbButton)
 
     await waitFor(() => {
