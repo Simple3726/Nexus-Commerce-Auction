@@ -1,10 +1,13 @@
 package com.nexus.catalog.interfaces.rest;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -116,6 +119,53 @@ class MediaControllerSecurityTest {
                 .andExpect(jsonPath("$.error.code").value("CAT_MEDIA_FILES_REQUIRED"));
     }
 
+    @Test
+    void deleteGuestGets401() throws Exception {
+        mockMvc.perform(delete("/api/v1/media/images/med_123"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(mediaService);
+    }
+
+    @Test
+    void deleteBuyerGets403() throws Exception {
+        when(jwtDecoder.decode("buyer-token")).thenReturn(jwt(UUID.randomUUID(), "BUYER"));
+
+        mockMvc.perform(delete("/api/v1/media/images/med_123")
+                        .header("Authorization", "Bearer buyer-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("CAT_MEDIA_UNAUTHORIZED"));
+        verifyNoInteractions(mediaService);
+    }
+
+    @Test
+    void deleteSellerGets200() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        when(jwtDecoder.decode("seller-token")).thenReturn(jwt(sellerId, "SELLER"));
+        doNothing().when(mediaService).deleteImage(eq(sellerId), eq(false), eq("med_123"));
+
+        mockMvc.perform(delete("/api/v1/media/images/med_123")
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Image deleted successfully"));
+
+        verify(mediaService).deleteImage(eq(sellerId), eq(false), eq("med_123"));
+    }
+
+    @Test
+    void deleteAdminGets200() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        when(jwtDecoder.decode("admin-token")).thenReturn(jwt(adminId, "ADMIN"));
+        doNothing().when(mediaService).deleteImage(eq(adminId), eq(true), eq("med_123"));
+
+        mockMvc.perform(delete("/api/v1/media/images/med_123")
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(mediaService).deleteImage(eq(adminId), eq(true), eq("med_123"));
+    }
+
     private static Jwt jwt(UUID subject, String role) {
         return Jwt.withTokenValue("t")
                 .header("alg", "none")
@@ -126,4 +176,3 @@ class MediaControllerSecurityTest {
                 .build();
     }
 }
-

@@ -41,7 +41,7 @@ public enum CatalogErrorCode implements ErrorCode {
     UNAUTHENTICATED_MEDIA_ACCESS("CAT_MEDIA_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED,
             "A valid JWT is required to upload media"),
     UNAUTHORIZED_MEDIA_ACCESS("CAT_MEDIA_UNAUTHORIZED", HttpStatus.FORBIDDEN,
-            "Only a seller or an administrator may upload product images"),
+            "Only a seller or an administrator may upload or delete product images"),
     MEDIA_FILES_REQUIRED("CAT_MEDIA_FILES_REQUIRED", HttpStatus.BAD_REQUEST,
             "At least one non-empty image file is required in the 'files' field"),
     MEDIA_TOO_MANY_FILES("CAT_MEDIA_TOO_MANY_FILES", HttpStatus.BAD_REQUEST,
@@ -51,7 +51,9 @@ public enum CatalogErrorCode implements ErrorCode {
     MEDIA_UNSUPPORTED_TYPE("CAT_MEDIA_UNSUPPORTED_TYPE", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
             "Only JPEG, PNG and WEBP images are supported"),
     MEDIA_STORAGE_UNAVAILABLE("CAT_MEDIA_STORAGE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
-            "Object storage is temporarily unavailable");
+            "Object storage is temporarily unavailable"),
+    MEDIA_NOT_FOUND("CAT_MEDIA_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Image not found or already deleted");
 
     private final String code;
     private final HttpStatus status;
