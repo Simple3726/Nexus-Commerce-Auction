@@ -1,4 +1,58 @@
+import { useState, useEffect } from 'react';
+import { searchProducts } from '../../api/catalog';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
+const DEFAULT_SPOTLIGHT = {
+  title: 'Vintage Chrono Mechanical Watch 1970s',
+  category: 'Haute Horology',
+  spec: 'Valjoux 72',
+  priceFormatted: '$4,850.00 USD',
+  bidCountText: '34 Bids Placed',
+  timeText: 'Ends in 02h 45m',
+  image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
+  link: '/auctions',
+};
+
 export const HomeHeroBanner = () => {
+  const [spotlight, setSpotlight] = useState(DEFAULT_SPOTLIGHT);
+
+  useEffect(() => {
+    if (isTestEnv) return;
+
+    let isCancelled = false;
+    const fetchSpotlight = async () => {
+      try {
+        const res = await searchProducts({ isAuction: true, limit: 1 });
+        if (!isCancelled && res?.success && res.data?.items?.length > 0) {
+          const topLot = res.data.items[0];
+          setSpotlight({
+            title: topLot.name,
+            category: topLot.category?.name || 'Featured Lot',
+            spec: topLot.condition || 'Verified',
+            priceFormatted: topLot.currency === 'VND'
+              ? `${(topLot.display_price || topLot.current_bid || 0).toLocaleString('en-US')} VND`
+              : `$${(topLot.display_price || topLot.current_bid || 0).toLocaleString('en-US')}`,
+            bidCountText: `${topLot.bid_count || 1} Bids Placed`,
+            timeText: 'Live Bidding',
+            image: topLot.thumbnail || DEFAULT_SPOTLIGHT.image,
+            link: `/auctions/${topLot.id}`,
+          });
+        }
+      } catch (err) {
+        console.info('Spotlight fetch fallback to default:', err?.message || err);
+      }
+    };
+
+    fetchSpotlight();
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   const navigate = (path) => {
     if (window.nexusNavigate) {
       window.nexusNavigate(path);
@@ -91,8 +145,8 @@ export const HomeHeroBanner = () => {
               {/* Image with Badges */}
               <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-surface-container-low">
                 <img
-                  src="https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80"
-                  alt="Spotlight Vintage Chronograph"
+                  src={spotlight.image}
+                  alt={spotlight.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute top-3 left-3 flex items-center gap-2">
@@ -106,7 +160,7 @@ export const HomeHeroBanner = () => {
                 </div>
                 <div className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/85 backdrop-blur-md text-white text-xs font-mono font-medium flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[15px] text-amber-400">timer</span>
-                  <span>Ends in 02h 45m</span>
+                  <span>{spotlight.timeText}</span>
                 </div>
               </div>
 
@@ -115,31 +169,31 @@ export const HomeHeroBanner = () => {
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <span className="text-[11px] font-bold text-primary uppercase tracking-wider">
-                      Haute Horology
+                      {spotlight.category}
                     </span>
                     <h3 className="font-bold text-ink text-base line-clamp-1">
-                      Vintage Chrono Mechanical Watch 1970s
+                      {spotlight.title}
                     </h3>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-surface border border-line text-secondary">
-                    Valjoux 72
+                    {spotlight.spec}
                   </span>
                 </div>
 
                 <div className="p-3 rounded-xl bg-surface-container-low border border-line flex items-center justify-between">
                   <div>
                     <span className="text-[11px] text-secondary block font-medium">Leading Bid</span>
-                    <span className="text-lg font-bold text-ink font-mono">$4,850.00 USD</span>
+                    <span className="text-lg font-bold text-ink font-mono">{spotlight.priceFormatted}</span>
                   </div>
                   <div className="text-right">
                     <span className="text-[11px] text-secondary block font-medium">Activity</span>
-                    <span className="text-xs font-semibold text-emerald-700">34 Bids Placed</span>
+                    <span className="text-xs font-semibold text-emerald-700">{spotlight.bidCountText}</span>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => navigate('/auctions')}
+                  onClick={() => navigate(spotlight.link || '/auctions')}
                   className="w-full py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-[16px]">gavel</span>

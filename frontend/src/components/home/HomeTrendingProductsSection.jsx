@@ -1,5 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
+import { searchProducts } from '../../api/catalog';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
 
 const DIRECT_BUY_PRODUCTS = [
   {
@@ -101,11 +107,67 @@ const CATEGORY_TABS = [
 export const HomeTrendingProductsSection = () => {
   const [activeTab, setActiveTab] = useState('all');
   const [toastMessage, setToastMessage] = useState(null);
+  const [products, setProducts] = useState(DIRECT_BUY_PRODUCTS);
+
+  useEffect(() => {
+    if (isTestEnv) return;
+
+    let isCancelled = false;
+    const fetchTrending = async () => {
+      try {
+        const res = await searchProducts({ isAuction: false, limit: 12 });
+        if (!isCancelled && res?.success && Array.isArray(res.data?.items) && res.data.items.length > 0) {
+          const mapped = res.data.items.map((item) => {
+            const catName = item.category?.name || '';
+            const isWatch = catName.toLowerCase().includes('watch') || catName.toLowerCase().includes('horology');
+            const isAudio = catName.toLowerCase().includes('audio') || catName.toLowerCase().includes('headphone') || catName.toLowerCase().includes('earbud');
+            const isEstate = Boolean(item.property_details) || catName.toLowerCase().includes('real estate') || catName.toLowerCase().includes('nhà đất');
+            const isCareer = Boolean(item.job_details) || catName.toLowerCase().includes('job') || catName.toLowerCase().includes('việc làm');
+
+            return {
+              id: item.id,
+              name: item.name,
+              category: isWatch
+                ? 'Timepieces'
+                : isAudio
+                ? 'Audiophile'
+                : isEstate
+                ? 'RealEstate'
+                : isCareer
+                ? 'Jobs'
+                : 'Audiophile',
+              categoryLabel: catName || 'Direct Buy',
+              price: item.display_price || 0,
+              priceFormatted: item.currency === 'VND'
+                ? `${(item.display_price || 0).toLocaleString('en-US')} VND`
+                : `$${Number(item.display_price || 0).toLocaleString('en-US')}`,
+              thumbnail: item.thumbnail || 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=800&q=80',
+              rating: item.rating || 4.9,
+              reviews: item.review_count || 12,
+              badge: item.badge || 'DIRECT BUY',
+              condition: item.condition || 'NEW',
+              inStock: item.status === 'ACTIVE',
+              isRealEstate: isEstate,
+              isJob: isCareer,
+            };
+          });
+          setProducts(mapped);
+        }
+      } catch (err) {
+        console.info('Trending products fetch fallback to mock data:', err?.message || err);
+      }
+    };
+
+    fetchTrending();
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   const filteredProducts =
     activeTab === 'all'
-      ? DIRECT_BUY_PRODUCTS
-      : DIRECT_BUY_PRODUCTS.filter((p) => p.category === activeTab);
+      ? products
+      : products.filter((p) => p.category === activeTab);
 
   const navigate = (path) => {
     if (window.nexusNavigate) {

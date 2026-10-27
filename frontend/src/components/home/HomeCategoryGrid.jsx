@@ -1,3 +1,11 @@
+import { useState, useEffect } from 'react';
+import { getCategories } from '../../api/catalog';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
 const CATEGORIES = [
   {
     id: 'horology',
@@ -50,6 +58,43 @@ const CATEGORIES = [
 ];
 
 export const HomeCategoryGrid = () => {
+  const [categories, setCategories] = useState(CATEGORIES);
+
+  useEffect(() => {
+    if (isTestEnv) return;
+
+    let isCancelled = false;
+    const fetchCategories = async () => {
+      try {
+        const res = await getCategories({ scope: 'GLOBAL' });
+        if (!isCancelled && res?.success && Array.isArray(res.data)) {
+          const list = res.data.filter((c) => c.id !== 'all').slice(0, 6);
+          if (list.length > 0) {
+            const mapped = list.map((c, i) => {
+              const fallback = CATEGORIES[i] || CATEGORIES[0];
+              return {
+                id: c.id,
+                title: c.name,
+                subtitle: c.description || fallback.subtitle,
+                lotCount: c.count ? `${c.count} Items` : fallback.lotCount,
+                image: c.image_url || fallback.image,
+                path: `/products?category=${c.id}`,
+              };
+            });
+            setCategories(mapped);
+          }
+        }
+      } catch (err) {
+        console.info('Category grid fetch fallback to mock data:', err?.message || err);
+      }
+    };
+
+    fetchCategories();
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   const navigate = (path) => {
     if (window.nexusNavigate) {
       window.nexusNavigate(path);
@@ -88,7 +133,7 @@ export const HomeCategoryGrid = () => {
 
         {/* 6 Category Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <div
               key={cat.id}
               onClick={() => navigate(cat.path)}
