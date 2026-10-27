@@ -20,7 +20,7 @@ export const CatalogHeader = ({
   user = null,
 }) => {
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
-  const [syncedUser, setSyncedUser] = useState(null);
+  const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -34,12 +34,18 @@ export const CatalogHeader = ({
     const handleUserUpdate = (e) => {
       const detail = e?.detail;
       if (detail) {
-        setSyncedUser((prev) => ({
-          ...prev,
-          name: detail.name || prev?.name,
-          avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
-          email: detail.email || prev?.email,
-        }));
+        setSyncedUser((prev) => {
+          const fallback = getStoredUser(null) || {};
+          return {
+            ...(prev || fallback),
+            ...detail,
+            name: detail.name || prev?.name || fallback.name,
+            avatar: detail.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+            email: detail.email || prev?.email || fallback.email,
+            role: (detail.role || prev?.role || fallback.role || 'BUYER').toUpperCase(),
+            storeName: detail.storeName || prev?.storeName || fallback.storeName,
+          };
+        });
       } else {
         setSyncedUser(getStoredUser(null));
       }
@@ -75,15 +81,23 @@ export const CatalogHeader = ({
         getUserProfile()
           .then((res) => {
             if (res?.success && res.data) {
-              const userData = {
-                name: res.data.fullName,
-                email: res.data.email,
-                avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-              };
-              setSyncedUser((prev) => ({
-                ...prev,
-                ...userData,
-              }));
+              setSyncedUser((prev) => {
+                const fallback = getStoredUser(null) || {};
+                const effectiveRole = (
+                  res.data.role ||
+                  prev?.role ||
+                  fallback.role ||
+                  'BUYER'
+                ).toUpperCase();
+                return {
+                  ...(prev || fallback),
+                  name: res.data.fullName || prev?.name || fallback.name,
+                  email: res.data.email || prev?.email || fallback.email,
+                  avatar: res.data.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+                  role: effectiveRole,
+                  storeName: res.data.storeName || prev?.storeName || fallback.storeName,
+                };
+              });
             }
           })
           .catch(() => {});
@@ -391,7 +405,7 @@ export const CatalogHeader = ({
                       <span>Admin Portal</span>
                     </a>
                   )}
-                  {currentUser?.role === 'SELLER' && (
+                  {currentUser?.role === 'SELLER' ? (
                     <>
                       <a
                         href="/seller/products/create"
@@ -426,8 +440,7 @@ export const CatalogHeader = ({
                         <span>Seller Hub</span>
                       </a>
                     </>
-                  )}
-                  {currentUser?.role === 'BUYER' && (
+                  ) : (
                     <>
                       <a
                         href="/orders"
