@@ -12,4 +12,8 @@ public interface ProductImageJpaRepository extends JpaRepository<ProductImageJpa
     List<ProductImageJpaEntity> findByProductIdInOrderBySortOrderAscIdAsc(List<UUID> productIds);
 
     List<ProductImageJpaEntity> findByProductIdOrderBySortOrderAscIdAsc(UUID productId);
+
+    void deleteByProductId(UUID productId);
+
+    List<ProductImageJpaEntity> findByImageUrlContaining(String partialUrl);
 }

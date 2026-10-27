@@ -14,5 +14,13 @@ public interface MediaService {
      * @param ownerId the authenticated user (JWT subject) that owns the uploaded objects
      */
     List<MediaFileResponse> uploadImages(UUID ownerId, List<MultipartFile> files);
-}
 
+    /**
+     * Deletes an uploaded image from object storage and cleans up product_images association if present.
+     *
+     * @param actorId the authenticated user (JWT subject) requesting deletion
+     * @param isAdmin whether the caller has administrator privileges
+     * @param imageId media identifier or object key to delete
+     */
+    void deleteImage(UUID actorId, boolean isAdmin, String imageId);
+}

@@ -5,6 +5,7 @@ import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -24,9 +25,32 @@ public record PublicProductDetailResponse(
         ProductStatus status,
         Long version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<ProductImageResponse> images
 ) {
+    public PublicProductDetailResponse(
+            UUID id,
+            UUID sellerId,
+            String name,
+            String description,
+            ProductCondition condition,
+            BigDecimal displayPrice,
+            String currency,
+            boolean isAuctionEnabled,
+            ProductStatus status,
+            Long version,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(id, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled,
+                status, version, createdAt, updatedAt, List.of());
+    }
+
     public static PublicProductDetailResponse fromEntity(ProductJpaEntity entity) {
+        return fromEntity(entity, List.of());
+    }
+
+    public static PublicProductDetailResponse fromEntity(ProductJpaEntity entity, List<ProductImageResponse> images) {
         return new PublicProductDetailResponse(
                 entity.getId(),
                 entity.getSellerId(),
@@ -39,7 +63,8 @@ public record PublicProductDetailResponse(
                 entity.getStatus(),
                 entity.getVersion(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                images != null ? List.copyOf(images) : List.of()
         );
     }
 }

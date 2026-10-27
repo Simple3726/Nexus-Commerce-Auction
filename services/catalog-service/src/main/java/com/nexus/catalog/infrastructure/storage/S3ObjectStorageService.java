@@ -3,6 +3,8 @@ package com.nexus.catalog.infrastructure.storage;
 import com.nexus.catalog.application.port.ObjectStorageService;
 import com.nexus.catalog.infrastructure.config.StorageProperties;
 import java.io.InputStream;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,9 +14,14 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
-import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 /** AWS SDK v2 adapter. Works against MinIO or AWS S3 depending only on {@link StorageProperties}. */
 @Component
@@ -54,6 +61,62 @@ public class S3ObjectStorageService implements ObjectStorageService {
             s3Client.deleteObject(DeleteObjectRequest.builder().bucket(props.bucketName()).key(key).build());
         } catch (RuntimeException ex) {
             log.warn("Could not roll back uploaded object {}: {}", key, ex.getMessage());
+        }
+    }
+
+    @Override
+    public void delete(String key) {
+        try {
+            ensureBucket();
+            s3Client.deleteObject(DeleteObjectRequest.builder().bucket(props.bucketName()).key(key).build());
+        } catch (RuntimeException ex) {
+            throw new ObjectStorageException("Failed to delete object " + key, ex);
+        }
+    }
+
+    @Override
+    public Optional<String> findKey(UUID ownerId, boolean isAdmin, String mediaIdOrKey) {
+        if (mediaIdOrKey == null || mediaIdOrKey.isBlank()) {
+            return Optional.empty();
+        }
+        ensureBucket();
+        String candidate = mediaIdOrKey.trim();
+
+        // 1. Direct object key or full URL provided
+        if (candidate.contains("products/")) {
+            String directKey = candidate.substring(candidate.indexOf("products/"));
+            try {
+                s3Client.headObject(HeadObjectRequest.builder().bucket(props.bucketName()).key(directKey).build());
+                return Optional.of(directKey);
+            } catch (NoSuchKeyException ex) {
+                return Optional.empty();
+            } catch (S3Exception ex) {
+                if (ex.statusCode() == 404) {
+                    return Optional.empty();
+                }
+                throw new ObjectStorageException("Failed to check object existence: " + directKey, ex);
+            }
+        }
+
+        // 2. Identifier provided (e.g. "med_<uuid>" or raw "<uuid>")
+        String rawId = candidate.startsWith("med_") ? candidate.substring(4) : candidate;
+        String prefix = (isAdmin || ownerId == null) ? "products/" : "products/" + ownerId + "/";
+
+        try {
+            ListObjectsV2Response listResponse = s3Client.listObjectsV2(
+                    ListObjectsV2Request.builder()
+                            .bucket(props.bucketName())
+                            .prefix(prefix)
+                            .build()
+            );
+
+            return listResponse.contents().stream()
+                    .map(S3Object::key)
+                    .filter(k -> k.contains("/" + rawId + ".") || k.endsWith("/" + rawId) || k.contains(rawId))
+                    .findFirst();
+        } catch (RuntimeException ex) {
+            log.error("Failed to list objects with prefix {} for search: {}", prefix, ex.getMessage());
+            throw new ObjectStorageException("Failed to search object storage", ex);
         }
     }
 
