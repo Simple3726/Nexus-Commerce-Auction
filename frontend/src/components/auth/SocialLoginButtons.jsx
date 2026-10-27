@@ -2,9 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
-function GoogleIcon() {
+function GoogleIcon({ className = 'size-5 shrink-0' }) {
   return (
-    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
@@ -25,30 +25,47 @@ function GoogleIcon() {
   )
 }
 
+function FacebookIcon({ className = 'size-5 shrink-0' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#1877F2"
+        d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
+      />
+    </svg>
+  )
+}
+
 /**
  * Social login component.
- * Integrates Google Identity Services to obtain real ID token and calls backend user-service.
+ * Displays Google and Facebook logo buttons side-by-side in a single row.
+ * Integrates Google Identity Services and Facebook JavaScript SDK.
+ * Calls backend user-service POST /api/v1/auth/social-login with provider GOOGLE / FACEBOOK.
  */
 function SocialLoginButtons({ onError = null }) {
-  const [isLoading, setIsLoading] = useState(false)
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false)
+  const [isFbLoading, setIsFbLoading] = useState(false)
   const [internalError, setInternalError] = useState(null)
-  const [isGsiLoaded, setIsGsiLoaded] = useState(false)
   const googleBtnContainerRef = useRef(null)
 
   const googleClientId =
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
     '521021268837-fmtn7l9udhme4ku1r5kh1iorulo6o8j3.apps.googleusercontent.com'
 
-  const handleCredentialResponse = useCallback(async (idToken) => {
-    if (!idToken) return
-    setIsLoading(true)
+  const facebookAppId =
+    import.meta.env.VITE_FACEBOOK_APP_ID ||
+    '4557969894522215'
+
+  // Common authentication flow for all OAuth2 providers
+  const handleSocialAuthSuccess = useCallback(async (provider, authToken) => {
+    if (!authToken) return
     setInternalError(null)
 
     try {
-      // Gửi Google ID token xuống backend user-service xử lý
+      // Gửi token (Google ID Token hoặc Facebook User Access Token) xuống backend user-service
       const result = await authApi.socialLogin({
-        provider: 'GOOGLE',
-        token: idToken,
+        provider: provider.toUpperCase(),
+        token: authToken,
       })
 
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
@@ -65,14 +82,35 @@ function SocialLoginButtons({ onError = null }) {
           const parts = token.split('.')
           if (parts.length >= 2) {
             let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-            const pad = base64.length % 4
-            if (pad) base64 += '='.repeat(4 - pad)
-            const payload = JSON.parse(window.atob(base64))
+            while (base64.length % 4 !== 0) base64 += '='
+            let payload = {}
+            try {
+              const jsonStr = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              )
+              payload = JSON.parse(jsonStr)
+            } catch {
+              payload = JSON.parse(window.atob(base64))
+            }
             userRole = (payload.role || 'BUYER').toUpperCase().trim()
             if (payload.email) userEmail = payload.email
             if (payload.name || payload.fullName) userName = payload.name || payload.fullName
-            if (payload.sub || payload.id) userId = payload.sub || payload.id
+            userId = payload.userId || payload.user_id || payload.sub || payload.id || userId
             if (payload.avatar) userAvatar = payload.avatar
+            const userObj = {
+              id: userId,
+              email: userEmail,
+              role: userRole,
+              name: userName,
+              avatar: userAvatar,
+            }
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+              window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+            }
           }
         } catch {
           // fallback
@@ -103,7 +141,7 @@ function SocialLoginButtons({ onError = null }) {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
-      let targetPath = '/'
+      let targetPath = '/marketplace'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {
@@ -123,14 +161,14 @@ function SocialLoginButtons({ onError = null }) {
 
       navigate(targetPath)
     } catch (err) {
-      const msg = err.message || 'Google sign-in failed. Please try again.'
+      const msg = err.message || `${provider} sign-in failed. Please try again.`
       setInternalError(msg)
       onError?.(msg)
-    } finally {
-      setIsLoading(false)
+      throw err
     }
   }, [onError])
 
+  // 1. Google GIS Init
   useEffect(() => {
     if (typeof window === 'undefined') return
 
@@ -142,7 +180,9 @@ function SocialLoginButtons({ onError = null }) {
           client_id: googleClientId,
           callback: (res) => {
             if (res?.credential) {
-              handleCredentialResponse(res.credential)
+              setIsGoogleLoading(true)
+              handleSocialAuthSuccess('GOOGLE', res.credential)
+                .finally(() => setIsGoogleLoading(false))
             }
           },
           auto_select: false,
@@ -155,13 +195,11 @@ function SocialLoginButtons({ onError = null }) {
             theme: 'outline',
             size: 'large',
             type: 'standard',
-            text: 'signin_with',
             shape: 'rectangular',
             logo_alignment: 'left',
             locale: 'en',
-            width: googleBtnContainerRef.current.offsetWidth || 380,
+            width: googleBtnContainerRef.current.offsetWidth || 180,
           })
-          setIsGsiLoaded(true)
         }
       } catch (e) {
         console.warn('Google GSI init failed:', e)
@@ -181,9 +219,46 @@ function SocialLoginButtons({ onError = null }) {
     } else if (window.google?.accounts?.id) {
       initializeGsi()
     }
-  }, [googleClientId, handleCredentialResponse])
+  }, [googleClientId, handleSocialAuthSuccess])
 
-  const handleManualClick = () => {
+  // 2. Facebook SDK Init
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const initFacebook = () => {
+      if (!window.FB) return
+      try {
+        window.FB.init({
+          appId: facebookAppId,
+          cookie: true,
+          xfbml: true,
+          version: 'v19.0',
+        })
+      } catch (err) {
+        console.warn('Facebook SDK init warning:', err)
+      }
+    }
+
+    if (window.FB) {
+      initFacebook()
+      return
+    }
+
+    window.fbAsyncInit = initFacebook
+
+    const scriptId = 'facebook-jssdk'
+    if (!document.getElementById(scriptId)) {
+      const js = document.createElement('script')
+      js.id = scriptId
+      js.src = 'https://connect.facebook.net/en_US/sdk.js'
+      js.async = true
+      js.defer = true
+      js.crossOrigin = 'anonymous'
+      document.body.appendChild(js)
+    }
+  }, [facebookAppId])
+
+  const handleGoogleManualClick = () => {
     setInternalError(null)
     if (window.google?.accounts?.id) {
       window.google.accounts.id.prompt((notification) => {
@@ -197,30 +272,94 @@ function SocialLoginButtons({ onError = null }) {
     }
   }
 
+  const handleFacebookLogin = () => {
+    setInternalError(null)
+    setIsFbLoading(true)
+
+    if (typeof window === 'undefined' || !window.FB) {
+      setIsFbLoading(false)
+      const msg = 'Facebook SDK is loading or blocked by your browser. Please try again.'
+      setInternalError(msg)
+      onError?.(msg)
+      return
+    }
+
+    try {
+      window.FB.login(
+        (response) => {
+          if (response?.authResponse?.accessToken) {
+            handleSocialAuthSuccess('FACEBOOK', response.authResponse.accessToken)
+              .finally(() => setIsFbLoading(false))
+          } else {
+            setIsFbLoading(false)
+            if (response?.status === 'not_authorized') {
+              const msg = 'Facebook authorization was not granted.'
+              setInternalError(msg)
+              onError?.(msg)
+            } else {
+              const msg = 'Facebook login was cancelled.'
+              setInternalError(msg)
+              onError?.(msg)
+            }
+          }
+        },
+        { scope: 'public_profile,email', return_scopes: true }
+      )
+    } catch (err) {
+      setIsFbLoading(false)
+      const msg = err.message || 'Facebook login request failed.'
+      setInternalError(msg)
+      onError?.(msg)
+    }
+  }
+
+  const isAnyLoading = isGoogleLoading || isFbLoading
+
   return (
     <div className="w-full space-y-2">
-      {/* Official Google GIS Button Container */}
-      <div
-        ref={googleBtnContainerRef}
-        className={`w-full flex justify-center [&>div]:w-full ${isGsiLoaded ? 'block' : 'hidden'}`}
-      />
+      {/* Side-by-side single row for Google and Facebook logo buttons */}
+      <div className="grid grid-cols-2 gap-3 w-full">
+        {/* Google Logo Button */}
+        <div className="relative w-full">
+          {/* Invisible overlay for official Google GIS button to capture clicks */}
+          <div
+            ref={googleBtnContainerRef}
+            className="absolute inset-0 opacity-0 overflow-hidden pointer-events-auto z-10 w-full h-full flex items-center justify-center [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full"
+            title="Sign in with Google"
+          />
 
-      {/* Fallback button shown while GIS is initializing */}
-      {!isGsiLoaded && (
+          <button
+            type="button"
+            disabled={isAnyLoading}
+            onClick={handleGoogleManualClick}
+            title="Google"
+            aria-label="Sign in with Google"
+            className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isGoogleLoading ? (
+              <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
+            ) : (
+              <GoogleIcon className="size-5" />
+            )}
+          </button>
+        </div>
+
+        {/* Facebook Logo Button */}
         <button
           type="button"
-          disabled={isLoading}
-          onClick={handleManualClick}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E5E2DA] bg-white px-4 py-2.5 text-xs font-semibold text-[#222222] shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={isAnyLoading}
+          onClick={handleFacebookLogin}
+          title="Facebook"
+          aria-label="Continue with Facebook"
+          className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isLoading ? (
-            <div className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
+          {isFbLoading ? (
+            <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#1877F2]" />
           ) : (
-            <GoogleIcon />
+            <FacebookIcon className="size-5" />
           )}
-          <span>{isLoading ? 'Connecting to Google...' : 'Sign in with Google'}</span>
         </button>
-      )}
+      </div>
 
       {internalError && (
         <p className="text-center text-xs text-red-600">{internalError}</p>

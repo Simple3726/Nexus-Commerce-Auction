@@ -14,12 +14,18 @@ spring:
     url: ${FULFILLMENT_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=fulfillment_svc}}
     username: ${FULFILLMENT_DB_USER:${DB_USER:${DB_USERNAME:fulfillment_app}}}
     password: ${FULFILLMENT_DB_PASSWORD:${DB_PASSWORD:local_fulfillment_pw}}
+    hikari:
+      maximum-pool-size: ${FULFILLMENT_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:2}}
+      minimum-idle: ${FULFILLMENT_DB_MIN_IDLE:${DB_MIN_IDLE:1}}
+      idle-timeout: ${DB_IDLE_TIMEOUT:60000}
+      max-lifetime: ${DB_MAX_LIFETIME:600000}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
   jpa:
     hibernate.ddl-auto: validate
     open-in-view: false
   flyway:
     enabled: true
-    url: ${FULFILLMENT_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=fulfillment_svc}}
+    url: ${FULFILLMENT_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=fulfillment_svc}}
     user: ${FULFILLMENT_DB_USER:${DB_USER:${DB_USERNAME:fulfillment_app}}}
     password: ${FULFILLMENT_DB_PASSWORD:${DB_PASSWORD:local_fulfillment_pw}}
     schemas: fulfillment_svc

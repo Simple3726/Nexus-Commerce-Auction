@@ -1,5 +1,5 @@
 import { ROLES, getDefaultRouteForRole } from '../../utils/auth'
-import { authApi } from '../../api/auth'
+import { authApi, clearAuthCookies } from '../../api/auth'
 
 export default function AccessDeniedPage({
   currentRole = 'BUYER',
@@ -25,8 +25,10 @@ export default function AccessDeniedPage({
     try {
       await authApi.logout()
     } catch {
-      // ignore
+      clearAuthCookies()
     } finally {
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
       if (window.nexusNavigate) {
         window.nexusNavigate('/login')
       } else {

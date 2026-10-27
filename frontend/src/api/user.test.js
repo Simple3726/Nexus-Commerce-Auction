@@ -5,6 +5,7 @@ import * as clientModule from './client';
 describe('user API profile persistence', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     document.cookie = 'access_token=; path=/; max-age=0';
     document.cookie = 'refresh_token=; path=/; max-age=0';
     vi.restoreAllMocks();

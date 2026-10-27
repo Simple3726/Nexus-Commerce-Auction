@@ -34,13 +34,33 @@ function LoginPage() {
           const parts = token.split('.')
           if (parts.length >= 2) {
             let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-            const pad = base64.length % 4
-            if (pad) base64 += '='.repeat(4 - pad)
-            const payload = JSON.parse(window.atob(base64))
+            while (base64.length % 4 !== 0) base64 += '='
+            let payload = {}
+            try {
+              const jsonStr = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              )
+              payload = JSON.parse(jsonStr)
+            } catch {
+              payload = JSON.parse(window.atob(base64))
+            }
             userRole = (payload.role || 'BUYER').toUpperCase().trim()
             if (payload.email) userEmail = payload.email
             if (payload.name || payload.fullName) userName = payload.name || payload.fullName
-            if (payload.sub || payload.id) userId = payload.sub || payload.id
+            userId = payload.userId || payload.user_id || payload.sub || payload.id || userId
+            const userObj = {
+              id: userId,
+              email: userEmail || identifier || '',
+              role: userRole,
+              name: userName || identifier?.split('@')[0] || 'User',
+            }
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+              window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+            }
           }
         } catch {
           // fallback

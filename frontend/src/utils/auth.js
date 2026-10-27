@@ -25,94 +25,96 @@ export function getCookie(name) {
 export function getAuthUser() {
   if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
-  const token = typeof document !== 'undefined' ? getCookie('access_token') : null
+  const token =
+    (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
+    getCookie('access_token')
 
-  let savedUser = null
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const item = window.localStorage.getItem('nexus_user')
-      if (item) {
-        savedUser = JSON.parse(item)
-      }
-    } catch {
-      savedUser = null
+  const savedUser =
+    typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_user')
+      ? JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
+      : typeof window !== 'undefined' && window.localStorage
+      ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      : {}
+
+  if (!token) {
+    if (!savedUser?.id && !savedUser?.email) return null
+    const roleRaw = (savedUser.role || '').toUpperCase().trim()
+    const emailRaw = (savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (roleRaw === 'ADMIN' || roleRaw === 'ROLE_ADMIN' || emailRaw.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (roleRaw === 'SELLER' || roleRaw === 'ROLE_SELLER' || emailRaw.includes('seller')) {
+      role = ROLES.SELLER
+    }
+    return {
+      id: savedUser.id,
+      email: savedUser.email,
+      role,
+      name: savedUser.name || savedUser.email?.split('@')[0] || 'User',
+      avatar: savedUser.avatar || null,
+      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
   }
 
-  // If neither token nor savedUser exists, user is unauthenticated
-  if (!token && !savedUser) {
-    return null
-  }
+  try {
+    const parts = token.split('.')
+    if (parts.length < 2) return null
 
-  let payload = {}
-  if (token) {
-    try {
-      const parts = token.split('.')
-      if (parts.length >= 2) {
-        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-        const pad = base64.length % 4
-        if (pad) {
-          base64 += '='.repeat(4 - pad)
-        }
-        const jsonPayload = decodeURIComponent(
-          window
-            .atob(base64)
-            .split('')
-            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-            .join('')
-        )
-        payload = JSON.parse(jsonPayload)
-
-        // Token expiration check (exp is in seconds)
-        if (payload.exp && Date.now() >= payload.exp * 1000) {
-          if (typeof document !== 'undefined') {
-            document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax'
-            document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax'
-          }
-          payload = {}
-        }
-      }
-    } catch {
-      payload = {}
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const pad = base64.length % 4
+    if (pad) {
+      base64 += '='.repeat(4 - pad)
     }
-  }
 
-  // Verify that we have at least valid payload or valid savedUser
-  const hasSavedUser = Boolean(savedUser && (savedUser.id || savedUser.email || savedUser.name))
-  const hasValidToken = Boolean(payload && (payload.sub || payload.email || payload.id))
+    const jsonPayload = decodeURIComponent(
+      window
+        .atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    )
+    const payload = JSON.parse(jsonPayload)
 
-  if (!hasSavedUser && !hasValidToken) {
+    // Token expiration check (exp is in seconds)
+    if (payload.exp && Date.now() >= payload.exp * 1000) {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        sessionStorage.removeItem('nexus_access_token')
+        sessionStorage.removeItem('nexus_refresh_token')
+      }
+      document.cookie = 'access_token=; path=/; max-age=0'
+      document.cookie = 'refresh_token=; path=/; max-age=0'
+      if (!savedUser?.id && !savedUser?.email) return null
+    }
+
+    const rawRole = (payload.role || savedUser.role || '').toUpperCase().trim()
+    const rawEmail = (payload.email || savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (rawRole === 'ADMIN' || rawRole === 'ROLE_ADMIN' || rawEmail.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (rawRole === 'SELLER' || rawRole === 'ROLE_SELLER' || rawEmail.includes('seller')) {
+      role = ROLES.SELLER
+    }
+
+    const resultUser = {
+      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
+      email: payload.email || savedUser.email || '',
+      role,
+      name: savedUser.name || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      avatar: savedUser.avatar || payload.avatar || null,
+      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
+    }
+
+    if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+      try {
+        window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+      } catch {
+        // ignore
+      }
+    }
+
+    return resultUser
+  } catch {
     return null
-  }
-
-  const rawEmail = (payload.email || savedUser?.email || '').trim()
-  const explicitRole = (savedUser?.role || payload.role || '').toUpperCase().trim()
-
-  let role = ROLES.BUYER
-  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
-    role = ROLES.ADMIN
-  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
-    role = ROLES.SELLER
-  } else if (rawEmail.toLowerCase().includes('seller')) {
-    role = ROLES.SELLER
-  } else if (rawEmail.toLowerCase().includes('admin')) {
-    role = ROLES.ADMIN
-  }
-
-  const name =
-    savedUser?.name ||
-    savedUser?.fullName ||
-    payload.name ||
-    payload.fullName ||
-    (rawEmail ? rawEmail.split('@')[0] : 'User')
-
-  return {
-    id: payload.sub || payload.id || savedUser?.id || 'usr-default',
-    email: rawEmail,
-    role,
-    name,
-    avatar: savedUser?.avatar || payload.avatar || null,
-    storeName: savedUser?.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
   }
 }
 
