@@ -50,23 +50,27 @@ function CategoryForm({
     return null
   }
 
+  const generateSlug = (val, chosenParentId) => {
+    const generated = (val || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, '')
+      .replace(/[\s_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+
+    let basePrefix = ''
+    if (chosenParentId) {
+      const pCat = findCategoryInTree(allCategories, chosenParentId)
+      if (pCat) basePrefix = pCat.slug
+    }
+    return basePrefix ? `${basePrefix}/${generated}` : `/${generated}`
+  }
+
   // Auto-generate slug from name if not manually modified
   const handleNameChange = (val) => {
     setName(val)
     if (!isSlugManual) {
-      const generated = val
-        .toLowerCase()
-        .trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/[\s_-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-
-      let basePrefix = ''
-      if (parentId) {
-        const pCat = findCategoryInTree(allCategories, parentId)
-        if (pCat) basePrefix = pCat.slug
-      }
-      setSlug(basePrefix ? `${basePrefix}/${generated}` : `/${generated}`)
+      setSlug(generateSlug(val, parentId))
     }
   }
 
@@ -134,7 +138,10 @@ function CategoryForm({
           </label>
           <button
             type="button"
-            onClick={() => setIsSlugManual(false)}
+            onClick={() => {
+              setIsSlugManual(false)
+              setSlug(generateSlug(name, parentId))
+            }}
             className="text-[11px] text-[#E46E2E] hover:underline cursor-pointer"
           >
             Auto-generate
@@ -162,8 +169,9 @@ function CategoryForm({
           <select
             value={parentId}
             onChange={(e) => {
-              setParentId(e.target.value)
-              setIsSlugManual(false)
+              const newPId = e.target.value
+              setParentId(newPId)
+              setSlug(generateSlug(name, newPId))
             }}
             className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
           >
