@@ -27,10 +27,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.nexus.catalog.interfaces.rest.dto.AdminApproveCategoryMappingRequest;
+import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse;
+import com.nexus.catalog.interfaces.rest.dto.AdminRejectCategoryMappingRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
 @RestController
 @RequestMapping("/api/v1/admin/category-mappings")
 @RequiredArgsConstructor
-@Tag(name = "Admin Category Mapping", description = "Administrator Category Mapping Query APIs (F33, F34)")
+@Tag(name = "Admin Category Mapping", description = "Administrator Category Mapping Management APIs (F33, F34, F35, F36)")
 public class AdminCategoryMappingController {
 
     private final CategoryManagementService categoryManagementService;
@@ -85,6 +92,44 @@ public class AdminCategoryMappingController {
         requireAdmin(actor);
 
         AdminCategoryMappingResponse response = categoryManagementService.getAdminCategoryMappingDetail(actor, mappingRequestId);
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @PostMapping("/{mappingRequestId}/approve")
+    @Operation(summary = "Admin approves category mapping request (F35)")
+    public ApiResponse<AdminCategoryMappingReviewResponse> approveCategoryMapping(
+            @Parameter(description = "Mapping Request ID", example = "8a000001-926d-1bf9-8192-6da5e82b0101")
+            @PathVariable UUID mappingRequestId,
+            @RequestBody(required = false) AdminApproveCategoryMappingRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireAdmin(actor);
+
+        String reason = request != null ? request.reason() : null;
+        AdminCategoryMappingReviewResponse response = categoryManagementService.approveAdminCategoryMapping(
+                actor, mappingRequestId, reason);
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @PostMapping("/{mappingRequestId}/reject")
+    @Operation(summary = "Admin rejects category mapping request (F36)")
+    public ApiResponse<AdminCategoryMappingReviewResponse> rejectCategoryMapping(
+            @Parameter(description = "Mapping Request ID", example = "8a000002-926d-1bf9-8192-6da5e82b0102")
+            @PathVariable UUID mappingRequestId,
+            @Valid @RequestBody(required = false) AdminRejectCategoryMappingRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        requireAdmin(actor);
+
+        if (request == null || request.reason() == null || request.reason().isBlank()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "Review reason is required for rejection");
+        }
+
+        AdminCategoryMappingReviewResponse response = categoryManagementService.rejectAdminCategoryMapping(
+                actor, mappingRequestId, request.reason());
         return ApiResponse.ok(response, traceId());
     }
 
