@@ -26,7 +26,7 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-    url: ${AUCTION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=auction_svc}}
+    url: ${AUCTION_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=auction_svc}}
     user: ${AUCTION_DB_USER:${DB_USER:${DB_USERNAME:auction_app}}}
     password: ${AUCTION_DB_PASSWORD:${DB_PASSWORD:local_auction_pw}}
     schemas: auction_svc

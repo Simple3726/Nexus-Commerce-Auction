@@ -25,7 +25,7 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-    url: ${NOTIFICATION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=notification_svc}}
+    url: ${NOTIFICATION_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=notification_svc}}
     user: ${NOTIFICATION_DB_USER:${DB_USER:${DB_USERNAME:notification_app}}}
     password: ${NOTIFICATION_DB_PASSWORD:${DB_PASSWORD:local_notification_pw}}
     schemas: notification_svc
