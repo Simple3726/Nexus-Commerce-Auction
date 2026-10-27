@@ -271,13 +271,29 @@ export const CatalogHeader = ({
             </a>
           )}
           <a
-            href="/marketplace"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+            href="/private-sales"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/private-sales');
+              }
+            }}
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname === '/private-sales'
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
           >
             Private Sales
           </a>
           <a
-            href="/seller"
+            href="/seller/products/create"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/seller/products/create');
+              }
+            }}
             className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
           >
             Consign
