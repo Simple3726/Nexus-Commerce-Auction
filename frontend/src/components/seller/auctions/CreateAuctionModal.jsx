@@ -125,7 +125,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Starting Bid (VNĐ) *
+                Giá khởi điểm (Starting Bid - VNĐ) *
               </label>
               <input
                 type="number"
@@ -139,7 +139,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
             </div>
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Reserve Price (VNĐ) *
+                Giá sàn tối thiểu (Reserve Price - VNĐ) *
               </label>
               <input
                 type="number"
@@ -157,7 +157,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Minimum Bid Step (VNĐ)
+                Bước giá tối thiểu (Bid Step - VNĐ)
               </label>
               <input
                 type="number"
@@ -170,18 +170,18 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
             </div>
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Duration
+                Thời gian phiên (Duration)
               </label>
               <select
                 value={durationHours}
                 onChange={(e) => setDurationHours(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               >
-                <option value={1}>1 Hour (Flash Auction)</option>
-                <option value={6}>6 Hours (Session)</option>
-                <option value={24}>24 Hours (Standard)</option>
-                <option value={48}>48 Hours (Weekend)</option>
-                <option value={72}>3 Days (Featured Lot)</option>
+                <option value={1}>1 Giờ (Đấu giá nhanh - Flash Auction)</option>
+                <option value={6}>6 Giờ (Phiên trong ngày)</option>
+                <option value={24}>24 Giờ (1 Ngày tiêu chuẩn)</option>
+                <option value={48}>48 Giờ (2 Ngày cuối tuần)</option>
+                <option value={72}>3 Ngày (Phiên đặc biệt - Featured Lot)</option>
               </select>
             </div>
           </div>
@@ -190,10 +190,10 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-[#1A1A1A] block">
-                Anti-Sniping Soft Close
+                Gia hạn chống cướp phiên (Anti-Sniping Soft Close)
               </span>
               <span className="text-[11px] text-[#737373] block">
-                Automatically extends lot by 2 minutes if a bid is placed in the final 60 seconds
+                Tự động gia hạn thêm 2 phút nếu có lượt đặt giá trong 60 giây cuối cùng
               </span>
             </div>
             <input

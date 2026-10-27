@@ -210,7 +210,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
         <div>
           <div className="h-7 flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-[#222222]">
-              {isRealEstate ? 'Listing Price' : 'Regular Retail Price'} <span className="text-red-500">*</span>
+              {isRealEstate ? 'Giá niêm yết (Listing Price)' : 'Giá bán lẻ (Retail Price)'} <span className="text-red-500">*</span>
             </label>
           </div>
 
@@ -233,7 +233,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            {isRealEstate ? 'e.g., 3,850,000,000 VNĐ or listed amount' : 'Base price visible to buyers'}
+            {isRealEstate ? 'Ví dụ: 3.850.000.000 VNĐ' : 'Giá bán chính thức hiển thị cho người mua'}
           </span>
         </div>
 
@@ -241,7 +241,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
         <div>
           <div className="h-7 flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-[#222222]">
-              {isRealEstate ? 'Original / Market Valuation (Optional)' : 'Compare-at Price'}
+              {isRealEstate ? 'Giá thị trường tham khảo (Tùy chọn)' : 'Giá gốc niêm yết (So sánh giá / Giảm giá)'}
             </label>
             {discountPercent ? (
               <span className="text-[10px] bg-[#EBF5FF] text-[#1D4ED8] border border-blue-200 px-1.5 py-0.5 rounded font-semibold leading-none">
@@ -249,7 +249,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
               </span>
             ) : isInvalidCompare ? (
               <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-medium leading-none">
-                Must be &gt; retail
+                Phải lớn hơn giá bán lẻ
               </span>
             ) : null}
           </div>
@@ -277,7 +277,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            {isRealEstate ? 'Shown as strike-through valuation for discount comparison' : 'Shown as strike-through on store'}
+            {isRealEstate ? 'Hiển thị giá gạch ngang so sánh giá trị thị trường' : 'Hiển thị giá gạch ngang để khuyến mãi giảm giá'}
           </span>
         </div>
 
@@ -285,10 +285,10 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
         {!isRealEstate && (
           <div>
             <div className="h-7 flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-[#222222]">Cost Per Item</label>
+              <label className="text-xs font-semibold text-[#222222]">Giá vốn / Giá nhập hàng (Cost)</label>
               {marginPercent !== null && (
                 <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold leading-none">
-                  Margin {marginPercent}%
+                  Lợi nhuận {marginPercent}%
                 </span>
               )}
             </div>
@@ -313,8 +313,8 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
             </div>
             <span className="block text-[11px] text-emerald-700 font-medium mt-1.5 min-h-[16px]">
               {profit !== null && !isNaN(profit)
-                ? `Est. Profit: ${formatProfitDisplay(profit, currency)} per unit`
-                : 'Calculate profit automatically'}
+                ? `Lợi nhuận ước tính: ${formatProfitDisplay(profit, currency)} / sản phẩm`
+                : 'Tự động tính lợi nhuận khi nhập giá vốn'}
             </span>
           </div>
         )}

@@ -195,10 +195,10 @@ export const ProductListPage = () => {
         <section className="mb-8">
           <nav className="flex items-center gap-2 text-xs text-secondary mb-3">
             <a href="/" className="hover:text-on-surface transition-colors">
-              Home
+              Trang chủ
             </a>
             <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-            <span className="text-on-surface font-semibold">Direct Buy Products</span>
+            <span className="text-on-surface font-semibold">Sản phẩm mua ngay (Direct Buy)</span>
           </nav>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-surface-container-high">
@@ -207,18 +207,18 @@ export const ProductListPage = () => {
                 All Products
               </h1>
               <p className="text-sm sm:text-base text-secondary mt-1">
-                Browse verified lots and authentic direct purchases with escrow clearance.
+                Khám phá các sản phẩm và lô đấu giá chính hãng đã kiểm định, bảo chứng thanh toán an toàn qua Escrow.
               </p>
             </div>
 
             {/* Toolbar: Counter, View Switcher & Sort */}
             <div className="flex items-center gap-4 flex-wrap">
               <span className="text-xs text-secondary tabular-nums">
-                Showing{' '}
+                Hiển thị{' '}
                 <span className="font-semibold text-on-surface">
                   {filteredProducts.length > 0 ? `1–${filteredProducts.length}` : '0'}
                 </span>{' '}
-                of {pagination?.total || products.length} products
+                trong {pagination?.total || products.length} sản phẩm
               </span>
 
               <div className="h-5 w-px bg-surface-container-high hidden sm:block"></div>
