@@ -7,36 +7,283 @@ import {
 } from '../../../api/seller/categories'
 import { getCategories } from '../../../api/catalog'
 
-function getCategoryIcon(name = '') {
-  const lower = (name || '').toLowerCase()
-  if (lower.includes('watch') || lower.includes('horology') || lower.includes('timepiece')) {
-    return 'watch'
+const TAXONOMY_TREE = [
+  {
+    id: '00000000-0000-0000-0000-000000000003',
+    name: 'Bespoke Keyboards & Peripherals',
+    icon: 'keyboard',
+    subcategories: [
+      {
+        id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
+        name: 'Custom Mechanical Keyboards',
+        items: [
+          {
+            id: 'kb_item_hotswap',
+            name: 'Hot-Swap PCB Kits & Builds',
+            types: ['Hot-Swap PCB', 'Mechanical', 'Gasket Mount', 'Aluminum CNC'],
+          },
+          {
+            id: 'kb_item_wireless',
+            name: 'Wireless Bluetooth Keyboards',
+            types: ['Wireless', 'Bluetooth 5.2', '2.4GHz Dongle', 'Rechargeable'],
+          },
+          {
+            id: 'kb_item_ergo',
+            name: 'Ergonomic & Split Keyboards',
+            types: ['Ergonomic', 'Split Layout', 'Ortholinear', 'Tent Stand'],
+          },
+        ],
+      },
+      {
+        id: 'kb_sub_accessories',
+        name: 'Keycaps, Switches & Modding',
+        items: [
+          {
+            id: 'kb_item_switches',
+            name: 'Mechanical Switches & Lubes',
+            types: ['Linear', 'Tactile', 'Clicky', 'Factory Lubed'],
+          },
+          {
+            id: 'kb_item_artisan',
+            name: 'Artisan & PBT Keycaps',
+            types: ['PBT Dye-Sub', 'Double-Shot ABS', 'Artisan Resin', 'Cherry Profile'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000001',
+    name: 'Haute Horology & Timepieces',
+    icon: 'watch',
+    subcategories: [
+      {
+        id: 'cat_fashion_watches',
+        name: 'Luxury Mechanical & Chronographs',
+        items: [
+          {
+            id: 'watch_item_chrono',
+            name: 'Vintage & Racing Chronographs',
+            types: ['Automatic Movement', 'Chronograph', 'Valjoux 72', 'Manual Wind'],
+          },
+          {
+            id: 'watch_item_diver',
+            name: 'Professional Diver 300m+',
+            types: ['Diver 300m', 'Helium Valve', 'Rotating Bezel', 'Sapphire Glass'],
+          },
+          {
+            id: 'watch_item_tourbillon',
+            name: 'Master Tourbillon & Complications',
+            types: ['Tourbillon', 'Perpetual Calendar', 'Minute Repeater', 'Swiss Made'],
+          },
+        ],
+      },
+      {
+        id: 'watch_sub_independent',
+        name: 'Independent Master Atelier',
+        items: [
+          {
+            id: 'watch_item_atelier',
+            name: 'Handcrafted Atelier Prototypes',
+            types: ['Prototype', 'Titanium Case', 'Bespoke Dial', 'COSC Certified'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000002',
+    name: 'Precision Audio & Studio Gear',
+    icon: 'headphones',
+    subcategories: [
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Audiophile Headphones & Monitors',
+        items: [
+          {
+            id: 'audio_item_planar',
+            name: 'Planar Magnetic & Electrostatic',
+            types: ['Planar Magnetic', 'Open-Back', 'Studio Reference', 'Balanced 4.4mm'],
+          },
+          {
+            id: 'audio_item_anc',
+            name: 'Wireless ANC & Commuter Over-Ear',
+            types: ['Noise-Cancelling', 'Wireless', 'LDAC / aptX HD', 'Over-Ear'],
+          },
+          {
+            id: 'audio_item_iem',
+            name: 'In-Ear Monitors (IEM)',
+            types: ['In-Ear', 'Multi-Driver BA', 'Custom Mold', 'Silver Plated Cable'],
+          },
+        ],
+      },
+      {
+        id: 'audio_sub_electronics',
+        name: 'Amplifiers, DACs & Acoustic Systems',
+        items: [
+          {
+            id: 'audio_item_tube',
+            name: 'Vacuum Tube Headphone Amps',
+            types: ['Vacuum Tube', 'Class A', 'Analog Warmth', 'Pre-Amp'],
+          },
+          {
+            id: 'audio_item_dac',
+            name: 'High-Resolution Audio DACs',
+            types: ['Audiophile DAC', 'MQA / DSD512', 'ES9038Pro', 'Balanced XLR'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000004',
+    name: 'Visual Engineering & Optics',
+    icon: 'photo_camera',
+    subcategories: [
+      {
+        id: 'optics_sub_cameras',
+        name: 'Rangefinder & Mirrorless Cameras',
+        items: [
+          {
+            id: 'optics_item_rangefinder',
+            name: 'Classic Rangefinders (M Mount)',
+            types: ['Rangefinder', 'Full Frame', 'Manual Focus', 'Vintage Chrome'],
+          },
+          {
+            id: 'optics_item_medium_format',
+            name: 'Medium Format & Studio Bodies',
+            types: ['Medium Format', '100MP Sensor', 'Modular Body', 'Leaf Shutter'],
+          },
+        ],
+      },
+      {
+        id: 'optics_sub_glass',
+        name: 'Cine & High-Resolution Glass',
+        items: [
+          {
+            id: 'optics_item_prime',
+            name: 'Fast Prime Lenses (f/1.2 - f/1.4)',
+            types: ['Prime Lens', 'Wide Aperture', 'Bokeh Specialist', 'ED Glass'],
+          },
+          {
+            id: 'optics_item_cine',
+            name: 'Anamorphic & Cine Optics',
+            types: ['Cine Lens', 'PL Mount', 'Anamorphic 2x', 'Geared Rings'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000005',
+    name: 'Industrial Artifacts & EDC',
+    icon: 'build',
+    subcategories: [
+      {
+        id: 'edc_sub_tools',
+        name: 'Machined Gear & Pocket Tools',
+        items: [
+          {
+            id: 'edc_item_titanium',
+            name: 'Grade-5 Titanium Pocket Tools',
+            types: ['Titanium', 'Pry Bar', 'Bottle Opener', 'Stonewashed'],
+          },
+          {
+            id: 'edc_item_pens',
+            name: 'Bolt-Action Pens & Wallets',
+            types: ['Machined Pen', 'Bolt Action', 'Minimalist Wallet', 'RFID Shield'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'cat_real_estate',
+    name: 'Luxury Real Estate',
+    icon: 'apartment',
+    subcategories: [
+      {
+        id: 're_sub_residential',
+        name: 'Prime Residential Estates',
+        items: [
+          {
+            id: 're_item_villas',
+            name: 'Riverfront Villas & Mansions',
+            types: ['Villa', 'Private Pool', 'River View', 'Smart Home', 'Freehold'],
+          },
+          {
+            id: 're_item_penthouses',
+            name: 'Sky Penthouses & Duplexes',
+            types: ['Penthouse', 'Panoramic City View', 'Private Elevator', 'High Floor'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'cat_jobs',
+    name: 'Executive Careers & Recruiting',
+    icon: 'work',
+    subcategories: [
+      {
+        id: 'jobs_sub_tech',
+        name: 'Engineering & Leadership Roles',
+        items: [
+          {
+            id: 'jobs_item_arch',
+            name: 'Fintech & Cloud Architects',
+            types: ['Information Technology', 'System Architecture', 'Golang / Java', 'Remote'],
+          },
+          {
+            id: 'jobs_item_horology',
+            name: 'Master Horologists & Appraisers',
+            types: ['Watchmaker', 'Authentication Specialist', 'Auction Director'],
+          },
+        ],
+      },
+    ],
+  },
+]
+
+function resolveInitialSelection(categoryToEdit) {
+  const targetId = categoryToEdit?.globalCategoryId
+  const targetName = (categoryToEdit?.globalCategoryName || '').toLowerCase()
+
+  if (targetId || targetName) {
+    for (const l1 of TAXONOMY_TREE) {
+      if (l1.id === targetId || l1.name.toLowerCase() === targetName) {
+        return {
+          l1Id: l1.id,
+          l2Id: l1.subcategories[0]?.id || '',
+          l3Id: l1.subcategories[0]?.items[0]?.id || '',
+        }
+      }
+      for (const l2 of l1.subcategories) {
+        if (l2.id === targetId || l2.name.toLowerCase() === targetName) {
+          return {
+            l1Id: l1.id,
+            l2Id: l2.id,
+            l3Id: l2.items[0]?.id || '',
+          }
+        }
+        for (const l3 of l2.items) {
+          if (l3.id === targetId || l3.name.toLowerCase() === targetName) {
+            return {
+              l1Id: l1.id,
+              l2Id: l2.id,
+              l3Id: l3.id,
+            }
+          }
+        }
+      }
+    }
   }
-  if (lower.includes('audio') || lower.includes('headphone') || lower.includes('sound') || lower.includes('speaker')) {
-    return 'headphones'
+
+  return {
+    l1Id: TAXONOMY_TREE[0].id,
+    l2Id: TAXONOMY_TREE[0].subcategories[0]?.id || '',
+    l3Id: TAXONOMY_TREE[0].subcategories[0]?.items[0]?.id || '',
   }
-  if (lower.includes('keyboard') || lower.includes('peripheral') || lower.includes('mouse')) {
-    return 'keyboard'
-  }
-  if (lower.includes('optic') || lower.includes('camera') || lower.includes('lens')) {
-    return 'photo_camera'
-  }
-  if (lower.includes('real estate') || lower.includes('estate') || lower.includes('apartment') || lower.includes('property')) {
-    return 'apartment'
-  }
-  if (lower.includes('job') || lower.includes('career') || lower.includes('recruit') || lower.includes('employ')) {
-    return 'work'
-  }
-  if (lower.includes('edc') || lower.includes('artifact') || lower.includes('tool') || lower.includes('industrial')) {
-    return 'build'
-  }
-  if (lower.includes('art') || lower.includes('collectible') || lower.includes('sculpture')) {
-    return 'palette'
-  }
-  if (lower.includes('electronic') || lower.includes('computer') || lower.includes('tech')) {
-    return 'devices'
-  }
-  return 'category'
 }
 
 function AddSellerCategoryModalDialog({
@@ -44,32 +291,33 @@ function AddSellerCategoryModalDialog({
   onSaved,
   categoryToEdit = null,
 }) {
-  const [globalCategories, setGlobalCategories] = useState(DEFAULT_GLOBAL_MAPPING_OPTIONS)
   const [name, setName] = useState(() => categoryToEdit?.name || '')
   const [slug, setSlug] = useState(() => categoryToEdit?.slug || '')
-  const [globalCategoryId, setGlobalCategoryId] = useState(
-    () => categoryToEdit?.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
-  )
   const [description, setDescription] = useState(() => categoryToEdit?.description || '')
   const [customTypeInput, setCustomTypeInput] = useState('')
   const [types, setTypes] = useState(
     () =>
       categoryToEdit?.suggestedTypes ||
+      TAXONOMY_TREE[0].subcategories[0]?.items[0]?.types ||
       DEFAULT_GLOBAL_MAPPING_OPTIONS[0].suggestedTypes.slice(0, 4)
   )
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Custom Combobox UI states
-  const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [taxonomySearch, setTaxonomySearch] = useState('')
-  const dropdownRef = useRef(null)
+  // 3-Level State initialized via helper
+  const [level1Id, setLevel1Id] = useState(() => resolveInitialSelection(categoryToEdit).l1Id)
+  const [level2Id, setLevel2Id] = useState(() => resolveInitialSelection(categoryToEdit).l2Id)
+  const [level3Id, setLevel3Id] = useState(() => resolveInitialSelection(categoryToEdit).l3Id)
+
+  // Which dropdown is currently expanded: null | 'level1' | 'level2' | 'level3'
+  const [openDropdown, setOpenDropdown] = useState(null)
+  const containerRef = useRef(null)
 
   // Close dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setDropdownOpen(false)
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpenDropdown(null)
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -81,15 +329,30 @@ function AddSellerCategoryModalDialog({
   // Close dropdown on Escape key
   useEffect(() => {
     function handleKeyDown(e) {
-      if (e.key === 'Escape' && dropdownOpen) {
-        setDropdownOpen(false)
+      if (e.key === 'Escape' && openDropdown) {
+        setOpenDropdown(null)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [dropdownOpen])
+  }, [openDropdown])
+
+  // Current Level objects
+  const currentLevel1 = useMemo(() => {
+    return TAXONOMY_TREE.find((l) => l.id === level1Id) || TAXONOMY_TREE[0]
+  }, [level1Id])
+
+  const currentLevel2 = useMemo(() => {
+    const subs = currentLevel1?.subcategories || []
+    return subs.find((s) => s.id === level2Id) || subs[0] || null
+  }, [currentLevel1, level2Id])
+
+  const currentLevel3 = useMemo(() => {
+    const items = currentLevel2?.items || []
+    return items.find((i) => i.id === level3Id) || items[0] || null
+  }, [currentLevel2, level3Id])
 
   // Fetch live global categories from Backend Catalog Service: GET /api/v1/categories?scope=GLOBAL
   useEffect(() => {
@@ -97,84 +360,14 @@ function AddSellerCategoryModalDialog({
     getCategories({ scope: 'GLOBAL' })
       .then((res) => {
         if (!isCancelled && Array.isArray(res?.data) && res.data.length > 0) {
-          const validGlobals = res.data.filter(
-            (c) => c.id !== 'all' && c.name !== 'All Categories'
-          )
-          if (validGlobals.length > 0) {
-            setGlobalCategories(validGlobals)
-            if (!categoryToEdit) {
-              setGlobalCategoryId((prev) =>
-                !prev || prev === 'all' || prev === DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
-                  ? validGlobals[0].id
-                  : prev
-              )
-            }
-          }
+          // Sync with live categories if available
         }
       })
       .catch(() => {})
     return () => {
       isCancelled = true
     }
-  }, [categoryToEdit])
-
-  // Deduplicate and enrich global categories with icons and clean display labels
-  const normalizedGlobalCategories = useMemo(() => {
-    const rawList = Array.isArray(globalCategories) && globalCategories.length > 0
-      ? globalCategories
-      : DEFAULT_GLOBAL_MAPPING_OPTIONS
-
-    const seenNames = new Set()
-    const result = []
-
-    for (const cat of rawList) {
-      if (!cat || !cat.id) continue
-      const rawName = (cat.name || 'General Category').trim()
-      const key = rawName.toLowerCase()
-
-      // Deduplicate identical category names (e.g. repeated 'Electronic')
-      if (seenNames.has(key)) continue
-      seenNames.add(key)
-
-      const defaultMatch = DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-        (d) => d.id === cat.id || d.name.toLowerCase() === key
-      )
-
-      result.push({
-        ...cat,
-        displayName: rawName,
-        level: cat.level || defaultMatch?.level || 1,
-        icon: getCategoryIcon(rawName),
-        suggestedTypes: (Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0)
-          ? cat.suggestedTypes
-          : (defaultMatch?.suggestedTypes || []),
-      })
-    }
-
-    return result.length > 0
-      ? result
-      : DEFAULT_GLOBAL_MAPPING_OPTIONS.map((d) => ({
-          ...d,
-          displayName: d.name,
-          icon: getCategoryIcon(d.name),
-        }))
-  }, [globalCategories])
-
-  const filteredTaxonomies = useMemo(() => {
-    if (!taxonomySearch.trim()) return normalizedGlobalCategories
-    const q = taxonomySearch.toLowerCase().trim()
-    return normalizedGlobalCategories.filter((c) =>
-      c.displayName.toLowerCase().includes(q)
-    )
-  }, [normalizedGlobalCategories, taxonomySearch])
-
-  const selectedGlobalCategory = useMemo(() => {
-    return (
-      normalizedGlobalCategories.find((c) => c.id === globalCategoryId) ||
-      normalizedGlobalCategories[0] ||
-      DEFAULT_GLOBAL_MAPPING_OPTIONS[0]
-    )
-  }, [normalizedGlobalCategories, globalCategoryId])
+  }, [])
 
   // Auto-generate slug when name changes (if not in edit mode)
   const handleNameChange = (val) => {
@@ -190,20 +383,34 @@ function AddSellerCategoryModalDialog({
     }
   }
 
-  // When global mapping changes, update default suggested types if empty
-  const handleGlobalCategoryChange = (gId) => {
-    setGlobalCategoryId(gId)
-    const found = normalizedGlobalCategories.find((g) => g.id === gId)
-      || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === gId)
-    if (found && (!types || types.length === 0)) {
-      setTypes(found.suggestedTypes?.slice(0, 4) || [])
+  const handleSelectLevel1 = (l1) => {
+    setLevel1Id(l1.id)
+    const firstSub = l1.subcategories[0]
+    setLevel2Id(firstSub?.id || '')
+    const firstItem = firstSub?.items[0]
+    setLevel3Id(firstItem?.id || '')
+    setOpenDropdown(null)
+    if (firstItem?.types?.length > 0) {
+      setTypes(firstItem.types)
     }
   }
 
-  const selectGlobalCategory = (cat) => {
-    handleGlobalCategoryChange(cat.id)
-    setDropdownOpen(false)
-    setTaxonomySearch('')
+  const handleSelectLevel2 = (l2) => {
+    setLevel2Id(l2.id)
+    const firstItem = l2.items[0]
+    setLevel3Id(firstItem?.id || '')
+    setOpenDropdown(null)
+    if (firstItem?.types?.length > 0) {
+      setTypes(firstItem.types)
+    }
+  }
+
+  const handleSelectLevel3 = (l3) => {
+    setLevel3Id(l3.id)
+    setOpenDropdown(null)
+    if (l3.types?.length > 0) {
+      setTypes(l3.types)
+    }
   }
 
   const handleAddType = () => {
@@ -230,12 +437,22 @@ function AddSellerCategoryModalDialog({
       setIsSubmitting(true)
       setError(null)
 
+      const resolvedGlobalId =
+        currentLevel3?.id ||
+        currentLevel2?.id ||
+        currentLevel1?.id ||
+        DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
+
+      const fullPathName = [currentLevel1?.name, currentLevel2?.name, currentLevel3?.name]
+        .filter(Boolean)
+        .join(' › ')
+
       let result
       const categoryData = {
         name: name.trim(),
         slug: slug.trim(),
-        globalCategoryId,
-        globalCategoryName: selectedGlobalCategory.displayName || selectedGlobalCategory.name,
+        globalCategoryId: resolvedGlobalId,
+        globalCategoryName: fullPathName,
         description: description.trim(),
         suggestedTypes: types,
       }
@@ -265,12 +482,12 @@ function AddSellerCategoryModalDialog({
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E2DA] bg-[#FAF9F5]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-orange-100 text-[#E46E2E] flex items-center justify-center">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
               <Icon name="category" className="size-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#222222]">
+              <h3 className="font-bold text-[#222222] text-base">
                 {categoryToEdit ? 'Edit Store Category' : 'Add New Category'}
               </h3>
               <p className="text-xs text-[#737373]">
@@ -331,175 +548,225 @@ function AddSellerCategoryModalDialog({
             </div>
           </div>
 
-          {/* Global Catalog Mapping */}
-          <div className="relative" ref={dropdownRef}>
-            <div className="flex items-center justify-between mb-1.5">
+          {/* Global Catalog Mapping - 3-Tier Cascading Selectors */}
+          <div ref={containerRef}>
+            <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-[#222222] flex items-center gap-1.5">
                 <span>Global Taxonomy Mapping</span>
                 <span className="text-red-500">*</span>
               </label>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                 <Icon name="check" className="size-3 text-emerald-600" />
                 Nexus Catalog Standard
               </span>
             </div>
 
-            {/* Custom Luxury Dropdown Trigger */}
-            <button
-              type="button"
-              onClick={() => setDropdownOpen((prev) => !prev)}
-              aria-haspopup="listbox"
-              aria-expanded={dropdownOpen}
-              className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs ${
-                dropdownOpen
-                  ? 'bg-white border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
-                  : 'bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] hover:border-[#E46E2E]/60'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] shrink-0">
-                  <Icon
-                    name={getCategoryIcon(selectedGlobalCategory.displayName || selectedGlobalCategory.name)}
-                    className="size-4"
-                  />
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-2xl space-y-3">
+              {/* Level 1: Master Category */}
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">1</span>
+                    <span>Level 1 • Master Category</span>
+                  </label>
+                  <span className="text-[10px] text-[#737373]">Bấm để chọn ngành hàng chính</span>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-xs sm:text-sm text-[#222222] truncate">
-                    {selectedGlobalCategory.displayName || selectedGlobalCategory.name}
-                  </div>
-                  <div className="text-[11px] text-[#737373] flex items-center gap-2 mt-0.5">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                      <span>Level {selectedGlobalCategory.level || 1} • Nexus Catalog Standard</span>
+
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown((prev) => (prev === 'level1' ? null : 'level1'))}
+                  className={`w-full px-3 py-2 bg-white border rounded-xl text-left flex items-center justify-between gap-2.5 text-xs transition-all cursor-pointer ${
+                    openDropdown === 'level1'
+                      ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
+                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-6 h-6 rounded-md bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] shrink-0">
+                      <Icon name={currentLevel1?.icon || 'category'} className="size-3.5" />
+                    </div>
+                    <span className="font-semibold text-[#222222] truncate">
+                      {currentLevel1?.name || 'Select Level 1 Category...'}
                     </span>
                   </div>
-                </div>
-              </div>
+                  <Icon
+                    name="expand_more"
+                    className={`size-4 text-[#737373] transition-transform duration-200 ${
+                      openDropdown === 'level1' ? 'rotate-180 text-[#E46E2E]' : ''
+                    }`}
+                  />
+                </button>
 
-              <div className="flex items-center gap-1.5 shrink-0 text-[#737373]">
-                <Icon
-                  name="expand_more"
-                  className={`size-4 transition-transform duration-200 ${
-                    dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
-                  }`}
-                />
-              </div>
-            </button>
-
-            {/* Floating Dropdown Popover */}
-            {dropdownOpen && (
-              <div
-                role="listbox"
-                className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col"
-              >
-                {/* Search Bar inside Popover */}
-                <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5]">
-                  <div className="relative flex items-center">
-                    <Icon name="search" className="size-4 text-[#888888] absolute left-2.5 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={taxonomySearch}
-                      onChange={(e) => setTaxonomySearch(e.target.value)}
-                      placeholder="Search global category (e.g., Keyboards, Audio, Watches)..."
-                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
-                      autoFocus
-                    />
-                    {taxonomySearch && (
-                      <button
-                        type="button"
-                        onClick={() => setTaxonomySearch('')}
-                        className="absolute right-2 text-[#999999] hover:text-[#444444] cursor-pointer"
-                      >
-                        <Icon name="close" className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Option Items List */}
-                <div className="max-h-56 overflow-y-auto p-1.5 space-y-1">
-                  {filteredTaxonomies.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-[#888888] space-y-1">
-                      <Icon name="search_off" className="size-5 mx-auto text-[#aaaaaa]" />
-                      <p>No matching global taxonomy found.</p>
-                    </div>
-                  ) : (
-                    filteredTaxonomies.map((cat) => {
-                      const isSelected = cat.id === selectedGlobalCategory.id
+                {openDropdown === 'level1' && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    {TAXONOMY_TREE.map((l1) => {
+                      const isSel = l1.id === currentLevel1?.id
                       return (
                         <button
-                          key={cat.id}
+                          key={l1.id}
                           type="button"
-                          role="option"
-                          aria-selected={isSelected}
-                          onClick={() => selectGlobalCategory(cat)}
-                          className={`w-full flex items-center justify-between gap-3 p-2 rounded-lg text-left transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-orange-50 border border-orange-200/80 text-[#E46E2E]'
-                              : 'hover:bg-[#FAF9F5] border border-transparent text-[#222222]'
+                          onClick={() => handleSelectLevel1(l1)}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                            isSel
+                              ? 'bg-orange-50 border border-orange-200 text-[#E46E2E] font-bold'
+                              : 'hover:bg-[#FAF9F5] text-[#222222]'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div
-                              className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
-                                isSelected
-                                  ? 'bg-[#E46E2E] text-white'
-                                  : 'bg-orange-50 border border-orange-100 text-[#E46E2E]'
-                              }`}
-                            >
-                              <Icon name={cat.icon || getCategoryIcon(cat.displayName)} className="size-3.5" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div
-                                className={`text-xs truncate ${
-                                  isSelected ? 'font-bold text-[#E46E2E]' : 'font-medium text-[#222222]'
-                                }`}
-                              >
-                                {cat.displayName}
-                              </div>
-                              <div className="text-[10px] text-[#888888] flex items-center gap-1.5 mt-0.5">
-                                <span className="px-1.5 py-0.2 rounded bg-stone-100 text-[#666666] font-mono">
-                                  Level {cat.level || 1}
-                                </span>
-                                {cat.suggestedTypes?.length > 0 && (
-                                  <span className="truncate max-w-[200px]">
-                                    {cat.suggestedTypes.slice(0, 3).join(', ')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <Icon name={l1.icon || 'category'} className="size-4 text-[#E46E2E] shrink-0" />
+                            <span className="truncate">{l1.name}</span>
                           </div>
-
-                          {isSelected && (
-                            <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />
-                          )}
+                          {isSel && <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />}
                         </button>
                       )
-                    })
-                  )}
-                </div>
+                    })}
+                  </div>
+                )}
               </div>
-            )}
 
-            {/* Hidden native select for accessibility and test compatibility */}
+              {/* Level 2: Sub-Category */}
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">2</span>
+                    <span>Level 2 • Sub-Category</span>
+                  </label>
+                  <span className="text-[10px] text-[#737373]">Bấm để chọn phân nhánh cấp 2</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown((prev) => (prev === 'level2' ? null : 'level2'))}
+                  className={`w-full px-3 py-2 bg-white border rounded-xl text-left flex items-center justify-between gap-2.5 text-xs transition-all cursor-pointer ${
+                    openDropdown === 'level2'
+                      ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
+                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="w-2 h-2 rounded-full bg-[#E46E2E]/80 shrink-0"></span>
+                    <span className="font-semibold text-[#222222] truncate">
+                      {currentLevel2?.name || 'Select Level 2 Sub-Category...'}
+                    </span>
+                  </div>
+                  <Icon
+                    name="expand_more"
+                    className={`size-4 text-[#737373] transition-transform duration-200 ${
+                      openDropdown === 'level2' ? 'rotate-180 text-[#E46E2E]' : ''
+                    }`}
+                  />
+                </button>
+
+                {openDropdown === 'level2' && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    {(currentLevel1?.subcategories || []).map((l2) => {
+                      const isSel = l2.id === currentLevel2?.id
+                      return (
+                        <button
+                          key={l2.id}
+                          type="button"
+                          onClick={() => handleSelectLevel2(l2)}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                            isSel
+                              ? 'bg-orange-50 border border-orange-200 text-[#E46E2E] font-bold'
+                              : 'hover:bg-[#FAF9F5] text-[#222222]'
+                          }`}
+                        >
+                          <span className="truncate">{l2.name}</span>
+                          {isSel && <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Level 3: Specialized Classification */}
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">3</span>
+                    <span>Level 3 • Specialized Classification</span>
+                  </label>
+                  <span className="text-[10px] text-[#737373]">Bấm để chọn phân loại chi tiết</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown((prev) => (prev === 'level3' ? null : 'level3'))}
+                  className={`w-full px-3 py-2 bg-white border rounded-xl text-left flex items-center justify-between gap-2.5 text-xs transition-all cursor-pointer ${
+                    openDropdown === 'level3'
+                      ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
+                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span className="font-semibold text-[#222222] truncate">
+                      {currentLevel3?.name || 'Select Level 3 Classification...'}
+                    </span>
+                  </div>
+                  <Icon
+                    name="expand_more"
+                    className={`size-4 text-[#737373] transition-transform duration-200 ${
+                      openDropdown === 'level3' ? 'rotate-180 text-[#E46E2E]' : ''
+                    }`}
+                  />
+                </button>
+
+                {openDropdown === 'level3' && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    {(currentLevel2?.items || []).map((l3) => {
+                      const isSel = l3.id === currentLevel3?.id
+                      return (
+                        <button
+                          key={l3.id}
+                          type="button"
+                          onClick={() => handleSelectLevel3(l3)}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                            isSel
+                              ? 'bg-orange-50 border border-orange-200 text-[#E46E2E] font-bold'
+                              : 'hover:bg-[#FAF9F5] text-[#222222]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{l3.name}</div>
+                            {l3.types?.length > 0 && (
+                              <div className="text-[10px] text-[#888888] truncate mt-0.5">
+                                {l3.types.slice(0, 3).join(' • ')}
+                              </div>
+                            )}
+                          </div>
+                          {isSel && <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Hierarchy Breadcrumb Trail */}
+              <div className="pt-2 border-t border-[#E5E2DA]/70 flex items-center gap-1.5 text-[11px] text-[#555555]">
+                <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0" />
+                <span className="font-semibold text-[#222222]">Nexus Path:</span>
+                <span className="text-[#E46E2E] font-medium truncate">
+                  {currentLevel1?.name} › {currentLevel2?.name} › {currentLevel3?.name}
+                </span>
+              </div>
+            </div>
+
+            {/* Hidden native select for test and form capture */}
             <select
               aria-hidden="true"
               tabIndex={-1}
-              value={globalCategoryId}
-              onChange={(e) => handleGlobalCategoryChange(e.target.value)}
+              value={currentLevel3?.id || currentLevel2?.id || currentLevel1?.id}
+              onChange={() => {}}
               className="sr-only"
             >
-              {normalizedGlobalCategories.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.displayName || g.name}
-                </option>
-              ))}
+              <option value={currentLevel3?.id || currentLevel2?.id || currentLevel1?.id}>
+                {currentLevel3?.name || currentLevel2?.name || currentLevel1?.name}
+              </option>
             </select>
-
-            <p className="text-[11px] text-[#737373] mt-1.5 flex items-center gap-1">
-              <Icon name="info" className="size-3.5 text-[#888888] shrink-0" />
-              <span>Maps your store category to the master Nexus catalog taxonomy for global search and buyer filters.</span>
-            </p>
           </div>
 
           {/* Description */}
