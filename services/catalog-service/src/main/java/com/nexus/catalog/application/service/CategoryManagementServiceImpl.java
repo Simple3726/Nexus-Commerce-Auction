@@ -140,7 +140,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 .status(ACTIVE_STATUS)
                 .createdBy(actor.userId())
                 .updatedBy(actor.userId())
-                .description(command.description())
+                .description(command.description() != null ? command.description().trim() : null)
                 .build());
 
         Instant now = Instant.now();
@@ -1084,8 +1084,29 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             requestsPage = categoryMappingRequestRepository.findAllByOrderByRequestedAtDescIdDesc(pageable);
         }
 
-        List<AdminCategoryMappingResponse> items = requestsPage.getContent().stream()
-                .map(this::toAdminCategoryMappingResponse)
+        List<CategoryMappingRequestJpaEntity> requests = requestsPage.getContent();
+        if (requests.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, requestsPage.getTotalElements());
+        }
+
+        // Batch pre-fetch all referenced store and global categories to eliminate N+1 queries
+        Set<UUID> categoryIdsToFetch = new HashSet<>();
+        for (CategoryMappingRequestJpaEntity r : requests) {
+            if (r.getStoreCategoryId() != null) {
+                categoryIdsToFetch.add(r.getStoreCategoryId());
+            }
+            if (r.getGlobalCategoryId() != null) {
+                categoryIdsToFetch.add(r.getGlobalCategoryId());
+            }
+        }
+
+        java.util.Map<UUID, CategoryJpaEntity> categoryCache = new java.util.HashMap<>();
+        if (!categoryIdsToFetch.isEmpty()) {
+            categoryRepository.findAllById(categoryIdsToFetch).forEach(c -> categoryCache.put(c.getId(), c));
+        }
+
+        List<AdminCategoryMappingResponse> items = requests.stream()
+                .map(req -> toAdminCategoryMappingResponse(req, categoryCache))
                 .toList();
 
         return new PageImpl<>(items, pageable, requestsPage.getTotalElements());
@@ -1097,16 +1118,25 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         requireAdmin(actor);
         UUID requestId = requireId(mappingRequestId, "mappingRequestId");
         CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.findById(requestId)
+                .or(() -> mappingRepository.findById(requestId)
+                        .flatMap(m -> categoryMappingRequestRepository.findById(m.getCurrentRequestId())))
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
                         "Category mapping request not found"));
         return toAdminCategoryMappingResponse(request);
     }
 
     AdminCategoryMappingResponse toAdminCategoryMappingResponse(CategoryMappingRequestJpaEntity request) {
-        CategoryJpaEntity storeCategory = categoryRepository.findById(request.getStoreCategoryId()).orElse(null);
-        CategoryJpaEntity globalCategory = categoryRepository.findById(request.getGlobalCategoryId()).orElse(null);
+        return toAdminCategoryMappingResponse(request, null);
+    }
 
-        String globalCategoryName = getGlobalCategoryBreadcrumb(request.getGlobalCategoryId());
+    AdminCategoryMappingResponse toAdminCategoryMappingResponse(
+            CategoryMappingRequestJpaEntity request,
+            java.util.Map<UUID, CategoryJpaEntity> cache
+    ) {
+        CategoryJpaEntity storeCategory = findCategoryWithCache(request.getStoreCategoryId(), cache);
+        CategoryJpaEntity globalCategory = findCategoryWithCache(request.getGlobalCategoryId(), cache);
+
+        String globalCategoryName = getGlobalCategoryBreadcrumb(globalCategory, cache);
         Integer globalCategoryLevel = globalCategory != null ? globalCategory.getLevel() : null;
 
         return new AdminCategoryMappingResponse(
@@ -1119,7 +1149,9 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 globalCategoryLevel,
                 storeCategory != null ? storeCategory.getDescription() : null,
                 null, // suggestedTypes
-                storeCategory != null ? storeCategory.getSellerId() : null,
+                storeCategory != null && storeCategory.getSellerId() != null
+                        ? storeCategory.getSellerId()
+                        : request.getRequestedBy(),
                 null, // sellerName
                 request.getStatus(),
                 request.getRequestedAt(),
@@ -1130,20 +1162,38 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         );
     }
 
+    private CategoryJpaEntity findCategoryWithCache(UUID id, java.util.Map<UUID, CategoryJpaEntity> cache) {
+        if (id == null) {
+            return null;
+        }
+        if (cache != null) {
+            return cache.computeIfAbsent(id, k -> categoryRepository.findById(k).orElse(null));
+        }
+        return categoryRepository.findById(id).orElse(null);
+    }
+
     String getGlobalCategoryBreadcrumb(UUID globalCategoryId) {
         if (globalCategoryId == null) {
             return null;
         }
+        CategoryJpaEntity cat = categoryRepository.findById(globalCategoryId).orElse(null);
+        return getGlobalCategoryBreadcrumb(cat, null);
+    }
+
+    String getGlobalCategoryBreadcrumb(CategoryJpaEntity globalCategory, java.util.Map<UUID, CategoryJpaEntity> cache) {
+        if (globalCategory == null) {
+            return null;
+        }
         List<String> names = new ArrayList<>();
-        UUID currentId = globalCategoryId;
+        CategoryJpaEntity current = globalCategory;
         Set<UUID> visited = new HashSet<>();
-        while (currentId != null && visited.add(currentId) && names.size() < 10) {
-            CategoryJpaEntity cat = categoryRepository.findById(currentId).orElse(null);
-            if (cat == null) {
+        while (current != null && visited.add(current.getId()) && names.size() < 10) {
+            names.add(current.getName());
+            UUID parentId = current.getParentId();
+            if (parentId == null) {
                 break;
             }
-            names.add(cat.getName());
-            currentId = cat.getParentId();
+            current = findCategoryWithCache(parentId, cache);
         }
         Collections.reverse(names);
         return names.isEmpty() ? null : String.join(" > ", names);

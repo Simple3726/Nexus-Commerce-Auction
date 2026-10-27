@@ -1547,4 +1547,53 @@ class CategoryManagementServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS);
     }
+
+    @Test
+    void getAdminCategoryMappingDetail_supportsStoreCategoryIdLookup() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCatId)
+                .currentRequestId(requestId)
+                .globalCategoryId(UUID.randomUUID())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .build();
+
+        CategoryMappingRequestJpaEntity request = CategoryMappingRequestJpaEntity.builder()
+                .id(requestId)
+                .storeCategoryId(storeCatId)
+                .globalCategoryId(mapping.getGlobalCategoryId())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(UUID.randomUUID())
+                .requestedAt(Instant.now())
+                .build();
+
+        when(categoryMappingRequestRepository.findById(storeCatId)).thenReturn(Optional.empty());
+        when(mappingRepository.findById(storeCatId)).thenReturn(Optional.of(mapping));
+        when(categoryMappingRequestRepository.findById(requestId)).thenReturn(Optional.of(request));
+
+        AdminCategoryMappingResponse detail = service.getAdminCategoryMappingDetail(admin, storeCatId);
+
+        assertThat(detail.mappingRequestId()).isEqualTo(requestId);
+        assertThat(detail.storeCategoryId()).isEqualTo(storeCatId);
+    }
+
+    @Test
+    void toAdminCategoryMappingResponse_fallsBackToRequestedByWhenStoreCategoryNull() {
+        UUID sellerId = UUID.randomUUID();
+        CategoryMappingRequestJpaEntity request = CategoryMappingRequestJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .storeCategoryId(UUID.randomUUID())
+                .globalCategoryId(UUID.randomUUID())
+                .status(StoreCategoryGlobalMappingStatus.PENDING)
+                .requestedBy(sellerId)
+                .requestedAt(Instant.now())
+                .build();
+
+        AdminCategoryMappingResponse response = service.toAdminCategoryMappingResponse(request);
+
+        assertThat(response.sellerId()).isEqualTo(sellerId);
+    }
 }

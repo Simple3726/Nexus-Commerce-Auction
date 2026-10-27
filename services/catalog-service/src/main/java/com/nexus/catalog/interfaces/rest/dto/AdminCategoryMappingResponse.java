@@ -1,5 +1,6 @@
 package com.nexus.catalog.interfaces.rest.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import java.time.Instant;
 import java.util.List;
@@ -24,4 +25,13 @@ public record AdminCategoryMappingResponse(
         Instant reviewedAt,
         String reviewReason
 ) {
+    @JsonProperty("id")
+    public UUID id() {
+        return mappingRequestId;
+    }
+
+    @JsonProperty("storeCategoryName")
+    public String storeCategoryName() {
+        return name;
+    }
 }
