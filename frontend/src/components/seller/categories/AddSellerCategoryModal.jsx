@@ -494,7 +494,7 @@ function AddSellerCategoryModalDialog({
               <p className="text-xs text-[#737373]">
                 {categoryToEdit
                   ? 'Update category settings and global mapping'
-                  : 'Create a custom category for your seller storefront'}
+                  : 'Create a custom category for your store'}
               </p>
             </div>
           </div>
@@ -508,7 +508,7 @@ function AddSellerCategoryModalDialog({
         </div>
 
         {/* Modal Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3.5">
           {error && (
             <div className="p-3 text-xs bg-red-50 border border-red-200 text-red-700 rounded-xl flex items-center gap-2">
               <Icon name="error" className="size-4 text-red-500 shrink-0" />
@@ -562,7 +562,7 @@ function AddSellerCategoryModalDialog({
               </span>
             </div>
 
-            <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-2xl space-y-3">
+            <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-2.5">
               {/* Level 1: Master Category */}
               <div className="relative">
                 <div className="flex items-center justify-between mb-1">
@@ -570,7 +570,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">1</span>
                     <span>Level 1 • Master Category</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Bấm để chọn ngành hàng chính</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose master sector</span>
                 </div>
 
                 <button
@@ -632,7 +632,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">2</span>
                     <span>Level 2 • Sub-Category</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Bấm để chọn phân nhánh cấp 2</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose sub-branch</span>
                 </div>
 
                 <button
@@ -689,7 +689,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">3</span>
                     <span>Level 3 • Specialized Classification</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Bấm để chọn phân loại chi tiết</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose specialization</span>
                 </div>
 
                 <button
@@ -747,11 +747,11 @@ function AddSellerCategoryModalDialog({
               </div>
 
               {/* Hierarchy Breadcrumb Trail */}
-              <div className="pt-2 border-t border-[#E5E2DA]/70 flex items-center gap-1.5 text-[11px] text-[#555555]">
-                <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0" />
-                <span className="font-semibold text-[#222222]">Nexus Path:</span>
-                <span className="text-[#E46E2E] font-medium truncate">
-                  {currentLevel1?.name} › {currentLevel2?.name} › {currentLevel3?.name}
+              <div className="pt-2 border-t border-[#E5E2DA]/70 flex items-start gap-1.5 text-[11px] text-[#555555]">
+                <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0 mt-0.5" />
+                <span className="font-semibold text-[#222222] shrink-0">Nexus Path:</span>
+                <span className="text-[#E46E2E] font-medium break-words leading-relaxed flex-1">
+                  {currentLevel1?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel2?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel3?.name}
                 </span>
               </div>
             </div>
