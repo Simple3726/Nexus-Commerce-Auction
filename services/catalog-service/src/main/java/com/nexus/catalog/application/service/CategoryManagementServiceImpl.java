@@ -204,7 +204,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
 
-        executeReview(actor, mapping, currentRequest, decision, reason);
+        executeReview(actor, mapping, currentRequest, decision, reason, false);
 
         return toMappingResponse(mapping);
     }
@@ -222,31 +222,27 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         MappingReviewDecision reviewDecision = requireDecision(decision);
         String reason = normalizeReviewReason(reviewDecision, rawReason);
 
-        CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.findById(requestId)
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
-                        "Category mapping request not found"));
-        if (request.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByCurrentRequestIdForUpdate(requestId)
+                .orElse(null);
+
+        if (mapping == null) {
+            categoryMappingRequestRepository.findById(requestId)
+                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                            "Category mapping request not found"));
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
-                    "Mapping request has already been reviewed");
+                    "Mapping request is no longer the current active request");
         }
 
-        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(request.getStoreCategoryId())
-                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
-                        "Store category mapping not found"));
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Store category mapping has already been reviewed");
+        }
 
         CategoryMappingRequestJpaEntity currentRequest = categoryMappingRequestRepository
                 .findByIdForUpdate(requestId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
                         "Mapping request not found"));
 
-        if (!requestId.equals(mapping.getCurrentRequestId())) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
-                    "Mapping request is no longer the current active request");
-        }
-        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
-            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
-                    "Store category mapping has already been reviewed");
-        }
         if (currentRequest.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
                     "Mapping request has already been reviewed");
@@ -257,7 +253,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     "Mapping request and current mapping mismatch");
         }
 
-        executeReview(actor, mapping, currentRequest, reviewDecision, reason);
+        executeReview(actor, mapping, currentRequest, reviewDecision, reason, true);
 
         return new com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse(
                 currentRequest.getId(),
@@ -270,12 +266,33 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         );
     }
 
+    @Override
+    @Transactional
+    public com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse approveAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    ) {
+        return reviewAdminCategoryMapping(actor, mappingRequestId, MappingReviewDecision.APPROVE, reason);
+    }
+
+    @Override
+    @Transactional
+    public com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse rejectAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    ) {
+        return reviewAdminCategoryMapping(actor, mappingRequestId, MappingReviewDecision.REJECT, reason);
+    }
+
     private void executeReview(
             CategoryManagementActor actor,
             StoreCategoryGlobalMappingJpaEntity mapping,
             CategoryMappingRequestJpaEntity currentRequest,
             MappingReviewDecision decision,
-            String reason
+            String reason,
+            boolean requireActiveGlobal
     ) {
         CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
@@ -287,7 +304,9 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 mapping.getStoreCategoryId(), CategoryScope.STORE, mappingSource.getSellerId()).getFirst();
 
         if (decision == MappingReviewDecision.APPROVE) {
-            List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobalLineage(mapping.getGlobalCategoryId());
+            List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobal
+                    ? requireActiveGlobalLineage(mapping.getGlobalCategoryId())
+                    : requireValidLineage(mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
             validateStoreParentTargetCompatibility(
                     storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
         }

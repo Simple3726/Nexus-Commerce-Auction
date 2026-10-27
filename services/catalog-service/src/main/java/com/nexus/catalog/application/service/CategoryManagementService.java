@@ -82,19 +82,15 @@ public interface CategoryManagementService {
             String reason
     );
 
-    default com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse approveAdminCategoryMapping(
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse approveAdminCategoryMapping(
             CategoryManagementActor actor,
             UUID mappingRequestId,
             String reason
-    ) {
-        return reviewAdminCategoryMapping(actor, mappingRequestId, com.nexus.catalog.domain.model.MappingReviewDecision.APPROVE, reason);
-    }
+    );
 
-    default com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse rejectAdminCategoryMapping(
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse rejectAdminCategoryMapping(
             CategoryManagementActor actor,
             UUID mappingRequestId,
             String reason
-    ) {
-        return reviewAdminCategoryMapping(actor, mappingRequestId, com.nexus.catalog.domain.model.MappingReviewDecision.REJECT, reason);
-    }
+    );
 }

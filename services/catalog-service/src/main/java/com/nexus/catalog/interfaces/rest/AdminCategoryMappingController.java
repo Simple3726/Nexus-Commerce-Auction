@@ -117,11 +117,16 @@ public class AdminCategoryMappingController {
     public ApiResponse<AdminCategoryMappingReviewResponse> rejectCategoryMapping(
             @Parameter(description = "Mapping Request ID", example = "8a000002-926d-1bf9-8192-6da5e82b0102")
             @PathVariable UUID mappingRequestId,
-            @Valid @RequestBody AdminRejectCategoryMappingRequest request,
+            @Valid @RequestBody(required = false) AdminRejectCategoryMappingRequest request,
             @AuthenticationPrincipal Jwt jwt
     ) {
         CategoryManagementActor actor = actorResolver.resolve(jwt);
         requireAdmin(actor);
+
+        if (request == null || request.reason() == null || request.reason().isBlank()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "Review reason is required for rejection");
+        }
 
         AdminCategoryMappingReviewResponse response = categoryManagementService.rejectAdminCategoryMapping(
                 actor, mappingRequestId, request.reason());

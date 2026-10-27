@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,7 +15,9 @@ import com.nexus.catalog.domain.model.CatalogActorRole;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.config.SecurityConfig;
 import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse;
+import com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse;
 import com.nexus.common.api.GlobalExceptionHandler;
+import org.springframework.http.MediaType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -287,6 +290,304 @@ class AdminCategoryMappingControllerSecurityTest {
         mockMvc.perform(get("/api/v1/admin/category-mappings/{mappingRequestId}", "not-a-uuid")
                         .header("Authorization", "Bearer admin-token"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // =========================================================================
+    // F35 Admin Approve Endpoint Security & Contract Tests
+    // =========================================================================
+
+    @Test
+    void anonymousCannotAccessApproveEndpoint() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Approve\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sellerCannotAccessApproveEndpoint() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Approve\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+    }
+
+    @Test
+    void buyerCannotAccessApproveEndpoint() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        authenticate("buyer-token", buyerId, CatalogActorRole.BUYER);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .header("Authorization", "Bearer buyer-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Approve\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+    }
+
+    @Test
+    void adminCanApproveCategoryMappingWithReason() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        UUID globalCatId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AdminCategoryMappingReviewResponse reviewResponse = new AdminCategoryMappingReviewResponse(
+                requestId,
+                storeCatId,
+                globalCatId,
+                StoreCategoryGlobalMappingStatus.APPROVED,
+                adminId,
+                now,
+                "Approved mapping"
+        );
+
+        when(categoryManagementService.approveAdminCategoryMapping(any(), eq(requestId), eq("Approved mapping")))
+                .thenReturn(reviewResponse);
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Approved mapping\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.mappingRequestId").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.id").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.currentRequestId").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.storeCategoryId").value(storeCatId.toString()))
+                .andExpect(jsonPath("$.data.globalCategoryId").value(globalCatId.toString()))
+                .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.reviewedBy").value(adminId.toString()))
+                .andExpect(jsonPath("$.data.reviewedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.reviewReason").value("Approved mapping"));
+
+        verify(categoryManagementService).approveAdminCategoryMapping(any(), eq(requestId), eq("Approved mapping"));
+    }
+
+    @Test
+    void adminCanApproveCategoryMappingWithoutReason() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        UUID globalCatId = UUID.randomUUID();
+
+        AdminCategoryMappingReviewResponse reviewResponse = new AdminCategoryMappingReviewResponse(
+                requestId,
+                storeCatId,
+                globalCatId,
+                StoreCategoryGlobalMappingStatus.APPROVED,
+                adminId,
+                Instant.now(),
+                null
+        );
+
+        when(categoryManagementService.approveAdminCategoryMapping(any(), eq(requestId), eq(null)))
+                .thenReturn(reviewResponse);
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.reviewReason").doesNotExist());
+    }
+
+    @Test
+    void adminApproveCategoryMapping_invalidUuidThrows400() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", "invalid-uuid")
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminApproveCategoryMapping_notFoundThrows404() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+
+        when(categoryManagementService.approveAdminCategoryMapping(any(), eq(requestId), any()))
+                .thenThrow(new com.nexus.common.exception.BusinessException(
+                        com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Category mapping request not found"));
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/approve", requestId)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_MAPPING_NOT_FOUND"));
+    }
+
+    // =========================================================================
+    // F36 Admin Reject Endpoint Security & Contract Tests
+    // =========================================================================
+
+    @Test
+    void anonymousCannotAccessRejectEndpoint() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reject\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sellerCannotAccessRejectEndpoint() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer seller-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reject\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+    }
+
+    @Test
+    void buyerCannotAccessRejectEndpoint() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        authenticate("buyer-token", buyerId, CatalogActorRole.BUYER);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer buyer-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reject\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+    }
+
+    @Test
+    void adminCanRejectCategoryMappingWithReason() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        UUID storeCatId = UUID.randomUUID();
+        UUID globalCatId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AdminCategoryMappingReviewResponse reviewResponse = new AdminCategoryMappingReviewResponse(
+                requestId,
+                storeCatId,
+                globalCatId,
+                StoreCategoryGlobalMappingStatus.REJECTED,
+                adminId,
+                now,
+                "Incompatible taxonomy branch"
+        );
+
+        when(categoryManagementService.rejectAdminCategoryMapping(any(), eq(requestId), eq("Incompatible taxonomy branch")))
+                .thenReturn(reviewResponse);
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Incompatible taxonomy branch\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.mappingRequestId").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.id").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.currentRequestId").value(requestId.toString()))
+                .andExpect(jsonPath("$.data.storeCategoryId").value(storeCatId.toString()))
+                .andExpect(jsonPath("$.data.globalCategoryId").value(globalCatId.toString()))
+                .andExpect(jsonPath("$.data.status").value("REJECTED"))
+                .andExpect(jsonPath("$.data.reviewedBy").value(adminId.toString()))
+                .andExpect(jsonPath("$.data.reviewedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.reviewReason").value("Incompatible taxonomy branch"));
+
+        verify(categoryManagementService).rejectAdminCategoryMapping(any(), eq(requestId), eq("Incompatible taxonomy branch"));
+    }
+
+    @Test
+    void adminRejectCategoryMapping_nullReasonThrows400() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    void adminRejectCategoryMapping_blankReasonThrows400() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    void adminRejectCategoryMapping_missingBodyThrows400() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminRejectCategoryMapping_invalidUuidThrows400() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", "invalid-uuid")
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reason\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminRejectCategoryMapping_notFoundThrows404() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+        UUID requestId = UUID.randomUUID();
+
+        when(categoryManagementService.rejectAdminCategoryMapping(any(), eq(requestId), any()))
+                .thenThrow(new com.nexus.common.exception.BusinessException(
+                        com.nexus.catalog.infrastructure.exception.CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Category mapping request not found"));
+
+        mockMvc.perform(post("/api/v1/admin/category-mappings/{mappingRequestId}/reject", requestId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reason\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_MAPPING_NOT_FOUND"));
     }
 
     private void authenticate(String tokenValue, UUID userId, CatalogActorRole role) {

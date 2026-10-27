@@ -34,4 +34,11 @@ public interface StoreCategoryGlobalMappingJpaRepository
     boolean existsByGlobalCategoryId(UUID globalCategoryId);
 
     java.util.Optional<StoreCategoryGlobalMappingJpaEntity> findByCurrentRequestId(UUID currentRequestId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT mapping FROM StoreCategoryGlobalMappingJpaEntity mapping "
+            + "WHERE mapping.currentRequestId = :currentRequestId")
+    java.util.Optional<StoreCategoryGlobalMappingJpaEntity> findByCurrentRequestIdForUpdate(
+            @Param("currentRequestId") UUID currentRequestId
+    );
 }
