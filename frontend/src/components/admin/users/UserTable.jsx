@@ -4,7 +4,6 @@ function UserActionMenu({
   user,
   isNearBottom = false,
   onViewUserDetail,
-  onEditUser,
   onResetPassword,
   onToggleSuspend,
   onApproveKyc,
@@ -30,7 +29,6 @@ function UserActionMenu({
 
   const isSuspended = user.status === 'suspended'
   const isPending = user.status === 'pending'
-  const isAdmin = user.role === 'admin'
 
   return (
     <div className="relative inline-block text-left" ref={menuRef}>
@@ -48,9 +46,8 @@ function UserActionMenu({
 
       {isOpen && (
         <div
-          className={`absolute right-0 ${
-            isNearBottom ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } w-48 bg-white rounded-xl shadow-xl border border-[#E5E5E0] py-1.5 z-40 text-left text-xs divide-y divide-[#E5E5E0]/60 animate-in fade-in zoom-in-95 duration-150`}
+          className={`absolute right-0 ${isNearBottom ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+            } w-48 bg-white rounded-xl shadow-xl border border-[#E5E5E0] py-1.5 z-40 text-left text-xs divide-y divide-[#E5E5E0]/60 animate-in fade-in zoom-in-95 duration-150`}
         >
           <div className="py-1">
             <button
@@ -71,21 +68,7 @@ function UserActionMenu({
               <span>Full Profile Page</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false)
-                onViewUserDetail(user)
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-            >
-              <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                visibility
-              </span>
-              <span>Quick Dossier</span>
-            </button>
-
-            {isPending ? (
+            {isPending && (
               <button
                 type="button"
                 onClick={() => {
@@ -98,20 +81,6 @@ function UserActionMenu({
                   check_circle
                 </span>
                 <span>Approve KYC</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false)
-                  onEditUser(user)
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-              >
-                <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                  edit
-                </span>
-                <span>Edit User</span>
               </button>
             )}
 
@@ -145,11 +114,6 @@ function UserActionMenu({
                 </span>
                 <span>Unsuspend User</span>
               </button>
-            ) : isAdmin ? (
-              <div className="flex items-center gap-2.5 px-3.5 py-2 text-gray-400 cursor-not-allowed select-none">
-                <span className="material-symbols-outlined text-[17px]">lock</span>
-                <span>Admin Protected</span>
-              </div>
             ) : (
               <button
                 type="button"
@@ -162,7 +126,7 @@ function UserActionMenu({
                 <span className="material-symbols-outlined text-[17px]">
                   block
                 </span>
-                <span>Suspend / Ban</span>
+                <span>Suspend Account</span>
               </button>
             )}
           </div>
@@ -253,13 +217,12 @@ export default function UserTable({
               return (
                 <div
                   key={user.id}
-                  className={`p-4 transition-colors ${
-                    isSuspended
-                      ? 'bg-rose-50/20'
-                      : isSelected
+                  className={`p-4 transition-colors ${isSuspended
+                    ? 'bg-rose-50/20'
+                    : isSelected
                       ? 'bg-[#FAF9F5]'
                       : 'bg-white'
-                  }`}
+                    }`}
                 >
                   {/* Top: Checkbox, Avatar, Name, ID & Badges */}
                   <div className="flex items-start justify-between gap-3">
@@ -280,9 +243,8 @@ export default function UserTable({
                         </div>
                       ) : (
                         <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
-                            user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
-                          }`}
+                          className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
+                            }`}
                         >
                           {user.initials}
                         </div>
@@ -357,9 +319,8 @@ export default function UserTable({
                         </span>
                       </div>
                       <div
-                        className={`flex items-center gap-1 mt-0.5 text-[10px] truncate ${
-                          user.securityColor || 'text-emerald-700'
-                        }`}
+                        className={`flex items-center gap-1 mt-0.5 text-[10px] truncate ${user.securityColor || 'text-emerald-700'
+                          }`}
                       >
                         <span className="material-symbols-outlined text-[13px]">
                           {user.securityIcon || 'verified'}
@@ -499,13 +460,12 @@ export default function UserTable({
                 return (
                   <tr
                     key={user.id}
-                    className={`transition-colors group ${
-                      isSuspended
-                        ? 'bg-rose-50/20 hover:bg-rose-50/40'
-                        : isSelected
+                    className={`transition-colors group ${isSuspended
+                      ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                      : isSelected
                         ? 'bg-[#FAF9F5]'
                         : 'hover:bg-[#FAF9F5]/70'
-                    }`}
+                      }`}
                   >
                     {/* Checkbox Column */}
                     <td className="py-3.5 pl-4 pr-2 text-center">
@@ -531,9 +491,8 @@ export default function UserTable({
                           </div>
                         ) : (
                           <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
-                              user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
-                            }`}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
+                              }`}
                           >
                             {user.initials}
                           </div>
@@ -575,9 +534,8 @@ export default function UserTable({
                           {user.phone}
                         </span>
                         <div
-                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${
-                            user.securityColor || 'text-emerald-700'
-                          }`}
+                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${user.securityColor || 'text-emerald-700'
+                            }`}
                         >
                           <span className="material-symbols-outlined text-[14px]">
                             {user.securityIcon || 'verified'}
@@ -603,9 +561,8 @@ export default function UserTable({
                       <div className="flex flex-col gap-1 w-36">
                         <div className="flex items-center justify-between text-xs">
                           <span
-                            className={`font-semibold ${
-                              isSuspended ? 'text-rose-700' : 'text-[#222222]'
-                            }`}
+                            className={`font-semibold ${isSuspended ? 'text-rose-700' : 'text-[#222222]'
+                              }`}
                           >
                             Score: {user.score}/100
                           </span>
@@ -621,17 +578,16 @@ export default function UserTable({
                             </span>
                           ) : (
                             <span
-                              className={`text-[10px] font-semibold ${
-                                isSuspended
-                                  ? 'text-rose-600'
-                                  : user.role === 'admin'
+                              className={`text-[10px] font-semibold ${isSuspended
+                                ? 'text-rose-600'
+                                : user.role === 'admin'
                                   ? 'text-purple-700'
                                   : isPending
-                                  ? 'text-amber-600'
-                                  : user.role === 'support'
-                                  ? 'text-emerald-700'
-                                  : 'text-[#434343]'
-                              }`}
+                                    ? 'text-amber-600'
+                                    : user.role === 'support'
+                                      ? 'text-emerald-700'
+                                      : 'text-[#434343]'
+                                }`}
                             >
                               {user.tierSub || user.tier}
                             </span>
@@ -656,9 +612,8 @@ export default function UserTable({
                       {user.status === 'active' && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full bg-emerald-600 ${
-                              user.pulse ? 'animate-pulse' : ''
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full bg-emerald-600 ${user.pulse ? 'animate-pulse' : ''
+                              }`}
                           ></span>
                           ACTIVE
                         </span>
@@ -699,7 +654,6 @@ export default function UserTable({
                         user={user}
                         isNearBottom={isNearBottom}
                         onViewUserDetail={onViewUserDetail}
-                        onEditUser={onEditUser}
                         onResetPassword={onResetPassword}
                         onToggleSuspend={onToggleSuspend}
                         onApproveKyc={onApproveKyc}
