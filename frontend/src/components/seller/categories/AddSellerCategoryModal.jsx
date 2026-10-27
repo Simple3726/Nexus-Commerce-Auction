@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import {
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
@@ -6,6 +6,38 @@ import {
   updateSellerCategory,
 } from '../../../api/seller/categories'
 import { getCategories } from '../../../api/catalog'
+
+function getCategoryIcon(name = '') {
+  const lower = (name || '').toLowerCase()
+  if (lower.includes('watch') || lower.includes('horology') || lower.includes('timepiece')) {
+    return 'watch'
+  }
+  if (lower.includes('audio') || lower.includes('headphone') || lower.includes('sound') || lower.includes('speaker')) {
+    return 'headphones'
+  }
+  if (lower.includes('keyboard') || lower.includes('peripheral') || lower.includes('mouse')) {
+    return 'keyboard'
+  }
+  if (lower.includes('optic') || lower.includes('camera') || lower.includes('lens')) {
+    return 'photo_camera'
+  }
+  if (lower.includes('real estate') || lower.includes('estate') || lower.includes('apartment') || lower.includes('property')) {
+    return 'apartment'
+  }
+  if (lower.includes('job') || lower.includes('career') || lower.includes('recruit') || lower.includes('employ')) {
+    return 'work'
+  }
+  if (lower.includes('edc') || lower.includes('artifact') || lower.includes('tool') || lower.includes('industrial')) {
+    return 'build'
+  }
+  if (lower.includes('art') || lower.includes('collectible') || lower.includes('sculpture')) {
+    return 'palette'
+  }
+  if (lower.includes('electronic') || lower.includes('computer') || lower.includes('tech')) {
+    return 'devices'
+  }
+  return 'category'
+}
 
 function AddSellerCategoryModalDialog({
   onClose,
@@ -27,6 +59,37 @@ function AddSellerCategoryModalDialog({
   )
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Custom Combobox UI states
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [taxonomySearch, setTaxonomySearch] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [])
+
+  // Close dropdown on Escape key
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === 'Escape' && dropdownOpen) {
+        setDropdownOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [dropdownOpen])
 
   // Fetch live global categories from Backend Catalog Service: GET /api/v1/categories?scope=GLOBAL
   useEffect(() => {
@@ -55,6 +118,64 @@ function AddSellerCategoryModalDialog({
     }
   }, [categoryToEdit])
 
+  // Deduplicate and enrich global categories with icons and clean display labels
+  const normalizedGlobalCategories = useMemo(() => {
+    const rawList = Array.isArray(globalCategories) && globalCategories.length > 0
+      ? globalCategories
+      : DEFAULT_GLOBAL_MAPPING_OPTIONS
+
+    const seenNames = new Set()
+    const result = []
+
+    for (const cat of rawList) {
+      if (!cat || !cat.id) continue
+      const rawName = (cat.name || 'General Category').trim()
+      const key = rawName.toLowerCase()
+
+      // Deduplicate identical category names (e.g. repeated 'Electronic')
+      if (seenNames.has(key)) continue
+      seenNames.add(key)
+
+      const defaultMatch = DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
+        (d) => d.id === cat.id || d.name.toLowerCase() === key
+      )
+
+      result.push({
+        ...cat,
+        displayName: rawName,
+        level: cat.level || defaultMatch?.level || 1,
+        icon: getCategoryIcon(rawName),
+        suggestedTypes: (Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0)
+          ? cat.suggestedTypes
+          : (defaultMatch?.suggestedTypes || []),
+      })
+    }
+
+    return result.length > 0
+      ? result
+      : DEFAULT_GLOBAL_MAPPING_OPTIONS.map((d) => ({
+          ...d,
+          displayName: d.name,
+          icon: getCategoryIcon(d.name),
+        }))
+  }, [globalCategories])
+
+  const filteredTaxonomies = useMemo(() => {
+    if (!taxonomySearch.trim()) return normalizedGlobalCategories
+    const q = taxonomySearch.toLowerCase().trim()
+    return normalizedGlobalCategories.filter((c) =>
+      c.displayName.toLowerCase().includes(q)
+    )
+  }, [normalizedGlobalCategories, taxonomySearch])
+
+  const selectedGlobalCategory = useMemo(() => {
+    return (
+      normalizedGlobalCategories.find((c) => c.id === globalCategoryId) ||
+      normalizedGlobalCategories[0] ||
+      DEFAULT_GLOBAL_MAPPING_OPTIONS[0]
+    )
+  }, [normalizedGlobalCategories, globalCategoryId])
+
   // Auto-generate slug when name changes (if not in edit mode)
   const handleNameChange = (val) => {
     setName(val)
@@ -72,10 +193,17 @@ function AddSellerCategoryModalDialog({
   // When global mapping changes, update default suggested types if empty
   const handleGlobalCategoryChange = (gId) => {
     setGlobalCategoryId(gId)
-    const found = DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === gId)
+    const found = normalizedGlobalCategories.find((g) => g.id === gId)
+      || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === gId)
     if (found && (!types || types.length === 0)) {
-      setTypes(found.suggestedTypes.slice(0, 4))
+      setTypes(found.suggestedTypes?.slice(0, 4) || [])
     }
+  }
+
+  const selectGlobalCategory = (cat) => {
+    handleGlobalCategoryChange(cat.id)
+    setDropdownOpen(false)
+    setTaxonomySearch('')
   }
 
   const handleAddType = () => {
@@ -103,22 +231,19 @@ function AddSellerCategoryModalDialog({
       setError(null)
 
       let result
+      const categoryData = {
+        name: name.trim(),
+        slug: slug.trim(),
+        globalCategoryId,
+        globalCategoryName: selectedGlobalCategory.displayName || selectedGlobalCategory.name,
+        description: description.trim(),
+        suggestedTypes: types,
+      }
+
       if (categoryToEdit) {
-        result = await updateSellerCategory(categoryToEdit.id, {
-          name: name.trim(),
-          slug: slug.trim(),
-          globalCategoryId,
-          description: description.trim(),
-          suggestedTypes: types,
-        })
+        result = await updateSellerCategory(categoryToEdit.id, categoryData)
       } else {
-        result = await saveSellerCategory({
-          name: name.trim(),
-          slug: slug.trim(),
-          globalCategoryId,
-          description: description.trim(),
-          suggestedTypes: types,
-        })
+        result = await saveSellerCategory(categoryData)
       }
 
       if (onSaved) onSaved(result)
@@ -207,28 +332,173 @@ function AddSellerCategoryModalDialog({
           </div>
 
           {/* Global Catalog Mapping */}
-          <div>
+          <div className="relative" ref={dropdownRef}>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-[#222222]">
-                Global Taxonomy Mapping <span className="text-red-500">*</span>
+              <label className="text-xs font-semibold text-[#222222] flex items-center gap-1.5">
+                <span>Global Taxonomy Mapping</span>
+                <span className="text-red-500">*</span>
               </label>
-              <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
+                <Icon name="check" className="size-3 text-emerald-600" />
                 Nexus Catalog Standard
               </span>
             </div>
+
+            {/* Custom Luxury Dropdown Trigger */}
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((prev) => !prev)}
+              aria-haspopup="listbox"
+              aria-expanded={dropdownOpen}
+              className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs ${
+                dropdownOpen
+                  ? 'bg-white border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
+                  : 'bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] hover:border-[#E46E2E]/60'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] shrink-0">
+                  <Icon
+                    name={getCategoryIcon(selectedGlobalCategory.displayName || selectedGlobalCategory.name)}
+                    className="size-4"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-xs sm:text-sm text-[#222222] truncate">
+                    {selectedGlobalCategory.displayName || selectedGlobalCategory.name}
+                  </div>
+                  <div className="text-[11px] text-[#737373] flex items-center gap-2 mt-0.5">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      <span>Level {selectedGlobalCategory.level || 1} • Nexus Catalog Standard</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0 text-[#737373]">
+                <Icon
+                  name="expand_more"
+                  className={`size-4 transition-transform duration-200 ${
+                    dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {/* Floating Dropdown Popover */}
+            {dropdownOpen && (
+              <div
+                role="listbox"
+                className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col"
+              >
+                {/* Search Bar inside Popover */}
+                <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5]">
+                  <div className="relative flex items-center">
+                    <Icon name="search" className="size-4 text-[#888888] absolute left-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={taxonomySearch}
+                      onChange={(e) => setTaxonomySearch(e.target.value)}
+                      placeholder="Search global category (e.g., Keyboards, Audio, Watches)..."
+                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
+                      autoFocus
+                    />
+                    {taxonomySearch && (
+                      <button
+                        type="button"
+                        onClick={() => setTaxonomySearch('')}
+                        className="absolute right-2 text-[#999999] hover:text-[#444444] cursor-pointer"
+                      >
+                        <Icon name="close" className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Option Items List */}
+                <div className="max-h-56 overflow-y-auto p-1.5 space-y-1">
+                  {filteredTaxonomies.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-[#888888] space-y-1">
+                      <Icon name="search_off" className="size-5 mx-auto text-[#aaaaaa]" />
+                      <p>No matching global taxonomy found.</p>
+                    </div>
+                  ) : (
+                    filteredTaxonomies.map((cat) => {
+                      const isSelected = cat.id === selectedGlobalCategory.id
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => selectGlobalCategory(cat)}
+                          className={`w-full flex items-center justify-between gap-3 p-2 rounded-lg text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-orange-50 border border-orange-200/80 text-[#E46E2E]'
+                              : 'hover:bg-[#FAF9F5] border border-transparent text-[#222222]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div
+                              className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#E46E2E] text-white'
+                                  : 'bg-orange-50 border border-orange-100 text-[#E46E2E]'
+                              }`}
+                            >
+                              <Icon name={cat.icon || getCategoryIcon(cat.displayName)} className="size-3.5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className={`text-xs truncate ${
+                                  isSelected ? 'font-bold text-[#E46E2E]' : 'font-medium text-[#222222]'
+                                }`}
+                              >
+                                {cat.displayName}
+                              </div>
+                              <div className="text-[10px] text-[#888888] flex items-center gap-1.5 mt-0.5">
+                                <span className="px-1.5 py-0.2 rounded bg-stone-100 text-[#666666] font-mono">
+                                  Level {cat.level || 1}
+                                </span>
+                                {cat.suggestedTypes?.length > 0 && (
+                                  <span className="truncate max-w-[200px]">
+                                    {cat.suggestedTypes.slice(0, 3).join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {isSelected && (
+                            <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />
+                          )}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Hidden native select for accessibility and test compatibility */}
             <select
+              aria-hidden="true"
+              tabIndex={-1}
               value={globalCategoryId}
               onChange={(e) => handleGlobalCategoryChange(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs sm:text-sm bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] focus:outline-none focus:border-[#E46E2E] focus:bg-white focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
+              className="sr-only"
             >
-              {globalCategories.map((g) => (
+              {normalizedGlobalCategories.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} {g.level ? `(Level ${g.level})` : ''}
+                  {g.displayName || g.name}
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-[#737373] mt-1">
-              Maps your store category to the master Nexus catalog taxonomy for global search and buyer filters.
+
+            <p className="text-[11px] text-[#737373] mt-1.5 flex items-center gap-1">
+              <Icon name="info" className="size-3.5 text-[#888888] shrink-0" />
+              <span>Maps your store category to the master Nexus catalog taxonomy for global search and buyer filters.</span>
             </p>
           </div>
 

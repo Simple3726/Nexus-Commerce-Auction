@@ -225,6 +225,7 @@ export async function getSellerStoreCategories(sellerId) {
           name: cat.name,
           slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
           globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Standard Taxonomy',
           status: cat.status || 'APPROVED',
           isBackendCategory: true,
           sellerId: cat.sellerId || cat.seller_id || activeSellerId,
