@@ -213,7 +213,7 @@ export default function AdminCategoryManagementPage() {
         if (savedProds) {
           const parsed = JSON.parse(savedProds)
           if (Array.isArray(parsed)) {
-            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed))
+            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed, mappingRequests))
           }
         }
       } catch {
@@ -227,7 +227,26 @@ export default function AdminCategoryManagementPage() {
       window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
       window.removeEventListener('storage', handleProductsUpdated)
     }
-  }, [])
+  }, [mappingRequests])
+
+  // Synchronize category tree when mappingRequests change without re-fetching entire tree
+  useEffect(() => {
+    if (mappingRequests && mappingRequests.length > 0) {
+      let currentProds = []
+      try {
+        const savedProds = localStorage.getItem('nexus_admin_products')
+        if (savedProds) {
+          const parsed = JSON.parse(savedProds)
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            currentProds = parsed
+          }
+        }
+      } catch {
+        // ignore
+      }
+      setCategories((prev) => applyLiveProductCountsToTree(prev, currentProds, mappingRequests))
+    }
+  }, [mappingRequests])
 
   // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
   useEffect(() => {
@@ -251,7 +270,7 @@ export default function AdminCategoryManagementPage() {
           } catch {
             // ignore
           }
-          const liveTree = applyLiveProductCountsToTree(tree, currentProds)
+          const liveTree = applyLiveProductCountsToTree(tree, currentProds, mappingRequests)
           setCategories(liveTree)
           const branchIds = []
           const collect = (nodes) => {
@@ -552,7 +571,7 @@ export default function AdminCategoryManagementPage() {
     }
 
     // 2. Cascade SKU counts to the category node and all its ancestors
-    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts))
+    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts, mappingRequests))
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
@@ -568,20 +587,39 @@ export default function AdminCategoryManagementPage() {
   const handleConfirmDelete = async (id) => {
     try {
       await deleteAdminCategory(id)
+      const removeNode = (nodes) => {
+        return nodes
+          .filter((n) => n.id !== id)
+          .map((n) => {
+            const updatedChildren = n.children ? removeNode(n.children) : []
+            const hasChildren = updatedChildren.length > 0
+            const currentSkus = n.skus || 0
+            const hasStoreMappings = Boolean(n.hasStoreMappings)
+            const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(n.locked && currentSkus > 0)
+            let ruleText = n.ruleText
+            if (currentSkus > 0) {
+              ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
+            } else if (hasChildren) {
+              ruleText = 'Locked • Has Subcategories'
+            } else if (hasStoreMappings) {
+              ruleText = 'Locked • Has Store Mappings'
+            } else {
+              ruleText = 'Empty • Deletable'
+            }
+            return {
+              ...n,
+              children: updatedChildren,
+              locked: isLocked,
+              ruleText,
+            }
+          })
+      }
+      setCategories((prev) => removeNode(prev))
+      showToast('Category purged successfully from catalog')
     } catch (err) {
-      console.info('Backend category delete API offline, deleting locally:', err?.message || err)
+      console.error('Backend category delete failed:', err)
+      showToast(`Delete failed: ${err?.message || 'Category cannot be deleted'}`)
     }
-
-    const removeNode = (nodes) => {
-      return nodes
-        .filter((n) => n.id !== id)
-        .map((n) => ({
-          ...n,
-          children: n.children ? removeNode(n.children) : [],
-        }))
-    }
-    setCategories((prev) => removeNode(prev))
-    showToast('Category taxonomy node purged successfully')
   }
 
   // Save (Create or Edit)
@@ -590,82 +628,33 @@ export default function AdminCategoryManagementPage() {
       try {
         await updateAdminCategory(newCat.id, {
           name: newCat.name,
-          parentId: newCat.parentId || null,
         })
       } catch (err) {
-        console.info('Backend category update API offline, updating locally:', err?.message || err)
+        console.error('Backend category update failed:', err)
+        showToast(`Update failed: ${err?.message || 'Error'}`)
+        return
       }
 
-      // Re-parenting logic
-      let existingChildren = []
-      let oldParentId = null
-      const findOldNode = (nodes) => {
-        for (const n of nodes) {
+      // In-place update of category details
+      const updateNode = (nodes) => {
+        return nodes.map((n) => {
           if (n.id === newCat.id) {
-            existingChildren = n.children || []
-            oldParentId = n.parentId || null
-            return
+            return {
+              ...n,
+              ...newCat,
+              name: newCat.name,
+              slug: newCat.slug,
+              icon: newCat.icon,
+              children: n.children || [],
+            }
           }
           if (n.children && n.children.length > 0) {
-            findOldNode(n.children)
+            return { ...n, children: updateNode(n.children) }
           }
-        }
+          return n
+        })
       }
-      findOldNode(categories)
-
-      const mergedNode = {
-        ...newCat,
-        children: existingChildren,
-      }
-
-      const normalizedNewParent = newCat.parentId || null
-      if (normalizedNewParent === oldParentId) {
-        // Parent unchanged: in-place update
-        const updateNode = (nodes) => {
-          return nodes.map((n) => {
-            if (n.id === newCat.id) {
-              return mergedNode
-            }
-            if (n.children && n.children.length > 0) {
-              return { ...n, children: updateNode(n.children) }
-            }
-            return n
-          })
-        }
-        setCategories((prev) => updateNode(prev))
-      } else {
-        // Parent changed: remove from old location and insert under new parent
-        const removeNode = (nodes) => {
-          return nodes
-            .filter((n) => n.id !== newCat.id)
-            .map((n) => ({
-              ...n,
-              children: n.children ? removeNode(n.children) : [],
-            }))
-        }
-        const cleaned = removeNode(categories)
-
-        if (!normalizedNewParent) {
-          setCategories([mergedNode, ...cleaned])
-        } else {
-          const insertIntoParent = (nodes) => {
-            return nodes.map((n) => {
-              if (n.id === normalizedNewParent) {
-                return {
-                  ...n,
-                  children: [mergedNode, ...(n.children || [])],
-                }
-              }
-              if (n.children && n.children.length > 0) {
-                return { ...n, children: insertIntoParent(n.children) }
-              }
-              return n
-            })
-          }
-          setCategories(insertIntoParent(cleaned))
-          setExpandedBranchIds((prev) => new Set([...prev, normalizedNewParent]))
-        }
-      }
+      setCategories((prev) => updateNode(prev))
       showToast(`Updated category: ${newCat.name}`)
     } else {
       let createdId = newCat.id
@@ -686,6 +675,8 @@ export default function AdminCategoryManagementPage() {
       const finalCat = {
         ...newCat,
         id: createdId,
+        locked: false,
+        ruleText: 'Empty • Deletable',
       }
 
       if (!finalCat.parentId) {
@@ -695,7 +686,12 @@ export default function AdminCategoryManagementPage() {
           return nodes.map((n) => {
             if (n.id === finalCat.parentId) {
               const children = n.children ? [finalCat, ...n.children] : [finalCat]
-              return { ...n, children }
+              return {
+                ...n,
+                children,
+                locked: true,
+                ruleText: n.ruleText && !n.ruleText.includes('Deletable') ? n.ruleText : 'Locked • Has Subcategories',
+              }
             }
             if (n.children && n.children.length > 0) {
               return { ...n, children: addChild(n.children) }
