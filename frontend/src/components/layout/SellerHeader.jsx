@@ -321,7 +321,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
-                      <span>Hồ sơ cá nhân</span>
+                      <span>My Profile</span>
                     </button>
                     <button
                       type="button"
@@ -332,7 +332,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="storefront" className="size-4 text-[#737373]" />
-                      <span>Sàn mua sắm (Marketplace)</span>
+                      <span>Storefront & Marketplace</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
@@ -341,7 +341,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                     >
                       <Icon name="logout" className="size-4 text-rose-500" />
-                      <span>Đăng xuất</span>
+                      <span>Sign Out</span>
                     </button>
                   </div>
                 )}

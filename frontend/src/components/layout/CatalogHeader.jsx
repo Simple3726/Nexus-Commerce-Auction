@@ -213,7 +213,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Trang chủ
+            Home
           </a>
           <a
             href="/auctions"
@@ -230,7 +230,7 @@ export const CatalogHeader = ({
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-            <span>Đấu giá trực tiếp</span>
+            <span>Live Auctions</span>
           </a>
           <a
             href="/products"
@@ -246,7 +246,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Mua ngay
+            Buy Now
           </a>
           {currentUser?.role === 'ADMIN' && (
             <a
@@ -260,7 +260,7 @@ export const CatalogHeader = ({
               className="text-purple-700 hover:text-purple-900 font-semibold pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
-              <span>Trang quản trị (Admin)</span>
+              <span>Admin Portal</span>
             </a>
           )}
           <a
@@ -277,7 +277,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Giao dịch kín (Private Sales)
+            Private Sales
           </a>
         </nav>
 
@@ -350,7 +350,7 @@ export const CatalogHeader = ({
 
               {/* Account Dropdown Menu */}
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-slate-800 truncate">{currentUser.name}</p>
                     <p className="text-[11px] text-slate-500 truncate">{currentUser.email || 'user@nexus.io'}</p>
@@ -364,7 +364,7 @@ export const CatalogHeader = ({
                     className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
-                    <span>Hồ sơ cá nhân</span>
+                    <span>My Profile</span>
                   </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
@@ -381,7 +381,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-purple-600">admin_panel_settings</span>
-                      <span>Trang quản trị (Admin Portal)</span>
+                      <span>Admin Portal</span>
                     </a>
                   )}
                   {currentUser?.role === 'SELLER' && (
@@ -399,7 +399,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
-                      <span>Kênh người bán (Seller Hub)</span>
+                      <span>Seller Hub</span>
                     </a>
                   )}
                   <div className="h-px bg-slate-100 my-1"></div>
@@ -409,7 +409,7 @@ export const CatalogHeader = ({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
-                    <span>Đăng xuất</span>
+                    <span>Sign Out</span>
                   </button>
                 </div>
               )}
@@ -422,7 +422,7 @@ export const CatalogHeader = ({
               title="Sign In to NEXUS"
             >
               <span className="material-symbols-outlined text-[1.125rem]">person</span>
-              <span>Đăng nhập</span>
+              <span>Sign In</span>
             </a>
           )}
         </div>

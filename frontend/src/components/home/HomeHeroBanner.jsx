@@ -21,7 +21,7 @@ export const HomeHeroBanner = () => {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-line shadow-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
               <span className="text-xs font-semibold text-secondary tracking-wide uppercase">
-                Nexus Escrow Verified • Kiểm định nguồn gốc chính hãng
+                Nexus Escrow Verified • Certified Authentic
               </span>
             </div>
 
@@ -34,7 +34,7 @@ export const HomeHeroBanner = () => {
                 </span>
               </h1>
               <p className="text-base sm:text-lg text-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
-                Sàn giao dịch và đấu giá uy tín cho đồng hồ cao cấp, thiết bị âm thanh, quang học và bất động sản chọn lọc. Mọi giao dịch đều được bảo chứng thanh toán an toàn qua Escrow, 7 ngày kiểm tra thực tế và vận chuyển bảo hiểm toàn diện.
+                The trusted marketplace for luxury watches, audio gear, fine optics, and prime real estate. Every transaction backed by secure buyer escrow, 7-day physical inspection, and fully insured delivery.
               </p>
             </div>
 
@@ -68,19 +68,19 @@ export const HomeHeroBanner = () => {
             <div className="pt-6 border-t border-line grid grid-cols-2 sm:grid-cols-4 gap-4 text-left">
               <div className="space-y-0.5">
                 <span className="text-xl sm:text-2xl font-bold text-ink tracking-tight">$48.5M+</span>
-                <p className="text-xs text-secondary">Thanh toán Escrow an toàn</p>
+                <p className="text-xs text-secondary">Escrow Protected</p>
               </div>
               <div className="space-y-0.5">
                 <span className="text-xl sm:text-2xl font-bold text-ink tracking-tight">100%</span>
-                <p className="text-xs text-secondary">Cam kết chính hãng</p>
+                <p className="text-xs text-secondary">100% Authentic</p>
               </div>
               <div className="space-y-0.5">
                 <span className="text-xl sm:text-2xl font-bold text-emerald-700 tracking-tight">48 Live</span>
-                <p className="text-xs text-secondary">Phiên đấu giá trực tiếp</p>
+                <p className="text-xs text-secondary">Live Auctions</p>
               </div>
               <div className="space-y-0.5">
                 <span className="text-xl sm:text-2xl font-bold text-ink tracking-tight">7-Day</span>
-                <p className="text-xs text-secondary">Kiểm tra & Đổi trả</p>
+                <p className="text-xs text-secondary">Return Window</p>
               </div>
             </div>
           </div>

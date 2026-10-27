@@ -18,15 +18,15 @@ export const HomeConsignCTASection = () => {
           <div className="relative z-10 max-w-2xl space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-amber-300 text-xs font-bold uppercase tracking-wider">
               <span className="material-symbols-outlined text-sm">handshake</span>
-              <span>HỢP TÁC KÝ GỬI & BÁN HÀNG CÙNG NEXUS</span>
+              <span>PARTNER WITH NEXUS</span>
             </div>
 
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
-              Consign Your Collector Assets (Ký gửi tài sản giá trị cao).
+              Consign Your Collector Assets (Sell with Nexus)
             </h2>
 
             <p className="text-sm sm:text-base text-stone-300 leading-relaxed font-normal">
-              Tiếp cận hơn 120.000+ nhà sưu tầm và khách hàng tiềm năng trên toàn cầu. Hưởng lợi từ hệ thống thanh toán an toàn Escrow, vận chuyển bảo hiểm tận tay và biểu phí hoa hồng minh bạch.
+              Reach over 120,000+ verified buyers and collectors worldwide. Benefit from secure escrow payouts, fully insured shipping, and transparent seller fees.
             </p>
 
             <div className="pt-2 flex flex-col sm:flex-row items-center gap-4">
@@ -45,22 +45,22 @@ export const HomeConsignCTASection = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold transition-all cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">storefront</span>
-                <span>Tổng quan kênh người bán (Seller Portal)</span>
+                <span>Seller Hub & Dashboard</span>
               </button>
             </div>
 
             <div className="pt-6 border-t border-white/10 flex flex-wrap items-center gap-6 text-xs text-stone-400">
               <span className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-emerald-400 text-sm">check</span>
-                0% Phí ẩn khi đăng bán sản phẩm
+                0% Hidden Listing Fees
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-emerald-400 text-sm">check</span>
-                Bảo hiểm vận chuyển chuyên nghiệp 100%
+                100% Insured Delivery
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-emerald-400 text-sm">check</span>
-                Thanh toán trực tiếp về tài khoản ngân hàng
+                Direct Bank Payouts
               </span>
             </div>
           </div>

@@ -94,12 +94,12 @@ export function AuctionsTable({
                   <td className="py-3.5 px-4">
                     {lot.status === 'UPCOMING' ? (
                       <div>
-                        <span className="text-[11px] text-[#737373] block">Giá khởi điểm</span>
+                        <span className="text-[11px] text-[#737373] block">Starting Bid</span>
                         <span className="font-bold text-xs text-[#1A1A1A]">
                           {formatVND(lot.startingPrice)}
                         </span>
                         <span className="text-[10px] text-[#888888] block">
-                          Giá sàn: {formatVND(lot.reservePrice)}
+                          Reserve: {formatVND(lot.reservePrice)}
                         </span>
                       </div>
                     ) : (
@@ -112,15 +112,15 @@ export function AuctionsTable({
                         <div className="flex items-center gap-1.5 mt-0.5">
                           {lot.isReserveMet ? (
                             <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                              Đã đạt giá sàn (Reserve Met)
+                              Reserve Met
                             </span>
                           ) : (
                             <span className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
-                              Chưa đạt giá sàn
+                              Reserve Pending
                             </span>
                           )}
                           <span className="text-[10px] text-[#737373]">
-                            +{formatVND(lot.bidIncrement)} bước giá
+                            +{formatVND(lot.bidIncrement)} min step
                           </span>
                         </div>
                       </div>
@@ -137,12 +137,12 @@ export function AuctionsTable({
                         title="View Bid Timeline"
                       >
                         <Icon name="history" className="size-3.5 text-sky-600" />
-                        <span>{lot.totalBids} lượt đặt giá</span>
+                        <span>{lot.totalBids} bids</span>
                       </button>
                     </div>
                     {lot.uniqueBidders > 0 && (
                       <span className="text-[10px] text-[#737373] mt-0.5 block">
-                        {lot.uniqueBidders} người tham gia
+                        {lot.uniqueBidders} bidders
                       </span>
                     )}
                   </td>
@@ -166,7 +166,7 @@ export function AuctionsTable({
                         </div>
                         {isEndingSoon && (
                           <span className="text-[10px] text-rose-600 font-semibold block">
-                            🔥 Sắp kết thúc!
+                            🔥 Ending Soon!
                           </span>
                         )}
                       </div>
@@ -174,13 +174,13 @@ export function AuctionsTable({
                       <div className="space-y-0.5">
                         <span className="text-[11px] text-sky-700 font-medium flex items-center gap-1">
                           <Icon name="event" className="size-3.5 text-sky-500" />
-                          Bắt đầu sau {formatSecondsCountdown(lot.timeRemainingSeconds)}
+                          Starts in {formatSecondsCountdown(lot.timeRemainingSeconds)}
                         </span>
                       </div>
                     ) : (
                       <span className="text-[11px] text-[#737373] font-medium flex items-center gap-1">
                         <Icon name="check_circle" className="size-3.5 text-emerald-600" />
-                        Đã gõ búa (Kết thúc)
+                        Ended
                       </span>
                     )}
                   </td>

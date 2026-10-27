@@ -3,34 +3,34 @@ export const HomeEscrowFeaturesSection = () => {
     {
       icon: 'lock_open_right',
       title: 'Smart Escrow Vault',
-      subtitle: 'Két bảo chứng thanh toán an toàn',
-      badge: 'BẢO CHỨNG ESCROW',
+      subtitle: 'Safe Payment Holding',
+      badge: 'ESCROW SAFE',
       description:
-        'Tiền của bạn không chuyển ngay cho người bán khi đặt hàng. Tiền được giữ an toàn tuyệt đối trong két Escrow cho đến khi bạn nhận và kiểm tra hàng thành công.',
+        'Your money is not released to the seller right away. Nexus holds funds safely until you receive your order and verify its condition.',
     },
     {
       icon: 'verified_user',
       title: 'Certified Authenticity',
-      subtitle: 'Cam kết 100% chính hãng',
-      badge: '100% CHÍNH HÃNG',
+      subtitle: '100% Genuine Guaranteed',
+      badge: '100% AUTHENTIC',
       description:
-        'Mọi chiếc đồng hồ, trang sức và thiết bị đều được đối chiếu số sê-ri, kiểm định nguồn gốc và có hồ sơ xác thực rõ ràng trước khi bàn giao.',
+        'Every watch, jewelry piece, and luxury item undergoes serial number checks and provenance verification before handover.',
     },
     {
       icon: 'local_shipping',
       title: 'Armored White-Glove Transit',
-      subtitle: 'Vận chuyển bảo hiểm tận tay',
-      badge: 'BẢO HIỂM 100%',
+      subtitle: 'Insured Doorstep Delivery',
+      badge: 'FULLY INSURED',
       description:
-        'Vận chuyển chuyên dụng có bảo hiểm toàn diện và định vị hành trình thời gian thực. Hàng giá trị cao được đóng gói niêm phong an toàn tuyệt đối.',
+        'High-value items are packaged in tamper-evident security boxes, fully insured in transit, and tracked in real time to your door.',
     },
     {
       icon: 'event_available',
       title: '7-Day Inspection Window',
-      subtitle: '7 ngày kiểm tra thực tế',
-      badge: '7 NGÀY TRẢ HÀNG',
+      subtitle: '7 Days to Test & Review',
+      badge: '7-DAY RETURNS',
       description:
-        'Bạn có 7 ngày sau khi nhận hàng để trực tiếp trải nghiệm và kiểm tra. Chỉ giải ngân tiền khi bạn hoàn toàn hài lòng, hỗ trợ đổi trả nếu không đúng mô tả.',
+        'You have 7 days after delivery to physically inspect your item. Payment is only released when you are satisfied, with easy returns.',
     },
   ];
 
@@ -40,13 +40,13 @@ export const HomeEscrowFeaturesSection = () => {
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <span className="text-xs font-bold text-primary tracking-widest uppercase block">
-            Cơ chế bảo vệ người mua
+            Buyer Protection Guarantee
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-            Giao dịch an tâm với két bảo chứng Escrow thay vì niềm tin mơ hồ
+            Shop with Confidence: Your Funds Stay Protected Until Delivery
           </h2>
           <p className="text-sm text-secondary leading-relaxed">
-            Không như các sàn mua bán thông thường nơi người mua chịu rủi ro hàng giả hay không nhận được hàng, Nexus bảo vệ an toàn 100% tiền của bạn ở từng bước giao dịch.
+            Unlike ordinary classifieds where buyers bear the risk of counterfeit goods or missing shipments, Nexus protects 100% of your funds at every step.
           </p>
         </div>
 
@@ -77,7 +77,7 @@ export const HomeEscrowFeaturesSection = () => {
               </div>
 
               <div className="pt-4 border-t border-line flex items-center gap-1.5 text-xs font-semibold text-primary">
-                <span>Tìm hiểu thêm về Escrow</span>
+                <span>Learn more about Escrow Protection</span>
                 <span className="material-symbols-outlined text-sm">arrow_forward</span>
               </div>
             </div>

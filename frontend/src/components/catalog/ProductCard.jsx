@@ -65,9 +65,9 @@ export const ProductCard = ({ product }) => {
   const formatCondition = (cond) => {
     if (!cond) return null;
     const upper = cond.toUpperCase();
-    if (upper === 'NEW' || upper === 'MINT') return 'Mới 100%';
-    if (upper === 'LIKE_NEW') return 'Như mới 99%';
-    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Đã sử dụng';
+    if (upper === 'NEW' || upper === 'MINT') return 'Brand New';
+    if (upper === 'LIKE_NEW') return 'Like New';
+    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Pre-Owned';
     return cond.replace('_', ' ');
   };
 
@@ -89,21 +89,21 @@ export const ProductCard = ({ product }) => {
             {isRealEstate ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Bất động sản
+                Real Estate
               </span>
             ) : isJob ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">work</span>
-                Tuyển dụng
+                Hiring
               </span>
             ) : is_auction_enabled ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                Đấu giá trực tiếp
+                Live Auction
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Mua ngay
+                Buy Now
               </span>
             )}
 
@@ -118,7 +118,7 @@ export const ProductCard = ({ product }) => {
           <button
             type="button"
             className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
-            title="Thêm vào danh sách yêu thích"
+            title="Add to Wishlist"
           >
             <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
           </button>
@@ -143,12 +143,12 @@ export const ProductCard = ({ product }) => {
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
               <span className="font-bold text-on-surface tabular-nums">{rating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'hồ sơ ứng tuyển' : 'đánh giá'})
+                ({review_count || 0} {isJob ? 'applicants' : 'reviews'})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Đã kiểm định</span>
+              <span className="text-[0.75rem]">Verified Authentic</span>
             </div>
           )}
         </div>
@@ -159,12 +159,12 @@ export const ProductCard = ({ product }) => {
         <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
           <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
             {isRealEstate
-              ? 'GIÁ BÁN'
+              ? 'PRICE'
               : isJob
-              ? 'MỨC LƯƠNG'
+              ? 'SALARY'
               : is_auction_enabled
-              ? 'GIÁ HIỆN TẠI'
-              : 'GIÁ MUA NGAY'}
+              ? 'CURRENT BID'
+              : 'BUY NOW PRICE'}
           </span>
           <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
             {formatCardPrice(display_price)}
