@@ -29,7 +29,7 @@ spring:
 
   flyway:
     enabled: true
-    url: ${USER_FLYWAY_URL:${USER_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=user_svc}}}
+    url: ${USER_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=user_svc}}
     user: ${USER_DB_USER:${DB_USER:${DB_USERNAME:user_app}}}
     password: ${USER_DB_PASSWORD:${DB_PASSWORD:local_user_pw}}
     schemas: user_svc
