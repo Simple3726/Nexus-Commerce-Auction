@@ -56,15 +56,46 @@ function SocialLoginButtons({ onError = null }) {
 
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
+      let userEmail = ''
+      let userName = 'Google User'
+      let userId = result.id || 'usr-google'
+      let userAvatar = null
       if (token) {
         try {
-          const base64Url = token.split('.')[1]
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          const payload = JSON.parse(window.atob(base64))
-          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+          const parts = token.split('.')
+          if (parts.length >= 2) {
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+            const pad = base64.length % 4
+            if (pad) base64 += '='.repeat(4 - pad)
+            const payload = JSON.parse(window.atob(base64))
+            userRole = (payload.role || 'BUYER').toUpperCase().trim()
+            if (payload.email) userEmail = payload.email
+            if (payload.name || payload.fullName) userName = payload.name || payload.fullName
+            if (payload.sub || payload.id) userId = payload.sub || payload.id
+            if (payload.avatar) userAvatar = payload.avatar
+          }
         } catch {
           // fallback
         }
+      }
+
+      if (userEmail.toLowerCase().includes('seller')) {
+        userRole = 'SELLER'
+      } else if (userEmail.toLowerCase().includes('admin')) {
+        userRole = 'ADMIN'
+      }
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const storedUser = {
+          id: userId,
+          email: userEmail,
+          role: userRole,
+          name: userName,
+          avatar: userAvatar,
+          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+        }
+        window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
@@ -72,7 +103,7 @@ function SocialLoginButtons({ onError = null }) {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
-      let targetPath = '/marketplace'
+      let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {

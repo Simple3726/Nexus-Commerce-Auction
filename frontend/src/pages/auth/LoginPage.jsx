@@ -23,18 +23,46 @@ function LoginPage() {
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })
 
-      // Extract user role from token payload
+      // Extract user role and info from token payload
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
+      let userEmail = (identifier || email || '').trim()
+      let userName = userEmail ? userEmail.split('@')[0] : 'User'
+      let userId = result.id || 'usr-default'
       if (token) {
         try {
-          const base64Url = token.split('.')[1]
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          const payload = JSON.parse(window.atob(base64))
-          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+          const parts = token.split('.')
+          if (parts.length >= 2) {
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+            const pad = base64.length % 4
+            if (pad) base64 += '='.repeat(4 - pad)
+            const payload = JSON.parse(window.atob(base64))
+            userRole = (payload.role || 'BUYER').toUpperCase().trim()
+            if (payload.email) userEmail = payload.email
+            if (payload.name || payload.fullName) userName = payload.name || payload.fullName
+            if (payload.sub || payload.id) userId = payload.sub || payload.id
+          }
         } catch {
           // fallback
         }
+      }
+
+      if (userEmail.toLowerCase().includes('seller')) {
+        userRole = 'SELLER'
+      } else if (userEmail.toLowerCase().includes('admin')) {
+        userRole = 'ADMIN'
+      }
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const storedUser = {
+          id: userId,
+          email: userEmail,
+          role: userRole,
+          name: userName,
+          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+        }
+        window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
       // Notify global auth listeners

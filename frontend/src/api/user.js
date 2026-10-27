@@ -87,18 +87,26 @@ export function getStoredAuthUser() {
     if (!savedUser) return null;
   }
 
-  const role = (
-    savedUser?.role ||
-    payload.role ||
-    'BUYER'
-  ).toUpperCase();
+  const rawEmail = (payload.email || savedUser?.email || '').trim();
+  const explicitRole = (savedUser?.role || payload.role || '').toUpperCase().trim();
+
+  let role = 'BUYER';
+  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
+    role = 'ADMIN';
+  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
+    role = 'SELLER';
+  } else if (rawEmail.toLowerCase().includes('seller')) {
+    role = 'SELLER';
+  } else if (rawEmail.toLowerCase().includes('admin')) {
+    role = 'ADMIN';
+  }
 
   return {
-    id: payload.sub || payload.id || savedUser?.id,
-    name: savedUser?.name || payload.name || payload.fullName || payload.email?.split('@')[0] || 'User',
-    email: savedUser?.email || payload.email,
+    id: payload.sub || payload.id || savedUser?.id || 'usr-default',
+    name: savedUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User'),
+    email: rawEmail,
     role,
-    storeName: savedUser?.storeName || 'Seller Partner',
+    storeName: savedUser?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
     avatar: savedUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
   };
 }
@@ -148,13 +156,41 @@ export async function getUserProfile() {
   const email = data?.email || localSavedProfile.email || '';
   const avatar = data?.avatar || localSavedProfile.avatar || savedLocalAvatar || DEFAULT_USER_AVATAR;
 
+  let savedLocalUser = null;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      savedLocalUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+    } catch {
+      savedLocalUser = null;
+    }
+  }
+
+  const userEmail = (email || savedLocalUser?.email || '').trim();
+  const explicitRole = (
+    data?.role ||
+    localSavedProfile.role ||
+    savedLocalUser?.role ||
+    ''
+  ).toUpperCase().trim();
+
+  let resolvedRole = 'BUYER';
+  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
+    resolvedRole = 'ADMIN';
+  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
+    resolvedRole = 'SELLER';
+  } else if (userEmail.toLowerCase().includes('seller')) {
+    resolvedRole = 'SELLER';
+  } else if (userEmail.toLowerCase().includes('admin')) {
+    resolvedRole = 'ADMIN';
+  }
+
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const profile = {
-    id: data?.id || localSavedProfile.id || 'usr-default',
+    id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
     fullName,
     alias,
-    role: data?.role || localSavedProfile.role || 'BUYER',
-    email,
+    role: resolvedRole,
+    email: userEmail,
     phone,
     dob,
     gender,
@@ -236,6 +272,7 @@ export async function getUserProfile() {
         ...saved,
         name: profile.fullName || profile.alias || saved.name,
         email: profile.email || saved.email,
+        role: profile.role || saved.role,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
       };
       window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));

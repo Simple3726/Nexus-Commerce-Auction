@@ -75,7 +75,7 @@ export const CatalogHeader = ({
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
     if (typeof document !== 'undefined') {
-      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'));
+      const match = document.cookie.match(new RegExp('(^|;\\s*)access_token=([^;]+)'));
       const token = match ? decodeURIComponent(match[2]) : null;
       if (token) {
         getUserProfile()
@@ -84,9 +84,10 @@ export const CatalogHeader = ({
               setSyncedUser((prev) => {
                 const fallback = getStoredUser(null) || {};
                 const effectiveRole = (
-                  res.data.role ||
+                  (res.data.role && res.data.role !== 'BUYER' ? res.data.role : null) ||
                   prev?.role ||
                   fallback.role ||
+                  res.data.role ||
                   'BUYER'
                 ).toUpperCase();
                 return {
@@ -125,14 +126,22 @@ export const CatalogHeader = ({
 
   const handleNavigateLogin = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', '/login');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/login');
+    } else {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleNavigateProfile = (e) => {
     e?.preventDefault();
-    window.history.pushState({}, '', '/profile');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/profile');
+    } else {
+      window.history.pushState({}, '', '/profile');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleLogout = (e) => {

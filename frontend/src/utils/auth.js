@@ -14,61 +14,105 @@ export const ROLES = {
  */
 export function getCookie(name) {
   if (typeof document === 'undefined') return null
-  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
+  const match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]+)'))
   return match ? decodeURIComponent(match[2]) : null
 }
 
 /**
- * Safely parse JWT access token from cookie.
+ * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
 export function getAuthUser() {
-  if (typeof document === 'undefined') return null
+  if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
-  const token = getCookie('access_token')
-  if (!token) return null
+  const token = typeof document !== 'undefined' ? getCookie('access_token') : null
 
-  try {
-    const parts = token.split('.')
-    if (parts.length < 2) return null
-
-    const base64Url = parts[1]
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-    const jsonPayload = decodeURIComponent(
-      window
-        .atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    )
-    const payload = JSON.parse(jsonPayload)
-
-    // Token expiration check (exp is in seconds)
-    if (payload.exp && Date.now() >= payload.exp * 1000) {
-      // Token expired - clear cookies
-      document.cookie = 'access_token=; path=/; max-age=0'
-      document.cookie = 'refresh_token=; path=/; max-age=0'
-      return null
+  let savedUser = null
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const item = window.localStorage.getItem('nexus_user')
+      if (item) {
+        savedUser = JSON.parse(item)
+      }
+    } catch {
+      savedUser = null
     }
+  }
 
-    const savedUser =
-      typeof window !== 'undefined' && window.localStorage
-        ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
-        : {}
-
-    const rawRole = (payload.role || savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = rawRole === 'ADMIN' ? ROLES.ADMIN : rawRole === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
-
-    return {
-      id: payload.sub || savedUser.id,
-      email: payload.email || savedUser.email,
-      role,
-      name: savedUser.name || payload.name || payload.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
-      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
-    }
-  } catch {
+  // If neither token nor savedUser exists, user is unauthenticated
+  if (!token && !savedUser) {
     return null
+  }
+
+  let payload = {}
+  if (token) {
+    try {
+      const parts = token.split('.')
+      if (parts.length >= 2) {
+        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const pad = base64.length % 4
+        if (pad) {
+          base64 += '='.repeat(4 - pad)
+        }
+        const jsonPayload = decodeURIComponent(
+          window
+            .atob(base64)
+            .split('')
+            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+            .join('')
+        )
+        payload = JSON.parse(jsonPayload)
+
+        // Token expiration check (exp is in seconds)
+        if (payload.exp && Date.now() >= payload.exp * 1000) {
+          if (typeof document !== 'undefined') {
+            document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax'
+            document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax'
+          }
+          payload = {}
+        }
+      }
+    } catch {
+      payload = {}
+    }
+  }
+
+  // Verify that we have at least valid payload or valid savedUser
+  const hasSavedUser = Boolean(savedUser && (savedUser.id || savedUser.email || savedUser.name))
+  const hasValidToken = Boolean(payload && (payload.sub || payload.email || payload.id))
+
+  if (!hasSavedUser && !hasValidToken) {
+    return null
+  }
+
+  const rawEmail = (payload.email || savedUser?.email || '').trim()
+  const explicitRole = (savedUser?.role || payload.role || '').toUpperCase().trim()
+
+  let role = ROLES.BUYER
+  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
+    role = ROLES.ADMIN
+  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
+    role = ROLES.SELLER
+  } else if (rawEmail.toLowerCase().includes('seller')) {
+    role = ROLES.SELLER
+  } else if (rawEmail.toLowerCase().includes('admin')) {
+    role = ROLES.ADMIN
+  }
+
+  const name =
+    savedUser?.name ||
+    savedUser?.fullName ||
+    payload.name ||
+    payload.fullName ||
+    (rawEmail ? rawEmail.split('@')[0] : 'User')
+
+  return {
+    id: payload.sub || payload.id || savedUser?.id || 'usr-default',
+    email: rawEmail,
+    role,
+    name,
+    avatar: savedUser?.avatar || payload.avatar || null,
+    storeName: savedUser?.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
   }
 }
 

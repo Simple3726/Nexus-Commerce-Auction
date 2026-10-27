@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   ROLES,
   getDefaultRouteForRole,
@@ -154,6 +154,52 @@ describe('RBAC Route Authorization Engine', () => {
       const resBuyer = checkRouteAccess('/login', buyerUser)
       expect(resBuyer.allowed).toBe(false)
       expect(resBuyer.redirectTo).toBe('/')
+    })
+  })
+
+  describe('getAuthUser', () => {
+    beforeEach(() => {
+      document.cookie = 'access_token=; path=/; max-age=0'
+      document.cookie = 'refresh_token=; path=/; max-age=0'
+      window.localStorage.clear()
+    })
+
+    it('returns null when neither cookie nor localStorage is present', async () => {
+      const { getAuthUser } = await import('./auth')
+      expect(getAuthUser()).toBeNull()
+    })
+
+    it('falls back to localStorage nexus_user when cookie is absent', async () => {
+      const { getAuthUser, ROLES } = await import('./auth')
+      window.localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: 'usr-123',
+          name: 'Khánh Văn',
+          email: 'sellermaivankhanh2005@gmail.com',
+          role: 'SELLER',
+        })
+      )
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.name).toBe('Khánh Văn')
+      expect(user.email).toBe('sellermaivankhanh2005@gmail.com')
+      expect(user.role).toBe(ROLES.SELLER)
+    })
+
+    it('resolves SELLER role for seller emails even if role was not set', async () => {
+      const { getAuthUser, ROLES } = await import('./auth')
+      window.localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: 'usr-999',
+          name: 'Khánh Văn',
+          email: 'sellermaivankhanh2005@gmail.com',
+        })
+      )
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.role).toBe(ROLES.SELLER)
     })
   })
 })
