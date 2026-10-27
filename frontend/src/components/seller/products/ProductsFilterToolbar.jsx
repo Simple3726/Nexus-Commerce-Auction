@@ -42,14 +42,14 @@ export function ProductsFilterToolbar({
       id: 'DRAFT',
       label: 'Draft',
       count: stats.draft,
-      badgeColor: 'bg-gray-100 text-gray-700',
+      badgeColor: 'bg-neutral-100 text-neutral-700',
     },
   ]
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
+    <div className="bg-white border border-[#E5E2DA] rounded-xl shadow-xs overflow-hidden">
       {/* Primary Status Tabs */}
-      <div className="flex items-center overflow-x-auto scrollbar-none border-b border-[#E5E2DA] px-4 pt-2">
+      <div className="flex items-center overflow-x-auto scrollbar-none border-b border-[#E5E2DA] px-4 pt-1">
         <div className="flex gap-1 sm:gap-2">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id
@@ -58,10 +58,10 @@ export function ProductsFilterToolbar({
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
+                className={`relative flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition-all cursor-pointer ${
                   isActive
-                    ? 'border-[#E46E2E] text-[#E46E2E]'
-                    : 'border-transparent text-[#737373] hover:text-[#222222] hover:border-[#DDD8CE]'
+                    ? 'border-[#E46E2E] text-[#E46E2E] font-semibold'
+                    : 'border-transparent text-[#666666] hover:text-[#1A1A1A] hover:border-[#DDD8CE]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -81,25 +81,26 @@ export function ProductsFilterToolbar({
       </div>
 
       {/* Filter and Search Bar Controls */}
-      <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#FCFBF8]">
+      <div className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#FCFBF8]/80">
         {/* Search Input Box */}
         <div className="relative flex-1 max-w-md">
           <Icon
             name="search"
-            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#888888]"
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#888888] pointer-events-none"
           />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search by product name, SKU..."
-            className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+            className="w-full pl-9 pr-8 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#222222] placeholder:text-[#999999] focus:bg-white focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#999999] hover:text-[#444444] p-1 cursor-pointer"
+              title="Clear search"
             >
               <Icon name="close" className="size-3.5" />
             </button>
@@ -114,7 +115,7 @@ export function ProductsFilterToolbar({
             <select
               value={selectedCategory}
               onChange={(e) => onCategoryChange(e.target.value)}
-              className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
+              className="px-3 py-2 text-xs bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg text-[#333333] font-medium focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all cursor-pointer"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -130,7 +131,7 @@ export function ProductsFilterToolbar({
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
-              className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
+              className="px-3 py-2 text-xs bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg text-[#333333] font-medium focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all cursor-pointer"
             >
               <option value="NEWEST">Newest</option>
               <option value="PRICE_DESC">Price: High to Low</option>

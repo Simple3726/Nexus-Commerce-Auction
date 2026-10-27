@@ -50,13 +50,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
       {/* Row 1: Property Type & Project */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Property Type <span className="text-red-500">*</span>
           </label>
           <select
             value={property.property_type}
             onChange={(e) => updateProp('property_type', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Apartment / Condominium</option>
             <option>Private House / Townhouse</option>
@@ -68,7 +68,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Project / Community Name (Optional)
           </label>
           <input
@@ -76,27 +76,27 @@ export default function RealEstateFormCard({ formData, onChange }) {
             value={property.project_name}
             onChange={(e) => updateProp('project_name', e.target.value)}
             placeholder="e.g., Vinhomes Central Park, Masteri Thao Dien..."
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
       </div>
 
       {/* Row 2: Detailed Address */}
       <div>
-        <label className="block text-xs font-semibold text-[#333333] mb-1">
+        <label className="block text-xs font-semibold text-[#222222] mb-1">
           Property Address <span className="text-red-500">*</span>
         </label>
         <div className="relative">
           <Icon
             name="location_on"
-            className="size-4 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2"
+            className="size-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2"
           />
           <input
             type="text"
             value={property.address}
             onChange={(e) => updateProp('address', e.target.value)}
             placeholder="Street number, street, ward, district, city..."
-            className="w-full text-xs pl-9 pr-3 py-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs pl-9 pr-3 py-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
       </div>
@@ -104,7 +104,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
       {/* Row 3: Area, Bedrooms, Bathrooms, Floor */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Usable Area (m²) <span className="text-red-500">*</span>
           </label>
           <input
@@ -112,18 +112,18 @@ export default function RealEstateFormCard({ formData, onChange }) {
             value={property.area}
             onChange={(e) => updateProp('area', e.target.value)}
             placeholder="120"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none font-semibold"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none font-semibold shadow-2xs transition-all"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Bedrooms
           </label>
           <select
             value={property.bedrooms}
             onChange={(e) => updateProp('bedrooms', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>1 Bedroom</option>
             <option>2 Bedrooms</option>
@@ -134,13 +134,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Bathrooms / Restrooms
           </label>
           <select
             value={property.bathrooms}
             onChange={(e) => updateProp('bathrooms', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>1 Bathroom</option>
             <option>2 Bathrooms</option>
@@ -150,7 +150,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Floor Level
           </label>
           <input
@@ -158,7 +158,7 @@ export default function RealEstateFormCard({ formData, onChange }) {
             value={property.floor}
             onChange={(e) => updateProp('floor', e.target.value)}
             placeholder="Floor 15"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
       </div>
@@ -166,13 +166,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
       {/* Row 4: Directions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Main Door Direction
           </label>
           <select
             value={property.main_direction}
             onChange={(e) => updateProp('main_direction', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>East</option>
             <option>West</option>
@@ -186,13 +186,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Balcony / Window Direction
           </label>
           <select
             value={property.balcony_direction}
             onChange={(e) => updateProp('balcony_direction', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Southeast</option>
             <option>Northeast</option>
@@ -209,13 +209,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
       {/* Row 5: Legal & Furnishing */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Legal Ownership Status <span className="text-red-500">*</span>
           </label>
           <select
             value={property.legal_status}
             onChange={(e) => updateProp('legal_status', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Ownership Certificate (Pink Book / Title Deed)</option>
             <option>Sales &amp; Purchase Agreement (SPA)</option>
@@ -225,13 +225,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Furnishing Condition
           </label>
           <select
             value={property.furniture_status}
             onChange={(e) => updateProp('furniture_status', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Fully Furnished (Luxury Imported)</option>
             <option>Standard Furnished (Basic)</option>
@@ -248,13 +248,13 @@ export default function RealEstateFormCard({ formData, onChange }) {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Posting As:
             </label>
             <select
               value={property.seller_role}
               onChange={(e) => updateProp('seller_role', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#E46E2E] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
             >
               <option>Direct Owner</option>
               <option>Certified Real Estate Agent</option>
@@ -262,25 +262,25 @@ export default function RealEstateFormCard({ formData, onChange }) {
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Contact Person Name:
             </label>
             <input
               type="text"
               value={property.contact_name}
               onChange={(e) => updateProp('contact_name', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Contact Phone Number:
             </label>
             <input
               type="tel"
               value={property.contact_phone}
               onChange={(e) => updateProp('contact_phone', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] focus:border-[#E46E2E] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all"
             />
           </div>
         </div>

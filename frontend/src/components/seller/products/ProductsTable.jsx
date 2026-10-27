@@ -45,22 +45,22 @@ export function ProductsTable({
   const getStockBadge = (stock, threshold) => {
     if (stock === 0) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 shadow-2xs">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
           Out of stock (0)
         </span>
       )
     }
     if (stock <= threshold) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-2xs">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
           Low stock ({stock})
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
         {stock} in stock
       </span>
@@ -68,43 +68,43 @@ export function ProductsTable({
   }
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden flex flex-col">
+    <div className="bg-white border border-[#E5E2DA] rounded-xl shadow-xs overflow-hidden flex flex-col">
       {/* Bulk Selection Action Floating Bar */}
       {selectedIds.length > 0 && (
-        <div className="bg-[#222222] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-fadeIn">
+        <div className="bg-[#1A1A1A] text-white px-4 py-2.5 m-3 rounded-lg border border-neutral-700 shadow-md flex flex-wrap items-center justify-between gap-3 text-xs animate-fadeIn">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#E46E2E]">
+            <span className="font-semibold text-white bg-[#E46E2E] px-2 py-0.5 rounded-full text-[11px] shadow-xs">
               {selectedIds.length}
             </span>
-            <span>products selected</span>
+            <span className="font-medium text-neutral-200">products selected</span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => onBulkUpdateStatus(selectedIds, 'ACTIVE')}
-              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition-all shadow-xs cursor-pointer active:scale-95"
             >
               Set to Active
             </button>
             <button
               type="button"
               onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
-              className="px-3 py-1 bg-[#444444] hover:bg-[#555555] text-white rounded-lg font-medium transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#333333] hover:bg-[#444444] text-white rounded-lg font-medium border border-neutral-600 transition-all shadow-xs cursor-pointer active:scale-95"
             >
               Set to Draft
             </button>
             <button
               type="button"
               onClick={() => onBulkDelete(selectedIds)}
-              className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-medium transition-all shadow-xs cursor-pointer active:scale-95"
             >
               Delete ({selectedIds.length})
             </button>
             <button
               type="button"
               onClick={() => onSelectAll([])}
-              className="px-2 py-1 text-neutral-400 hover:text-white underline cursor-pointer"
+              className="px-2 py-1 text-neutral-400 hover:text-white underline cursor-pointer text-xs"
             >
               Deselect
             </button>
@@ -116,22 +116,22 @@ export function ProductsTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs sm:text-sm border-collapse">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3.5 px-4 w-10 text-center">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5]/80 text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+              <th className="py-3 px-4 w-10 text-center">
                 <input
                   type="checkbox"
                   aria-label="Select all products on page"
                   checked={isAllSelected}
                   onChange={handleSelectAllOnPage}
-                  className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
+                  className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-3.5 px-3 min-w-[280px]">Product</th>
-              <th className="py-3.5 px-3">Format</th>
-              <th className="py-3.5 px-3">Price / Current Bid</th>
-              <th className="py-3.5 px-3">Stock</th>
-              <th className="py-3.5 px-3">Status</th>
-              <th className="py-3.5 px-4 text-right">Actions</th>
+              <th className="py-3 px-3 min-w-[280px]">Product</th>
+              <th className="py-3 px-3">Format</th>
+              <th className="py-3 px-3">Price / Current Bid</th>
+              <th className="py-3 px-3">Stock</th>
+              <th className="py-3 px-3">Status</th>
+              <th className="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
 
@@ -214,14 +214,14 @@ export function ProductsTable({
                     </td>
 
                     {/* Type Badge */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {product.isAuctionEnabled ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-orange-100 text-[#C85A1B] border border-orange-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#C85A1B] border border-orange-200/80 shadow-2xs">
                           <Icon name="gavel" className="size-3.5" />
                           Live Auction
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#F0EDE6] text-[#444444]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F5F3ED] text-[#444444] border border-[#E5E2DA] shadow-2xs">
                           <Icon name="storefront" className="size-3.5" />
                           Fixed Price
                         </span>
@@ -229,7 +229,7 @@ export function ProductsTable({
                     </td>
 
                     {/* Price / Bidding */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {product.isAuctionEnabled ? (
                         <div className="flex flex-col">
                           <span className="font-bold text-[#E46E2E]">
@@ -254,17 +254,17 @@ export function ProductsTable({
                     </td>
 
                     {/* Stock status */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {getStockBadge(product.stock, product.lowStockThreshold)}
                     </td>
 
                     {/* Status Pill */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {product.status === 'ACTIVE' ? (
                         <button
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100/80 transition-all shadow-2xs cursor-pointer active:scale-95"
                           title="Click to set to Draft"
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
@@ -274,23 +274,23 @@ export function ProductsTable({
                         <button
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-300/80 hover:bg-neutral-200/80 transition-all shadow-2xs cursor-pointer active:scale-95"
                           title="Click to set to Active"
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-neutral-500" />
                           Draft
                         </button>
                       )}
                     </td>
 
                     {/* Action buttons */}
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         {/* View in Storefront */}
                         <button
                           type="button"
                           onClick={() => navigate(`/products/${product.id}`)}
-                          className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
+                          className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E2DA] rounded-lg transition-colors cursor-pointer"
                           title="View in storefront"
                         >
                           <Icon name="visibility" className="size-4" />
@@ -306,7 +306,7 @@ export function ProductsTable({
                               navigate(`/seller/product/create?id=${product.id}&mode=edit`)
                             }
                           }}
-                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 border border-transparent hover:border-orange-200/80 rounded-lg transition-colors cursor-pointer"
                           title="Edit product"
                         >
                           <Icon name="edit" className="size-4" />
@@ -316,7 +316,7 @@ export function ProductsTable({
                         <button
                           type="button"
                           onClick={() => onDeleteProduct(product)}
-                          className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                          className="p-1.5 text-[#888888] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200/80 rounded-lg transition-colors cursor-pointer"
                           title="Delete product"
                         >
                           <Icon name="delete" className="size-4" />
@@ -333,7 +333,7 @@ export function ProductsTable({
 
       {/* Pagination Bar */}
       {products.length > 0 && (
-        <div className="px-5 py-3.5 border-t border-[#E5E2DA] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
+        <div className="px-5 py-3 border-t border-[#E5E2DA] bg-[#FAF9F5]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
           <span>
             Showing{' '}
             <span className="font-semibold text-[#222222]">
@@ -350,12 +350,12 @@ export function ProductsTable({
             products
           </span>
 
-          <div className="flex items-center gap-1 self-center sm:self-auto">
+          <div className="flex items-center gap-1.5 self-center sm:self-auto">
             <button
               type="button"
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+              className="px-3 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] text-xs font-medium text-[#444444] shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               Previous
             </button>
@@ -367,10 +367,10 @@ export function ProductsTable({
                   key={pageNum}
                   type="button"
                   onClick={() => setCurrentPage(pageNum)}
-                  className={`w-8 h-8 rounded-lg font-semibold transition cursor-pointer ${
+                  className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     currentPage === pageNum
                       ? 'bg-[#E46E2E] text-white shadow-xs'
-                      : 'border border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#444444]'
+                      : 'border border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#444444] shadow-2xs'
                   }`}
                 >
                   {pageNum}
@@ -382,7 +382,7 @@ export function ProductsTable({
               type="button"
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+              className="px-3 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] text-xs font-medium text-[#444444] shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               Next
             </button>

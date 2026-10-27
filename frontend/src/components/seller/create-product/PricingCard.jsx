@@ -135,14 +135,14 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
   const placeholderCost = currency === 'VND' ? '210.000' : '210.00'
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header with Currency Selector on the Right */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#222222]">
+          <h2 className="text-base font-bold text-[#222222]">
             {isRealEstate ? 'Property Pricing' : 'Pricing'}
           </h2>
-          <p className="text-xs text-[#434343] mt-0.5">
+          <p className="text-xs text-[#737373] mt-0.5">
             {isRealEstate
               ? 'Configure listed sale or rental price. System formats prices automatically on storefront.'
               : "Set your product's retail price, compare-at price, and cost to automatically calculate profit margins."}
@@ -154,10 +154,10 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
           <button
             type="button"
             onClick={() => setCurrencyDropdownOpen((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-all cursor-pointer shadow-2xs ${
               currencyDropdownOpen
-                ? 'bg-white border-[#E46E2E] ring-1 ring-[#E46E2E] shadow-xs'
-                : 'bg-[#FAF9F5] border-[#E5E2DA] hover:border-[#E46E2E]/60 text-[#434343]'
+                ? 'bg-white border-[#E46E2E] ring-1 ring-[#E46E2E] text-[#222222]'
+                : 'bg-[#FAF9F5] border-[#DDD8CE] hover:bg-[#F2EFE9] hover:border-[#E46E2E]/60 text-[#434343]'
             }`}
           >
             <span className="text-[#888888]">Currency:</span>
@@ -173,7 +173,7 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
           </button>
 
           {currencyDropdownOpen && (
-            <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+            <div className="absolute right-0 top-full mt-1.5 w-40 bg-white border border-[#E5E2DA] rounded-xl shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
               {CURRENCY_OPTIONS.map((c) => {
                 const isSelected = currency === c
                 return (
@@ -184,9 +184,9 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
                       onChange('currency', c)
                       setCurrencyDropdownOpen(false)
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-1.5 text-xs text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                        ? 'bg-orange-50 text-[#E46E2E] font-semibold'
                         : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
                     }`}
                   >
@@ -215,11 +215,11 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
           </div>
 
           <div className="relative">
-            <span className="absolute left-3 top-2 text-sm text-[#434343] font-medium">
+            <span className="absolute left-3 top-2.5 text-xs text-[#737373] font-semibold">
               {currencySymbol}
             </span>
             <input
-              className="w-full text-sm font-medium text-[#222222] bg-white border border-[#E5E2DA] rounded pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
+              className="w-full text-xs font-semibold text-[#222222] bg-[#FAF9F5] focus:bg-white border border-[#DDD8CE] rounded-lg pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all placeholder:text-[#9ca3af]"
               type="text"
               placeholder={isRealEstate ? '3.850.000.000' : placeholderRetail}
               value={displayPriceStr}
@@ -244,25 +244,25 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
               {isRealEstate ? 'Original / Market Valuation (Optional)' : 'Compare-at Price'}
             </label>
             {discountPercent ? (
-              <span className="text-[10px] bg-[#EBF5FF] text-[#1D4ED8] border border-blue-200 px-1.5 py-0.5 rounded font-semibold leading-none">
+              <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-semibold leading-none shadow-2xs">
                 {discountPercent}% OFF
               </span>
             ) : isInvalidCompare ? (
-              <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-medium leading-none">
+              <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-2 py-0.5 rounded-full font-medium leading-none shadow-2xs">
                 Must be &gt; retail
               </span>
             ) : null}
           </div>
 
           <div className="relative">
-            <span className="absolute left-3 top-2 text-sm text-[#434343] font-medium">
+            <span className="absolute left-3 top-2.5 text-xs text-[#737373] font-semibold">
               {currencySymbol}
             </span>
             <input
-              className={`w-full text-sm font-medium text-[#222222] bg-white border rounded pl-7 pr-3 py-2 outline-none transition-colors ${
+              className={`w-full text-xs font-semibold text-[#222222] bg-[#FAF9F5] focus:bg-white border rounded-lg pl-7 pr-3 py-2 outline-none shadow-2xs transition-all placeholder:text-[#9ca3af] ${
                 isInvalidCompare
                   ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500'
-                  : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+                  : 'border-[#DDD8CE] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
               }`}
               type="text"
               placeholder={isRealEstate ? '4.200.000.000' : placeholderCompare}
@@ -287,18 +287,18 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
             <div className="h-7 flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-[#222222]">Cost Per Item</label>
               {marginPercent !== null && (
-                <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold leading-none">
+                <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold leading-none shadow-2xs">
                   Margin {marginPercent}%
                 </span>
               )}
             </div>
 
             <div className="relative">
-              <span className="absolute left-3 top-2 text-sm text-[#434343] font-medium">
+              <span className="absolute left-3 top-2.5 text-xs text-[#737373] font-semibold">
                 {currencySymbol}
               </span>
               <input
-                className="w-full text-sm font-medium text-[#222222] bg-white border border-[#E5E2DA] rounded pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
+                className="w-full text-xs font-semibold text-[#222222] bg-[#FAF9F5] focus:bg-white border border-[#DDD8CE] rounded-lg pl-7 pr-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all placeholder:text-[#9ca3af]"
                 type="text"
                 placeholder={placeholderCost}
                 value={costPerItemStr}

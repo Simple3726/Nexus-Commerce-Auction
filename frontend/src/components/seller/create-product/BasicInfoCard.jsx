@@ -180,21 +180,21 @@ function BasicInfoCard({ formData, onChange }) {
     : 'Product Description'
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5">
         <h2 className="text-lg font-semibold text-[#222222]">{cardTitle}</h2>
-        <p className="text-xs text-[#434343] mt-0.5">{cardSubtitle}</p>
+        <p className="text-xs text-[#666666] mt-0.5">{cardSubtitle}</p>
       </div>
 
       <div className="space-y-4">
         {/* Product Name */}
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1.5">
             {nameLabel} <span className="text-red-500">*</span>
           </label>
           <input
-            className="w-full text-sm text-[#222222] bg-white border border-[#E5E2DA] rounded px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all placeholder:text-[#9ca3af]"
+            className="w-full text-xs text-[#222222] bg-[#FAF9F5] focus:bg-white border border-[#DDD8CE] rounded-lg px-3 py-2.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all placeholder:text-[#9ca3af]"
             placeholder={namePlaceholder}
             type="text"
             value={formData.name || ''}
@@ -205,7 +205,7 @@ function BasicInfoCard({ formData, onChange }) {
         {/* Condition - Hidden for Real Estate & Jobs */}
         {!isRealEstate && !isJob && (
           <div>
-            <label className="block text-xs font-semibold text-[#222222] mb-1">
+            <label className="block text-xs font-semibold text-[#222222] mb-1.5">
               Condition <span className="text-red-500">*</span>
             </label>
             <div className="flex items-center gap-2">
@@ -214,10 +214,10 @@ function BasicInfoCard({ formData, onChange }) {
                   key={opt.value}
                   type="button"
                   onClick={() => onChange('condition', opt.value)}
-                  className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
+                  className={`flex-1 px-3 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
                     formData.condition === opt.value
-                      ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E]'
-                      : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
+                      ? 'bg-orange-50/70 border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                      : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#DDD8CE] hover:bg-[#FAF9F5]'
                   }`}
                 >
                   {opt.label}
@@ -229,7 +229,7 @@ function BasicInfoCard({ formData, onChange }) {
 
         {/* Product Description */}
         <div>
-          <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center justify-between mb-1.5">
             <label className="block text-xs font-semibold text-[#222222]">
               {descLabel} <span className="text-red-500">*</span>
             </label>
@@ -239,7 +239,7 @@ function BasicInfoCard({ formData, onChange }) {
           </div>
 
           {/* Rich Text Editor Container with fixed height and focus ring */}
-          <div className="border border-[#E5E2DA] rounded overflow-hidden focus-within:border-[#E46E2E] focus-within:ring-1 focus-within:ring-[#E46E2E] transition-all bg-white flex flex-col">
+          <div className="border border-[#E5E2DA] rounded-lg overflow-hidden focus-within:border-[#E46E2E] focus-within:ring-1 focus-within:ring-[#E46E2E] transition-all bg-white flex flex-col shadow-2xs">
             {/* Toolbar */}
             <div className="bg-[#FAF9F5] border-b border-[#E5E2DA] px-3 py-2 flex flex-wrap items-center gap-1 shrink-0">
               {groups.map((item) =>
@@ -250,9 +250,9 @@ function BasicInfoCard({ formData, onChange }) {
                     key={item.icon}
                     type="button"
                     onClick={() => handleToolbarAction(item)}
-                    className={`p-1 rounded transition-colors cursor-pointer ${
+                    className={`p-1 rounded-md transition-colors cursor-pointer ${
                       activeFormats.includes(item.icon)
-                        ? 'bg-[#E46E2E]/10 text-[#E46E2E]'
+                        ? 'bg-orange-100 text-[#E46E2E]'
                         : 'hover:bg-[#E5E2DA] text-[#434343] hover:text-[#222222]'
                     }`}
                     title={item.icon.replace(/_/g, ' ')}

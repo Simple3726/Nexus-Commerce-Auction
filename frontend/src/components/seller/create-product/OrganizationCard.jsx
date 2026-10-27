@@ -368,15 +368,15 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   )
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
+      <h2 className="text-base font-bold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
         {cardTitle}
       </h2>
 
       <div className="space-y-4">
         {/* Category */}
         <div>
-          <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center justify-between mb-1.5">
             <label className="block text-xs font-semibold text-[#222222]">
               Category <span className="text-red-500">*</span>
             </label>
@@ -391,7 +391,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
           </div>
 
           {categoryOptions.length === 0 ? (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
                 <span>Chưa có Danh mục Cửa hàng</span>
@@ -402,7 +402,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
               <button
                 type="button"
                 onClick={() => setIsAddCategoryModalOpen(true)}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
                 <span>+ Thêm Danh mục Cửa hàng mới</span>
@@ -415,16 +415,16 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className={`w-full h-[34px] flex items-center justify-between gap-2 text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none transition-all cursor-pointer text-left ${
+                  className={`w-full h-9 flex items-center justify-between gap-2 text-xs font-medium text-[#222222] bg-[#FAF9F5] focus:bg-white border rounded-lg px-3 py-2 outline-none transition-all cursor-pointer text-left shadow-2xs ${
                     dropdownOpen
-                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
-                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
+                      : 'border-[#DDD8CE] hover:border-[#E46E2E]/60'
                   }`}
                 >
                   <span className="truncate">{selectedCategory?.label || 'Select Category...'}</span>
                   <Icon
                     name="expand_more"
-                    className={`size-4 text-[#434343] transition-transform duration-200 shrink-0 ${
+                    className={`size-4 text-[#737373] transition-transform duration-200 shrink-0 ${
                       dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
                     }`}
                   />
@@ -432,7 +432,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
                 {/* Floating Dropdown Menu (does not affect card layout) */}
                 {dropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 py-1 overflow-hidden animate-in fade-in duration-150">
                     <div className="max-h-60 overflow-y-auto">
                       {categoryOptions.map((cat) => {
                         const isSelected = selectedCategory && cat.id === selectedCategory.id
@@ -445,9 +445,9 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                               onChange('category_name', cat.label)
                               setDropdownOpen(false)
                             }}
-                            className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
+                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                                ? 'bg-orange-50 text-[#E46E2E] font-semibold'
                                 : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
                             }`}
                           >
@@ -468,7 +468,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                           setDropdownOpen(false)
                           setIsAddCategoryModalOpen(true)
                         }}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Icon name="add" className="size-3.5" />
                         <span>+ Create New Category</span>
@@ -478,14 +478,14 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 )}
               </div>
 
-              <div className="flex items-center justify-between mt-1">
-                <span className="text-[11px] text-[#434343] font-mono truncate">
+              <div className="flex items-center justify-between mt-1.5 px-0.5">
+                <span className="text-[11px] text-[#737373] font-mono truncate">
                   id: {formData.category_id}
                 </span>
                 <button
                   type="button"
                   onClick={() => handleCopy(formData.category_id, 'cat_id')}
-                  className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer font-medium"
                 >
                   <Icon
                     name={copiedId === 'cat_id' ? 'check' : 'content_copy'}
@@ -496,7 +496,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
               </div>
 
               {selectedCategory?.isOwner && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
                   <span>Gian hàng của bạn (Store Category)</span>
                 </div>
@@ -514,11 +514,11 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
           <div className="space-y-3">
             {/* Brand */}
             <div>
-              <label className="block text-[11px] font-semibold text-[#434343] mb-1">
+              <label className="block text-[11px] font-semibold text-[#737373] mb-1">
                 {brandLabel}
               </label>
               <input
-                className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
+                className="w-full text-xs font-medium text-[#222222] bg-[#FAF9F5] focus:bg-white border border-[#DDD8CE] rounded-lg px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
                 type="text"
                 placeholder={brandPlaceholder}
                 value={brandValue}
@@ -529,11 +529,11 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
             {/* Type (Horizontal Scrollable Display of Selected Types + Floating Dropdown Menu) */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold text-[#434343]">
+                <label className="block text-[11px] font-semibold text-[#737373]">
                   {typeLabel}
                 </label>
                 {selectedTypes.length > 0 && (
-                  <span className="text-[10px] text-[#737373]">
+                  <span className="text-[10px] text-[#737373] font-medium">
                     {selectedTypes.length} selected
                   </span>
                 )}
@@ -543,14 +543,14 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 {/* Horizontal Scrollable Selected Types Bar */}
                 <div
                   onClick={() => setTypeDropdownOpen((prev) => !prev)}
-                  className={`w-full h-[34px] flex items-center bg-white border rounded pl-2.5 pr-8 outline-none transition-all cursor-pointer ${
+                  className={`w-full min-h-[36px] flex items-center bg-[#FAF9F5] focus:bg-white border rounded-lg pl-3 pr-8 outline-none transition-all cursor-pointer shadow-2xs ${
                     typeDropdownOpen
-                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
-                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
+                      : 'border-[#DDD8CE] hover:border-[#E46E2E]/60'
                   }`}
                 >
                   <div
-                    className="flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5"
+                    className="flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-1"
                     onWheel={(e) => {
                       if (e.deltaY !== 0) {
                         e.currentTarget.scrollLeft += e.deltaY
@@ -565,7 +565,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                       selectedTypes.map((type) => (
                         <span
                           key={type}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0 select-none"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0 select-none shadow-2xs"
                         >
                           <span>{type}</span>
                           <button
@@ -588,7 +588,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 <button
                   type="button"
                   onClick={() => setTypeDropdownOpen((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#434343] hover:text-[#E46E2E] transition-colors cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer"
                   title="Choose types"
                 >
                   <Icon
@@ -601,9 +601,9 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
                 {/* Floating Multi-Select Menu (absolute floating overlay) */}
                 {typeDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 overflow-hidden animate-in fade-in duration-150">
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 overflow-hidden animate-in fade-in duration-150">
                     {/* Quick Add Custom Type at the TOP */}
-                    <div className="p-2 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-1.5">
+                    <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-2">
                       <input
                         type="text"
                         placeholder={addCustomTypePlaceholder}
@@ -615,19 +615,19 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                             handleAddFromDropdown()
                           }
                         }}
-                        className="flex-1 text-xs bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                        className="flex-1 text-xs bg-white border border-[#DDD8CE] rounded-lg px-3 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
                       />
                       <button
                         type="button"
                         onClick={handleAddFromDropdown}
                         disabled={!newTypeDropdownInput.trim()}
-                        className="px-2.5 py-1.5 text-xs bg-[#E46E2E] text-white rounded font-medium disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer"
+                        className="px-3 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shadow-2xs"
                       >
                         Add
                       </button>
                     </div>
 
-                    <div className="px-2.5 py-1 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
+                    <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
                       {availableTypesLabel}
                     </div>
 
@@ -639,9 +639,9 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                             key={type}
                             type="button"
                             onClick={() => handleToggleType(type)}
-                            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs text-left transition-colors cursor-pointer ${
+                            className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
                               isChecked
-                                ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                                ? 'bg-orange-50 text-[#E46E2E] font-semibold'
                                 : 'text-[#222222] hover:bg-[#FAF9F5]'
                             }`}
                           >

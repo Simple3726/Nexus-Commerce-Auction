@@ -835,12 +835,12 @@ function SellerCreateProductPage() {
             </div>
 
             {/* Right: Status badges */}
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 Status: {formData.status === 'ACTIVE' ? 'Active' : 'Draft'}
               </div>
-              <div className="flex items-center gap-1 text-xs text-[#434343] font-medium bg-white px-3 py-1.5 rounded border border-[#E5E2DA] shadow-xs">
+              <div className="flex items-center gap-1.5 text-xs text-[#434343] font-medium bg-[#FAF9F5] px-3 py-1 rounded-full border border-[#DDD8CE] shadow-2xs">
                 <Icon name="cloud_done" className="size-4 text-emerald-600" />
                 <span>Ready to publish</span>
               </div>
@@ -859,28 +859,28 @@ function SellerCreateProductPage() {
               </span>
             </div>
 
-            <div className="inline-flex p-1 bg-white rounded-xl border border-[#E5E2DA] shadow-xs gap-1">
+            <div className="inline-flex p-1 bg-[#FAF9F5] rounded-xl border border-[#DDD8CE] shadow-2xs gap-1">
               {[
                 {
                   id: 'PRODUCT',
                   catId: '22222222-2222-4222-8222-222222222222',
                   label: 'Products & Auctions',
                   icon: 'inventory_2',
-                  activeStyle: 'bg-amber-50 text-amber-900 border-amber-300 shadow-xs',
+                  activeStyle: 'bg-white text-amber-900 border-[#DDD8CE] shadow-2xs',
                 },
                 {
                   id: 'REAL_ESTATE',
                   catId: 'cat_real_estate',
                   label: 'Real Estate & Properties',
                   icon: 'apartment',
-                  activeStyle: 'bg-orange-50 text-[#E46E2E] border-orange-300 shadow-xs',
+                  activeStyle: 'bg-white text-[#E46E2E] border-[#DDD8CE] shadow-2xs',
                 },
                 {
                   id: 'JOB',
                   catId: 'cat_jobs',
                   label: 'Jobs & Careers',
                   icon: 'work',
-                  activeStyle: 'bg-blue-50 text-blue-800 border-blue-300 shadow-xs',
+                  activeStyle: 'bg-white text-blue-800 border-[#DDD8CE] shadow-2xs',
                 },
               ].map((tab) => {
                 const isActive =
@@ -893,10 +893,10 @@ function SellerCreateProductPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => handleSelectListingType(tab.id, tab.catId)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       isActive
-                        ? `${tab.activeStyle} border scale-[1.02]`
-                        : 'text-[#666666] hover:text-[#222222] hover:bg-stone-50 border border-transparent'
+                        ? `${tab.activeStyle} border`
+                        : 'text-[#666666] hover:text-[#222222] hover:bg-[#F2EFE9] border border-transparent'
                     }`}
                   >
                     <Icon name={tab.icon} className="size-4" />
@@ -968,24 +968,24 @@ function SellerCreateProductPage() {
       </main>
 
       {/* Sticky Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-[#E5E2DA] z-40 py-3.5 px-6 sm:px-8 shadow-md">
+      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[#E5E2DA] z-40 py-3.5 px-6 sm:px-8 shadow-lg">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between">
           {/* Left: hint */}
-          <div className="flex items-center gap-2 text-xs text-[#434343]">
+          <div className="flex items-center gap-2 text-xs text-[#737373]">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span className="font-medium text-[#222222] truncate max-w-[200px] sm:max-w-xs">
+            <span className="font-semibold text-[#222222] truncate max-w-[200px] sm:max-w-xs">
               {formData.name ? formData.name : 'Untitled Listing'}
             </span>
-            <span className="text-[#E5E2DA] hidden sm:inline">•</span>
+            <span className="text-[#DDD8CE] hidden sm:inline">•</span>
             <span className="hidden sm:inline">Review information before publishing</span>
           </div>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={handleCancel}
-              className="px-4 py-2 text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-stone-100 rounded transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] hover:bg-[#FAF9F5] rounded-lg border border-[#DDD8CE] transition-all cursor-pointer shadow-2xs"
             >
               Cancel
             </button>
@@ -993,7 +993,7 @@ function SellerCreateProductPage() {
               type="button"
               disabled={isSubmitting}
               onClick={handleSaveDraft}
-              className="px-4 py-2 text-xs font-semibold text-[#222222] bg-white border border-[#222222] rounded hover:bg-stone-50 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 text-xs font-semibold text-[#222222] bg-white border border-[#DDD8CE] rounded-lg hover:bg-[#FAF9F5] transition-all shadow-2xs cursor-pointer disabled:opacity-50"
             >
               {draftButtonLabel}
             </button>
@@ -1001,7 +1001,7 @@ function SellerCreateProductPage() {
               type="button"
               disabled={isSubmitting}
               onClick={handlePublish}
-              className="px-6 py-2.5 text-xs font-semibold text-white bg-[#E46E2E] rounded-lg hover:brightness-105 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#d05c1e] rounded-lg transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <span>{publishButtonLabel}</span>
               <Icon name="arrow_forward" className="size-4" />

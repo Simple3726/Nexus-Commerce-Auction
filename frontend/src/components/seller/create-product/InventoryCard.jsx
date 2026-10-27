@@ -165,11 +165,11 @@ function VariantRow({
   }
 
   return (
-    <div className="bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg p-4">
+    <div className="bg-[#FAF9F5]/80 border border-[#E5E2DA] rounded-xl p-4 transition-all">
       {/* Top Bar: Title & Status */}
       <div className="flex items-center justify-between mb-3.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-[#222222]">Variant {index + 1}</span>
+          <span className="text-xs font-bold text-[#222222]">Variant {index + 1}</span>
           {variant.variant_name && (
             <span className="text-[11px] text-[#737373] font-medium truncate max-w-[200px]">
               — {variant.variant_name}
@@ -183,14 +183,14 @@ function VariantRow({
             <button
               type="button"
               onClick={() => setStatusDropdownOpen((prev) => !prev)}
-              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-md border transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer shadow-2xs ${
                 statusDropdownOpen
                   ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white text-[#E46E2E]'
                   : variant.status === 'ACTIVE'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : variant.status === 'DRAFT'
                   ? 'border-amber-200 bg-amber-50 text-amber-700'
-                  : 'border-[#E5E2DA] bg-white text-[#434343] hover:border-[#E46E2E]/60'
+                  : 'border-[#DDD8CE] bg-white text-[#434343] hover:border-[#E46E2E]/60'
               }`}
             >
               <span
@@ -212,7 +212,7 @@ function VariantRow({
             </button>
 
             {statusDropdownOpen && (
-              <div className="absolute right-0 top-full mt-1 w-28 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+              <div className="absolute right-0 top-full mt-1.5 w-32 bg-white border border-[#E5E2DA] rounded-xl shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
                 {VARIANT_STATUS_OPTIONS.map((s) => {
                   const isSelected = variant.status === s
                   return (
@@ -223,9 +223,9 @@ function VariantRow({
                         onChange(index, 'status', s)
                         setStatusDropdownOpen(false)
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-medium text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-orange-50 text-[#E46E2E]'
+                          ? 'bg-orange-50 text-[#E46E2E] font-semibold'
                           : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
                       }`}
                     >
@@ -255,7 +255,7 @@ function VariantRow({
             <button
               type="button"
               onClick={() => onRemove(index)}
-              className="p-1 text-[#434343] hover:text-red-500 transition-colors cursor-pointer"
+              className="p-1 text-[#737373] hover:text-red-500 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
               title="Remove variant"
             >
               <Icon name="close" className="size-3.5" />
@@ -272,13 +272,13 @@ function VariantRow({
             SKU <span className="text-red-500">*</span>
           </label>
           <input
-            className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] font-mono uppercase placeholder:text-[#9ca3af]"
+            className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] font-mono uppercase placeholder:text-[#9ca3af] shadow-2xs transition-all"
             type="text"
             placeholder="e.g., NX-WHXM5-BLK"
             value={variant.sku}
             onChange={(e) => onChange(index, 'sku', e.target.value)}
           />
-          <span className="block text-[10px] text-[#434343] mt-0.5">
+          <span className="block text-[10px] text-[#737373] mt-0.5">
             Must be unique across catalog
           </span>
         </div>
@@ -289,7 +289,7 @@ function VariantRow({
             Variant Name <span className="text-red-500">*</span>
           </label>
           <input
-            className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
+            className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
             type="text"
             placeholder="e.g., Standard Black"
             value={variant.variant_name}
@@ -303,11 +303,11 @@ function VariantRow({
             Variant Price ({currencySymbol} {currency}) <span className="text-red-500">*</span>
           </label>
           <div className="relative">
-            <span className="absolute left-2.5 top-1.5 text-xs text-[#434343] font-medium">
+            <span className="absolute left-2.5 top-1.5 text-xs text-[#737373] font-semibold">
               {currencySymbol}
             </span>
             <input
-              className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#E5E2DA] rounded pl-6 pr-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
+              className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-6 pr-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all"
               type="text"
               placeholder={currency === 'VND' ? '350.000' : '0.00'}
               value={priceStr}
@@ -325,7 +325,7 @@ function VariantRow({
               Color / Option
             </label>
             <input
-              className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
+              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
               type="text"
               placeholder="e.g., Black, Silver, Midnight Blue..."
               value={attr.value}
@@ -359,7 +359,7 @@ function VariantRow({
 
               {/* Popover of product images */}
               {mediaPickerOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-[#E5E2DA] rounded-lg shadow-xl z-30 p-3 animate-in fade-in duration-150">
+                <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 p-3.5 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E5E2DA]">
                     <span className="text-xs font-semibold text-[#222222]">
                       Select from Product Media
@@ -367,7 +367,7 @@ function VariantRow({
                     <button
                       type="button"
                       onClick={() => setMediaPickerOpen(false)}
-                      className="text-[#737373] hover:text-[#222222] p-0.5 cursor-pointer"
+                      className="text-[#737373] hover:text-[#222222] p-0.5 rounded hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                     >
                       <Icon name="close" className="size-3.5" />
                     </button>
@@ -383,7 +383,7 @@ function VariantRow({
                           key={imgIdx}
                           type="button"
                           onClick={() => toggleMediaImage(img.image_url)}
-                          className={`relative aspect-square rounded-md overflow-hidden border transition-all cursor-pointer group hover:border-[#E46E2E] ${
+                          className={`relative aspect-square rounded-lg overflow-hidden border transition-all cursor-pointer group hover:border-[#E46E2E] shadow-2xs ${
                             isIncluded
                               ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/40'
                               : 'border-[#E5E2DA]'
@@ -427,7 +427,7 @@ function VariantRow({
           {variantImages.map((imgUrl, imgIdx) => (
             <div
               key={imgIdx}
-              className="relative group w-18 h-18 rounded-lg overflow-hidden border border-[#E5E2DA] bg-white shadow-xs shrink-0"
+              className="relative group w-18 h-18 rounded-xl overflow-hidden border border-[#E5E2DA] bg-white shadow-2xs shrink-0"
             >
               <img
                 src={imgUrl}
@@ -470,7 +470,7 @@ function VariantRow({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-18 h-18 rounded-lg border-2 border-dashed border-[#E5E2DA] hover:border-[#E46E2E] bg-white hover:bg-orange-50/20 flex flex-col items-center justify-center gap-1 text-[#737373] hover:text-[#E46E2E] transition-all cursor-pointer group shrink-0"
+            className="w-18 h-18 rounded-xl border-2 border-dashed border-[#DDD8CE] hover:border-[#E46E2E] bg-white hover:bg-orange-50/20 flex flex-col items-center justify-center gap-1 text-[#737373] hover:text-[#E46E2E] transition-all cursor-pointer group shrink-0 shadow-2xs"
             title="Upload one or multiple photos for this variant"
           >
             <Icon
@@ -514,16 +514,16 @@ function InventoryCard({ formData, onChange }) {
   }
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#222222]">Variants</h2>
-          <p className="text-xs text-[#434343] mt-0.5">
+          <h2 className="text-base font-bold text-[#222222]">Variants</h2>
+          <p className="text-xs text-[#737373] mt-0.5">
             Define SKUs, images, pricing, and options for each product variant
           </p>
         </div>
-        <span className="text-xs font-semibold px-2 py-1 rounded bg-[#FAF9F5] border border-[#E5E2DA] text-[#434343]">
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#DDD8CE] text-[#434343] shadow-2xs">
           {variants.length} Variant{variants.length !== 1 ? 's' : ''}
         </span>
       </div>
@@ -547,7 +547,7 @@ function InventoryCard({ formData, onChange }) {
       <button
         type="button"
         onClick={addVariant}
-        className="mt-4 w-full py-2 bg-[#FAF9F5] hover:bg-[#E5E2DA] text-[#434343] hover:text-[#222222] rounded border border-dashed border-[#E5E2DA] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        className="mt-4 w-full py-2.5 bg-[#FAF9F5] hover:bg-orange-50/20 text-[#434343] hover:text-[#E46E2E] rounded-xl border border-dashed border-[#DDD8CE] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
       >
         <Icon name="add" className="size-4" />
         Add Another Variant

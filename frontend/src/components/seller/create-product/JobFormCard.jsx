@@ -52,7 +52,7 @@ export default function JobFormCard({ formData, onChange }) {
       {/* Row 1: Company Name & Industry */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Company / Employer Name <span className="text-red-500">*</span>
           </label>
           <input
@@ -60,18 +60,18 @@ export default function JobFormCard({ formData, onChange }) {
             value={job.company_name}
             onChange={(e) => updateJob('company_name', e.target.value)}
             placeholder="e.g., NEXUS ENTERPRISE GROUP INC."
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Industry / Sector
           </label>
           <select
             value={job.industry}
             onChange={(e) => updateJob('industry', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Information Technology / Software</option>
             <option>Sales &amp; Business Development</option>
@@ -86,7 +86,7 @@ export default function JobFormCard({ formData, onChange }) {
       {/* Row 2: Salary Range & Payment Period */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Salary Range / Compensation <span className="text-red-500">*</span>
           </label>
           <input
@@ -94,18 +94,18 @@ export default function JobFormCard({ formData, onChange }) {
             value={job.salary_range}
             onChange={(e) => updateJob('salary_range', e.target.value)}
             placeholder="e.g., $2,500 - $4,000 / month or Negotiable"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none font-semibold text-orange-600"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none font-semibold text-[#E46E2E] shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Payment Frequency
           </label>
           <select
             value={job.salary_period}
             onChange={(e) => updateJob('salary_period', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Monthly</option>
             <option>Hourly</option>
@@ -119,13 +119,13 @@ export default function JobFormCard({ formData, onChange }) {
       {/* Row 3: Education, Experience, Employment Type */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Education Level
           </label>
           <select
             value={job.education_level}
             onChange={(e) => updateJob('education_level', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>No requirement</option>
             <option>High School Diploma</option>
@@ -136,13 +136,13 @@ export default function JobFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Experience Requirement
           </label>
           <select
             value={job.experience_level}
             onChange={(e) => updateJob('experience_level', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>No experience required</option>
             <option>Less than 1 year</option>
@@ -153,13 +153,13 @@ export default function JobFormCard({ formData, onChange }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Employment Type
           </label>
           <select
             value={job.job_type}
             onChange={(e) => updateJob('job_type', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] bg-white focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           >
             <option>Full-time</option>
             <option>Part-time</option>
@@ -172,7 +172,7 @@ export default function JobFormCard({ formData, onChange }) {
       {/* Row 4: Vacancies, Age, Deadline */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Number of Vacancies
           </label>
           <input
@@ -180,12 +180,12 @@ export default function JobFormCard({ formData, onChange }) {
             value={job.vacancies}
             onChange={(e) => updateJob('vacancies', e.target.value)}
             placeholder="e.g., 02 positions"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Age Requirement
           </label>
           <input
@@ -193,19 +193,19 @@ export default function JobFormCard({ formData, onChange }) {
             value={job.age_requirement}
             onChange={(e) => updateJob('age_requirement', e.target.value)}
             placeholder="e.g., 22 - 35 years old"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Application Deadline
           </label>
           <input
             type="date"
             value={job.deadline}
             onChange={(e) => updateJob('deadline', e.target.value)}
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all cursor-pointer"
           />
         </div>
       </div>
@@ -213,26 +213,26 @@ export default function JobFormCard({ formData, onChange }) {
       {/* Row 5: Work Address & Schedule */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Office Location / Interview Address <span className="text-red-500">*</span>
           </label>
           <div className="relative">
             <Icon
               name="location_on"
-              className="size-4 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2"
+              className="size-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2"
             />
             <input
               type="text"
               value={job.work_address}
               onChange={(e) => updateJob('work_address', e.target.value)}
               placeholder="Building, street, ward, district, city..."
-              className="w-full text-xs pl-9 pr-3 py-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+              className="w-full text-xs pl-9 pr-3 py-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#333333] mb-1">
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
             Working Hours
           </label>
           <input
@@ -240,7 +240,7 @@ export default function JobFormCard({ formData, onChange }) {
             value={job.work_time}
             onChange={(e) => updateJob('work_time', e.target.value)}
             placeholder="e.g., Mon - Fri (08:30 - 17:30)"
-            className="w-full text-xs p-2.5 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+            className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all placeholder:text-[#9ca3af]"
           />
         </div>
       </div>
@@ -252,36 +252,36 @@ export default function JobFormCard({ formData, onChange }) {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Recruiter / Contact Name:
             </label>
             <input
               type="text"
               value={job.contact_name}
               onChange={(e) => updateJob('contact_name', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Contact Phone Number:
             </label>
             <input
               type="tel"
               value={job.contact_phone}
               onChange={(e) => updateJob('contact_phone', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#555555] mb-1">
+            <label className="block text-[11px] font-semibold text-[#737373] mb-1">
               Resume / CV Receiving Email:
             </label>
             <input
               type="email"
               value={job.contact_email}
               onChange={(e) => updateJob('contact_email', e.target.value)}
-              className="w-full text-xs p-2 rounded-lg border border-[#E5E2DA] focus:border-[#1976D2] outline-none"
+              className="w-full text-xs p-2.5 rounded-lg border border-[#DDD8CE] bg-[#FAF9F5] focus:bg-white text-[#222222] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none shadow-2xs transition-all"
             />
           </div>
         </div>
