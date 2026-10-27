@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../common/Icon'
+import { navigate } from '../../utils/navigation'
+import { OTP_TTL_SECONDS } from '../../utils/otp'
+
+const formatMmSs = (totalSeconds) =>
+  `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`
 
 /**
  * 6-digit OTP verification form matching Stitch specification.
@@ -8,6 +13,7 @@ import Icon from '../common/Icon'
  */
 function VerifyEmailForm({
   email = 'alex.collector@nexus-marketplace.com',
+  expiresAt = null,
   onSubmit = () => { },
   onResend = () => { },
   onChangeEmail = () => { },
@@ -17,6 +23,7 @@ function VerifyEmailForm({
 }) {
   const [digits, setDigits] = useState(['', '', '', '', '', ''])
   const [countdown, setCountdown] = useState(48)
+  const [now, setNow] = useState(() => Date.now())
   const inputRefs = useRef([])
 
   // Resend countdown timer
@@ -27,7 +34,22 @@ function VerifyEmailForm({
     }
   }, [countdown])
 
-  const canResend = countdown === 0
+  // OTP expiry clock (15 minutes, mirrors backend PASSWORD_RESET_TTL)
+  useEffect(() => {
+    if (!expiresAt) return undefined
+    const interval = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(interval)
+  }, [expiresAt])
+
+  const otpSecondsLeft = expiresAt
+    ? Math.min(OTP_TTL_SECONDS, Math.max(0, Math.ceil((expiresAt - now) / 1000)))
+    : OTP_TTL_SECONDS
+  const isExpired = Boolean(expiresAt) && otpSecondsLeft === 0
+  const isExpiringSoon = !isExpired && otpSecondsLeft <= 60
+  const otpProgress = (otpSecondsLeft / OTP_TTL_SECONDS) * 100
+
+  // Once the code has expired the user may request a new one immediately
+  const canResend = countdown === 0 || isExpired
 
   const handleDigitChange = (index, value) => {
     // Take only the last entered character if multiple typed
@@ -64,11 +86,13 @@ function VerifyEmailForm({
     if (!canResend) return
     onResend()
     setCountdown(60)
+    setDigits(['', '', '', '', '', ''])
+    inputRefs.current[0]?.focus()
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    if (isSubmitting) return
+    if (isSubmitting || isExpired) return
 
     const code = digits.join('')
     if (code.length < 6) return
@@ -76,9 +100,7 @@ function VerifyEmailForm({
     onSubmit({ email, code })
   }
 
-  const formattedCountdown = `(${String(Math.floor(countdown / 60)).padStart(2, '0')}:${String(
-    countdown % 60
-  ).padStart(2, '0')})`
+  const formattedCountdown = `(${formatMmSs(countdown)})`
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-between">
@@ -123,6 +145,47 @@ function VerifyEmailForm({
 
         {/* 6-Digit OTP Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* OTP Expiry Countdown (15 minutes) */}
+          <div
+            role="timer"
+            aria-live="polite"
+            data-testid="otp-expiry-timer"
+            className={`rounded-xl border px-4 py-3 transition-colors ${isExpired
+                ? 'border-red-200 bg-red-50'
+                : isExpiringSoon
+                  ? 'border-amber-200 bg-amber-50'
+                  : 'border-line bg-surface'
+              }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div
+                className={`flex items-center gap-2 text-[13px] font-medium ${isExpired ? 'text-red-600' : isExpiringSoon ? 'text-amber-700' : 'text-on-surface-variant'
+                  }`}
+              >
+                <Icon name={isExpired ? 'timer_off' : 'timer'} className="size-4" />
+                <span>{isExpired ? 'Code expired' : 'Code expires in'}</span>
+              </div>
+              <span
+                className={`font-mono text-base font-bold tabular-nums ${isExpired ? 'text-red-600' : isExpiringSoon ? 'text-amber-700' : 'text-ink'
+                  }`}
+              >
+                {formatMmSs(otpSecondsLeft)}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-container-high">
+              <div
+                className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${isExpired ? 'bg-red-500' : isExpiringSoon ? 'bg-amber-500' : 'bg-brand'
+                  }`}
+                style={{ width: `${otpProgress}%` }}
+              />
+            </div>
+            {isExpired && (
+              <p className="mt-2 text-xs text-red-600">
+                This code is no longer valid. Please request a new code below.
+              </p>
+            )}
+          </div>
+
           <div
             className="flex items-center justify-center gap-2 sm:gap-3"
             onPaste={handlePaste}
@@ -136,9 +199,11 @@ function VerifyEmailForm({
                 maxLength={1}
                 value={digit}
                 placeholder="•"
+                disabled={isExpired}
+                aria-label={`Digit ${idx + 1}`}
                 onChange={(e) => handleDigitChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e.target.value ? null : e)}
-                className="size-12 rounded-xl border border-line bg-surface text-center text-2xl font-bold text-ink shadow-xs transition-all focus:border-brand focus:bg-white focus:outline-none sm:size-14"
+                className="size-12 rounded-xl border border-line bg-surface text-center text-2xl font-bold text-ink shadow-xs transition-all focus:border-brand focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:size-14"
               />
             ))}
           </div>
@@ -166,39 +231,11 @@ function VerifyEmailForm({
           {/* Submit Button */}
           <button
             type="submit"
-            disabled={isSubmitting || digits.join('').length < 6}
+            disabled={isSubmitting || isExpired || digits.join('').length < 6}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-[15px] font-semibold text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-80"
           >
-            {isSubmitting ? (
-              <>
-                <svg
-                  className="size-5 animate-spin text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v8H4z"
-                  />
-                </svg>
-                <span>Verifying code...</span>
-              </>
-            ) : (
-              <>
-                <Icon name="verified" className="size-5" />
-                <span>Verify Account</span>
-              </>
-            )}
+            <Icon name="verified" className="size-5" />
+            <span>{isSubmitting ? 'Verifying code...' : 'Verify Code'}</span>
           </button>
         </form>
 
@@ -206,6 +243,10 @@ function VerifyEmailForm({
         <div className="mt-6 text-center">
           <a
             href="/login"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/login')
+            }}
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
           >
             <Icon name="arrow_back" className="size-4" />

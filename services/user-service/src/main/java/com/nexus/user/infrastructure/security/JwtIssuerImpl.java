@@ -37,13 +37,14 @@ public class JwtIssuerImpl implements JwtIssuer {
     // TTL mặc định của Refresh Token: 7 ngày (đồng bộ với Use Case Spec)
     private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(7);
 
-    // ─── Dependencies ──────────────────────────────────────────────────────
+    // Dependencies
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JwtIssuerImpl.class);
     private final JwtEncoder          jwtEncoder;         // Nimbus – ký JWT bằng RSA Private Key
     private final StringRedisTemplate redisTemplate;      // Lưu trữ Refresh Token
     private final UserRepository      userRepository;     // Dùng khi refresh: kiểm tra user còn active
 
-    // Đọc TTL của Access Token từ application.yml → nexus.jwt.access-token-ttl-seconds: 3600
-    @Value("${nexus.jwt.access-token-ttl-seconds:3600}")
+    // Đọc TTL của Access Token từ application.yml → nexus.jwt.access-token-ttl-seconds: 1800 (30 phút)
+    @Value("${nexus.jwt.access-token-ttl-seconds:1800}")
     private long accessTokenTtlSeconds;
 
     public JwtIssuerImpl(JwtEncoder jwtEncoder,
@@ -121,7 +122,12 @@ public class JwtIssuerImpl implements JwtIssuer {
     public TokenResponse refresh(String refreshToken) {
         // 1. Tra Redis: key "rt:{token}" phải tồn tại
         String redisKey = RT_PREFIX + refreshToken;
-        String storedValue = redisTemplate.opsForValue().get(redisKey);
+        String storedValue = null;
+        try {
+            storedValue = redisTemplate.opsForValue().get(redisKey);
+        } catch (Exception e) {
+            log.warn("Redis unavailable during token refresh: {}", e.getMessage());
+        }
 
         if (storedValue == null) {
             // Token không tìm thấy trong Redis = đã hết hạn hoặc đã bị thu hồi
@@ -142,7 +148,11 @@ public class JwtIssuerImpl implements JwtIssuer {
         }
 
         // 4. Thu hồi Refresh Token cũ (Rotation – token cũ không còn dùng được nữa)
-        redisTemplate.delete(redisKey);
+        try {
+            redisTemplate.delete(redisKey);
+        } catch (Exception e) {
+            log.warn("Redis unavailable to delete old token: {}", e.getMessage());
+        }
 
         // 5. Tạo cặp token mới và trả về
         return issue(user);
@@ -163,7 +173,11 @@ public class JwtIssuerImpl implements JwtIssuer {
     @Override
     public void revoke(String refreshToken) {
         // Xóa key khỏi Redis. Nếu token không tồn tại (đã hết hạn) → không làm gì thêm.
-        redisTemplate.delete(RT_PREFIX + refreshToken);
+        try {
+            redisTemplate.delete(RT_PREFIX + refreshToken);
+        } catch (Exception e) {
+            log.warn("Redis unavailable during token revoke: {}", e.getMessage());
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -185,7 +199,11 @@ public class JwtIssuerImpl implements JwtIssuer {
         String redisKey     = RT_PREFIX + refreshToken;
         String redisValue   = userId.toString() + ":" + role;
 
-        redisTemplate.opsForValue().set(redisKey, redisValue, REFRESH_TOKEN_TTL);
+        try {
+            redisTemplate.opsForValue().set(redisKey, redisValue, REFRESH_TOKEN_TTL);
+        } catch (Exception e) {
+            log.warn("Redis unavailable to store refresh token in local dev: {}", e.getMessage());
+        }
         return refreshToken;
     }
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import WelcomeSection from '../../components/seller/dashboard/WelcomeSection'
@@ -11,34 +11,17 @@ import OrdersAttentionCard from '../../components/seller/dashboard/OrdersAttenti
 import InventoryAlertsCard from '../../components/seller/dashboard/InventoryAlertsCard'
 import RecentActivityFeed from '../../components/seller/dashboard/RecentActivityFeed'
 import QuickActionsBar from '../../components/seller/dashboard/QuickActionsBar'
-import { TruckLoader } from '../../components/loading'
 import { navigate } from '../../utils/navigation'
 
 function SellerDashboardPage() {
-  const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [toastMessage, setToastMessage] = useState(null)
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false)
-    }, 2000)
-    return () => clearTimeout(timer)
-  }, [])
 
   const showToast = (message) => {
     setToastMessage(message)
     setTimeout(() => {
       setToastMessage(null)
     }, 3500)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#FAF9F5] flex flex-col items-center justify-center p-4">
-        <TruckLoader />
-      </div>
-    )
   }
 
   return (
@@ -58,6 +41,16 @@ function SellerDashboardPage() {
           setActiveTab(tabId)
           if (tabId === 'dashboard') {
             navigate('/seller')
+          } else if (tabId === 'products') {
+            navigate('/seller/products')
+          } else if (tabId === 'categories') {
+            navigate('/seller/categories')
+          } else if (tabId === 'inventory') {
+            navigate('/seller/inventory')
+          } else if (tabId === 'orders') {
+            navigate('/seller/orders')
+          } else if (tabId === 'auctions') {
+            navigate('/seller/auctions')
           }
         }}
       />
@@ -67,7 +60,7 @@ function SellerDashboardPage() {
         {/* Welcome Section */}
         <WelcomeSection
           onAddProduct={() => navigate('/seller/product/create')}
-          onCreateAuction={() => showToast('Create Auction flow triggered (UI Mode)')}
+          onCreateAuction={() => navigate('/seller/auctions')}
           onExportReport={() => showToast('Exporting daily seller report...')}
         />
 
@@ -81,7 +74,7 @@ function SellerDashboardPage() {
         >
           <RevenueAnalyticsCard />
           <OrdersOverviewCard
-            onProcessOrders={() => showToast('Batch processing next 8 orders initiated')}
+            onProcessOrders={() => navigate('/seller/orders')}
           />
         </section>
 
@@ -119,6 +112,8 @@ function SellerDashboardPage() {
           onAction={(actId) => {
             if (actId === 'add-product') {
               navigate('/seller/product/create')
+            } else if (actId === 'orders') {
+              navigate('/seller/orders')
             } else {
               showToast(`Quick action triggered: ${actId}`)
             }

@@ -1,0 +1,10 @@
+<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,</p>
+
+<p>Congratulations! You are the winning bidder for <strong th:text="${auctionTitle != null ? auctionTitle : 'the auction item'}">Auction Item</strong>.</p>
+
+<div style="background: #f8fafc; border: 1px dashed #94a3b8; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center;">
+    <p style="margin: 0; color: #64748b; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Winning Bid Amount:</p>
+    <p style="margin: 10px 0 0 0; font-size: 28px; font-weight: 800; color: #16a34a;" th:text="${winningAmount != null ? winningAmount + ' VND' : 'N/A'}">1,000,000 VND</p>
+</div>
+
+<p style="color: #64748b; font-size: 13px;">Please complete payment within 24 hours to secure your order and arrange shipment.</p>

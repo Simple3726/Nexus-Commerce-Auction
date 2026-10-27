@@ -1,14 +1,19 @@
 import Icon from '../../common/Icon'
-import { ORDERS_OVERVIEW_DATA } from '../../../api/seller/dashboard.mock'
+
+const DEFAULT_BREAKDOWN = [
+  { label: 'Pending Action', colorDot: 'bg-amber-500', labelColor: 'text-amber-900', count: 0, countColor: 'text-amber-700', percentage: '0.0%', amount: '0 đ' },
+  { label: 'Processing', colorDot: 'bg-blue-600', labelColor: 'text-blue-900', count: 0, countColor: 'text-blue-700', percentage: '0.0%', amount: '0 đ' },
+  { label: 'In Transit', colorDot: 'bg-purple-600', labelColor: 'text-purple-900', count: 0, countColor: 'text-purple-700', percentage: '0.0%', amount: '0 đ' },
+  { label: 'Delivered', colorDot: 'bg-emerald-600', labelColor: 'text-emerald-900', count: 0, countColor: 'text-emerald-700', percentage: '0.0%', amount: '0 đ' },
+  { label: 'Cancelled / Return', colorDot: 'bg-rose-500', labelColor: 'text-rose-900', count: 0, countColor: 'text-rose-700', percentage: '0.0%', amount: '0 đ' },
+]
 
 function OrdersOverviewCard({ onProcessOrders }) {
-  const {
-    totalOrders,
-    gmv,
-    periodBadge,
-    breakdown,
-    actionButtonLabel,
-  } = ORDERS_OVERVIEW_DATA
+  const totalOrders = 0
+  const gmv = '0 đ GMV Settled'
+  const periodBadge = 'All Time'
+  const breakdown = DEFAULT_BREAKDOWN
+  const actionButtonLabel = 'Go to Orders Console'
 
   return (
     <div
@@ -29,17 +34,10 @@ function OrdersOverviewCard({ onProcessOrders }) {
 
         {/* Gradient Progress Bar */}
         <div
-          className="relative w-full h-3 rounded-full my-4 overflow-hidden shadow-inner ring-1 ring-black/5"
-          title="Orders Distribution: Pending (6.5%), Processing (6.0%), Shipped (34.8%), Delivered (50.0%), Cancelled (2.7%)"
+          className="relative w-full h-3 rounded-full my-4 overflow-hidden shadow-inner ring-1 ring-black/5 bg-neutral-100"
+          title="Orders Distribution: 0 Orders"
         >
-          <div
-            className="w-full h-full rounded-full"
-            style={{
-              background:
-                'linear-gradient(90deg, #F59E0B 0%, #2563EB 8%, #9333EA 28%, #059669 75%, #EF4444 100%)',
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-white/35 via-transparent to-black/10 rounded-full pointer-events-none" />
+          <div className="w-full h-full rounded-full bg-neutral-200" />
         </div>
 
         {/* Detailed Status Breakdown List */}
@@ -78,5 +76,3 @@ function OrdersOverviewCard({ onProcessOrders }) {
 }
 
 export default OrdersOverviewCard
-
-

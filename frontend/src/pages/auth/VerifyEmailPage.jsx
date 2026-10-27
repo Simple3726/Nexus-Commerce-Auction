@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import VerifyEmailForm from '../../components/auth/VerifyEmailForm'
 import Icon from '../../components/common/Icon'
+import NexusLoader from '../../components/loading/NexusLoader'
+import { authApi } from '../../api/auth'
+import { getOtpExpiresAt, markOtpSent } from '../../utils/otp'
 
 function VerifyEmailPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -8,44 +11,69 @@ function VerifyEmailPage() {
   const [errorMessage, setErrorMessage] = useState(null)
 
   // Retrieve email from URL query or session storage if navigated from signup/forgot-password
-  const params = new URLSearchParams(window.location.search)
-  const initialEmail =
-    params.get('email') ||
-    sessionStorage.getItem('pending_verification_email') ||
-    'alex.collector@nexus-marketplace.com'
+  const getResolvedEmail = () => {
+    const params = new URLSearchParams(window.location.search)
+    return (
+      params.get('email') ||
+      sessionStorage.getItem('pending_verification_email') ||
+      'alex.collector@nexus-marketplace.com'
+    )
+  }
 
-  const [currentEmail, setCurrentEmail] = useState(initialEmail)
+  const [currentEmail, setCurrentEmail] = useState(getResolvedEmail)
+
+  // Absolute OTP expiry (ms). Falls back to a fresh 15-minute window when the
+  // page is opened directly without going through Forgot Password.
+  const [otpExpiresAt, setOtpExpiresAt] = useState(() => getOtpExpiresAt() ?? markOtpSent())
 
   const handleVerify = ({ code }) => {
+    if (Date.now() >= otpExpiresAt) {
+      setSuccessMessage(null)
+      setErrorMessage('This verification code has expired. Please request a new code.')
+      return
+    }
+
     setIsSubmitting(true)
     setErrorMessage(null)
     setSuccessMessage(null)
 
-    // UI-only simulation for responsiveness & feedback
+    // Store verified code and email into session storage
+    sessionStorage.setItem('pending_verification_email', currentEmail)
+    sessionStorage.setItem('pending_verification_code', code)
+
     setTimeout(() => {
       setIsSubmitting(false)
-      if (code === '000000') {
-        setErrorMessage('Invalid verification code. Please try again.')
-        return
-      }
-      setSuccessMessage('Email verified successfully! Redirecting to login...')
+      setSuccessMessage('Code entered! Redirecting to set new password...')
       setTimeout(() => {
-        window.location.href = '/login'
-      }, 1200)
-    }, 800)
+        const nextUrl = `/reset-password?email=${encodeURIComponent(currentEmail)}&code=${encodeURIComponent(code)}`
+        if (window.nexusNavigate) {
+          window.nexusNavigate(nextUrl)
+        } else {
+          window.location.assign(nextUrl)
+        }
+      }, 700)
+    }, 400)
   }
 
-  const handleResend = () => {
-    setSuccessMessage(`A new verification code has been dispatched to ${currentEmail}.`)
-    setTimeout(() => setSuccessMessage(null), 4000)
+  const handleResend = async () => {
+    setErrorMessage(null)
+    try {
+      await authApi.forgotPassword({ email: currentEmail })
+      setOtpExpiresAt(markOtpSent())
+      setSuccessMessage(`A new 6-digit verification code has been dispatched to ${currentEmail}.`)
+      setTimeout(() => setSuccessMessage(null), 4000)
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to resend verification code. Please try again.')
+    }
   }
 
   const handleChangeEmail = () => {
     const updated = prompt('Enter new email address:', currentEmail)
     if (updated && updated.includes('@')) {
-      setCurrentEmail(updated)
-      sessionStorage.setItem('pending_verification_email', updated)
-      setSuccessMessage(`Verification target updated to ${updated}.`)
+      const cleanEmail = updated.trim().toLowerCase()
+      setCurrentEmail(cleanEmail)
+      sessionStorage.setItem('pending_verification_email', cleanEmail)
+      setSuccessMessage(`Verification target updated to ${cleanEmail}.`)
       setTimeout(() => setSuccessMessage(null), 3000)
     }
   }
@@ -88,12 +116,10 @@ function VerifyEmailPage() {
 
               <div className="relative z-10 my-auto flex flex-col justify-center">
                 <h1 className="text-2xl leading-tight font-bold tracking-tight text-on-surface lg:text-[26px]">
-                  Verify Your Email
+                  Account Verification
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
-                  To safeguard our marketplace community, NEXUS requires email
-                  verification before participating in live bidding or listing
-                  catalog items.
+                  Please enter the 6-digit verification code sent to your registered email address to verify your identity and securely reset your password.
                 </p>
               </div>
             </div>
@@ -102,6 +128,7 @@ function VerifyEmailPage() {
             <div className="flex flex-col justify-between bg-white p-8 md:w-7/12 lg:p-10">
               <VerifyEmailForm
                 email={currentEmail}
+                expiresAt={otpExpiresAt}
                 onSubmit={handleVerify}
                 onResend={handleResend}
                 onChangeEmail={handleChangeEmail}
@@ -131,6 +158,10 @@ function VerifyEmailPage() {
           </nav>
         </div>
       </footer>
+
+      {isSubmitting && (
+        <NexusLoader fullScreen />
+      )}
     </div>
   )
 }

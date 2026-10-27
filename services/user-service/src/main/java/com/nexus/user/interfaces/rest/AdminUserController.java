@@ -3,15 +3,19 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
+import com.nexus.user.application.dto.AdminCreateUserRequest;
 import com.nexus.user.application.dto.AdminUpdateUserRequest;
 import com.nexus.user.application.dto.AdminUserDetailResponse;
 import com.nexus.user.application.dto.AdminUserPageResponse;
+import com.nexus.user.application.dto.IdResponse;
 import com.nexus.user.application.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,13 +24,25 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/users")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin User Management", description = "Admin User Management APIs (SRS 3.1.1.1, UC-US-03..06)")
 public class AdminUserController {
 
     private final UserService userService;
 
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create user account (Admin)", description = "Create a new buyer, seller, or admin user account")
+    public ApiResponse<IdResponse> createUser(
+            Authentication auth,
+            @Valid @RequestBody AdminCreateUserRequest request) {
+        UUID adminId = CurrentUser.id(auth);
+        IdResponse response = userService.createUser(adminId, request);
+        return ApiResponse.ok("User created successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     @GetMapping
-    @Operation(summary = "Quản lý danh sách người dùng (Admin)", description = "Tìm kiếm, lọc và phân trang người dùng (mặc định sắp xếp theo full_name)")
+    @Operation(summary = "Manage users list (Admin)", description = "Search, filter, and paginate users (sorted by full_name by default)")
     public ApiResponse<AdminUserPageResponse> listUsers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int limit,
@@ -36,14 +52,14 @@ public class AdminUserController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Xem chi tiết người dùng (Admin)", description = "Xem đầy đủ thông tin chi tiết của một người dùng theo ID")
+    @Operation(summary = "Get user details (Admin)", description = "View complete detailed information of a user by ID")
     public ApiResponse<AdminUserDetailResponse> getUserDetail(@PathVariable UUID id) {
         AdminUserDetailResponse response = userService.getUserById(id);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật thông tin người dùng (Admin)", description = "Cập nhật vai trò và trạng thái tài khoản của người dùng")
+    @Operation(summary = "Update user information (Admin)", description = "Update role and account status of the user")
     public ApiResponse<Void> updateUser(
             Authentication auth,
             @PathVariable UUID id,
@@ -54,7 +70,7 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa mềm tài khoản người dùng (Admin)", description = "Thực hiện soft delete tài khoản người dùng")
+    @Operation(summary = "Soft delete user account (Admin)", description = "Perform soft deletion of a user account")
     public ApiResponse<Void> deleteUser(
             Authentication auth,
             @PathVariable UUID id) {

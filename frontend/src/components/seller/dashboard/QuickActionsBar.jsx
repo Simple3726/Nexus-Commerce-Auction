@@ -1,5 +1,11 @@
-﻿import Icon from '../../common/Icon'
-import { QUICK_ACTIONS_DATA } from '../../../api/seller/dashboard.mock'
+import Icon from '../../common/Icon'
+
+const QUICK_ACTIONS = [
+  { id: 'add-product', label: '+ Add Product', primary: true },
+  { id: 'inventory', label: 'Manage Products', primary: false },
+  { id: 'orders', label: 'Process Orders', primary: false },
+  { id: 'auction', label: 'Create Auction', primary: false },
+]
 
 function getActionIcon(actionId) {
   switch (actionId) {
@@ -11,17 +17,12 @@ function getActionIcon(actionId) {
       return 'receipt_long'
     case 'auction':
       return 'gavel'
-    case 'reviews':
-      return 'star'
-    case 'promotion':
-      return 'local_offer'
     default:
       return 'touch_app'
   }
 }
 
 function getCleanLabel(label) {
-  // Strip existing emoji if present
   return label.replace(/^(\+|[^\w\s])+\s*/, '')
 }
 
@@ -36,7 +37,7 @@ function QuickActionsBar({ onAction }) {
           Seller Quick Actions
         </span>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
-          {QUICK_ACTIONS_DATA.map((act) => (
+          {QUICK_ACTIONS.map((act) => (
             <button
               key={act.id}
               type="button"
@@ -58,5 +59,3 @@ function QuickActionsBar({ onAction }) {
 }
 
 export default QuickActionsBar
-
-

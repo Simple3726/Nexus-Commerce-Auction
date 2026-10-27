@@ -3,7 +3,7 @@ import { useState } from 'react';
 export const ProductTabs = ({ product }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
 
-  const specs = [
+  const defaultSpecs = [
     { label: 'Transducer Type', value: 'Planar Magnetic (50mm Ultra-thin Diaphragm with Neodymium Array)' },
     { label: 'Frequency Response', value: '10 Hz – 50,000 Hz (Extended Ultrasonic Range)' },
     { label: 'Impedance', value: '32 Ohms @ 1kHz (High Efficiency, Mobile Amp Friendly)' },
@@ -19,6 +19,8 @@ export const ProductTabs = ({ product }) => {
         'Reference Headphones, 2m OFC Cable, 6.35mm Gold-plated Adapter, Hard-shell Carrying Case, Authenticity Card with NFC Provenance Chip.',
     },
   ];
+
+  const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
 
   return (
     <section className="mt-16 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
@@ -71,10 +73,12 @@ export const ProductTabs = ({ product }) => {
           <div className="lg:col-span-8 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-ink">
-                Acoustic & Mechanical Blueprint
+                {product?.category?.name
+                  ? `${product.category.name.toLowerCase().includes('tai nghe') ? 'Planar Magnetic Headphones' : product.category.name} Specifications`
+                  : 'Acoustic & Mechanical Blueprint'}
               </h2>
               <span className="text-xs text-secondary hidden sm:inline">
-                Standard Testing Conditions (20°C, 101.3 kPa)
+                Verified Certified Nexus Lot
               </span>
             </div>
 
@@ -114,7 +118,7 @@ export const ProductTabs = ({ product }) => {
               </div>
 
               <blockquote className="text-ink italic text-sm leading-relaxed">
-                "Unmatched soundstage and planar speed. The escrow verification gave complete peace of mind, and the walnut grain detailing is second to none in this price bracket."
+                "Exceptional build quality and flawless provenance authentication. The finish matches the specifications with absolute fidelity."
               </blockquote>
 
               <div className="flex items-center gap-3 pt-2">
@@ -137,13 +141,13 @@ export const ProductTabs = ({ product }) => {
 
             <div className="bg-white border border-line rounded-lg p-3 text-center">
               <p className="text-[11px] text-secondary">
-                Need custom studio commissioning or balanced impedance pairing?
+                Need bespoke lot inspection or vault delivery options?
               </p>
               <button
                 type="button"
                 className="mt-1 text-xs font-bold text-primary hover:underline cursor-pointer"
               >
-                Contact Nexus Acoustic Specialist
+                Contact Nexus Authentication Specialist
               </button>
             </div>
           </div>
@@ -153,21 +157,21 @@ export const ProductTabs = ({ product }) => {
       {/* Tab 2: Description & Engineering */}
       {activeTab === 'desc' && (
         <div className="pt-8 space-y-6 text-sm text-muted leading-relaxed max-w-4xl">
-          <p>
-            {product?.description ||
-              'The Studio Reference Planar Magnetic Gen-2 represents the pinnacle of high-fidelity acoustic craftsmanship, combining ultra-thin planar diaphragm technology with an open acoustic chamber CNC-milled from solid North American walnut.'}
+          <p className="text-base text-ink font-medium leading-relaxed">
+            {product?.long_description || product?.description ||
+              'The Studio Reference Planar Magnetic Gen-2 represents the pinnacle of high-fidelity acoustic craftsmanship.'}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
             <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
-              <h3 className="font-bold text-ink text-sm">Ultra-thin Diaphragm Technology</h3>
+              <h3 className="font-bold text-ink text-sm">Escrow Provenance Guarantee</h3>
               <p className="text-xs text-secondary">
-                Ultra-thin 2-micron diaphragm with pure gold conductive traces for near-instant transient response and negligible harmonic distortion.
+                Each unit undergoes rigorous bench testing and multi-point physical inspection before release from the secure regional vault.
               </p>
             </div>
             <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
-              <h3 className="font-bold text-ink text-sm">Acoustic Open Chamber</h3>
+              <h3 className="font-bold text-ink text-sm">Insured Direct Logistics</h3>
               <p className="text-xs text-secondary">
-                Open-back chamber expands natural soundstage imaging to match premier concert hall acoustics.
+                Dispatched with tamper-evident serial security seals and encrypted NFC verification certificates in temperature-monitored transit.
               </p>
             </div>
           </div>

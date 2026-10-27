@@ -11,4 +11,26 @@ public final class CurrentUser {
     public static UUID id(Authentication auth) {
         return UUID.fromString(((Jwt) auth.getPrincipal()).getSubject());
     }
+
+    public static String role(Authentication auth) {
+        if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
+            return jwt.getClaimAsString("role");
+        }
+        return null;
+    }
+
+    public static boolean isAdmin(Authentication auth) {
+        String role = role(auth);
+        return role != null && "ADMIN".equalsIgnoreCase(role.trim());
+    }
+
+    public static boolean isSeller(Authentication auth) {
+        String role = role(auth);
+        return role != null && "SELLER".equalsIgnoreCase(role.trim());
+    }
+
+    public static boolean isBuyer(Authentication auth) {
+        String role = role(auth);
+        return role != null && "BUYER".equalsIgnoreCase(role.trim());
+    }
 }

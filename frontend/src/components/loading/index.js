@@ -1,2 +1,2 @@
-export { default as TruckLoader } from './TruckLoader'
-export { default } from './TruckLoader'
+export { default as NexusLoader } from './NexusLoader'
+export { default } from './NexusLoader'

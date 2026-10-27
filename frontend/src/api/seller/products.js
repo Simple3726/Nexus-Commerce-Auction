@@ -1,0 +1,397 @@
+import { request } from '../client'
+import { getAuthUser } from '../../utils/auth'
+import { getStoredSellerCategories } from './categories'
+
+export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
+export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isUuid(val) {
+  return typeof val === 'string' && UUID_REGEX.test(val)
+}
+
+const FAKE_MOCK_CATEGORY_IDS = new Set([
+  'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
+  'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
+  'cat_real_estate',
+  'cat_jobs',
+  'cat_fashion_watches',
+])
+
+/**
+ * Resolves a valid category UUID existing in the database for the current seller.
+ * Strictly avoids falling back to DEFAULT_CATEGORY_UUID for other sellers to prevent
+ * STORE_CATEGORY_OWNER_MISMATCH errors.
+ */
+export function resolveCategoryId(rawCategoryId, sellerId) {
+  const activeSellerId = sellerId || getActiveSellerId()
+
+  if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
+    if (rawCategoryId === DEFAULT_CATEGORY_UUID) {
+      if (!activeSellerId || activeSellerId === DEFAULT_SELLER_UUID) {
+        return DEFAULT_CATEGORY_UUID
+      }
+      try {
+        const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+        const ownCat = stored.find(
+          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+        )
+        if (ownCat) {
+          return ownCat.id
+        }
+      } catch {
+        // continue
+      }
+      return null
+    }
+    return rawCategoryId
+  }
+
+  // If active seller is NOT the default seed seller, prioritize their own store category
+  if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+    try {
+      const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
+      const ownCat = stored.find(
+        (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
+      )
+      if (ownCat) {
+        return ownCat.id
+      }
+    } catch {
+      // continue
+    }
+    return null
+  }
+
+  return DEFAULT_CATEGORY_UUID
+}
+
+/**
+ * Resolves current seller ID from authenticated user session or JWT token.
+ * Aligns with backend ProductController.resolveTargetSeller() which verifies:
+ * actorId.equals(requestedSellerId) for SELLER role.
+ */
+export function getActiveSellerId(overrideSellerId) {
+  // 1. Try getAuthUser() from auth utility
+  try {
+    const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+    if (authUser?.id && isUuid(authUser.id)) {
+      return authUser.id
+    }
+  } catch {
+    // continue
+  }
+
+  // 2. Decode sub claim directly from access_token cookie
+  if (typeof document !== 'undefined') {
+    try {
+      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
+      const token = match ? decodeURIComponent(match[2]) : null
+      if (token) {
+        const parts = token.split('.')
+        if (parts.length >= 2) {
+          const base64Url = parts[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(
+            decodeURIComponent(
+              window
+                .atob(base64)
+                .split('')
+                .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                .join('')
+            )
+          )
+          if (payload?.sub && isUuid(payload.sub)) {
+            return payload.sub
+          }
+        }
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  // 3. Try nexus_user in localStorage
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const savedUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      if (savedUser?.id && isUuid(savedUser.id)) {
+        return savedUser.id
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  // 4. Explicit override UUID if passed
+  if (isUuid(overrideSellerId)) {
+    return overrideSellerId
+  }
+
+  // 5. Default dev fallback
+  return DEFAULT_SELLER_UUID
+}
+
+/**
+ * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
+ */
+export function getStoredSellerProducts() {
+  return []
+}
+
+/**
+ * Fetch seller products directly from Backend (GET /api/v1/seller/products or GET /api/v1/products?sellerId=...).
+ * No mock data, no localStorage caching.
+ */
+export async function getSellerProducts(params = {}) {
+  const activeSellerId = getActiveSellerId(params.sellerId)
+
+  const queryParams = new URLSearchParams()
+  queryParams.append('page', params.page || 1)
+  queryParams.append('limit', params.limit || 50)
+  if (params.sort) queryParams.append('sort', params.sort)
+  if (params.status && params.status !== 'ALL') queryParams.append('status', params.status)
+
+  let res = null
+
+  // Try endpoint 1: /seller/products (Task BE-1)
+  try {
+    res = await request(`/seller/products?${queryParams.toString()}`, {
+      method: 'GET',
+    })
+  } catch (err) {
+    // If /seller/products is 404 or not implemented yet, fallback to /products?sellerId=...
+    if (err?.status === 404 || err?.status === 405 || !res) {
+      try {
+        const fallbackParams = new URLSearchParams(queryParams)
+        if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
+        res = await request(`/products?${fallbackParams.toString()}`, {
+          method: 'GET',
+        })
+      } catch (fallbackErr) {
+        console.warn('Backend product list API error:', fallbackErr?.message || fallbackErr)
+        return []
+      }
+    } else {
+      console.warn('Backend /seller/products API error:', err?.message || err)
+      return []
+    }
+  }
+
+  const items = res?.data?.items || res?.items || res?.data || []
+  if (!Array.isArray(items)) {
+    return []
+  }
+
+  return items.map((p) => ({
+    id: p.id,
+    name: p.name,
+    sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
+    category: p.category?.name || p.category || 'Store Category',
+    condition: p.condition || 'NEW',
+    displayPrice: p.display_price ?? p.displayPrice ?? 0,
+    compareAtPrice: p.original_price ?? p.compareAtPrice ?? null,
+    stock: p.stock ?? 10,
+    lowStockThreshold: p.lowStockThreshold ?? 5,
+    status: p.status || 'DRAFT',
+    isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+    currentBid: p.current_bid ?? p.currentBid ?? null,
+    bidCount: p.bid_count ?? p.bidCount ?? 0,
+    thumbnail:
+      p.thumbnail ||
+      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
+    salesCount: p.sales_count ?? p.salesCount ?? 0,
+    createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
+    rating: p.rating ?? 5.0,
+  }))
+}
+
+/**
+ * Check if the backend error is due to catalog-service being offline/unreachable
+ */
+export function isBackendOffline(err) {
+  if (!err) return true
+  if (err.status === 0 || err.code === 'NETWORK_ERROR') return true
+  if (err.status === 502 || err.status === 503 || err.status === 504) return true
+  if (err.status === 500) {
+    const msg = (err.message || '').toLowerCase()
+    if (
+      msg.includes('econnrefused') ||
+      msg.includes('gateway') ||
+      msg.includes('an error occurred') ||
+      msg.includes('failed to fetch')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Create a new product directly in database via Backend API.
+ * Calls Backend: POST /api/v1/products (creates as DRAFT)
+ * If status is ACTIVE, transitions to ACTIVE via PATCH /api/v1/products/{id}.
+ */
+export async function createSellerProduct(product) {
+  const activeSellerId = getActiveSellerId(product.sellerId)
+  const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
+
+  const price = parseFloat(product.displayPrice ?? product.display_price) || 0
+
+  const payload = {
+    name: (product.name || '').trim(),
+    description: product.description || '',
+    condition: product.condition || 'NEW',
+    displayPrice: price,
+    currency: product.currency || 'VND',
+    categoryId,
+    sellerId: activeSellerId,
+    isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
+  }
+
+  let backendResponse = null
+
+  try {
+    const res = await request('/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    backendResponse = res?.data || res
+  } catch (apiErr) {
+    console.error('Backend POST /products error:', apiErr)
+
+    const errMsg = (apiErr?.message || '').toLowerCase()
+    if (
+      errMsg.includes('seller does not own the store category') ||
+      errMsg.includes('store_category_owner_mismatch')
+    ) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Danh mục đã chọn không thuộc quyền sở hữu của gian hàng bạn. Vui lòng chọn hoặc tạo Danh mục Cửa hàng của chính bạn!'
+      )
+      err.status = 400
+      throw err
+    }
+    if (
+      errMsg.includes('category must have an approved global mapping') ||
+      errMsg.includes('category_hierarchy_invalid')
+    ) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Danh mục Cửa hàng chưa được liên kết hoặc chưa được Admin phê duyệt (Pending Approval).'
+      )
+      err.status = 400
+      throw err
+    }
+    if (errMsg.includes('products cannot be directly assigned to global categories')) {
+      const err = new Error(
+        'Không thể lưu sản phẩm: Không thể gán trực tiếp vào Danh mục Sàn (Global). Vui lòng chọn hoặc tạo Danh mục Cửa hàng (Store Category)!'
+      )
+      err.status = 400
+      throw err
+    }
+
+    if (isBackendOffline(apiErr)) {
+      console.info('Catalog backend offline in current environment:', apiErr?.message || apiErr)
+    } else {
+      throw apiErr
+    }
+  }
+
+  // Task FE-5: If requested status is ACTIVE, transition DRAFT -> ACTIVE
+  if (backendResponse?.id && product.status === 'ACTIVE') {
+    try {
+      await request(`/products/${backendResponse.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'ACTIVE' }),
+      })
+      backendResponse.status = 'ACTIVE'
+    } catch (patchErr) {
+      console.error('Failed to activate newly created product:', patchErr)
+      const err = new Error(
+        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${
+          patchErr?.message || 'Lỗi publish'
+        }`
+      )
+      err.status = patchErr.status || 500
+      throw err
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return {
+    ...product,
+    id: backendResponse?.id || product.id || `prod-${Date.now()}`,
+    status: backendResponse?.status || product.status || 'DRAFT',
+    sellerId: activeSellerId,
+    categoryId,
+    createdAt: backendResponse?.createdAt || new Date().toISOString(),
+  }
+}
+
+/**
+ * Update product via Backend PATCH /api/v1/products/{id}.
+ */
+export async function updateSellerProduct(id, updates) {
+  if (!id) throw new Error('Product ID is required for update')
+
+  const payload = {}
+  if (updates.name !== undefined) payload.name = updates.name.trim()
+  if (updates.description !== undefined) payload.description = updates.description
+  if (updates.condition !== undefined) payload.condition = updates.condition
+  if (updates.displayPrice !== undefined || updates.display_price !== undefined) {
+    payload.displayPrice = parseFloat(updates.displayPrice ?? updates.display_price)
+  }
+  if (updates.isAuctionEnabled !== undefined || updates.is_auction_enabled !== undefined) {
+    payload.isAuctionEnabled = Boolean(updates.isAuctionEnabled ?? updates.is_auction_enabled)
+  }
+  if (updates.status !== undefined) payload.status = updates.status
+  if (updates.categoryId !== undefined || updates.category_id !== undefined) {
+    payload.categoryId = updates.categoryId || updates.category_id
+  }
+
+  const res = await request(`/products/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return res?.data || res
+}
+
+/**
+ * Soft delete product via Backend DELETE /api/v1/products/{id}.
+ */
+export async function deleteSellerProduct(idOrIds) {
+  const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
+
+  for (const id of ids) {
+    if (isUuid(id)) {
+      await request(`/products/${id}`, {
+        method: 'DELETE',
+      })
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return true
+}
+
+/**
+ * Compatibility aliases for existing callers
+ */
+export const saveSellerProduct = createSellerProduct
+export const updateStoredSellerProduct = updateSellerProduct
+export const deleteStoredSellerProduct = deleteSellerProduct
+export function resetStoredSellerProducts() {
+  return []
+}

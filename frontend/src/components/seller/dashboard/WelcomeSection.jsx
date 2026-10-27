@@ -1,8 +1,42 @@
+import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { SELLER_PROFILE } from '../../../api/seller/dashboard.mock'
+import { getStoredAuthUser } from '../../../api/user'
 
-function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport }) {
-  const { name, verifiedTitle, stats } = SELLER_PROFILE
+const DEFAULT_STATS = {
+  storeHealth: '100% Good',
+  slaFulfillment: '100%',
+  nextPayout: '0 đ',
+}
+
+function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, currentUser: propUser }) {
+  const verifiedTitle = 'Verified Merchant'
+  const stats = DEFAULT_STATS
+  const [syncedUser, setSyncedUser] = useState(null)
+
+  const currentUser = propUser || syncedUser || getStoredAuthUser()
+  const greetingName = currentUser?.name || 'Partner'
+
+  useEffect(() => {
+    const handleUserUpdate = (e) => {
+      const detail = e?.detail
+      if (detail) {
+        setSyncedUser((prev) => ({
+          ...prev,
+          name: detail.name || prev?.name,
+        }))
+      } else {
+        setSyncedUser(getStoredAuthUser())
+      }
+    }
+
+    window.addEventListener('nexus_user_updated', handleUserUpdate)
+    window.addEventListener('storage', handleUserUpdate)
+
+    return () => {
+      window.removeEventListener('nexus_user_updated', handleUserUpdate)
+      window.removeEventListener('storage', handleUserUpdate)
+    }
+  }, [])
 
   return (
     <section
@@ -12,7 +46,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport }) {
       <div>
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-[#222222] tracking-tight">
-            Good morning, {name}
+            Good morning, {greetingName}
           </h1>
           <span
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800"

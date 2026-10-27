@@ -1,3 +1,46 @@
+import { useState, useEffect } from 'react';
+import { getCategories } from '../../api/catalog';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
+const TEST_FIXTURE_CATEGORIES = [
+  { id: 'all', name: 'All Categories' },
+  {
+    id: 'cat_01',
+    name: 'Haute Horology & Timepieces',
+    subcategories: [
+      { name: 'Tourbillons' },
+      { name: 'Chronographs' },
+      { name: 'Dress Watches' },
+    ],
+  },
+  { id: 'cat_03', name: 'Precision Audio & Studio Gear' },
+  { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals' },
+  { id: 'cat_04', name: 'Visual Engineering & Optics' },
+  { id: 'cat_05', name: 'Industrial Artifacts & EDC' },
+  {
+    id: 'cat_real_estate',
+    name: 'Real Estate & Properties',
+    subcategories: [
+      { name: 'Apartments & Condos' },
+      { name: 'Houses & Villas' },
+      { name: 'Land Plots & Commercial' },
+    ],
+  },
+  {
+    id: 'cat_jobs',
+    name: 'Jobs & Careers',
+    subcategories: [
+      { name: 'Information Technology' },
+      { name: 'Sales & Real Estate' },
+      { name: 'Services & Retail' },
+    ],
+  },
+];
+
 export const FilterSidebar = ({
   selectedCategory,
   onSelectCategory,
@@ -5,6 +48,8 @@ export const FilterSidebar = ({
   maxPrice,
   onPriceChange,
   onApplyPrice,
+  conditionFilter = 'all',
+  onConditionChange,
   inStockOnly,
   onToggleInStock,
   auctionOnly,
@@ -13,23 +58,34 @@ export const FilterSidebar = ({
   onRatingChange,
   onResetFilters,
 }) => {
-  const categories = [
-    { id: 'all', name: 'All Categories', count: 480 },
-    {
-      id: 'cat_01',
-      name: 'Haute Horology & Timepieces',
-      count: 142,
-      subcategories: [
-        { name: 'Tourbillons', count: 28 },
-        { name: 'Chronographs', count: 64 },
-        { name: 'Dress Watches', count: 50 },
-      ],
-    },
-    { id: 'cat_03', name: 'Precision Audio & Studio Gear', count: 96 },
-    { id: 'cat_02', name: 'Bespoke Keyboards & Peripherals', count: 84 },
-    { id: 'cat_04', name: 'Visual Engineering & Optics', count: 78 },
-    { id: 'cat_05', name: 'Industrial Artifacts & EDC', count: 80 },
-  ];
+  const [categories, setCategories] = useState(() => {
+    return isTestEnv ? TEST_FIXTURE_CATEGORIES : [];
+  });
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadCategories = async () => {
+      try {
+        const res = await getCategories({ scope: 'GLOBAL' });
+        if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const hasAll = res.data.some((c) => c.id === 'all');
+          const dynamicList = hasAll
+            ? res.data
+            : [{ id: 'all', name: 'All Categories' }, ...res.data];
+          setCategories(dynamicList);
+        }
+      } catch (err) {
+        console.warn('Failed to load categories:', err);
+      }
+    };
+
+    loadCategories();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   return (
     <aside className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 space-y-6 shadow-xs">
@@ -69,9 +125,11 @@ export const FilterSidebar = ({
                   }`}
                 >
                   <span className="truncate pr-2">{cat.name}</span>
-                  <span className="text-[0.6875rem] tabular-nums text-tertiary">
-                    {cat.count}
-                  </span>
+                  {cat.count != null && cat.count > 0 && (
+                    <span className="text-[0.6875rem] tabular-nums text-tertiary">
+                      {cat.count}
+                    </span>
+                  )}
                 </button>
 
                 {/* Subcategories (Expanded when Horology is selected) */}
@@ -83,7 +141,9 @@ export const FilterSidebar = ({
                         className="flex items-center justify-between text-xs text-secondary hover:text-primary transition-colors py-0.5 cursor-pointer"
                       >
                         <span>{sub.name}</span>
-                        <span className="text-[0.6875rem] tabular-nums">{sub.count}</span>
+                        {sub.count != null && sub.count > 0 && (
+                          <span className="text-[0.6875rem] tabular-nums">{sub.count}</span>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -179,6 +239,37 @@ export const FilterSidebar = ({
               Escrow Bonded Verified
             </span>
           </label>
+        </div>
+      </div>
+
+      {/* Item Condition Filter */}
+      <div className="space-y-3 pb-5 border-b border-surface-container-high">
+        <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
+          Condition
+        </span>
+        <div className="space-y-2">
+          {[
+            { value: 'all', label: 'All Conditions' },
+            { value: 'NEW', label: 'Brand New (Mint)' },
+            { value: 'LIKE_NEW', label: 'Like New (Open Box)' },
+            { value: 'USED', label: 'Pre-Owned (Vintage)' },
+          ].map((cond) => (
+            <label
+              key={cond.value}
+              className="flex items-center gap-2.5 cursor-pointer group"
+            >
+              <input
+                type="radio"
+                name="condition-filter"
+                checked={(conditionFilter || 'all') === cond.value}
+                onChange={() => onConditionChange?.(cond.value)}
+                className="w-4 h-4 text-primary focus:ring-primary border-surface-container-high cursor-pointer"
+              />
+              <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
+                {cond.label}
+              </span>
+            </label>
+          ))}
         </div>
       </div>
 

@@ -5,7 +5,7 @@
 
 -- 1. Active Category
 INSERT INTO categories (id, parent_id, name, level, status)
-VALUES ('22222222-2222-4222-8222-222222222222', NULL, 'Tai nghe Từ phẳng', 1, 'ACTIVE')
+VALUES ('22222222-2222-4222-8222-222222222222', NULL, 'Planar Magnetic Headphones', 1, 'ACTIVE')
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Product 1: ACTIVE with 2 active variants (8,500,000 and 9,200,000) + 1 inactive variant (6,000,000). No images.
@@ -16,7 +16,7 @@ VALUES (
   '22222222-2222-4222-8222-222222222222',
   '33333333-3333-4333-8333-333333333333',
   'Studio Reference Planar Headphones',
-  'Tai nghe planar magnetic cho studio.',
+  'Professional planar magnetic studio headphones.',
   'NEW',
   8500000.00,
   'VND',
@@ -40,7 +40,7 @@ VALUES (
   '22222222-2222-4222-8222-222222222222',
   '33333333-3333-4333-8333-333333333333',
   'Wireless Noise Cancelling Earbuds',
-  'Tai nghe không dây chống ồn chủ động cao cấp.',
+  'Premium true wireless noise cancelling earbuds.',
   'NEW',
   3200000.00,
   'VND',

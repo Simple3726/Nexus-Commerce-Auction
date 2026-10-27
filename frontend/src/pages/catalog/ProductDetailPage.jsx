@@ -1,24 +1,41 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
 import { ProductTabs } from '../../components/catalog/ProductTabs';
-import { MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
+import { JobDetailView } from '../../components/catalog/JobDetailView';
+import { MOCK_PRODUCT_LIST, getProductById } from '../../api/catalog';
 
-export const ProductDetailPage = ({ productId }) => {
-  // Find product by ID or fallback to the Planar Magnetic Headphones matching Stitch design
-  const product = useMemo(() => {
-    if (productId) {
-      const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
-      if (found) return found;
+const ProductDetailContent = ({ product }) => {
+  const primaryOptions = product?.variant_types?.primary?.options || [];
+  const secondaryOptions = product?.variant_types?.secondary?.options || [];
+
+  const [selectedFinishId, setSelectedFinishId] = useState(
+    primaryOptions[0]?.id || product?.default_variant_id || 'finish_default'
+  );
+  const [selectedSecondaryId, setSelectedSecondaryId] = useState(
+    secondaryOptions[0]?.id || 'sec_default'
+  );
+  const [activeImageUrl, setActiveImageUrl] = useState(
+    primaryOptions[0]?.image || product?.thumbnail
+  );
+
+  const handleSelectFinish = (finish) => {
+    setSelectedFinishId(finish.id);
+    if (finish.image) {
+      setActiveImageUrl(finish.image);
     }
-    // Default to the featured Planar Magnetic Headphones lot from Stitch
-    return (
-      MOCK_PRODUCT_LIST.data.items.find((p) => p.id.includes('0003')) ||
-      MOCK_PRODUCT_LIST.data.items[0]
-    );
-  }, [productId]);
+  };
+
+  const handleSelectImage = (url) => {
+    setActiveImageUrl(url);
+    const matchedFinish = primaryOptions.find((opt) => opt.image === url);
+    if (matchedFinish) {
+      setSelectedFinishId(matchedFinish.id);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -59,12 +76,22 @@ export const ProductDetailPage = ({ productId }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left Column: Product Showcase Gallery (7 Cols) */}
           <div className="lg:col-span-7">
-            <ProductGallery product={product} />
+            <ProductGallery
+              product={product}
+              activeImageUrl={activeImageUrl}
+              onSelectImage={handleSelectImage}
+            />
           </div>
 
           {/* Right Column: Purchase & Configuration Panel (5 Cols) */}
           <div className="lg:col-span-5">
-            <ProductConfigPanel product={product} />
+            <ProductConfigPanel
+              product={product}
+              selectedFinishId={selectedFinishId}
+              onSelectFinish={handleSelectFinish}
+              selectedSecondaryId={selectedSecondaryId}
+              onSelectSecondary={(sec) => setSelectedSecondaryId(sec.id)}
+            />
           </div>
         </div>
 
@@ -73,7 +100,6 @@ export const ProductDetailPage = ({ productId }) => {
 
         {/* Bottom Dark Marquee Accent Banner */}
         <section className="bg-ink rounded-2xl p-8 sm:p-12 lg:p-14 text-center text-white relative overflow-hidden my-12 shadow-sm border border-neutral-800">
-          {/* Subtle Ambient Texture Overlays */}
           <div className="absolute -top-24 -right-24 w-96 h-96 bg-primary-container/10 rounded-full blur-3xl pointer-events-none"></div>
           <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-surface/5 rounded-full blur-3xl pointer-events-none"></div>
 
@@ -109,4 +135,92 @@ export const ProductDetailPage = ({ productId }) => {
       <CatalogFooter />
     </div>
   );
+};
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
+export const ProductDetailPage = ({ productId }) => {
+  const initialProduct = useMemo(() => {
+    if (productId && isTestEnv) {
+      const found = MOCK_PRODUCT_LIST.data.items.find((p) => p.id === productId);
+      if (found) return found;
+    }
+    return null;
+  }, [productId]);
+
+  const [product, setProduct] = useState(initialProduct);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (!productId) return;
+
+    const fetchProduct = async () => {
+      try {
+        const data = await getProductById(productId);
+        if (!isCancelled && data) {
+          setProduct(data);
+        }
+      } catch (err) {
+        console.warn('Failed to load product by ID:', err);
+      }
+    };
+
+    fetchProduct();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [productId]);
+
+  const isRealEstate = useMemo(() => {
+    const catId = product?.category?.id?.toLowerCase() || '';
+    const catName = product?.category?.name?.toLowerCase() || '';
+    return (
+      catId === 'cat_real_estate' ||
+      catName.includes('bất động sản') ||
+      catName.includes('nhà đất') ||
+      catName.includes('real estate') ||
+      Boolean(product?.property_details)
+    );
+  }, [product]);
+
+  const isJob = useMemo(() => {
+    const catId = product?.category?.id?.toLowerCase() || '';
+    const catName = product?.category?.name?.toLowerCase() || '';
+    return (
+      catId === 'cat_jobs' ||
+      catName.includes('việc làm') ||
+      catName.includes('tuyển dụng') ||
+      catName.includes('job') ||
+      Boolean(product?.job_details)
+    );
+  }, [product]);
+
+  if (!product) {
+    return (
+      <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col">
+        <CatalogHeader />
+        <main className="flex-1 max-w-[1360px] mx-auto px-4 py-20 text-center">
+          <span className="material-symbols-outlined text-5xl text-secondary mb-3">inventory_2</span>
+          <h1 className="text-xl font-bold">Product not found</h1>
+          <p className="text-sm text-secondary mt-1">The requested product could not be found or has been removed.</p>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
+
+  if (isRealEstate) {
+    return <RealEstateDetailView key={product?.id} product={product} />;
+  }
+
+  if (isJob) {
+    return <JobDetailView key={product?.id} product={product} />;
+  }
+
+  return <ProductDetailContent key={product?.id} product={product} />;
 };

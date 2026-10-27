@@ -1,20 +1,72 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 
-export default function CreateProductModal({ isOpen, onClose, onSave }) {
-  const [formData, setFormData] = useState({
-    title: '',
-    sku: 'SKU-89210',
-    category: 'Electronics & Studio Audio',
-    type: 'fixed',
-    price: '',
-    stock: '1',
-    sellerName: 'Nexus Global Partner',
-    sellerHandle: '@nexus_partner',
-    sellerTier: 'Merchant',
+export default function CreateProductModal({
+  isOpen,
+  onClose,
+  onSave,
+  initialCategory,
+  productToEdit,
+}) {
+  const categoryOptions = useMemo(() => {
+    const defaults = [
+      'Electronics & Studio Audio',
+      'Audio & Headphones',
+      'Noise Cancelling Over-Ear',
+      'Studio In-Ear Monitors',
+      'Computing & Laptops',
+      'Gaming Laptops & Rigs',
+      'Mechanical Keyboards & Peripherals',
+      'Antiques & Rare Collectibles',
+      'Vintage Cameras & Optics',
+      '35mm Mechanical Rangefinders',
+      'Horology & Luxury Watches',
+      'Automatic Chronographs',
+      'Seasonal Clearance & Overstock',
+      'Collectibles & Optics',
+      'Computing & Peripherals',
+      'Fashion & Leather Goods',
+      'Collectibles & Streetwear',
+      'Electronics & Drones',
+    ]
+    try {
+      const saved = localStorage.getItem('nexus_admin_categories')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          const names = []
+          const collectNames = (nodes) => {
+            nodes.forEach((n) => {
+              if (n.name) names.push(n.name)
+              if (n.children && n.children.length > 0) collectNames(n.children)
+            })
+          }
+          collectNames(parsed)
+          if (names.length > 0) {
+            return Array.from(new Set([...names, ...defaults]))
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return defaults
+  }, [])
+
+  const [formData, setFormData] = useState(() => ({
+    title: productToEdit?.title || '',
+    sku: productToEdit?.sku || `SKU-${Math.floor(10000 + Math.random() * 90000)}`,
+    category: productToEdit?.category || initialCategory || 'Electronics & Studio Audio',
+    type: productToEdit?.type || 'fixed',
+    price: productToEdit?.price != null ? String(productToEdit.price) : '',
+    stock: productToEdit?.stock != null ? String(productToEdit.stock) : '1',
+    sellerName: productToEdit?.seller?.name || 'Nexus Global Partner',
+    sellerHandle: productToEdit?.seller?.handle || '@nexus_partner',
+    sellerTier: productToEdit?.seller?.tier || 'Merchant',
     image:
+      productToEdit?.image ||
       'https://lh3.googleusercontent.com/aida-public/AB6AXuAvxuxGyuYWjeIOa9QSsFsNXZ9-hxyGvwjCpt41MydRpV0U_Sjy2k5sF4aSVqcmuQCHLmjZYiyLHqnMCdhbV-DrfOUXdiOiLk_vr3KufUo5a-IZR8fi1WSmIkIJaIwDcP_9pTnPUVP7g1-PDsQ_fXBJqKOpUcYANtj8yFQ_I2GdVnqDF_a2wI3AcGgdi4Ccjiw5uJtABFV7r-fCFDrLK3pywgcNNIjEBjsB3o-lgormEkHjkoBDZzse',
-    description: '',
-  })
+    description: productToEdit?.description || '',
+  }))
 
   if (!isOpen) return null
 
@@ -24,11 +76,13 @@ export default function CreateProductModal({ isOpen, onClose, onSave }) {
 
     const priceNum = parseFloat(formData.price) || 0
     const newProduct = {
-      id: `prod-${Date.now()}`,
+      ...(productToEdit || {}),
+      id: productToEdit?.id || `prod-${Date.now()}`,
       title: formData.title,
       sku: formData.sku,
       image: formData.image,
       seller: {
+        ...(productToEdit?.seller || {}),
         name: formData.sellerName,
         handle: formData.sellerHandle,
         verified: true,
@@ -39,17 +93,17 @@ export default function CreateProductModal({ isOpen, onClose, onSave }) {
       priceFormatted: `$${priceNum.toFixed(2)}`,
       priceSubText:
         formData.type === 'auction'
-          ? 'Starting Bid • 1 Lot'
+          ? (productToEdit?.lotLabel ? `Current Bid • ${productToEdit.lotLabel}` : 'Starting Bid • 1 Lot')
           : `${formData.stock} in stock`,
-      status: 'active',
-      statusLabel: 'ACTIVE',
+      status: productToEdit?.status || 'active',
+      statusLabel: productToEdit?.statusLabel || 'ACTIVE',
       type: formData.type,
       typeLabel: formData.type === 'auction' ? 'Auction' : 'Fixed Price',
       stock: parseInt(formData.stock, 10) || 1,
       description: formData.description || 'Enterprise catalog listing',
     }
 
-    onSave(newProduct)
+    onSave(newProduct, Boolean(productToEdit))
     onClose()
   }
 
@@ -63,10 +117,10 @@ export default function CreateProductModal({ isOpen, onClose, onSave }) {
         <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
-              add_circle
+              {productToEdit ? 'edit_note' : 'add_circle'}
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              Register New Catalog Product
+              {productToEdit ? 'Edit Catalog Product' : 'Register New Catalog Product'}
             </h2>
           </div>
           <button
@@ -121,13 +175,14 @@ export default function CreateProductModal({ isOpen, onClose, onSave }) {
                 }
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option>Collectibles &amp; Optics</option>
-                <option>Electronics &amp; Studio Audio</option>
-                <option>Horology &amp; Luxury Watches</option>
-                <option>Computing &amp; Peripherals</option>
-                <option>Fashion &amp; Leather Goods</option>
-                <option>Collectibles &amp; Streetwear</option>
-                <option>Electronics &amp; Drones</option>
+                {formData.category && !categoryOptions.includes(formData.category) && (
+                  <option value={formData.category}>{formData.category}</option>
+                )}
+                {categoryOptions.map((catName) => (
+                  <option key={catName} value={catName}>
+                    {catName}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -255,7 +310,7 @@ export default function CreateProductModal({ isOpen, onClose, onSave }) {
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">save</span>
-              Save Product
+              {productToEdit ? 'Save Changes' : 'Save Product'}
             </button>
           </div>
         </form>

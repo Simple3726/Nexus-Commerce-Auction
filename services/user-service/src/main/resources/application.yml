@@ -2,12 +2,19 @@ spring:
   application:
     name: user-service
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:services/user-service/.env[.properties]
 
   datasource:
-    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
-    username: ${USER_DB_USER:user_app}
-    password: ${USER_DB_PASSWORD:local_user_pw}
+    url: ${USER_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=user_svc}}
+    username: ${USER_DB_USER:${DB_USER:${DB_USERNAME:user_app}}}
+    password: ${USER_DB_PASSWORD:${DB_PASSWORD:local_user_pw}}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
 
   jpa:
     hibernate:
@@ -19,11 +26,12 @@ spring:
 
   flyway:
     enabled: true
-    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/postgres?sslmode=disable&currentSchema=user_svc}
-    user: ${USER_DB_USER:user_app}
-    password: ${USER_DB_PASSWORD:local_user_pw}
+    url: ${USER_FLYWAY_URL:${USER_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=user_svc}}}
+    user: ${USER_DB_USER:${DB_USER:${DB_USERNAME:user_app}}}
+    password: ${USER_DB_PASSWORD:${DB_PASSWORD:local_user_pw}}
     schemas: user_svc
     default-schema: user_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
 
@@ -37,10 +45,21 @@ server:
 
 nexus:
   jwt:
-    access-token-ttl-seconds: 3600
+    access-token-ttl-seconds: 1800 # 30 phút (1800s)
   oauth2:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
+    facebook:
+      app-id: ${FACEBOOK_APP_ID:}
+      app-secret: ${FACEBOOK_APP_SECRET:}
+  internal:
+    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+  services:
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+  outbox:
+    relay-ms: ${USER_OUTBOX_RELAY_MS:2000}
+    relay-enabled: ${USER_OUTBOX_RELAY_ENABLED:true}
 
 management:
   endpoints:

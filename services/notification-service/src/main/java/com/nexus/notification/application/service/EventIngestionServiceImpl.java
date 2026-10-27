@@ -1,0 +1,591 @@
+package com.nexus.notification.application.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.notification.application.dto.InternalEventRequest;
+import com.nexus.notification.application.dto.NotificationResponse;
+import com.nexus.notification.application.port.EmailSenderPort;
+import com.nexus.notification.application.port.EventIngestionUseCase;
+import com.nexus.notification.application.port.TemplateRendererPort;
+import com.nexus.notification.application.port.WebSocketPushPort;
+import com.nexus.notification.domain.model.ChannelType;
+import com.nexus.notification.domain.model.InboxEvent;
+import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationPreference;
+import com.nexus.notification.domain.model.NotificationType;
+import com.nexus.notification.domain.model.UserContact;
+import com.nexus.notification.domain.repository.InboxEventRepository;
+import com.nexus.notification.domain.repository.NotificationChannelRepository;
+import com.nexus.notification.domain.repository.NotificationPreferenceRepository;
+import com.nexus.notification.domain.repository.NotificationRepository;
+import com.nexus.notification.domain.repository.UserContactRepository;
+import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntity;
+import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
+import com.nexus.notification.infrastructure.persistence.entity.NotificationDeliveryAttemptJpaEntity;
+import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class EventIngestionServiceImpl implements EventIngestionUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(EventIngestionServiceImpl.class);
+
+    private final InboxEventRepository inboxEventRepository;
+    private final NotificationRepository notificationRepository;
+    private final NotificationPreferenceRepository preferenceRepository;
+    private final UserContactRepository userContactRepository;
+    private final NotificationChannelRepository channelRepository;
+    private final EventLogSpringDataRepository eventLogRepository;
+    private final WebSocketPushPort webSocketPushPort;
+    private final EmailSenderPort emailSenderPort;
+    private final TemplateRendererPort templateRendererPort;
+    private final ObjectMapper objectMapper;
+
+    public EventIngestionServiceImpl(
+            InboxEventRepository inboxEventRepository,
+            NotificationRepository notificationRepository,
+            NotificationPreferenceRepository preferenceRepository,
+            UserContactRepository userContactRepository,
+            NotificationChannelRepository channelRepository,
+            EventLogSpringDataRepository eventLogRepository,
+            WebSocketPushPort webSocketPushPort,
+            EmailSenderPort emailSenderPort,
+            TemplateRendererPort templateRendererPort,
+            ObjectMapper objectMapper
+    ) {
+        this.inboxEventRepository = inboxEventRepository;
+        this.notificationRepository = notificationRepository;
+        this.preferenceRepository = preferenceRepository;
+        this.userContactRepository = userContactRepository;
+        this.channelRepository = channelRepository;
+        this.eventLogRepository = eventLogRepository;
+        this.webSocketPushPort = webSocketPushPort;
+        this.emailSenderPort = emailSenderPort;
+        this.templateRendererPort = templateRendererPort;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    @Transactional
+    public void ingest(InternalEventRequest request) {
+        UUID eventId = request.getEventId();
+        log.info("Received domain event [id={}, type={}, source={}]", eventId, request.getEventType(), request.getSourceService());
+
+        // 1. Deduplication check via inbox_event (Idempotency)
+        if (inboxEventRepository.existsById(eventId)) {
+            log.warn("Duplicate event skipped [id={}]", eventId);
+            return;
+        }
+
+        String payloadJson = serializePayload(request.getPayload());
+
+        // 2. Persist in inbox_event
+        InboxEvent inboxEvent = InboxEvent.builder()
+                .eventId(eventId)
+                .eventType(request.getEventType())
+                .sourceService(request.getSourceService())
+                .payload(payloadJson)
+                .traceId(request.getTraceId())
+                .status("RECEIVED")
+                .receivedAt(Instant.now())
+                .build();
+        inboxEventRepository.save(inboxEvent);
+
+        // 3. Process according to event type
+        try {
+            processEvent(request);
+            inboxEvent.setStatus("PROCESSED");
+            inboxEvent.setProcessedAt(Instant.now());
+            inboxEventRepository.save(inboxEvent);
+
+            // Audit log in event_log (SRS 3.2.1)
+            recordEventLog(request, payloadJson, "PROCESSED", null);
+        } catch (Exception e) {
+            log.error("Failed to process event [{}]: {}", eventId, e.getMessage(), e);
+            inboxEvent.setStatus("FAILED");
+            inboxEvent.setLastError(e.getMessage());
+            inboxEventRepository.save(inboxEvent);
+            recordEventLog(request, payloadJson, "FAILED", e.getMessage());
+            throw e;
+        }
+    }
+
+    private void processEvent(InternalEventRequest request) {
+        String eventType = request.getEventType().toLowerCase();
+        Map<String, Object> payload = request.getPayload();
+
+        switch (eventType) {
+            case "auction.bid.placed.v1", "auction.bid.placed" -> handleBidPlaced(request, payload);
+            case "user.registered.v1" -> handleUserRegistered(request, payload);
+            case "user.updated.v1" -> handleUserUpdated(request, payload);
+            case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
+            case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
+            case "auction.ended.v1", "auction.won.v1" -> handleAuctionWon(request, payload);
+            case "auction.cancelled.v1" -> handleAuctionCancelled(request, payload);
+            case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
+            case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
+            default -> log.info("No notification handler configured for event type [{}]", eventType);
+        }
+    }
+
+    private void handleAuctionWon(InternalEventRequest request, Map<String, Object> payload) {
+        Object winnerObj = payload.get("winnerId") != null ? payload.get("winnerId") : payload.get("winningBidderId");
+        if (winnerObj == null) {
+            return;
+        }
+
+        UUID winnerId = parseUuid(winnerObj.toString());
+        if (winnerId == null) {
+            return;
+        }
+
+        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
+        String winningAmount = payload.getOrDefault("winningAmount", payload.getOrDefault("finalPrice", "0")).toString();
+
+        Notification wonNotif = Notification.builder()
+                .userId(winnerId)
+                .type(NotificationType.AUCTION_WON)
+                .title("Congratulations! You won the auction!")
+                .content("You are the winning bidder for '" + auctionTitle + "' with final bid " + winningAmount + " VND. Please proceed to payment.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification per plan
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(wonNotif);
+
+        // Mandatory notifications are always pushed via WebSocket
+        webSocketPushPort.pushToUser(winnerId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), winnerId, "auction-won", Map.of(
+                "auctionTitle", auctionTitle,
+                "winningAmount", winningAmount
+        ));
+    }
+
+    private void handleAuctionCancelled(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId") != null ? payload.get("userId") : payload.get("sellerId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
+        String reason = payload.getOrDefault("reason", "Administrative cancellation").toString();
+
+        Notification cancelNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.AUCTION_CANCELLED)
+                .title("Auction Cancelled")
+                .content("The auction '" + auctionTitle + "' has been cancelled. Reason: " + reason)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(cancelNotif);
+
+        if (isChannelEnabled(userId, "AUCTION", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+        }
+    }
+
+    private void handlePasswordChanged(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        if (email != null) {
+            UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                    UserContact.builder()
+                            .userId(userId)
+                            .email(email)
+                            .emailStatus("VALID")
+                            .locale("vi")
+                            .build()
+            );
+            contact.setEmail(email);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        }
+
+        Notification changedNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PASSWORD_CHANGED)
+                .title("Nexus Security Alert: Password Changed")
+                .content("The password for your Nexus account has been updated successfully. If you did not make this change, please contact support or reset your password immediately.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory security alert
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(changedNotif);
+
+        // Mandatory notifications are always pushed via WebSocket
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "password-changed", Map.of());
+    }
+
+    private void handleBidPlaced(InternalEventRequest request, Map<String, Object> payload) {
+        Object prevBidderObj = payload.get("previousBidderId");
+        if (prevBidderObj == null) {
+            return;
+        }
+
+        UUID previousBidderId = parseUuid(prevBidderObj.toString());
+        if (previousBidderId == null) {
+            return;
+        }
+
+        Object amountObj = payload.get("amount");
+        String amountStr = amountObj != null ? amountObj.toString() : "0";
+
+        // Create Outbid notification
+        Notification notification = Notification.builder()
+                .userId(previousBidderId)
+                .type(NotificationType.OUTBID)
+                .title("Bạn đã bị trả giá cao hơn!")
+                .content("Giá thầu của bạn đã bị vượt qua bởi mức giá mới: " + amountStr + " VND.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(notification);
+
+        // Check preference and push via WebSocket
+        if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(previousBidderId, NotificationResponse.from(saved));
+        }
+
+        // Check preference and dispatch Email
+        if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.EMAIL, false)) {
+            Map<String, Object> emailVars = new HashMap<>();
+            emailVars.put("auctionTitle", payload.getOrDefault("auctionTitle", "Phiên đấu giá"));
+            emailVars.put("newAmount", amountStr);
+            emailVars.put("auctionId", payload.getOrDefault("auctionId", ""));
+            dispatchEmail(saved.getId(), previousBidderId, "outbid", emailVars);
+        }
+    }
+
+    private void handleUserRegistered(InternalEventRequest request, Map<String, Object> payload) {
+        UUID userId = parseUuid(payload.get("userId") != null ? payload.get("userId").toString() : null);
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
+
+        if (userId != null && email != null) {
+            // Save contact
+            userContactRepository.save(UserContact.builder()
+                    .userId(userId)
+                    .email(email)
+                    .fullName(fullName)
+                    .locale("vi")
+                    .emailStatus("VALID")
+                    .updatedAt(Instant.now())
+                    .build());
+
+            String welcomeContent = fullName.isBlank()
+                    ? "Chào mừng bạn đã tham gia nền tảng Nexus E-Commerce & Auction."
+                    : "Chào mừng " + fullName + " đã tham gia nền tảng Nexus E-Commerce & Auction.";
+
+            // Create Welcome In-App Notification
+            Notification welcome = Notification.builder()
+                    .userId(userId)
+                    .type(NotificationType.WELCOME)
+                    .title("Chào mừng đến với Nexus!")
+                    .content(welcomeContent)
+                    .sourceEventId(request.getEventId())
+                    .isMandatory(false)
+                    .isRead(false)
+                    .createdAt(Instant.now())
+                    .build();
+
+            Notification saved = notificationRepository.save(welcome);
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+            // Dispatch Welcome Email
+            dispatchEmail(saved.getId(), userId, "welcome", Map.of("fullName", fullName));
+        }
+    }
+
+    private void handleUserUpdated(InternalEventRequest request, Map<String, Object> payload) {
+        UUID userId = parseUuid(payload.get("userId") != null ? payload.get("userId").toString() : null);
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString() : null;
+
+        if (userId != null) {
+            userContactRepository.findByUserId(userId).ifPresent(contact -> {
+                if (email != null) contact.setEmail(email);
+                if (fullName != null) contact.setFullName(fullName);
+                contact.setUpdatedAt(Instant.now());
+                userContactRepository.save(contact);
+            });
+        }
+    }
+
+    private void handlePasswordResetRequested(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) {
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        Object codeObj = payload.get("resetCode") != null ? payload.get("resetCode") : payload.get("code");
+        String otpCode = codeObj != null ? codeObj.toString() : "";
+
+        if (email != null) {
+            UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                    UserContact.builder()
+                            .userId(userId)
+                            .email(email)
+                            .emailStatus("VALID")
+                            .locale("vi")
+                            .build()
+            );
+            contact.setEmail(email);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        }
+
+        Notification resetNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PASSWORD_RESET)
+                .title("Nexus Password Reset Verification Code")
+                .content("Your verification OTP code for password reset is: " + otpCode + ". Valid for 10 minutes.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(resetNotif);
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "password-reset", Map.of(
+                "otpCode", otpCode
+        ));
+    }
+
+    private void handleOrderPaid(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("buyerId") != null ? payload.get("buyerId") : payload.get("userId");
+        if (userObj == null) return;
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) return;
+
+        String orderId = payload.get("orderId") != null ? payload.get("orderId").toString() : "";
+        String amount = payload.get("totalAmount") != null ? payload.get("totalAmount").toString() : "";
+
+        Notification orderNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.ORDER_PAID)
+                .title("Đơn hàng thanh toán thành công!")
+                .content("Đơn hàng #" + orderId + " đã được thanh toán thành công số tiền " + amount + " VND.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(orderNotif);
+        // Mandatory notifications are always pushed via WebSocket
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        // Mandatory notifications always send Email
+        dispatchEmail(saved.getId(), userId, "order-paid", Map.of(
+                "orderId", orderId,
+                "totalAmount", amount
+        ));
+    }
+
+    private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
+        UserContact contact = userContactRepository.findByUserId(userId).orElse(null);
+        if (contact == null || !contact.isDeliverable()) {
+            log.info("User contact not deliverable or missing for [{}], skipping email dispatch", userId);
+            return;
+        }
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .notificationId(notificationId)
+                .channel("EMAIL")
+                .recipient(contact.getEmail())
+                .status("PENDING")
+                .retryCount(0)
+                .retryLimit(3)
+                .isRetryable(true)
+                .nextRetryAt(Instant.now())
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+
+        channel = channelRepository.save(channel);
+
+        Map<String, Object> fullVars = new HashMap<>(variables);
+        if (!fullVars.containsKey("fullName")) {
+            fullVars.put("fullName", contact.getFullName());
+        }
+
+        Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
+
+        try {
+            String html = templateRendererPort.renderHtml(templateName, fullVars, locale);
+            String subject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+
+            emailSenderPort.sendHtmlEmail(contact.getEmail(), subject, html);
+
+            channel.setStatus("SENT");
+            channel.setSentAt(Instant.now());
+            channelRepository.save(channel);
+
+            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                    .notificationChannelId(channel.getId())
+                    .attemptNo(1)
+                    .status("SENT")
+                    .startedAt(Instant.now())
+                    .finishedAt(Instant.now())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
+            channel.setStatus("PENDING");
+            channel.setRetryCount(1);
+            channel.setErrorMessage(e.getMessage());
+            channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
+            channelRepository.save(channel);
+
+            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                    .notificationChannelId(channel.getId())
+                    .attemptNo(1)
+                    .status("FAILED")
+                    .errorMessage(e.getMessage())
+                    .startedAt(Instant.now())
+                    .finishedAt(Instant.now())
+                    .build());
+        }
+    }
+
+    private void handleReputationPenalty(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) return;
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) return;
+
+        Object penaltyObj = payload.get("penaltyPoints") != null
+                ? payload.get("penaltyPoints")
+                : payload.get("penalty");
+        String points = "0";
+        if (penaltyObj != null) {
+            try {
+                points = String.valueOf(Math.abs(Long.parseLong(penaltyObj.toString())));
+            } catch (NumberFormatException e) {
+                points = penaltyObj.toString();
+            }
+        }
+        String reason = payload.get("reason") != null ? payload.get("reason").toString().trim() : "";
+
+        String content = reason.isBlank()
+                ? "Tài khoản của bạn vừa bị trừ " + points + " điểm uy tín."
+                : "Tài khoản của bạn vừa bị trừ " + points + " điểm uy tín. Lý do: " + reason;
+
+        Notification penaltyNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.REPUTATION_PENALTY)
+                .title("Cảnh báo: Bạn bị trừ điểm uy tín")
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(penaltyNotif);
+        if (isChannelEnabled(userId, "REPUTATION_PENALTY", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+        }
+    }
+
+    private boolean isChannelEnabled(UUID userId, String type, ChannelType channel, boolean isMandatory) {
+        if (isMandatory) {
+            return true;
+        }
+
+        NotificationPreference pref = preferenceRepository.findByUserIdAndNotificationType(userId, type)
+                .orElse(null);
+
+        if (pref == null) {
+            return true; // Default is enabled
+        }
+
+        return switch (channel) {
+            case IN_APP -> pref.isInAppEnabled();
+            case EMAIL -> pref.isEmailEnabled();
+            case PUSH -> pref.isPushEnabled();
+        };
+    }
+
+    private void recordEventLog(InternalEventRequest request, String payloadJson, String action, String errorMessage) {
+        try {
+            EventLogJpaEntity logEntity = EventLogJpaEntity.builder()
+                    .eventId(request.getEventId())
+                    .eventType(request.getEventType())
+                    .source(request.getSourceService())
+                    .traceId(request.getTraceId())
+                    .action(action)
+                    .message(errorMessage != null ? errorMessage : "Handled successfully")
+                    .payload(payloadJson)
+                    .occurredAt(Instant.now())
+                    .build();
+            eventLogRepository.save(logEntity);
+        } catch (Exception e) {
+            log.warn("Failed to record event log: {}", e.getMessage());
+        }
+    }
+
+    private UUID parseUuid(String value) {
+        try {
+            return value != null ? UUID.fromString(value) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private String serializePayload(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            return "{}";
+        }
+    }
+}

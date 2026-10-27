@@ -3,36 +3,83 @@ import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
 import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
-import { authApi } from '../../api/auth'
+import NexusLoader from '../../components/loading/NexusLoader'
+import { authApi, setAuthCookies } from '../../api/auth'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
-  const [successMessage, setSuccessMessage] = useState(null)
 
-  const handleLogin = async ({ email, password }) => {
+  const handleLogin = async ({ identifier, email, password, remember }) => {
     setIsSubmitting(true)
     setErrorMessage(null)
-    setSuccessMessage(null)
 
     try {
       const result = await authApi.login({
-        identifier: email,
+        identifier: (identifier || email || '').trim(),
         password,
       })
 
-      setSuccessMessage('Logged in successfully! Redirecting...')
-      // If the backend returns access token, store in cookie as fallback if not set by server
-      if (result?.accessToken) {
-        document.cookie = `access_token=${result.accessToken}; path=/; max-age=${result.expiresIn || 3600}; SameSite=Lax`
+      // Store tokens into cookies matching backend TokenResponse DTO
+      setAuthCookies(result, { remember })
+
+      // Extract user role from token payload
+      const token = result.accessToken || result.access_token
+      let userRole = 'BUYER'
+      if (token) {
+        try {
+          const base64Url = token.split('.')[1]
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+          const payload = JSON.parse(window.atob(base64))
+          userRole = (payload.role || 'BUYER').toUpperCase().trim()
+        } catch {
+          // fallback
+        }
       }
 
-      // Redirect to home/marketplace
+      // Notify global auth listeners
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
+
+      // Check query param for redirect
+      const urlParams = new URLSearchParams(window.location.search)
+      const redirectUrl = urlParams.get('redirect')
+
+      let targetPath = '/marketplace'
+      if (userRole === 'ADMIN') {
+        targetPath = '/admin/users'
+      } else if (userRole === 'SELLER') {
+        targetPath = '/seller/dashboard'
+      }
+
+      if (redirectUrl) {
+        const decoded = decodeURIComponent(redirectUrl)
+        // Ensure redirect is safe and matches role permissions
+        if (
+          (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
+          (decoded.startsWith('/seller') && userRole === 'SELLER') ||
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
+        ) {
+          targetPath = decoded
+        }
+      }
+
       setTimeout(() => {
-        window.location.href = '/marketplace'
-      }, 1000)
+        if (window.nexusNavigate) {
+          window.nexusNavigate(targetPath)
+        } else {
+          window.location.assign(targetPath)
+        }
+      }, 250)
     } catch (err) {
-      setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
+        setErrorMessage('Invalid email/phone or password. Please try again.')
+      } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
+        setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
+      } else if (err.code === 'USR_ACCOUNT_INACTIVE') {
+        setErrorMessage('Your account has been deactivated. Please contact support.')
+      } else {
+        setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -51,7 +98,6 @@ function LoginPage() {
                 onSubmit={handleLogin}
                 isSubmitting={isSubmitting}
                 error={errorMessage}
-                success={successMessage}
               />
             </div>
           </div>
@@ -59,6 +105,10 @@ function LoginPage() {
       </main>
 
       <AuthFooter />
+
+      {isSubmitting && (
+        <NexusLoader fullScreen />
+      )}
     </div>
   )
 }

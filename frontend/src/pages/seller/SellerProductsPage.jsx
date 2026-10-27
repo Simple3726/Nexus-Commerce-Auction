@@ -1,0 +1,343 @@
+import { useState, useMemo, useEffect } from 'react'
+import SellerHeader from '../../components/layout/SellerHeader'
+import SellerFooter from '../../components/layout/SellerFooter'
+import { ProductsSummaryHero } from '../../components/seller/products/ProductsSummaryHero'
+import { ProductsFilterToolbar } from '../../components/seller/products/ProductsFilterToolbar'
+import { ProductsTable } from '../../components/seller/products/ProductsTable'
+import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
+import {
+  getStoredSellerProducts,
+  getSellerProducts,
+  updateStoredSellerProduct,
+  deleteStoredSellerProduct,
+} from '../../api/seller/products'
+import { navigate } from '../../utils/navigation'
+
+export function SellerProductsPage() {
+  const [products, setProducts] = useState(() => getStoredSellerProducts())
+  const [activeTab, setActiveTab] = useState('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('All Categories')
+  const [sortBy, setSortBy] = useState('NEWEST')
+  const [selectedIds, setSelectedIds] = useState([])
+  const [toastMessage, setToastMessage] = useState(null)
+
+  // Live backend sync on mount & real-time updates
+  useEffect(() => {
+    let isCancelled = false
+
+    const loadLiveProducts = async () => {
+      try {
+        if (typeof window !== 'undefined') {
+          // Clean stale legacy mock products from localStorage
+          window.localStorage.removeItem('seller_products')
+        }
+        const live = await getSellerProducts()
+        if (!isCancelled && Array.isArray(live)) {
+          setProducts(live)
+        }
+      } catch (err) {
+        console.warn('Failed to load seller products:', err)
+      }
+    }
+
+    loadLiveProducts()
+
+    const handleUpdate = () => {
+      loadLiveProducts()
+    }
+
+    window.addEventListener('nexus_seller_products_updated', handleUpdate)
+
+    return () => {
+      isCancelled = true
+      window.removeEventListener('nexus_seller_products_updated', handleUpdate)
+    }
+  }, [])
+
+  // Delete modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [deletingTarget, setDeletingTarget] = useState(null)
+
+  const showToast = (message) => {
+    setToastMessage(message)
+    setTimeout(() => {
+      setToastMessage(null)
+    }, 3200)
+  }
+
+  // Calculate live statistics purely with useMemo
+  const stats = useMemo(() => {
+    const total = products.length
+    const active = products.filter((p) => p.status === 'ACTIVE').length
+    const draft = products.filter((p) => p.status === 'DRAFT').length
+    const inAuction = products.filter((p) => p.isAuctionEnabled).length
+    const lowStock = products.filter(
+      (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
+    ).length
+    const outOfStock = products.filter((p) => p.stock === 0).length
+
+    return { total, active, draft, inAuction, lowStock, outOfStock }
+  }, [products])
+
+  // Dynamic category options derived from live products
+  const categoryOptions = useMemo(() => {
+    const set = new Set()
+    products.forEach((p) => {
+      const cat = p.category?.name || p.category
+      if (cat && typeof cat === 'string') {
+        set.add(cat)
+      }
+    })
+    return ['All Categories', ...Array.from(set)]
+  }, [products])
+
+  // Filter & sort products purely with useMemo
+  const filteredProducts = useMemo(() => {
+    return products
+      .filter((product) => {
+        // Tab filter
+        if (activeTab === 'ACTIVE' && product.status !== 'ACTIVE') return false
+        if (activeTab === 'DRAFT' && product.status !== 'DRAFT') return false
+        if (activeTab === 'AUCTION' && !product.isAuctionEnabled) return false
+        if (
+          activeTab === 'LOW_STOCK' &&
+          !(product.stock > 0 && product.stock <= product.lowStockThreshold)
+        )
+          return false
+        if (activeTab === 'OUT_OF_STOCK' && product.stock !== 0) return false
+
+        // Category filter
+        if (selectedCategory !== 'All Categories') {
+          const prodCat = product.category?.name || product.category || ''
+          if (prodCat !== selectedCategory) return false
+        }
+
+        // Search query filter
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase().trim()
+          const matchName = product.name.toLowerCase().includes(q)
+          const matchSku = product.sku.toLowerCase().includes(q)
+          const matchCategory = product.category.toLowerCase().includes(q)
+          if (!matchName && !matchSku && !matchCategory) return false
+        }
+
+        return true
+      })
+      .sort((a, b) => {
+        if (sortBy === 'NEWEST') {
+          return new Date(b.createdAt) - new Date(a.createdAt)
+        }
+        if (sortBy === 'PRICE_DESC') {
+          return (b.displayPrice || 0) - (a.displayPrice || 0)
+        }
+        if (sortBy === 'PRICE_ASC') {
+          return (a.displayPrice || 0) - (b.displayPrice || 0)
+        }
+        if (sortBy === 'STOCK_DESC') {
+          return (b.stock || 0) - (a.stock || 0)
+        }
+        if (sortBy === 'STOCK_ASC') {
+          return (a.stock || 0) - (b.stock || 0)
+        }
+        if (sortBy === 'BEST_SELLING') {
+          return (b.salesCount || 0) - (a.salesCount || 0)
+        }
+        return 0
+      })
+  }, [products, activeTab, selectedCategory, searchQuery, sortBy])
+
+  // Handlers
+  const handleToggleSelect = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  const handleToggleStatus = async (id) => {
+    const item = products.find((p) => p.id === id)
+    if (!item) return
+    const newStatus = item.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE'
+
+    // Optimistically update UI
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
+    )
+    showToast(
+      `Updated "${item.name}" to ${
+        newStatus === 'ACTIVE' ? 'Active' : 'Draft'
+      }`
+    )
+
+    try {
+      await updateStoredSellerProduct(id, { status: newStatus })
+    } catch (err) {
+      console.warn('Failed to update product status via API:', err)
+    }
+  }
+
+  const handleOpenDelete = (product) => {
+    setDeletingTarget(product)
+    setDeleteModalOpen(true)
+  }
+
+  const handleOpenBulkDelete = (ids) => {
+    setDeletingTarget(ids)
+    setDeleteModalOpen(true)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (Array.isArray(deletingTarget)) {
+      const targets = [...deletingTarget]
+      setProducts((prev) =>
+        prev.filter((p) => !targets.includes(p.id))
+      )
+      setSelectedIds([])
+      showToast(`Successfully deleted ${targets.length} products!`)
+      setDeleteModalOpen(false)
+      setDeletingTarget(null)
+
+      try {
+        await deleteStoredSellerProduct(targets)
+      } catch (err) {
+        console.warn('Failed to delete products via API:', err)
+      }
+    } else if (deletingTarget) {
+      const target = deletingTarget
+      setProducts((prev) => prev.filter((p) => p.id !== target.id))
+      setSelectedIds((prev) => prev.filter((id) => id !== target.id))
+      showToast(`Successfully deleted "${target.name}"!`)
+      setDeleteModalOpen(false)
+      setDeletingTarget(null)
+
+      try {
+        await deleteStoredSellerProduct(target.id)
+      } catch (err) {
+        console.warn('Failed to delete product via API:', err)
+      }
+    }
+  }
+
+  const handleBulkUpdateStatus = async (ids, targetStatus) => {
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (ids.includes(p.id)) {
+          return { ...p, status: targetStatus }
+        }
+        return p
+      })
+    )
+    setSelectedIds([])
+    showToast(
+      `Updated ${ids.length} products to ${
+        targetStatus === 'ACTIVE' ? 'Active' : 'Draft'
+      }!`
+    )
+
+    for (const id of ids) {
+      try {
+        await updateStoredSellerProduct(id, { status: targetStatus })
+      } catch (err) {
+        console.warn(`Failed to update status for ${id}:`, err)
+      }
+    }
+  }
+
+  const handleClearFilters = () => {
+    setActiveTab('ALL')
+    setSearchQuery('')
+    setSelectedCategory('All Categories')
+    setSortBy('NEWEST')
+  }
+
+  const handleRefresh = async () => {
+    try {
+      const refreshed = await getSellerProducts()
+      setProducts(Array.isArray(refreshed) ? refreshed : [])
+      setSelectedIds([])
+      showToast('Product list refreshed!')
+    } catch {
+      showToast('Failed to refresh product list')
+    }
+  }
+
+  const handleExport = () => {
+    showToast('Product export file (.csv) ready for download!')
+  }
+
+  return (
+    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 animate-bounce">
+          <span className="w-2 h-2 rounded-full bg-[#E46E2E]" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Top Navigation */}
+      <SellerHeader
+        activeTab="products"
+        onTabChange={(tabId) => {
+          if (tabId === 'dashboard') navigate('/seller')
+          if (tabId === 'categories') navigate('/seller/categories')
+          if (tabId === 'inventory') navigate('/seller/inventory')
+          if (tabId === 'orders') navigate('/seller/orders')
+          if (tabId === 'products') navigate('/seller/products')
+          if (tabId === 'auctions') navigate('/seller/auctions')
+        }}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        {/* Hero & Metrics */}
+        <ProductsSummaryHero
+          stats={stats}
+          onRefresh={handleRefresh}
+          onExport={handleExport}
+        />
+
+        {/* Filter and Search Bar */}
+        <ProductsFilterToolbar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          selectedCategory={selectedCategory}
+          onCategoryChange={setSelectedCategory}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          stats={stats}
+          categories={categoryOptions}
+        />
+
+        {/* Products Table with Pagination & Bulk Actions */}
+        <ProductsTable
+          products={filteredProducts}
+          selectedIds={selectedIds}
+          onToggleSelect={handleToggleSelect}
+          onSelectAll={setSelectedIds}
+          onToggleStatus={handleToggleStatus}
+          onEditProduct={(product) => navigate(`/seller/product/create?id=${product.id}&mode=edit`)}
+          onDeleteProduct={handleOpenDelete}
+          onBulkDelete={handleOpenBulkDelete}
+          onBulkUpdateStatus={handleBulkUpdateStatus}
+          onClearFilters={handleClearFilters}
+        />
+      </main>
+
+      {/* Confirmation Modal */}
+      <DeleteProductModal
+        isOpen={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        onConfirm={handleConfirmDelete}
+        productOrIds={deletingTarget}
+      />
+
+      {/* Footer */}
+      <SellerFooter />
+    </div>
+  )
+}
+
+export default SellerProductsPage

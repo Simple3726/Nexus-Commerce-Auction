@@ -65,7 +65,7 @@ public class OutboxEventPublisher implements DomainEventPublisher {
             payloadJson = mapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(
-                "Không thể serialize event payload: " + eventType, e);
+                "Failed to serialize event payload: " + eventType, e);
         }
 
         jdbc.update("""

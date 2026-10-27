@@ -19,18 +19,23 @@ public class CatalogOutboxPublisher {
     private final ObjectMapper mapper;
 
     public void publish(String eventType, UUID aggregateId, Object payload) {
+        publish("PRODUCT", eventType, aggregateId, payload);
+    }
+
+    public void publish(String aggregateType, String eventType, UUID aggregateId, Object payload) {
         try {
             String jsonPayload = mapper.writeValueAsString(payload);
             String traceId = MDC.get("traceId");
             UUID eventId = UUID.randomUUID();
 
             String sql = "INSERT INTO outbox_event (id, event_type, aggregate_type, aggregate_id, payload, trace_id, created_at) " +
-                         "VALUES (?, ?, 'PRODUCT', ?, ?::jsonb, ?, now())";
+                         "VALUES (?, ?, ?, ?, ?::jsonb, ?, now())";
 
-            jdbc.update(sql, eventId, eventType, aggregateId, jsonPayload, traceId);
-            log.debug("Outbox event published: eventId={}, type={}, aggregateId={}", eventId, eventType, aggregateId);
+            jdbc.update(sql, eventId, eventType, aggregateType, aggregateId, jsonPayload, traceId);
+            log.debug("Outbox event published: eventId={}, aggregateType={}, type={}, aggregateId={}",
+                    eventId, aggregateType, eventType, aggregateId);
         } catch (JsonProcessingException e) {
-            log.error("Failed to serialize outbox payload for eventType={}", eventType, e);
+            log.error("Failed to serialize outbox payload for aggregateType={}, eventType={}", aggregateType, eventType, e);
             throw new IllegalStateException("Could not serialize event payload", e);
         }
     }

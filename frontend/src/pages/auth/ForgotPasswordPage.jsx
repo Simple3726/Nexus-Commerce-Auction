@@ -1,23 +1,46 @@
 import { useState } from 'react'
 import ForgotPasswordForm from '../../components/auth/ForgotPasswordForm'
 import Icon from '../../components/common/Icon'
+import NexusLoader from '../../components/loading/NexusLoader'
+import { authApi } from '../../api/auth'
+import { markOtpSent } from '../../utils/otp'
 
 function ForgotPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [successMessage, setSuccessMessage] = useState(null)
   const [errorMessage, setErrorMessage] = useState(null)
 
-  const handlePasswordRecovery = ({ email }) => {
+  const handlePasswordRecovery = async ({ email }) => {
     setIsSubmitting(true)
     setErrorMessage(null)
     setSuccessMessage(null)
 
-    // Save pending email and navigate to /verify-email
-    setTimeout(() => {
+    const normalizedEmail = email.trim().toLowerCase()
+
+    try {
+      await authApi.forgotPassword({ email: normalizedEmail })
+
+      sessionStorage.setItem('pending_verification_email', normalizedEmail)
+      markOtpSent()
+      setSuccessMessage('Recovery instructions sent! Navigating to verification...')
+
+      // Smoothly navigate to OTP verification page
+      setTimeout(() => {
+        const targetUrl = `/verify-email?email=${encodeURIComponent(normalizedEmail)}`
+        if (window.nexusNavigate) {
+          window.nexusNavigate(targetUrl)
+        } else {
+          window.location.assign(targetUrl)
+        }
+      }, 500)
+    } catch (err) {
+      if (err.code === 'COMMON_VALIDATION') {
+        setErrorMessage('Please enter a valid email address.')
+      } else {
+        setErrorMessage(err.message || 'Unable to send recovery instructions. Please try again.')
+      }
       setIsSubmitting(false)
-      sessionStorage.setItem('pending_verification_email', email)
-      window.location.href = `/verify-email?email=${encodeURIComponent(email)}`
-    }, 700)
+    }
   }
 
   return (
@@ -152,6 +175,10 @@ function ForgotPasswordPage() {
           </nav>
         </div>
       </footer>
+
+      {isSubmitting && (
+        <NexusLoader fullScreen />
+      )}
     </div>
   )
 }

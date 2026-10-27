@@ -166,7 +166,8 @@ public class AuthServiceImpl implements AuthService {
                 MDC.get(TraceIdFilter.MDC_KEY),     // traceId: lấy từ X-Trace-Id header
                 saved.getId(),                      // userId
                 saved.getEmail(),                   // email
-                saved.getRole()                     // role
+                saved.getRole(),                    // role
+                saved.getFullName()                 // fullName
         );
         eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
 
@@ -197,9 +198,15 @@ public class AuthServiceImpl implements AuthService {
         // ── Bước 1: Kiểm tra Brute-force (SRS BR-2) ──────────────────────────
         // Redis lưu số lần sai. Nếu >= 5 → trả về 423 Locked ngay, không query DB.
         // Điều này bảo vệ DB khỏi bị quét password hàng loạt.
-        String countStr = redisTemplate.opsForValue().get(failKey);
-        if (countStr != null && Integer.parseInt(countStr) >= MAX_LOGIN_ATTEMPTS) {
-            throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+        try {
+            String countStr = redisTemplate.opsForValue().get(failKey);
+            if (countStr != null && Integer.parseInt(countStr) >= MAX_LOGIN_ATTEMPTS) {
+                throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+            }
+        } catch (BusinessException be) {
+            throw be;
+        } catch (Exception e) {
+            log.warn("Redis unavailable for brute-force check: {}", e.getMessage());
         }
 
         // ── Bước 2: Tìm user theo email HOẶC phone ───────────────────────────
@@ -213,8 +220,8 @@ public class AuthServiceImpl implements AuthService {
 
         // ── Bước 3: Xác minh mật khẩu ───────────────────────────────────────
         // BCrypt.matches() so khớp raw password với hash lưu trong DB.
-        // Không bao giờ lưu/log raw password.
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        // Không bao giờ lưu/log raw password. Tài khoản không có password (OAuth2) không thể login bằng form thường.
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             incrementFailCount(failKey);
             throw new BusinessException(UserErrorCode.USR_INVALID_CREDENTIALS);
         }
@@ -226,7 +233,11 @@ public class AuthServiceImpl implements AuthService {
 
         // ── Bước 5: Reset fail counter sau khi đăng nhập thành công ──────────
         // Quan trọng: xoá counter để user không bị khóa sau lần đăng nhập thành công.
-        redisTemplate.delete(failKey);
+        try {
+            redisTemplate.delete(failKey);
+        } catch (Exception e) {
+            log.warn("Redis unavailable to reset fail counter: {}", e.getMessage());
+        }
 
         // ── Bước 6: Phát hành JWT Access Token + Refresh Token ───────────────
         // JwtIssuer.issue() ký JWT (RS256) và lưu Refresh Token vào Redis.
@@ -358,7 +369,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // ── Bước 3: Kiểm tra mật khẩu mới không được trùng mật khẩu cũ ──────
-        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+        if (user.getPasswordHash() != null && passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
             throw new BusinessException(UserErrorCode.USR_PASSWORD_SAME_AS_OLD);
         }
 
@@ -466,7 +477,8 @@ public class AuthServiceImpl implements AuthService {
                         MDC.get(TraceIdFilter.MDC_KEY),
                         user.getId(),
                         user.getEmail(),
-                        user.getRole()
+                        user.getRole(),
+                        user.getFullName()
                 );
                 eventPublisher.publish("USER", user.getId().toString(), "user.registered.v1", event);
                 log.info("Auto-registered new user via social provider {}: {}", providerName, email);
@@ -491,10 +503,16 @@ public class AuthServiceImpl implements AuthService {
      * increment() là atomic trong Redis → không bị race condition dù nhiều request đồng thời.
      */
     private void incrementFailCount(String failKey) {
-        Long newCount = redisTemplate.opsForValue().increment(failKey);     // atomic +1
-        redisTemplate.expire(failKey, LOCKOUT_DURATION);    // reset TTL 15 phút
-        if (newCount != null && newCount >= MAX_LOGIN_ATTEMPTS) {
-            throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+        try {
+            Long newCount = redisTemplate.opsForValue().increment(failKey);     // atomic +1
+            redisTemplate.expire(failKey, LOCKOUT_DURATION);    // reset TTL 15 phút
+            if (newCount != null && newCount >= MAX_LOGIN_ATTEMPTS) {
+                throw new BusinessException(UserErrorCode.USR_ACCOUNT_LOCKED);
+            }
+        } catch (BusinessException be) {
+            throw be;
+        } catch (Exception e) {
+            log.warn("Redis unavailable to increment fail count: {}", e.getMessage());
         }
     }
 }

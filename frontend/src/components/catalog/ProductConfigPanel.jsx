@@ -1,21 +1,57 @@
 import { useState } from 'react';
+import { addToCart } from '../../utils/cart';
 
-export const ProductConfigPanel = ({ product }) => {
-  const [selectedFinish, setSelectedFinish] = useState('walnut');
-  const [selectedCable, setSelectedCable] = useState('3.5mm');
+export const ProductConfigPanel = ({
+  product,
+  selectedFinishId,
+  onSelectFinish,
+  selectedSecondaryId,
+  onSelectSecondary,
+}) => {
+  const [internalFinishId, setInternalFinishId] = useState(null);
+  const [internalSecondaryId, setInternalSecondaryId] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
-  const finishes = [
-    { id: 'walnut', name: 'Walnut & Obsidian', color: '#5d3a1a', label: 'Solid Natural Hardwood' },
-    { id: 'titanium', name: 'Brushed Titanium', color: '#b8b8b8', label: 'Aerospace Grade 5' },
-    { id: 'carbon', name: 'Carbon & Brass', color: '#2a2928', label: 'Bespoke Carbon Weave' },
-  ];
+  const primaryType = product?.variant_types?.primary || {
+    name: 'Finish',
+    options: [
+      { id: 'walnut', name: 'Walnut & Obsidian', color: '#5d3a1a', label: 'Solid Natural Hardwood' },
+      { id: 'titanium', name: 'Brushed Titanium', color: '#b8b8b8', label: 'Aerospace Grade 5' },
+      { id: 'carbon', name: 'Carbon & Brass', color: '#2a2928', label: 'Bespoke Carbon Weave' },
+    ],
+  };
 
-  const cables = [
-    { id: '3.5mm', name: '3.5mm SE', note: '+ 6.35mm Adapter' },
-    { id: '4.4mm', name: '4.4mm Balanced', note: 'Pentaconn Gold' },
-    { id: 'xlr', name: '4-Pin XLR', note: 'Balanced Amp' },
-  ];
+  const secondaryType = product?.variant_types?.secondary || {
+    name: 'Cable Termination',
+    guide_label: 'Termination Guide',
+    guide_link: '#termination-guide',
+    options: [
+      { id: '3.5mm', name: '3.5mm SE', note: '+ 6.35mm Adapter' },
+      { id: '4.4mm', name: '4.4mm Balanced', note: 'Pentaconn Gold' },
+      { id: 'xlr', name: '4-Pin XLR', note: 'Balanced Amp' },
+    ],
+  };
+
+  const activeFinishId = selectedFinishId ?? internalFinishId ?? primaryType.options[0]?.id;
+  const activeSecondaryId = selectedSecondaryId ?? internalSecondaryId ?? secondaryType.options[0]?.id;
+
+  const currentFinish = primaryType.options.find((f) => f.id === activeFinishId) || primaryType.options[0];
+
+  const handleFinishClick = (f) => {
+    if (onSelectFinish) {
+      onSelectFinish(f);
+    } else {
+      setInternalFinishId(f.id);
+    }
+  };
+
+  const handleSecondaryClick = (c) => {
+    if (onSelectSecondary) {
+      onSelectSecondary(c);
+    } else {
+      setInternalSecondaryId(c.id);
+    }
+  };
 
   const price = product?.display_price || 8500000;
   const originalPrice = product?.original_price || Math.round(price * 1.2);
@@ -23,10 +59,35 @@ export const ProductConfigPanel = ({ product }) => {
   const discountPercent = Math.round((discountAmount / originalPrice) * 100);
   const currency = product?.currency === 'USD' ? '$' : 'đ';
 
-  const handleNavigateCart = (e) => {
-    e.preventDefault();
-    window.history.pushState({}, '', '/cart');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+  const [addedSuccess, setAddedSuccess] = useState(false);
+
+  const handleAddToCart = (e) => {
+    e?.preventDefault();
+    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
+    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+
+    addToCart(product, quantity, {
+      selectedFinish,
+      selectedSecondary,
+      variantName: selectedFinish?.name || product?.variant_name,
+      variantId: activeFinishId,
+      thumbnail: selectedFinish?.image || product?.thumbnail,
+    });
+
+    setAddedSuccess(true);
+    setTimeout(() => {
+      setAddedSuccess(false);
+    }, 2500);
+  };
+
+  const handleBuyNow = (e) => {
+    handleAddToCart(e);
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/cart');
+    } else {
+      window.history.pushState({}, '', '/cart');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   return (
@@ -34,7 +95,9 @@ export const ProductConfigPanel = ({ product }) => {
       {/* Category & Title Block */}
       <div>
         <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-          {product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
+          {product?.category?.name && product.category.name.toLowerCase().includes('tai nghe')
+            ? 'Planar Magnetic Headphones'
+            : product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
           {product?.name || 'Studio Reference Planar Magnetic Headphones (Gen-2)'}
@@ -90,42 +153,42 @@ export const ProductConfigPanel = ({ product }) => {
         <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
           <span className="material-symbols-outlined text-[16px] text-emerald-600">inventory_2</span>
           <span>
-            SKU: <strong className="text-ink font-semibold">NX-AUDIO-01</strong>
+            SKU: <strong className="text-ink font-semibold">{product?.sku || 'NX-AUDIO-01'}</strong>
           </span>
           <span className="text-outline-variant">•</span>
           <span>
-            In Stock at <strong className="text-ink font-medium">WH_001</strong> (Ready for Dispatch)
+            In Stock at <strong className="text-ink font-medium">{product?.warehouse || 'WH_001'}</strong> (Ready for Dispatch)
           </span>
         </div>
       </div>
 
       {/* Configuration Options */}
       <div className="space-y-5">
-        {/* Variant: Finish */}
+        {/* Variant: Primary Finish / Material */}
         <div>
           <div className="flex items-center justify-between text-xs mb-2.5">
             <span className="text-secondary">
-              Finish:{' '}
+              {primaryType.name}:{' '}
               <strong className="text-ink font-semibold">
-                {finishes.find((f) => f.id === selectedFinish)?.name}
+                {currentFinish?.name}
               </strong>
             </span>
-            <span className="text-[11px] text-secondary">
-              {finishes.find((f) => f.id === selectedFinish)?.label}
+            <span className="text-[11px] text-secondary font-medium">
+              {currentFinish?.label}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {finishes.map((f) => {
-              const isSelected = selectedFinish === f.id;
+            {primaryType.options.map((f) => {
+              const isSelected = activeFinishId === f.id;
               return (
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setSelectedFinish(f.id)}
+                  onClick={() => handleFinishClick(f)}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
                     isSelected
-                      ? 'border-2 border-primary bg-white ring-2 ring-primary/20'
+                      ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
                       : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
                   }`}
                 >
@@ -146,31 +209,36 @@ export const ProductConfigPanel = ({ product }) => {
           </div>
         </div>
 
-        {/* Variant: Cable Termination */}
+        {/* Variant: Secondary Option */}
         <div>
           <div className="flex items-center justify-between text-xs mb-2.5">
-            <span className="text-secondary">Cable Termination:</span>
-            <a href="#termination-guide" className="text-[11px] text-primary font-semibold hover:underline">
-              Termination Guide
-            </a>
+            <span className="text-secondary">{secondaryType.name}:</span>
+            {secondaryType.guide_label && (
+              <a
+                href={secondaryType.guide_link || '#guide'}
+                className="text-[11px] text-primary font-semibold hover:underline"
+              >
+                {secondaryType.guide_label}
+              </a>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            {cables.map((c) => {
-              const isSelected = selectedCable === c.id;
+            {secondaryType.options.map((c) => {
+              const isSelected = activeSecondaryId === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setSelectedCable(c.id)}
+                  onClick={() => handleSecondaryClick(c)}
                   className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
                     isSelected
-                      ? 'border-2 border-primary bg-primary/5 text-primary font-semibold'
+                      ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
                       : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
                   }`}
                 >
                   <span className="font-semibold">{c.name}</span>
-                  <span className="text-[10px] opacity-80 mt-0.5">{c.note}</span>
+                  <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
                 </button>
               );
             })}
@@ -210,20 +278,42 @@ export const ProductConfigPanel = ({ product }) => {
         <div className="flex flex-col gap-3 pt-2">
           <button
             type="button"
-            onClick={handleNavigateCart}
-            className="w-full bg-primary-container hover:bg-primary active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer"
+            onClick={handleAddToCart}
+            className={`w-full py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold ${
+              addedSuccess
+                ? 'bg-emerald-600 text-white'
+                : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-white'
+            }`}
           >
-            <span className="material-symbols-outlined text-[20px] fill">shopping_bag</span>
-            <span>Add to Cart</span>
+            <span className="material-symbols-outlined text-[20px] fill">
+              {addedSuccess ? 'check_circle' : 'shopping_bag'}
+            </span>
+            <span>{addedSuccess ? 'Added to Cart!' : 'Add to Cart'}</span>
             <span className="mx-1 opacity-60">•</span>
             <span className="tabular-nums font-bold">
               {(price * quantity).toLocaleString('en-US')} {currency}
             </span>
           </button>
 
+          {addedSuccess && (
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 animate-fadeIn">
+              <span className="flex items-center gap-1.5 font-medium">
+                <span className="material-symbols-outlined text-[16px] text-emerald-600">done</span>
+                {quantity} item(s) added to your cart
+              </span>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                className="font-bold underline hover:text-emerald-950 cursor-pointer"
+              >
+                View Cart & Checkout →
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={handleNavigateCart}
+            onClick={handleBuyNow}
             className="w-full bg-ink hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
           >
             <span className="material-symbols-outlined text-[18px]">bolt</span>

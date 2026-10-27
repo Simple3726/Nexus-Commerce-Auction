@@ -1,6 +1,9 @@
 
-export default function UserMetricsOverview({ metrics }) {
-  const { totalUsers, sellers, buyers, staff } = metrics
+export default function UserMetricsOverview({ metrics = {} }) {
+  const totalUsers = metrics?.totalUsers || { total: '0', active: '0' }
+  const sellers = metrics?.sellers || { total: '0', percentage: '0%' }
+  const buyers = metrics?.buyers || { total: '0', percentage: '0%' }
+  const staff = metrics?.staff || { total: '0', badge: '0 Accounts', activeSessions: '0 active staff' }
 
   return (
     <div className="pb-5 sm:pb-6">
