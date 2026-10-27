@@ -204,18 +204,93 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
 
+        executeReview(actor, mapping, currentRequest, decision, reason);
+
+        return toMappingResponse(mapping);
+    }
+
+    @Override
+    @Transactional
+    public com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse reviewAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            MappingReviewDecision decision,
+            String rawReason
+    ) {
+        requireAdmin(actor);
+        UUID requestId = requireId(mappingRequestId, "mappingRequestId");
+        MappingReviewDecision reviewDecision = requireDecision(decision);
+        String reason = normalizeReviewReason(reviewDecision, rawReason);
+
+        CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.findById(requestId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Category mapping request not found"));
+        if (request.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Mapping request has already been reviewed");
+        }
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(request.getStoreCategoryId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Store category mapping not found"));
+
+        CategoryMappingRequestJpaEntity currentRequest = categoryMappingRequestRepository
+                .findByIdForUpdate(requestId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Mapping request not found"));
+
+        if (!requestId.equals(mapping.getCurrentRequestId())) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Mapping request is no longer the current active request");
+        }
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Store category mapping has already been reviewed");
+        }
+        if (currentRequest.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Mapping request has already been reviewed");
+        }
+        if (!Objects.equals(mapping.getStoreCategoryId(), currentRequest.getStoreCategoryId())
+                || !Objects.equals(mapping.getGlobalCategoryId(), currentRequest.getGlobalCategoryId())) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                    "Mapping request and current mapping mismatch");
+        }
+
+        executeReview(actor, mapping, currentRequest, reviewDecision, reason);
+
+        return new com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse(
+                currentRequest.getId(),
+                mapping.getStoreCategoryId(),
+                mapping.getGlobalCategoryId(),
+                mapping.getStatus(),
+                mapping.getReviewedBy(),
+                mapping.getReviewedAt(),
+                mapping.getReviewReason()
+        );
+    }
+
+    private void executeReview(
+            CategoryManagementActor actor,
+            StoreCategoryGlobalMappingJpaEntity mapping,
+            CategoryMappingRequestJpaEntity currentRequest,
+            MappingReviewDecision decision,
+            String reason
+    ) {
         CategoryJpaEntity mappingSource = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getStoreCategoryId())
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
-        if (mappingSource.getSellerId() == null) {
+        if (mappingSource.getScope() != CategoryScope.STORE || mappingSource.getSellerId() == null) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_HIERARCHY_INVALID,
                     "STORE Category mapping source must have a seller owner");
         }
         CategoryJpaEntity storeCategory = requireValidLineage(
                 mapping.getStoreCategoryId(), CategoryScope.STORE, mappingSource.getSellerId()).getFirst();
-        List<CategoryJpaEntity> globalTargetLineage = requireValidLineage(
-                mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
-        validateStoreParentTargetCompatibility(
-                storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+
+        if (decision == MappingReviewDecision.APPROVE) {
+            List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobalLineage(mapping.getGlobalCategoryId());
+            validateStoreParentTargetCompatibility(
+                    storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+        }
 
         StoreCategoryGlobalMappingStatus newStatus = decision == MappingReviewDecision.APPROVE
                 ? StoreCategoryGlobalMappingStatus.APPROVED
@@ -233,7 +308,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         currentRequest.setReviewReason(reason);
         categoryMappingRequestRepository.save(currentRequest);
 
-        mapping = mappingRepository.save(mapping);
+        mappingRepository.save(mapping);
 
         UUID eventId = UUID.randomUUID();
         String eventType = "catalog.category_mapping_reviewed.v1";
@@ -255,8 +330,6 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         reason
                 )
         );
-
-        return toMappingResponse(mapping);
     }
 
     @Override

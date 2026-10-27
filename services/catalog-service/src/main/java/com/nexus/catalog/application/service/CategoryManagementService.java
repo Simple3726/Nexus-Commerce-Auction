@@ -74,4 +74,27 @@ public interface CategoryManagementService {
             CategoryManagementActor actor,
             UUID mappingRequestId
     );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse reviewAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            com.nexus.catalog.domain.model.MappingReviewDecision decision,
+            String reason
+    );
+
+    default com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse approveAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    ) {
+        return reviewAdminCategoryMapping(actor, mappingRequestId, com.nexus.catalog.domain.model.MappingReviewDecision.APPROVE, reason);
+    }
+
+    default com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse rejectAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    ) {
+        return reviewAdminCategoryMapping(actor, mappingRequestId, com.nexus.catalog.domain.model.MappingReviewDecision.REJECT, reason);
+    }
 }
