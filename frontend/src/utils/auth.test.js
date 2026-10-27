@@ -61,8 +61,8 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getDefaultRouteForRole(ROLES.SELLER)).toBe('/seller/dashboard')
     })
 
-    it('returns /marketplace for BUYER', () => {
-      expect(getDefaultRouteForRole(ROLES.BUYER)).toBe('/marketplace')
+    it('returns / for BUYER', () => {
+      expect(getDefaultRouteForRole(ROLES.BUYER)).toBe('/')
     })
   })
 
@@ -153,7 +153,7 @@ describe('RBAC Route Authorization Engine', () => {
 
       const resBuyer = checkRouteAccess('/login', buyerUser)
       expect(resBuyer.allowed).toBe(false)
-      expect(resBuyer.redirectTo).toBe('/marketplace')
+      expect(resBuyer.redirectTo).toBe('/')
     })
   })
 })

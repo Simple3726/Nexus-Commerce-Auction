@@ -83,7 +83,7 @@ export function getDefaultRouteForRole(role) {
       return '/seller/dashboard'
     case ROLES.BUYER:
     default:
-      return '/marketplace'
+      return '/'
   }
 }
 

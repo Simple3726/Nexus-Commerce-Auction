@@ -44,7 +44,7 @@ function LoginPage() {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
-      let targetPath = '/marketplace'
+      let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {

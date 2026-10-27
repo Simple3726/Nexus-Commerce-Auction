@@ -142,7 +142,13 @@ export const CatalogHeader = ({
         <div className="flex items-center gap-6 lg:gap-8 flex-1">
           <a
             href="/"
-            className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/');
+              }
+            }}
+            className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <span>NEXUS</span>
             <span className="w-2 h-2 rounded-full bg-primary inline-block mb-1"></span>
@@ -171,7 +177,29 @@ export const CatalogHeader = ({
         {/* Navigation Links */}
         <nav className="hidden lg:flex items-center gap-6">
           <a
+            href="/"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/');
+              }
+            }}
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname === '/' || window.location.pathname === '/home'
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
+          >
+            Home
+          </a>
+          <a
             href="/auctions"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/auctions');
+              }
+            }}
             className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
               window.location.pathname.includes('auction')
                 ? 'text-primary border-b-2 border-primary font-semibold'
@@ -183,8 +211,14 @@ export const CatalogHeader = ({
           </a>
           <a
             href="/products"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/products');
+              }
+            }}
             className={`font-medium pb-1 text-sm transition-colors duration-150 ${
-              window.location.pathname === '/' || window.location.pathname === '/products'
+              window.location.pathname === '/products' || window.location.pathname === '/marketplace'
                 ? 'text-primary border-b-2 border-primary font-semibold'
                 : 'text-secondary hover:text-on-surface'
             }`}
@@ -193,7 +227,17 @@ export const CatalogHeader = ({
           </a>
           <a
             href="/orders"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/orders');
+              }
+            }}
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname.startsWith('/orders')
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
           >
             My Orders
           </a>
