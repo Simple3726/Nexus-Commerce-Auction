@@ -37,7 +37,21 @@ public enum CatalogErrorCode implements ErrorCode {
     UNAUTHENTICATED_PRODUCT_MODERATION_ACCESS("CAT_PRODUCT_MODERATION_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED,
             "A valid JWT is required to moderate products"),
     UNAUTHORIZED_PRODUCT_MODERATION_ACCESS("CAT_PRODUCT_MODERATION_UNAUTHORIZED", HttpStatus.FORBIDDEN,
-            "Only an administrator may moderate products");
+            "Only an administrator may moderate products"),
+    UNAUTHENTICATED_MEDIA_ACCESS("CAT_MEDIA_UNAUTHENTICATED", HttpStatus.UNAUTHORIZED,
+            "A valid JWT is required to upload media"),
+    UNAUTHORIZED_MEDIA_ACCESS("CAT_MEDIA_UNAUTHORIZED", HttpStatus.FORBIDDEN,
+            "Only a seller or an administrator may upload product images"),
+    MEDIA_FILES_REQUIRED("CAT_MEDIA_FILES_REQUIRED", HttpStatus.BAD_REQUEST,
+            "At least one non-empty image file is required in the 'files' field"),
+    MEDIA_TOO_MANY_FILES("CAT_MEDIA_TOO_MANY_FILES", HttpStatus.BAD_REQUEST,
+            "Too many files in a single upload request"),
+    MEDIA_FILE_TOO_LARGE("CAT_MEDIA_FILE_TOO_LARGE", HttpStatus.PAYLOAD_TOO_LARGE,
+            "Image file exceeds the maximum allowed size"),
+    MEDIA_UNSUPPORTED_TYPE("CAT_MEDIA_UNSUPPORTED_TYPE", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+            "Only JPEG, PNG and WEBP images are supported"),
+    MEDIA_STORAGE_UNAVAILABLE("CAT_MEDIA_STORAGE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
+            "Object storage is temporarily unavailable");
 
     private final String code;
     private final HttpStatus status;
