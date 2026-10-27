@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CheckoutStepper } from '../../components/cart/CheckoutStepper';
@@ -7,49 +7,40 @@ import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
 import { CarrierSelection } from '../../components/cart/CarrierSelection';
 import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
 import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
-
-// Initial Mock Cart Items matching Stitch Warm Editorial aesthetic
-const INITIAL_CART_ITEMS = [
-  {
-    id: 'cart-item-1',
-    name: 'Planar Magnetic Audiophile Studio Reference Headphones',
-    thumbnail: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&auto=format&fit=crop&q=80',
-    price: 850.0,
-    quantity: 1,
-    isAuction: true,
-    badge: 'AUCTION WIN',
-    sku: 'NX-AUCT-8821',
-    variantDescription: 'Matte Obsidian / Open-Back / Serial #042/100',
-    hammerDate: 'Oct 12, 2026',
-  },
-  {
-    id: 'cart-item-2',
-    name: 'Leica M11 Rangefinder Camera Body – Silver Chrome Edition',
-    thumbnail: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=500&auto=format&fit=crop&q=80',
-    price: 800.0,
-    quantity: 1,
-    isAuction: false,
-    badge: 'RETAIL BUY',
-    sku: 'NX-RETAIL-4402',
-    variantDescription: '60MP Full-Frame BSI Sensor / M-Mount / Mint In Box',
-  },
-];
+import { getCartItems, updateCartQuantity, removeCartItem, clearCart } from '../../utils/cart';
+import { getAuthUser } from '../../utils/auth';
 
 export const ShoppingCartPage = () => {
-  // Cart Items State
-  const [items, setItems] = useState(INITIAL_CART_ITEMS);
+  // Cart Items State initialized from persistent storage
+  const [items, setItems] = useState(() => getCartItems());
+
+  // Listen for storage / cart update events across components/tabs
+  useEffect(() => {
+    const handleCartSync = () => {
+      setItems(getCartItems());
+    };
+    window.addEventListener('nexus_cart_updated', handleCartSync);
+    window.addEventListener('storage', handleCartSync);
+    return () => {
+      window.removeEventListener('nexus_cart_updated', handleCartSync);
+      window.removeEventListener('storage', handleCartSync);
+    };
+  }, []);
 
   // Address Form State
-  const [addressData, setAddressData] = useState({
-    fullName: 'Alexander Vance',
-    phone: '+1 (555) 234-5678',
-    street: '742 Evergreen Terrace',
-    apartment: 'Apt 4B',
-    city: 'Springfield',
-    state: 'OR',
-    zipCode: '97477',
-    country: 'United States',
-    saveToProfile: true,
+  const [addressData, setAddressData] = useState(() => {
+    const user = getAuthUser();
+    return {
+      fullName: user?.fullName || user?.username || 'Alexander Vance',
+      phone: user?.phone || '+1 (555) 234-5678',
+      street: user?.address || '742 Evergreen Terrace',
+      apartment: user?.apartment || 'Apt 4B',
+      city: user?.city || 'Springfield',
+      state: user?.state || 'OR',
+      zipCode: user?.zipCode || '97477',
+      country: user?.country || 'United States',
+      saveToProfile: true,
+    };
   });
   const [selectedSavedAddressId, setSelectedSavedAddressId] = useState('addr-1');
   const [isManualAddress, setIsManualAddress] = useState(false);
@@ -86,18 +77,19 @@ export const ShoppingCartPage = () => {
 
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
-    setItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, quantity: newQty } : item))
-    );
+    const updated = updateCartQuantity(itemId, newQty);
+    setItems(updated);
   };
 
   const handleRemoveItem = (itemId) => {
-    setItems((prev) => prev.filter((item) => item.id !== itemId));
+    const updated = removeCartItem(itemId);
+    setItems(updated);
   };
 
   const handleClearCart = () => {
     if (window.confirm('Are you sure you want to clear your reserved items?')) {
-      setItems([]);
+      const updated = clearCart();
+      setItems(updated);
     }
   };
 
@@ -111,6 +103,8 @@ export const ShoppingCartPage = () => {
     setTimeout(() => {
       setIsProcessing(false);
       setOrderCompleted(true);
+      clearCart();
+      setItems([]);
       setEscrowCertificate({
         orderId: `NX-ORD-${Math.floor(100000 + Math.random() * 900000)}`,
         escrowContractHash: `0x${Array.from({ length: 32 }, () =>
@@ -130,10 +124,10 @@ export const ShoppingCartPage = () => {
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top App Bar Header */}
-      <CatalogHeader cartCount={items.length} />
+      <CatalogHeader />
 
-      {/* Stepper Banner */}
-      <CheckoutStepper currentStep={2} />
+      {/* Stepper Banner - only display when checkout has items and is not completed */}
+      {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
 
       {/* Main Checkout Workspace */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-8 lg:py-12">
@@ -209,6 +203,56 @@ export const ShoppingCartPage = () => {
                 className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
               >
                 Browse More Catalog Lots
+              </a>
+            </div>
+          </div>
+        ) : items.length === 0 ? (
+          /* Empty Cart State - Only show empty cart notice, hide checkout forms & summary */
+          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-10 sm:p-14 shadow-sm text-center space-y-6 my-8 animate-fadeIn">
+            <div className="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center mx-auto text-secondary shadow-xs">
+              <span className="material-symbols-outlined text-4xl text-secondary">
+                shopping_bag
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-secondary">
+                <span>0 Lots Reserved</span>
+              </div>
+              <h2 className="text-2xl font-bold text-ink">
+                Your cart is currently empty.
+              </h2>
+              <p className="text-sm text-secondary max-w-md mx-auto leading-relaxed">
+                Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
+              </p>
+            </div>
+
+            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <a
+                href="/products"
+                onClick={(e) => {
+                  if (window.nexusNavigate) {
+                    e.preventDefault();
+                    window.nexusNavigate('/products');
+                  }
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-all shadow-sm cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span>Discover Curated Lots & Direct Buy Products →</span>
+              </a>
+              <a
+                href="/auctions"
+                onClick={(e) => {
+                  if (window.nexusNavigate) {
+                    e.preventDefault();
+                    window.nexusNavigate('/auctions');
+                  }
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-line hover:border-ink text-ink text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">gavel</span>
+                <span>Explore Live Auctions</span>
               </a>
             </div>
           </div>

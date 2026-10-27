@@ -449,6 +449,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
           if (tabId === 'dashboard') navigate('/seller');
           if (tabId === 'products') navigate('/seller/products');
           if (tabId === 'categories') navigate('/seller/categories');
+          if (tabId === 'inventory') navigate('/seller/inventory');
           if (tabId === 'orders') navigate('/seller/orders');
           if (tabId === 'auctions') navigate('/seller/auctions');
         }}

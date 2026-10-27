@@ -44,6 +44,7 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/seller/dashboard')).toBe('SELLER')
       expect(getRouteRequirement('/seller/products/create')).toBe('SELLER')
       expect(getRouteRequirement('/seller/orders')).toBe('SELLER')
+      expect(getRouteRequirement('/seller/inventory')).toBe('SELLER')
       expect(getRouteRequirement('/dashboard')).toBe('SELLER')
     })
 

@@ -179,7 +179,17 @@ export function SellerCategoriesPage() {
       )}
 
       {/* Seller Header */}
-      <SellerHeader activeTab="categories" />
+      <SellerHeader
+        activeTab="categories"
+        onTabChange={(tabId) => {
+          if (tabId === 'dashboard') navigate('/seller')
+          if (tabId === 'products') navigate('/seller/products')
+          if (tabId === 'categories') navigate('/seller/categories')
+          if (tabId === 'inventory') navigate('/seller/inventory')
+          if (tabId === 'orders') navigate('/seller/orders')
+          if (tabId === 'auctions') navigate('/seller/auctions')
+        }}
+      />
 
       {/* Main Content */}
       <main className="w-full flex-1 pt-6 pb-12">

@@ -16,6 +16,8 @@ import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductCategoryMembershipJpaRepository;
@@ -25,19 +27,26 @@ import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJp
 import com.nexus.common.exception.BusinessException;
 import com.nexus.catalog.domain.event.CategoryCreatedEvent;
 import com.nexus.catalog.domain.event.CategoryDeletedEvent;
+import com.nexus.catalog.domain.event.CategoryMappingReviewedEvent;
 import com.nexus.catalog.domain.event.CategoryUpdatedEvent;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.nexus.catalog.interfaces.rest.dto.SellerCategoryResponse;
 
 /**
  * Transactional internal implementation of category creation and mapping
@@ -53,6 +62,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
 
     private final CategoryJpaRepository categoryRepository;
     private final StoreCategoryGlobalMappingJpaRepository mappingRepository;
+    private final CategoryMappingRequestJpaRepository categoryMappingRequestRepository;
     private final SellerVerificationService sellerVerificationService;
     private final CategoryHierarchyLockManager hierarchyLockManager;
     private final ProductJpaRepository productRepository;
@@ -130,12 +140,31 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 .updatedBy(actor.userId())
                 .build());
 
+        Instant now = Instant.now();
+        UUID targetGlobalId = targetGlobalLineage.getFirst().getId();
+        String reason = (command.requestReason() != null && !command.requestReason().isBlank())
+                ? command.requestReason().trim()
+                : null;
+
+        CategoryMappingRequestJpaEntity request = categoryMappingRequestRepository.save(
+                CategoryMappingRequestJpaEntity.builder()
+                        .storeCategoryId(category.getId())
+                        .globalCategoryId(targetGlobalId)
+                        .status(StoreCategoryGlobalMappingStatus.PENDING)
+                        .requestedBy(actor.userId())
+                        .requestedAt(now)
+                        .requestReason(reason)
+                        .build());
+
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.save(
                 StoreCategoryGlobalMappingJpaEntity.builder()
                         .storeCategoryId(category.getId())
-                        .globalCategoryId(targetGlobalLineage.getFirst().getId())
+                        .currentRequestId(request.getId())
+                        .globalCategoryId(targetGlobalId)
                         .status(StoreCategoryGlobalMappingStatus.PENDING)
                         .requestedBy(actor.userId())
+                        .requestedAt(now)
+                        .requestReason(reason)
                         .build());
 
         return toCategoryResponse(category, toMappingResponse(mapping));
@@ -151,11 +180,24 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         requireCommand(command);
         UUID storeCategoryId = requireId(command.storeCategoryId(), "storeCategoryId");
         MappingReviewDecision decision = requireDecision(command.decision());
-        String reason = requireReason(command.reason());
+        String reason = normalizeReviewReason(decision, command.reason());
 
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(storeCategoryId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND));
         if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+        }
+
+        if (mapping.getCurrentRequestId() == null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                    "Mapping request reference is missing");
+        }
+
+        CategoryMappingRequestJpaEntity currentRequest = categoryMappingRequestRepository
+                .findByIdForUpdate(mapping.getCurrentRequestId())
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "Mapping request not found"));
+        if (currentRequest.getStatus() != StoreCategoryGlobalMappingStatus.PENDING) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
 
@@ -172,14 +214,46 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         validateStoreParentTargetCompatibility(
                 storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
 
-        mapping.setStatus(decision == MappingReviewDecision.APPROVE
+        StoreCategoryGlobalMappingStatus newStatus = decision == MappingReviewDecision.APPROVE
                 ? StoreCategoryGlobalMappingStatus.APPROVED
-                : StoreCategoryGlobalMappingStatus.REJECTED);
+                : StoreCategoryGlobalMappingStatus.REJECTED;
+        Instant now = Instant.now();
+
+        mapping.setStatus(newStatus);
         mapping.setReviewedBy(actor.userId());
-        mapping.setReviewedAt(Instant.now());
+        mapping.setReviewedAt(now);
         mapping.setReviewReason(reason);
 
-        return toMappingResponse(mappingRepository.save(mapping));
+        currentRequest.setStatus(newStatus);
+        currentRequest.setReviewedBy(actor.userId());
+        currentRequest.setReviewedAt(now);
+        currentRequest.setReviewReason(reason);
+        categoryMappingRequestRepository.save(currentRequest);
+
+        mapping = mappingRepository.save(mapping);
+
+        UUID eventId = UUID.randomUUID();
+        String eventType = "catalog.category_mapping_reviewed.v1";
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                eventType,
+                mapping.getStoreCategoryId(),
+                new CategoryMappingReviewedEvent(
+                        eventId,
+                        eventType,
+                        now,
+                        currentRequest.getId(),
+                        mapping.getStoreCategoryId(),
+                        mapping.getGlobalCategoryId(),
+                        mappingSource.getSellerId(),
+                        newStatus.name(),
+                        actor.userId(),
+                        now,
+                        reason
+                )
+        );
+
+        return toMappingResponse(mapping);
     }
 
     @Override
@@ -211,6 +285,10 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.REJECTED) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
         }
+        if (categoryMappingRequestRepository.existsByStoreCategoryIdAndStatus(
+                storeCategoryId, StoreCategoryGlobalMappingStatus.PENDING)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT);
+        }
 
         CategoryJpaEntity storeCategory = requireValidLineage(
                 mapping.getStoreCategoryId(), CategoryScope.STORE, actor.userId()).getFirst();
@@ -219,10 +297,24 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
         validateStoreChildTargetCompatibility(storeCategory.getId(), globalTargetLineage.getFirst().getId());
 
-        mapping.setGlobalCategoryId(globalTargetLineage.getFirst().getId());
+        Instant now = Instant.now();
+        UUID newGlobalId = globalTargetLineage.getFirst().getId();
+
+        CategoryMappingRequestJpaEntity newRequest = categoryMappingRequestRepository.save(
+                CategoryMappingRequestJpaEntity.builder()
+                        .storeCategoryId(storeCategoryId)
+                        .globalCategoryId(newGlobalId)
+                        .status(StoreCategoryGlobalMappingStatus.PENDING)
+                        .requestedBy(actor.userId())
+                        .requestedAt(now)
+                        .requestReason(reason)
+                        .build());
+
+        mapping.setCurrentRequestId(newRequest.getId());
+        mapping.setGlobalCategoryId(newGlobalId);
         mapping.setStatus(StoreCategoryGlobalMappingStatus.PENDING);
         mapping.setRequestedBy(actor.userId());
-        mapping.setRequestedAt(Instant.now());
+        mapping.setRequestedAt(now);
         mapping.setRequestReason(reason);
         mapping.setReviewedBy(null);
         mapping.setReviewedAt(null);
@@ -325,9 +417,11 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                     "Category has associated products and cannot be deleted");
         }
 
-        // Guard 4: GLOBAL/STORE Mappings
+        // Guard 4: GLOBAL/STORE Mappings and Mapping Requests
         if (mappingRepository.existsByGlobalCategoryId(categoryId)
-                || mappingRepository.existsById(categoryId)) {
+                || mappingRepository.existsById(categoryId)
+                || categoryMappingRequestRepository.existsByGlobalCategoryId(categoryId)
+                || categoryMappingRequestRepository.existsByStoreCategoryId(categoryId)) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
                     "Category has associated store category mappings and cannot be deleted");
         }
@@ -564,6 +658,19 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         return reason.trim();
     }
 
+    private String normalizeReviewReason(MappingReviewDecision decision, String reason) {
+        if (decision == MappingReviewDecision.REJECT) {
+            if (reason == null || reason.isBlank()) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review reason is required for rejection");
+            }
+            return reason.trim();
+        }
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        return reason.trim();
+    }
+
     private MappingReviewDecision requireDecision(MappingReviewDecision decision) {
         if (decision == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Review decision is required");
@@ -602,7 +709,336 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                 mapping.getReviewedBy(),
                 mapping.getReviewedAt(),
                 mapping.getReviewReason(),
-                mapping.getVersion());
+                mapping.getVersion(),
+                mapping.getCurrentRequestId());
+    }
+
+    @Override
+    public Page<SellerCategoryResponse> getSellerCategories(
+            CategoryManagementActor actor,
+            String mappingStatusFilter,
+            Pageable pageable
+    ) {
+        requireAuthenticatedActor(actor);
+        requireSeller(actor);
+
+        StoreCategoryGlobalMappingStatus targetStatus = null;
+        if (mappingStatusFilter != null && !mappingStatusFilter.isBlank() && !"ALL".equalsIgnoreCase(mappingStatusFilter.trim())) {
+            try {
+                targetStatus = StoreCategoryGlobalMappingStatus.valueOf(mappingStatusFilter.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                        "status must be PENDING, APPROVED, REJECTED, or ALL");
+            }
+        }
+
+        String countSql;
+        Long total;
+        if (targetStatus != null) {
+            countSql = "SELECT COUNT(*) FROM catalog_svc.categories c " +
+                    "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                    "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL AND m.status = ?";
+            total = jdbcTemplate.queryForObject(countSql, Long.class, actor.userId(), targetStatus.name());
+        } else {
+            countSql = "SELECT COUNT(*) FROM catalog_svc.categories c " +
+                    "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                    "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL";
+            total = jdbcTemplate.queryForObject(countSql, Long.class, actor.userId());
+        }
+
+        if (total == null || total == 0) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+
+        String selectSql = "SELECT " +
+                "c.id AS store_category_id, " +
+                "c.name AS name, " +
+                "c.parent_id AS parent_id, " +
+                "c.level AS level, " +
+                "c.created_at AS created_at, " +
+                "m.global_category_id AS global_category_id, " +
+                "g.name AS global_category_name, " +
+                "m.current_request_id AS mapping_request_id, " +
+                "m.status AS mapping_status, " +
+                "r.review_reason AS review_reason, " +
+                "r.reviewed_at AS reviewed_at, " +
+                "r.reviewed_by AS reviewed_by, " +
+                "COALESCE(prod_cnt.cnt, 0) AS product_count " +
+                "FROM catalog_svc.categories c " +
+                "JOIN catalog_svc.store_category_global_mappings m ON m.store_category_id = c.id " +
+                "JOIN catalog_svc.categories g ON g.id = m.global_category_id " +
+                "LEFT JOIN catalog_svc.category_mapping_requests r ON r.id = m.current_request_id " +
+                "LEFT JOIN (" +
+                "    SELECT cat_id, COUNT(DISTINCT p_id) AS cnt " +
+                "    FROM (" +
+                "        SELECT p.category_id AS cat_id, p.id AS p_id FROM catalog_svc.products p WHERE p.deleted_at IS NULL " +
+                "        UNION " +
+                "        SELECT pcm.category_id AS cat_id, pcm.product_id AS p_id FROM catalog_svc.product_category_memberships pcm " +
+                "        JOIN catalog_svc.products p2 ON p2.id = pcm.product_id WHERE p2.deleted_at IS NULL " +
+                "    ) active_prods GROUP BY cat_id" +
+                ") prod_cnt ON prod_cnt.cat_id = c.id " +
+                "WHERE c.scope = 'STORE' AND c.seller_id = ? AND c.deleted_at IS NULL ";
+
+        List<Object> params = new ArrayList<>();
+        params.add(actor.userId());
+        if (targetStatus != null) {
+            selectSql += "AND m.status = ? ";
+            params.add(targetStatus.name());
+        }
+        selectSql += "ORDER BY c.created_at DESC, c.id ASC LIMIT ? OFFSET ?";
+        params.add(pageable.getPageSize());
+        params.add(pageable.getOffset());
+
+        List<SellerCategoryResponse> items = jdbcTemplate.query(selectSql, (rs, rowNum) -> {
+            UUID storeCatId = rs.getObject("store_category_id", UUID.class);
+            String name = rs.getString("name");
+            UUID parentId = rs.getObject("parent_id", UUID.class);
+            int level = rs.getInt("level");
+            Timestamp createdAtTs = rs.getTimestamp("created_at");
+            Instant createdAt = createdAtTs != null ? createdAtTs.toInstant() : null;
+            UUID globalCatId = rs.getObject("global_category_id", UUID.class);
+            String globalCatName = rs.getString("global_category_name");
+            UUID mappingReqId = rs.getObject("mapping_request_id", UUID.class);
+            String mappingStatusStr = rs.getString("mapping_status");
+            StoreCategoryGlobalMappingStatus mappingStatus = mappingStatusStr != null
+                    ? StoreCategoryGlobalMappingStatus.valueOf(mappingStatusStr)
+                    : null;
+            String reviewReason = rs.getString("review_reason");
+            Timestamp reviewedAtTs = rs.getTimestamp("reviewed_at");
+            Instant reviewedAt = reviewedAtTs != null ? reviewedAtTs.toInstant() : null;
+            UUID reviewedBy = rs.getObject("reviewed_by", UUID.class);
+            long productCount = rs.getLong("product_count");
+
+            return new SellerCategoryResponse(
+                    storeCatId,
+                    storeCatId,
+                    name,
+                    parentId,
+                    level,
+                    globalCatId,
+                    globalCatName,
+                    mappingReqId,
+                    mappingStatus,
+                    mappingStatus,
+                    reviewReason,
+                    reviewedAt,
+                    reviewedBy,
+                    productCount,
+                    null,
+                    createdAt
+            );
+        }, params.toArray());
+
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    @Transactional
+    public SellerCategoryResponse updateSellerCategory(
+            CategoryManagementActor actor,
+            UUID categoryId,
+            String name,
+            UUID globalCategoryId,
+            String description,
+            String requestReason
+    ) {
+        requireAuthenticatedActor(actor);
+        requireSeller(actor);
+        requireId(categoryId, "categoryId");
+
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        CategoryJpaEntity category = categoryRepository.findByIdAndDeletedAtIsNull(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"));
+
+        if (category.getScope() != CategoryScope.STORE || !actor.userId().equals(category.getSellerId())) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                    "SELLER can only manage STORE categories they own");
+        }
+
+        StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findByStoreCategoryIdForUpdate(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_NOT_FOUND,
+                        "STORE Category mapping not found"));
+
+        Instant now = Instant.now();
+
+        // 1. Metadata update (Name)
+        if (name != null && !name.isBlank()) {
+            String newName = requireName(name);
+            if (!newName.equals(category.getName())) {
+                category.setName(newName);
+                category.setUpdatedAt(now);
+                category.setUpdatedBy(actor.userId());
+                category = categoryRepository.save(category);
+
+                outboxPublisher.publish(
+                        "CATEGORY",
+                        "catalog.category_updated.v1",
+                        category.getId(),
+                        new CategoryUpdatedEvent(
+                                category.getId(),
+                                category.getName(),
+                                CategoryScope.STORE.name(),
+                                category.getParentId(),
+                                category.getParentId(),
+                                category.getLevel(),
+                                category.getLevel(),
+                                false,
+                                List.of(),
+                                category.getUpdatedBy(),
+                                category.getUpdatedAt()
+                        )
+                );
+            }
+        }
+
+        // 2. Mapping Resubmit (if globalCategoryId provided)
+        if (globalCategoryId != null) {
+            if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.REJECTED) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                        "Only REJECTED mappings can be resubmitted");
+            }
+            if (categoryMappingRequestRepository.existsByStoreCategoryIdAndStatus(
+                    categoryId, StoreCategoryGlobalMappingStatus.PENDING)) {
+                throw new BusinessException(CatalogErrorCode.CATEGORY_MAPPING_REVIEW_CONFLICT,
+                        "A pending mapping request already exists");
+            }
+
+            List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobalLineage(globalCategoryId);
+            validateStoreParentTargetCompatibility(
+                    category.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+            validateStoreChildTargetCompatibility(category.getId(), globalTargetLineage.getFirst().getId());
+
+            UUID newGlobalId = globalTargetLineage.getFirst().getId();
+            String reason = (requestReason != null && !requestReason.isBlank()) ? requestReason.trim() : null;
+
+            CategoryMappingRequestJpaEntity newRequest = categoryMappingRequestRepository.save(
+                    CategoryMappingRequestJpaEntity.builder()
+                            .storeCategoryId(categoryId)
+                            .globalCategoryId(newGlobalId)
+                            .status(StoreCategoryGlobalMappingStatus.PENDING)
+                            .requestedBy(actor.userId())
+                            .requestedAt(now)
+                            .requestReason(reason)
+                            .build());
+
+            mapping.setCurrentRequestId(newRequest.getId());
+            mapping.setGlobalCategoryId(newGlobalId);
+            mapping.setStatus(StoreCategoryGlobalMappingStatus.PENDING);
+            mapping.setRequestedBy(actor.userId());
+            mapping.setRequestedAt(now);
+            mapping.setRequestReason(reason);
+            mapping.setReviewedBy(null);
+            mapping.setReviewedAt(null);
+            mapping.setReviewReason(null);
+            mapping = mappingRepository.save(mapping);
+        }
+
+        String globalCatName = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getGlobalCategoryId())
+                .map(CategoryJpaEntity::getName)
+                .orElse("Global Category");
+
+        Long productCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT p_id) FROM (" +
+                        "  SELECT p.id as p_id FROM catalog_svc.products p WHERE p.category_id = ? AND p.deleted_at IS NULL " +
+                        "  UNION " +
+                        "  SELECT pcm.product_id as p_id FROM catalog_svc.product_category_memberships pcm " +
+                        "  JOIN catalog_svc.products p2 ON p2.id = pcm.product_id WHERE pcm.category_id = ? AND p2.deleted_at IS NULL" +
+                        ") active_prods",
+                Long.class, categoryId, categoryId);
+
+        return new SellerCategoryResponse(
+                category.getId(),
+                category.getId(),
+                category.getName(),
+                category.getParentId(),
+                category.getLevel(),
+                mapping.getGlobalCategoryId(),
+                globalCatName,
+                mapping.getCurrentRequestId(),
+                mapping.getStatus(),
+                mapping.getStatus(),
+                mapping.getReviewReason(),
+                mapping.getReviewedAt(),
+                mapping.getReviewedBy(),
+                productCount != null ? productCount : 0L,
+                null,
+                category.getCreatedAt()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void deleteSellerCategory(CategoryManagementActor actor, UUID categoryId) {
+        requireAuthenticatedActor(actor);
+        requireSeller(actor);
+        requireId(categoryId, "categoryId");
+
+        hierarchyLockManager.acquireHierarchyMutationLock();
+
+        CategoryJpaEntity category = categoryRepository.findByIdForUpdate(categoryId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"));
+
+        if (category.getDeletedAt() != null) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found");
+        }
+
+        // Guard 1: Only STORE Category belonging to the authenticated SELLER
+        if (category.getScope() != CategoryScope.STORE || !actor.userId().equals(category.getSellerId())) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                    "SELLER can only delete their own STORE categories");
+        }
+
+        // Guard 2: Category Children (No-Cascade)
+        if (categoryRepository.existsByParentIdAndDeletedAtIsNull(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has active child categories and cannot be deleted");
+        }
+
+        // Guard 3: Product References (direct category_id and M:N memberships)
+        if (productRepository.existsByCategoryIdAndDeletedAtIsNull(categoryId)
+                || productCategoryMembershipRepository.existsByCategoryIdAndProductDeletedAtIsNull(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated products and cannot be deleted");
+        }
+
+        // Guard 4: Target References (if another category mapped to this category)
+        if (mappingRepository.existsByGlobalCategoryId(categoryId)
+                || categoryMappingRequestRepository.existsByGlobalCategoryId(categoryId)) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated store category mappings and cannot be deleted");
+        }
+
+        // Guard 5: Category Attributes
+        Long attributeCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.category_attributes WHERE category_id = ?",
+                Long.class, categoryId);
+        if (attributeCount != null && attributeCount > 0) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                    "Category has associated attributes and cannot be deleted");
+        }
+
+        // Soft Delete: update status to INACTIVE, set deletedAt, update audit fields
+        Instant now = Instant.now();
+        category.setDeletedAt(now);
+        category.setStatus("INACTIVE");
+        category.setUpdatedAt(now);
+        category.setUpdatedBy(actor.userId());
+        category = categoryRepository.save(category);
+
+        outboxPublisher.publish(
+                "CATEGORY",
+                "catalog.category_deleted.v1",
+                category.getId(),
+                new CategoryDeletedEvent(
+                        category.getId(),
+                        category.getName(),
+                        category.getScope() != null ? category.getScope().name() : CategoryScope.STORE.name(),
+                        category.getStatus(),
+                        category.getDeletedAt(),
+                        category.getUpdatedBy()
+                )
+        );
     }
 
     private record ParentContext(UUID parentId, int nextLevel) {
