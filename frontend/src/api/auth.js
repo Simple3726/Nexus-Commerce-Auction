@@ -1,7 +1,7 @@
-import { request, getCookie } from './client'
+import { request, getRefreshToken } from './client'
 
 /**
- * Store authentication tokens in cookies matching backend TokenResponse DTO.
+ * Store authentication tokens in cookies and sessionStorage matching backend TokenResponse DTO.
  * DTO: TokenResponse(String accessToken, String refreshToken, long expiresIn)
  *
  * @param {Object} tokenData - Token response object ({ accessToken, refreshToken, expiresIn })
@@ -14,6 +14,44 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
   const accessToken = tokenData.accessToken || tokenData.access_token
   const refreshToken = tokenData.refreshToken || tokenData.refresh_token
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
+
+  // Always store active tokens in sessionStorage to isolate sessions per browser tab
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+    if (refreshToken) sessionStorage.setItem('nexus_refresh_token', refreshToken)
+
+    try {
+      let userObj = tokenData.user || null
+      if (!userObj && accessToken) {
+        const parts = accessToken.split('.')
+        if (parts.length >= 2) {
+          let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+          while (base64.length % 4 !== 0) base64 += '='
+          const decodedStr = decodeURIComponent(
+            window.atob(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+          const payload = JSON.parse(decodedStr)
+          userObj = {
+            id: payload.userId || payload.user_id || payload.sub || payload.id || null,
+            email: payload.email || payload.sub || '',
+            role: (payload.role || 'BUYER').toUpperCase().trim(),
+            name: payload.name || payload.fullName || payload.sub || 'User',
+          }
+        }
+      }
+      if (userObj) {
+        sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+        if (window.localStorage) {
+          window.localStorage.setItem('nexus_user', JSON.stringify(userObj))
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
   const secureAttr = isSecure ? '; Secure' : ''
@@ -31,9 +69,45 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
 }
 
 /**
- * Remove authentication cookies from browser.
+ * Remove authentication session for the current tab.
+ * Clears sessionStorage and resets cookies without forcing other active tabs to lose their session.
  */
 export function clearAuthCookies() {
+  let currentTabUserId = null
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user')
+      if (sess) {
+        currentTabUserId = JSON.parse(sess)?.id
+      }
+    } catch {
+      // ignore
+    }
+
+    if (window.sessionStorage) {
+      sessionStorage.removeItem('nexus_access_token')
+      sessionStorage.removeItem('nexus_refresh_token')
+      sessionStorage.removeItem('nexus_user')
+      sessionStorage.removeItem('nexus_user_profile')
+    }
+
+    if (window.localStorage) {
+      try {
+        const local = window.localStorage.getItem('nexus_user')
+        if (local) {
+          const parsed = JSON.parse(local)
+          if (!parsed.id || !currentTabUserId || parsed.id === currentTabUserId) {
+            window.localStorage.removeItem('nexus_user')
+            window.localStorage.removeItem('nexus_user_profile')
+          }
+        }
+      } catch {
+        window.localStorage.removeItem('nexus_user')
+        window.localStorage.removeItem('nexus_user_profile')
+      }
+    }
+  }
+
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
   const secureAttr = isSecure ? '; Secure' : ''
   document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
@@ -95,7 +169,7 @@ export const authApi = {
    * @param {string} [refreshToken]
    */
   refreshToken(refreshToken) {
-    const token = refreshToken || (typeof document !== 'undefined' ? getCookie('refresh_token') : null)
+    const token = refreshToken || getRefreshToken()
     return request('/auth/refresh', {
       method: 'POST',
       headers: token ? { 'X-Refresh-Token': token } : {},
@@ -108,7 +182,7 @@ export const authApi = {
    * @param {string} [refreshToken]
    */
   logout(refreshToken) {
-    const token = refreshToken || (typeof document !== 'undefined' ? getCookie('refresh_token') : null)
+    const token = refreshToken || getRefreshToken()
     return request('/auth/logout', {
       method: 'POST',
       headers: token ? { 'X-Refresh-Token': token } : {},

@@ -1,12 +1,20 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   ROLES,
   getDefaultRouteForRole,
   getRouteRequirement,
   checkRouteAccess,
+  getAuthUser,
 } from './auth'
+import { clearAuthCookies } from '../api/auth'
 
 describe('RBAC Route Authorization Engine', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    document.cookie = 'access_token=; path=/; max-age=0'
+    document.cookie = 'refresh_token=; path=/; max-age=0'
+  })
   describe('getRouteRequirement', () => {
     it('correctly maps public routes', () => {
       expect(getRouteRequirement('/')).toBe('PUBLIC')
@@ -154,6 +162,78 @@ describe('RBAC Route Authorization Engine', () => {
       const resBuyer = checkRouteAccess('/login', buyerUser)
       expect(resBuyer.allowed).toBe(false)
       expect(resBuyer.redirectTo).toBe('/marketplace')
+    })
+  })
+
+  describe('Multi-Tab Session Isolation & Multi-Account Logout', () => {
+    it('prioritizes tab-isolated sessionStorage over localStorage', () => {
+      // LocalStorage has a Buyer account
+      localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({ id: 'usr-buyer', name: 'Buyer John', role: 'BUYER' })
+      )
+      // Current tab sessionStorage has an Admin account
+      sessionStorage.setItem(
+        'nexus_user',
+        JSON.stringify({ id: 'usr-admin', name: 'Super Admin', role: 'ADMIN' })
+      )
+
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.id).toBe('usr-admin')
+      expect(user.role).toBe(ROLES.ADMIN)
+      expect(user.name).toBe('Super Admin')
+    })
+
+    it('promotes token to tab sessionStorage when only present in cookies', () => {
+      const payloadObj = {
+        sub: 'usr-tab-1',
+        name: 'Seller Partner',
+        role: 'SELLER',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }
+      const rawBase64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))))
+      const encodedPayload = rawBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      document.cookie = `access_token=header.${encodedPayload}.signature; path=/`
+
+      expect(sessionStorage.getItem('nexus_user')).toBeNull()
+
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.id).toBe('usr-tab-1')
+      expect(user.role).toBe(ROLES.SELLER)
+
+      // Tab sessionStorage should now be seeded for isolation
+      const seeded = JSON.parse(sessionStorage.getItem('nexus_user'))
+      expect(seeded.id).toBe('usr-tab-1')
+    })
+
+    it('logging out one tab does not erase other tabs or different accounts in localStorage', () => {
+      // Tab 1 represents a Buyer session
+      sessionStorage.setItem(
+        'nexus_user',
+        JSON.stringify({ id: 'usr-buyer-1', name: 'Buyer Tab 1', role: 'BUYER' })
+      )
+      sessionStorage.setItem('nexus_access_token', 'token-buyer-1')
+
+      // LocalStorage has a Seller account from another active tab
+      localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({ id: 'usr-seller-2', name: 'Seller Tab 2', role: 'SELLER' })
+      )
+
+      // Tab 1 logs out
+      clearAuthCookies()
+
+      // Tab 1 session is cleared
+      expect(sessionStorage.getItem('nexus_user')).toBeNull()
+      expect(sessionStorage.getItem('nexus_access_token')).toBeNull()
+
+      // Other account in localStorage is preserved and not cross-wiped
+      const preservedUser = JSON.parse(localStorage.getItem('nexus_user'))
+      expect(preservedUser).not.toBeNull()
+      expect(preservedUser.id).toBe('usr-seller-2')
+      expect(preservedUser.role).toBe('SELLER')
     })
   })
 })

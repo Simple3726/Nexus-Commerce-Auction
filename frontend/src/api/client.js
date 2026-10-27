@@ -15,15 +15,57 @@ export function getCookie(name) {
 }
 
 /**
+ * Helper to get active access token (sessionStorage takes precedence for multi-tab isolation)
+ */
+export function getAccessToken() {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    const sessionToken = sessionStorage.getItem('nexus_access_token')
+    if (sessionToken) return sessionToken
+    const cookieToken = getCookie('access_token')
+    if (cookieToken) {
+      try {
+        sessionStorage.setItem('nexus_access_token', cookieToken)
+      } catch {
+        // ignore
+      }
+      return cookieToken
+    }
+    return null
+  }
+  return getCookie('access_token')
+}
+
+/**
+ * Helper to get active refresh token (sessionStorage takes precedence for multi-tab isolation)
+ */
+export function getRefreshToken() {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    const sessionToken = sessionStorage.getItem('nexus_refresh_token')
+    if (sessionToken) return sessionToken
+    const cookieToken = getCookie('refresh_token')
+    if (cookieToken) {
+      try {
+        sessionStorage.setItem('nexus_refresh_token', cookieToken)
+      } catch {
+        // ignore
+      }
+      return cookieToken
+    }
+    return null
+  }
+  return getCookie('refresh_token')
+}
+
+/**
  * Shared promise to prevent concurrent duplicate refresh requests
  */
 let refreshPromise = null
 
 /**
- * Call backend to refresh access token using refresh_token cookie
+ * Call backend to refresh access token using refresh token (session-first then cookie)
  */
 async function performTokenRefresh() {
-  const refreshToken = getCookie('refresh_token')
+  const refreshToken = getRefreshToken()
   if (!refreshToken) {
     throw new Error('No refresh token available')
   }
@@ -46,6 +88,11 @@ async function performTokenRefresh() {
   const accessToken = tokenData.accessToken || tokenData.access_token
   const newRefreshToken = tokenData.refreshToken || tokenData.refresh_token
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
+
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+    if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+  }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
   const secureAttr = isSecure ? '; Secure' : ''
@@ -74,9 +121,8 @@ function isAuthBypassEndpoint(endpoint) {
 export async function request(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`
 
-  // If token is stored in non-HttpOnly cookie, attach Bearer header as fallback.
-  // When backend uses HttpOnly cookie, credentials: 'include' automatically sends it.
-  const token = getCookie('access_token')
+  // Attach Bearer token from tab session (or cookie fallback)
+  const token = getAccessToken()
 
   const headers = {
     'Content-Type': 'application/json',
