@@ -286,18 +286,6 @@ export const CatalogHeader = ({
           >
             Private Sales
           </a>
-          <a
-            href="/seller/products/create"
-            onClick={(e) => {
-              if (window.nexusNavigate) {
-                e.preventDefault();
-                window.nexusNavigate('/seller/products/create');
-              }
-            }}
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
-          >
-            Consign
-          </a>
         </nav>
 
         {/* Trailing Actions Cluster */}
@@ -404,40 +392,76 @@ export const CatalogHeader = ({
                     </a>
                   )}
                   {currentUser?.role === 'SELLER' && (
-                    <a
-                      href="/seller"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setIsDropdownOpen(false);
-                        if (window.nexusNavigate) {
-                          window.nexusNavigate('/seller');
-                        } else {
-                          window.location.assign('/seller');
-                        }
-                      }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
-                      <span>Seller Hub</span>
-                    </a>
+                    <>
+                      <a
+                        href="/seller/products/create"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setIsDropdownOpen(false);
+                          if (window.nexusNavigate) {
+                            window.nexusNavigate('/seller/products/create');
+                          } else {
+                            window.location.assign('/seller/products/create');
+                          }
+                        }}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-primary font-semibold hover:bg-primary/5 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[1.125rem] text-primary">add_circle</span>
+                        <span>Consign an Item</span>
+                      </a>
+                      <a
+                        href="/seller"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setIsDropdownOpen(false);
+                          if (window.nexusNavigate) {
+                            window.nexusNavigate('/seller');
+                          } else {
+                            window.location.assign('/seller');
+                          }
+                        }}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
+                        <span>Seller Hub</span>
+                      </a>
+                    </>
                   )}
                   {currentUser?.role === 'BUYER' && (
-                    <a
-                      href="/orders"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setIsDropdownOpen(false);
-                        if (window.nexusNavigate) {
-                          window.nexusNavigate('/orders');
-                        } else {
-                          window.location.assign('/orders');
-                        }
-                      }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
-                      <span>My Orders</span>
-                    </a>
+                    <>
+                      <a
+                        href="/orders"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setIsDropdownOpen(false);
+                          if (window.nexusNavigate) {
+                            window.nexusNavigate('/orders');
+                          } else {
+                            window.location.assign('/orders');
+                          }
+                        }}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
+                        <span>My Orders</span>
+                      </a>
+                      <a
+                        href="/seller/products/create"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setIsDropdownOpen(false);
+                          if (window.nexusNavigate) {
+                            window.nexusNavigate('/seller/products/create');
+                          } else {
+                            window.location.assign('/seller/products/create');
+                          }
+                        }}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[1.125rem] text-slate-500">handshake</span>
+                        <span>Consign with Nexus</span>
+                      </a>
+                    </>
                   )}
                   <div className="h-px bg-slate-100 my-1"></div>
                   <button
