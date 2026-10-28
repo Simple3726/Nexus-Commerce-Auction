@@ -1906,8 +1906,16 @@ export const getProductById = async (id) => {
             productData.images[0]?.image_url ||
             productData.images[0]?.url
           )) ||
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
-        images: productData.images || [],
+          'https://placehold.co/600x600?text=Nexus+Product',
+        images: Array.isArray(productData.images)
+          ? productData.images.map((img) => ({
+              id: img.id,
+              url: img.url || img.imageUrl || img.image_url,
+              imageUrl: img.imageUrl || img.url || img.image_url,
+              isPrimary: Boolean(img.isPrimary ?? img.is_primary),
+              sortOrder: img.sortOrder ?? img.sort_order ?? 0,
+            }))
+          : [],
         category: productData.category || {
           id: 'cat_general',
           name: 'Curated General',

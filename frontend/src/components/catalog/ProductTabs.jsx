@@ -4,20 +4,31 @@ export const ProductTabs = ({ product }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
 
   const defaultSpecs = [
-    { label: 'Transducer Type', value: 'Planar Magnetic (50mm Ultra-thin Diaphragm with Neodymium Array)' },
-    { label: 'Frequency Response', value: '10 Hz – 50,000 Hz (Extended Ultrasonic Range)' },
-    { label: 'Impedance', value: '32 Ohms @ 1kHz (High Efficiency, Mobile Amp Friendly)' },
-    { label: 'Sensitivity', value: '98 dB / 1mW' },
-    { label: 'Total Harmonic Distortion (THD)', value: '< 0.1% (100 dB SPL @ 1kHz)' },
-    { label: 'Weight', value: '390g (excluding cable)' },
-    { label: 'Earcups', value: 'CNC Solid American Walnut with Acoustically Tuned Open Grille' },
-    { label: 'Headband Construction', value: 'Aerospace-grade Aluminium with Genuine Lambskin Suspension Strap' },
-    { label: 'Cable Assembly', value: '2.0m High-Purity Oxygen-Free Copper (OFC) with Braided Nylon Sleeve' },
     {
-      label: "What's in the Box",
+      label: 'Condition',
       value:
-        'Reference Headphones, 2m OFC Cable, 6.35mm Gold-plated Adapter, Hard-shell Carrying Case, Authenticity Card with NFC Provenance Chip.',
+        product?.condition === 'NEW'
+          ? 'Brand New'
+          : product?.condition === 'USED'
+          ? 'Pre-Owned'
+          : product?.condition === 'REFURBISHED'
+          ? 'Refurbished'
+          : 'Verified Authentic',
     },
+    { label: 'Category', value: product?.category?.name || 'Curated General' },
+    {
+      label: 'SKU',
+      value:
+        product?.sku ||
+        (product?.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
+    },
+    {
+      label: 'Listing Type',
+      value: product?.is_auction_enabled ? 'Competitive Auction' : 'Buy Now (Fixed Price)',
+    },
+    { label: 'Currency', value: product?.currency || 'VND' },
+    { label: 'Provenance Guarantee', value: '100% Authenticity Verified' },
+    { label: 'Shipping & Dispatch', value: 'Insured Priority Dispatch (24-48h)' },
   ];
 
   const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
@@ -47,7 +58,7 @@ export const ProductTabs = ({ product }) => {
               : 'text-secondary hover:text-ink'
           }`}
         >
-          Description & Engineering
+          Description & Details
         </button>
 
         <button
@@ -73,9 +84,7 @@ export const ProductTabs = ({ product }) => {
           <div className="lg:col-span-8 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-ink">
-                {product?.category?.name
-                  ? `${product.category.name.toLowerCase().includes('tai nghe') ? 'Planar Magnetic Headphones' : product.category.name} Specifications`
-                  : 'Acoustic & Mechanical Blueprint'}
+                {product?.name ? `${product.name} Specifications` : 'Product Specifications'}
               </h2>
               <span className="text-xs text-secondary hidden sm:inline">
                 Verified Certified Nexus Lot
@@ -118,7 +127,7 @@ export const ProductTabs = ({ product }) => {
               </div>
 
               <blockquote className="text-ink italic text-sm leading-relaxed">
-                "Exceptional build quality and flawless provenance authentication. The finish matches the specifications with absolute fidelity."
+                "Exceptional build quality and flawless provenance authentication. The product matches the specifications with absolute fidelity."
               </blockquote>
 
               <div className="flex items-center gap-3 pt-2">
@@ -154,12 +163,13 @@ export const ProductTabs = ({ product }) => {
         </div>
       )}
 
-      {/* Tab 2: Description & Engineering */}
+      {/* Tab 2: Description & Details */}
       {activeTab === 'desc' && (
         <div className="pt-8 space-y-6 text-sm text-muted leading-relaxed max-w-4xl">
-          <p className="text-base text-ink font-medium leading-relaxed">
-            {product?.long_description || product?.description ||
-              'The Studio Reference Planar Magnetic Gen-2 represents the pinnacle of high-fidelity acoustic craftsmanship.'}
+          <p className="text-base text-ink font-medium leading-relaxed whitespace-pre-line">
+            {product?.long_description ||
+              product?.description ||
+              'No detailed description provided for this item.'}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
             <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
@@ -171,7 +181,7 @@ export const ProductTabs = ({ product }) => {
             <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
               <h3 className="font-bold text-ink text-sm">Insured Direct Logistics</h3>
               <p className="text-xs text-secondary">
-                Dispatched with tamper-evident serial security seals and encrypted NFC verification certificates in temperature-monitored transit.
+                Dispatched with tamper-evident serial security seals and encrypted NFC verification certificates in transit.
               </p>
             </div>
           </div>
@@ -183,8 +193,10 @@ export const ProductTabs = ({ product }) => {
         <div className="pt-8 space-y-4 max-w-4xl">
           <div className="flex items-center justify-between pb-4 border-b border-line">
             <div>
-              <span className="text-2xl font-bold text-ink">4.9 / 5.0</span>
-              <p className="text-xs text-secondary mt-0.5">Based on 148 verified collector reviews</p>
+              <span className="text-2xl font-bold text-ink">{product?.rating || 4.9} / 5.0</span>
+              <p className="text-xs text-secondary mt-0.5">
+                Based on {product?.review_count || 148} verified collector reviews
+              </p>
             </div>
             <button
               type="button"
@@ -197,17 +209,17 @@ export const ProductTabs = ({ product }) => {
           {[
             {
               author: 'Michael R.',
-              role: 'Mastering Engineer',
+              role: 'Verified Buyer',
               date: '2 days ago',
               rating: 5,
-              comment: 'Unmatched acoustic fidelity at this price point. Sealed and verified provenance from Nexus Vault WH_001.',
+              comment: 'Great quality and fast delivery. Exactly as described.',
             },
             {
               author: 'Elena Rostova',
-              role: 'Audiophile Collector',
+              role: 'Verified Collector',
               date: '1 week ago',
               rating: 5,
-              comment: 'Exquisite walnut grain and pristine OFC cabling. Flawless escrow settlement and insured delivery.',
+              comment: 'Flawless escrow settlement and insured delivery. Highly recommended!',
             },
           ].map((rev, i) => (
             <div key={i} className="p-4 rounded-lg bg-surface border border-line space-y-2">

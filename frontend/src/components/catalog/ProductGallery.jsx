@@ -1,22 +1,37 @@
 import { useState } from 'react';
 
 export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
-  const defaultImages = [
-    {
-      url: product?.thumbnail || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Main Angle Studio View',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Brushed Titanium View',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Carbon & Brass View',
-    },
-  ];
+  const rawImages = Array.isArray(product?.images) && product.images.length > 0
+    ? product.images
+        .map((img, i) => {
+          if (typeof img === 'string') {
+            return { url: img, alt: `${product?.name || 'Product'} Image ${i + 1}` };
+          }
+          const url = img?.url || img?.imageUrl || img?.image_url || '';
+          return {
+            url,
+            alt: img?.alt || `${product?.name || 'Product'} Image ${i + 1}`,
+            isPrimary: Boolean(img?.isPrimary || img?.is_primary),
+          };
+        })
+        .filter((img) => Boolean(img.url))
+    : [];
 
-  const images = product?.images && product.images.length > 0 ? product.images : defaultImages;
+  const defaultThumbnail =
+    product?.thumbnail || product?.primary_image_url || product?.primaryImageUrl || null;
+
+  const images =
+    rawImages.length > 0
+      ? rawImages
+      : defaultThumbnail
+      ? [{ url: defaultThumbnail, alt: product?.name || 'Product Image', isPrimary: true }]
+      : [
+          {
+            url: 'https://placehold.co/600x600?text=Nexus+Product',
+            alt: 'Product Placeholder',
+          },
+        ];
+
   const [internalActiveIdx, setInternalActiveIdx] = useState(0);
   const [isWishlisted, setIsWishlisted] = useState(false);
 
@@ -29,8 +44,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     ? images.findIndex((img) => img.url === activeImageUrl)
     : -1;
   const activeIdx = matchingIdx >= 0 ? matchingIdx : internalActiveIdx;
-  const currentHeroUrl = activeImageUrl || images[activeIdx]?.url || product?.thumbnail;
-  const currentHeroAlt = images[activeIdx]?.alt || product?.name;
+  const currentHeroUrl =
+    activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
+  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
 
   const handleThumbnailClick = (img, index) => {
     setInternalActiveIdx(index);
@@ -179,30 +195,34 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
         />
       </div>
 
-      {/* Thumbnail Strip Gallery - 3 cols when 3 images */}
-      <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
-        {images.map((img, index) => {
-          const isActive = (activeImageUrl && img.url === activeImageUrl) || (!activeImageUrl && index === activeIdx);
-          return (
-            <button
-              key={index}
-              type="button"
-              onClick={() => handleThumbnailClick(img, index)}
-              className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
-                isActive
-                  ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'
-                  : 'border border-line hover:border-outline-variant opacity-80 hover:opacity-100'
-              }`}
-            >
-              <img
-                src={img.url}
-                alt={img.alt}
-                className="w-full h-full object-contain rounded"
-              />
-            </button>
-          );
-        })}
-      </div>
+      {/* Thumbnail Strip Gallery - only render if > 1 image */}
+      {images.length > 1 && (
+        <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
+          {images.map((img, index) => {
+            const isActive =
+              (activeImageUrl && img.url === activeImageUrl) ||
+              (!activeImageUrl && index === activeIdx);
+            return (
+              <button
+                key={index}
+                type="button"
+                onClick={() => handleThumbnailClick(img, index)}
+                className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
+                  isActive
+                    ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'
+                    : 'border border-line hover:border-outline-variant opacity-80 hover:opacity-100'
+                }`}
+              >
+                <img
+                  src={img.url}
+                  alt={img.alt}
+                  className="w-full h-full object-contain rounded"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Curated Lot Assurance Banner */}
       <div className="bg-white border border-line rounded-xl p-4 flex items-center justify-between mt-2 shadow-xs">
@@ -215,7 +235,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               Nexus Vault Authentication Guarantee
             </p>
             <p className="text-xs text-secondary mt-0.5">
-              Inspected and sealed with encrypted NFC provenance card before shipping.
+              Inspected and verified with encrypted authenticity protocol before shipping.
             </p>
           </div>
         </div>

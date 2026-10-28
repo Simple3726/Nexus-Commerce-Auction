@@ -13,10 +13,10 @@ const ProductDetailContent = ({ product }) => {
   const secondaryOptions = product?.variant_types?.secondary?.options || [];
 
   const [selectedFinishId, setSelectedFinishId] = useState(
-    primaryOptions[0]?.id || product?.default_variant_id || 'finish_default'
+    primaryOptions[0]?.id || product?.default_variant_id || null
   );
   const [selectedSecondaryId, setSelectedSecondaryId] = useState(
-    secondaryOptions[0]?.id || 'sec_default'
+    secondaryOptions[0]?.id || null
   );
   const [activeImageUrl, setActiveImageUrl] = useState(
     primaryOptions[0]?.image || product?.thumbnail
@@ -59,13 +59,13 @@ const ProductDetailContent = ({ product }) => {
               chevron_right
             </span>
             <a href="/products" className="hover:text-on-surface transition-colors">
-              {product?.category?.name || 'Studio & High-End Audio'}
+              {product?.category?.name || 'Curated Products'}
             </a>
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
               chevron_right
             </span>
             <span className="text-ink font-semibold truncate max-w-xs md:max-w-md">
-              {product?.name || 'Reference Planar Magnetic Headphones'}
+              {product?.name || 'Product Details'}
             </span>
           </nav>
         </div>
