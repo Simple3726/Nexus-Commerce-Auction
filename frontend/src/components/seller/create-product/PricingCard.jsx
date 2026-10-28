@@ -11,8 +11,8 @@ import {
 function PricingCard({ formData, onChange, isRealEstate = false }) {
   const currency = formData.currency || (isRealEstate ? 'VND' : 'USD')
   const regularPrice = parseFloat(formData.display_price) || 0
-  const compareAtPrice = parseFloat(formData.compare_at_price ?? (currency === 'VND' ? 399000 : 399.0)) || 0
-  const costPerItem = parseFloat(formData.cost_per_item ?? (currency === 'VND' ? 210000 : 210.0)) || 0
+  const compareAtPrice = parseFloat(formData.compare_at_price) || 0
+  const costPerItem = parseFloat(formData.cost_per_item) || 0
   const currencySymbol = CURRENCY_SYMBOLS[currency] || (currency === 'VND' ? 'đ' : '$')
 
   const [currencyDropdownOpen, setCurrencyDropdownOpen] = useState(false)
@@ -32,17 +32,17 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
   const [displayPriceStr, setDisplayPriceStr] = useState(
     formData.display_price !== undefined && formData.display_price !== ''
       ? formatPriceInput(formData.display_price, currency)
-      : formatPriceInput(currency === 'VND' ? 349000 : 349.0, currency)
+      : ''
   )
   const [compareAtPriceStr, setCompareAtPriceStr] = useState(
     formData.compare_at_price !== undefined && formData.compare_at_price !== ''
       ? formatPriceInput(formData.compare_at_price, currency)
-      : formatPriceInput(currency === 'VND' ? 399000 : 399.0, currency)
+      : ''
   )
   const [costPerItemStr, setCostPerItemStr] = useState(
     formData.cost_per_item !== undefined && formData.cost_per_item !== ''
       ? formatPriceInput(formData.cost_per_item, currency)
-      : formatPriceInput(currency === 'VND' ? 210000 : 210.0, currency)
+      : ''
   )
 
   // Adjust state during render when currency or external props change
@@ -123,12 +123,12 @@ function PricingCard({ formData, onChange, isRealEstate = false }) {
       : null
 
   // Calculate profit and margin
-  const profit = regularPrice - costPerItem
+  const profit = regularPrice > 0 && costPerItem > 0 ? regularPrice - costPerItem : null
   const marginPercent =
     regularPrice > 0 ? ((profit / regularPrice) * 100).toFixed(1) : null
 
   // Check if compare-at price is lower than regular price (validation error)
-  const isInvalidCompare = compareAtPrice > 0 && compareAtPrice < regularPrice
+  const isInvalidCompare = regularPrice > 0 && compareAtPrice > 0 && compareAtPrice < regularPrice
 
   const placeholderRetail = currency === 'VND' ? '350.000' : '349.00'
   const placeholderCompare = currency === 'VND' ? '399.000' : '399.00'
