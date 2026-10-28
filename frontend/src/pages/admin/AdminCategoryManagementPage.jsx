@@ -38,7 +38,10 @@ export default function AdminCategoryManagementPage() {
       // ignore parsing error
     }
 
-    let products = []
+    return initialTree
+  })
+
+  const [products, setProducts] = useState(() => {
     try {
       const savedProds = localStorage.getItem('nexus_admin_products')
       if (savedProds) {
@@ -46,7 +49,7 @@ export default function AdminCategoryManagementPage() {
         if (Array.isArray(parsedProds) && parsedProds.length > 0) {
           const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
           if (realProds.length > 0) {
-            products = realProds
+            return realProds
           } else {
             localStorage.removeItem('nexus_admin_products')
           }
@@ -55,8 +58,7 @@ export default function AdminCategoryManagementPage() {
     } catch {
       // ignore
     }
-
-    return applyLiveProductCountsToTree(initialTree, products)
+    return []
   })
 
   const [isLoadingApi, setIsLoadingApi] = useState(false)
@@ -89,6 +91,11 @@ export default function AdminCategoryManagementPage() {
   const [activeTab, setActiveTab] = useState('taxonomy')
   const [mappingRequests, setMappingRequests] = useState([])
   const [isLoadingMappings, setIsLoadingMappings] = useState(false)
+
+  // Dynamically compute live categories with synchronized SKU counts and store mapping locks
+  const liveCategories = useMemo(() => {
+    return applyLiveProductCountsToTree(categories, products, mappingRequests)
+  }, [categories, products, mappingRequests])
 
   const searchInputRef = useRef(null)
 
@@ -213,7 +220,7 @@ export default function AdminCategoryManagementPage() {
         if (savedProds) {
           const parsed = JSON.parse(savedProds)
           if (Array.isArray(parsed)) {
-            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed))
+            setProducts(parsed)
           }
         }
       } catch {
@@ -239,20 +246,7 @@ export default function AdminCategoryManagementPage() {
         const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
         if (isMounted && Array.isArray(items) && items.length > 0) {
           const tree = buildCategoryTree(items)
-          let currentProds = []
-          try {
-            const savedProds = localStorage.getItem('nexus_admin_products')
-            if (savedProds) {
-              const parsed = JSON.parse(savedProds)
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                currentProds = parsed
-              }
-            }
-          } catch {
-            // ignore
-          }
-          const liveTree = applyLiveProductCountsToTree(tree, currentProds)
-          setCategories(liveTree)
+          setCategories(tree)
           const branchIds = []
           const collect = (nodes) => {
             nodes.forEach((n) => {
@@ -262,7 +256,7 @@ export default function AdminCategoryManagementPage() {
               }
             })
           }
-          collect(liveTree)
+          collect(tree)
           setExpandedBranchIds(new Set(branchIds))
           showToast(`Synced ${items.length} live categories from Catalog API`)
         }
@@ -305,9 +299,9 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    countNodes(categories)
+    countNodes(liveCategories)
 
-    const rootNames = categories
+    const rootNames = liveCategories
       .slice(0, 3)
       .map((c) => c.name)
       .join(', ')
@@ -342,7 +336,7 @@ export default function AdminCategoryManagementPage() {
         badge: 'Enforced',
       },
     }
-  }, [categories, viewMode])
+  }, [liveCategories, viewMode])
 
   // Keyboard shortcut ⌘K / Ctrl+K
   useEffect(() => {
@@ -382,7 +376,7 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    collectIds(categories)
+    collectIds(liveCategories)
 
     if (expandedBranchIds.size >= allIds.length) {
       setExpandedBranchIds(new Set())
@@ -446,8 +440,8 @@ export default function AdminCategoryManagementPage() {
       }
     }
 
-    return categories.map(filterNode).filter((item) => item !== null)
-  }, [categories, searchQuery, levelFilter, statusFilter])
+    return liveCategories.map(filterNode).filter((item) => item !== null)
+  }, [liveCategories, searchQuery, levelFilter, statusFilter])
 
   // Selection
   const handleToggleSelectAll = () => {
@@ -552,7 +546,7 @@ export default function AdminCategoryManagementPage() {
     }
 
     // 2. Cascade SKU counts to the category node and all its ancestors
-    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts))
+    setProducts(updatedProducts)
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
@@ -568,20 +562,37 @@ export default function AdminCategoryManagementPage() {
   const handleConfirmDelete = async (id) => {
     try {
       await deleteAdminCategory(id)
+      const removeNode = (nodes) => {
+        return nodes
+          .filter((n) => n.id !== id)
+          .map((n) => {
+            const updatedChildren = n.children ? removeNode(n.children) : []
+            const hasChildren = updatedChildren.length > 0
+            const currentSkus = n.skus || 0
+            const hasStoreMappings = Boolean(n.hasStoreMappings)
+            const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(n.locked && currentSkus > 0)
+            let ruleText = 'Empty • Deletable'
+            if (currentSkus > 0) {
+              ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
+            } else if (hasChildren) {
+              ruleText = 'Locked • Has Subcategories'
+            } else if (hasStoreMappings) {
+              ruleText = 'Locked • Has Store Mappings'
+            }
+            return {
+              ...n,
+              children: updatedChildren,
+              locked: isLocked,
+              ruleText,
+            }
+          })
+      }
+      setCategories((prev) => removeNode(prev))
+      showToast('Category purged successfully from catalog')
     } catch (err) {
-      console.info('Backend category delete API offline, deleting locally:', err?.message || err)
+      console.error('Backend category delete failed:', err)
+      showToast(`Delete failed: ${err?.message || 'Category cannot be deleted'}`)
     }
-
-    const removeNode = (nodes) => {
-      return nodes
-        .filter((n) => n.id !== id)
-        .map((n) => ({
-          ...n,
-          children: n.children ? removeNode(n.children) : [],
-        }))
-    }
-    setCategories((prev) => removeNode(prev))
-    showToast('Category taxonomy node purged successfully')
   }
 
   // Save (Create or Edit)
@@ -590,82 +601,33 @@ export default function AdminCategoryManagementPage() {
       try {
         await updateAdminCategory(newCat.id, {
           name: newCat.name,
-          parentId: newCat.parentId || null,
         })
       } catch (err) {
-        console.info('Backend category update API offline, updating locally:', err?.message || err)
+        console.error('Backend category update failed:', err)
+        showToast(`Update failed: ${err?.message || 'Error'}`)
+        return
       }
 
-      // Re-parenting logic
-      let existingChildren = []
-      let oldParentId = null
-      const findOldNode = (nodes) => {
-        for (const n of nodes) {
+      // In-place update of category details
+      const updateNode = (nodes) => {
+        return nodes.map((n) => {
           if (n.id === newCat.id) {
-            existingChildren = n.children || []
-            oldParentId = n.parentId || null
-            return
+            return {
+              ...n,
+              ...newCat,
+              name: newCat.name,
+              slug: newCat.slug,
+              icon: newCat.icon,
+              children: n.children || [],
+            }
           }
           if (n.children && n.children.length > 0) {
-            findOldNode(n.children)
+            return { ...n, children: updateNode(n.children) }
           }
-        }
+          return n
+        })
       }
-      findOldNode(categories)
-
-      const mergedNode = {
-        ...newCat,
-        children: existingChildren,
-      }
-
-      const normalizedNewParent = newCat.parentId || null
-      if (normalizedNewParent === oldParentId) {
-        // Parent unchanged: in-place update
-        const updateNode = (nodes) => {
-          return nodes.map((n) => {
-            if (n.id === newCat.id) {
-              return mergedNode
-            }
-            if (n.children && n.children.length > 0) {
-              return { ...n, children: updateNode(n.children) }
-            }
-            return n
-          })
-        }
-        setCategories((prev) => updateNode(prev))
-      } else {
-        // Parent changed: remove from old location and insert under new parent
-        const removeNode = (nodes) => {
-          return nodes
-            .filter((n) => n.id !== newCat.id)
-            .map((n) => ({
-              ...n,
-              children: n.children ? removeNode(n.children) : [],
-            }))
-        }
-        const cleaned = removeNode(categories)
-
-        if (!normalizedNewParent) {
-          setCategories([mergedNode, ...cleaned])
-        } else {
-          const insertIntoParent = (nodes) => {
-            return nodes.map((n) => {
-              if (n.id === normalizedNewParent) {
-                return {
-                  ...n,
-                  children: [mergedNode, ...(n.children || [])],
-                }
-              }
-              if (n.children && n.children.length > 0) {
-                return { ...n, children: insertIntoParent(n.children) }
-              }
-              return n
-            })
-          }
-          setCategories(insertIntoParent(cleaned))
-          setExpandedBranchIds((prev) => new Set([...prev, normalizedNewParent]))
-        }
-      }
+      setCategories((prev) => updateNode(prev))
       showToast(`Updated category: ${newCat.name}`)
     } else {
       let createdId = newCat.id
@@ -686,6 +648,8 @@ export default function AdminCategoryManagementPage() {
       const finalCat = {
         ...newCat,
         id: createdId,
+        locked: false,
+        ruleText: 'Empty • Deletable',
       }
 
       if (!finalCat.parentId) {
@@ -695,7 +659,12 @@ export default function AdminCategoryManagementPage() {
           return nodes.map((n) => {
             if (n.id === finalCat.parentId) {
               const children = n.children ? [finalCat, ...n.children] : [finalCat]
-              return { ...n, children }
+              return {
+                ...n,
+                children,
+                locked: true,
+                ruleText: n.ruleText && !n.ruleText.includes('Deletable') ? n.ruleText : 'Locked • Has Subcategories',
+              }
             }
             if (n.children && n.children.length > 0) {
               return { ...n, children: addChild(n.children) }
@@ -1194,7 +1163,7 @@ export default function AdminCategoryManagementPage() {
         onSaveCategory={handleSaveCategory}
         categoryToEdit={categoryToEdit}
         parentCategory={parentCategoryForSub}
-        allCategories={categories}
+        allCategories={liveCategories}
       />
 
       {/* Delete Category Modal */}

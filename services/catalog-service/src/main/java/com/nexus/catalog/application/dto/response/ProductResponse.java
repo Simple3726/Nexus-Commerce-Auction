@@ -22,8 +22,29 @@ public record ProductResponse(
     Long version,
     Instant createdAt,
     Instant updatedAt,
-    List<UUID> categoryIds
+    List<UUID> categoryIds,
+    List<ProductImageResponse> images
 ) {
+    public ProductResponse(
+            UUID id,
+            UUID categoryId,
+            UUID sellerId,
+            String name,
+            String description,
+            ProductCondition condition,
+            BigDecimal displayPrice,
+            String currency,
+            boolean isAuctionEnabled,
+            ProductStatus status,
+            Long version,
+            Instant createdAt,
+            Instant updatedAt,
+            List<UUID> categoryIds
+    ) {
+        this(id, categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled,
+                status, version, createdAt, updatedAt, categoryIds, List.of());
+    }
+
     public ProductResponse(
             UUID id,
             UUID categoryId,
@@ -40,14 +61,18 @@ public record ProductResponse(
             Instant updatedAt
     ) {
         this(id, categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled,
-                status, version, createdAt, updatedAt, List.of(categoryId));
+                status, version, createdAt, updatedAt, List.of(categoryId), List.of());
     }
 
     public static ProductResponse fromEntity(ProductJpaEntity entity) {
-        return fromEntity(entity, List.of(entity.getCategoryId()));
+        return fromEntity(entity, List.of(entity.getCategoryId()), List.of());
     }
 
     public static ProductResponse fromEntity(ProductJpaEntity entity, List<UUID> categoryIds) {
+        return fromEntity(entity, categoryIds, List.of());
+    }
+
+    public static ProductResponse fromEntity(ProductJpaEntity entity, List<UUID> categoryIds, List<ProductImageResponse> images) {
         return new ProductResponse(
             entity.getId(),
             entity.getCategoryId(),
@@ -62,7 +87,8 @@ public record ProductResponse(
             entity.getVersion(),
             entity.getCreatedAt(),
             entity.getUpdatedAt(),
-            List.copyOf(categoryIds)
+            categoryIds != null ? List.copyOf(categoryIds) : List.of(),
+            images != null ? List.copyOf(images) : List.of()
         );
     }
 }

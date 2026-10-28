@@ -5,6 +5,8 @@ import com.nexus.catalog.application.port.ObjectStorageService;
 import com.nexus.catalog.application.port.ObjectStorageService.ObjectStorageException;
 import com.nexus.catalog.domain.model.ImageType;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.ProductImageJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.common.exception.BusinessException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,7 +17,9 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -23,15 +27,22 @@ public class MediaServiceImpl implements MediaService {
 
     private static final Logger log = LoggerFactory.getLogger(MediaServiceImpl.class);
 
-    /** Matches the 8-image limit of the seller product form. */
-    static final int MAX_FILES_PER_REQUEST = 8;
-    static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
-    private static final int MAX_DISPLAY_NAME_LENGTH = 200;
+    public static final int MAX_FILES_PER_REQUEST = 8;
+    public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024; // 10 MB
+    public static final int MAX_DISPLAY_NAME_LENGTH = 120;
 
     private final ObjectStorageService storage;
+    private final ProductImageJpaRepository imageRepository;
+
+    @Autowired
+    public MediaServiceImpl(ObjectStorageService storage,
+                            @Autowired(required = false) ProductImageJpaRepository imageRepository) {
+        this.storage = storage;
+        this.imageRepository = imageRepository;
+    }
 
     public MediaServiceImpl(ObjectStorageService storage) {
-        this.storage = storage;
+        this(storage, null);
     }
 
     @Override
@@ -62,6 +73,32 @@ public class MediaServiceImpl implements MediaService {
             throw new BusinessException(CatalogErrorCode.MEDIA_STORAGE_UNAVAILABLE);
         }
         return results;
+    }
+
+    @Override
+    @Transactional
+    public void deleteImage(UUID actorId, boolean isAdmin, String imageId) {
+        if (imageId == null || imageId.isBlank()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Image ID cannot be blank");
+        }
+        String key = storage.findKey(actorId, isAdmin, imageId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.MEDIA_NOT_FOUND));
+
+        if (!isAdmin && !key.startsWith("products/" + actorId + "/")) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_MEDIA_ACCESS);
+        }
+
+        storage.delete(key);
+        log.info("Deleted media object {} by actor {} (isAdmin: {})", key, actorId, isAdmin);
+
+        if (imageRepository != null) {
+            String rawId = imageId.startsWith("med_") ? imageId.substring(4) : imageId;
+            List<ProductImageJpaEntity> linkedImages = imageRepository.findByImageUrlContaining(rawId);
+            if (!linkedImages.isEmpty()) {
+                imageRepository.deleteAll(linkedImages);
+                log.info("Cleaned up {} product_image record(s) linked to deleted media {}", linkedImages.size(), key);
+            }
+        }
     }
 
     /** Validates the whole batch before anything is written, so a bad file never leaves orphans behind. */
@@ -126,4 +163,3 @@ public class MediaServiceImpl implements MediaService {
     private record ValidatedImage(MultipartFile file, ImageType type) {
     }
 }
-

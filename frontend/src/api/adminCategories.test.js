@@ -126,5 +126,108 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
     )
     expect(result.status).toBe('REJECTED')
   })
+
+  it('fetchAdminCategories fetches roots, Level 2 children, and Level 3 terminals', async () => {
+    const requestSpy = vi.spyOn(client, 'request').mockImplementation((url) => {
+      if (url === '/categories?scope=GLOBAL&limit=100') {
+        return Promise.resolve({ items: [{ id: 'root-1', name: 'Electronics', level: 1 }] })
+      }
+      if (url === '/categories?scope=GLOBAL&parentId=root-1&limit=100') {
+        return Promise.resolve({ items: [{ id: 'l2-1', name: 'Phones', parentId: 'root-1', level: 2 }] })
+      }
+      if (url === '/categories?scope=GLOBAL&parentId=l2-1&limit=100') {
+        return Promise.resolve({ items: [{ id: 'l3-1', name: 'Smartphones', parentId: 'l2-1', level: 3 }] })
+      }
+      return Promise.resolve({ items: [] })
+    })
+
+    const { fetchAdminCategories } = await import('./adminCategories')
+    const all = await fetchAdminCategories()
+    expect(requestSpy).toHaveBeenCalledWith('/categories?scope=GLOBAL&limit=100', { method: 'GET' })
+    expect(requestSpy).toHaveBeenCalledWith('/categories?scope=GLOBAL&parentId=root-1&limit=100', { method: 'GET' })
+    expect(requestSpy).toHaveBeenCalledWith('/categories?scope=GLOBAL&parentId=l2-1&limit=100', { method: 'GET' })
+    expect(all).toHaveLength(3)
+  })
+
+  it('updateAdminCategory sends only name and omits parentId', async () => {
+    const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ id: 'cat-1', name: 'New Name' })
+    const { updateAdminCategory } = await import('./adminCategories')
+    await updateAdminCategory('cat-1', { name: 'New Name' })
+
+    expect(requestSpy).toHaveBeenCalledWith('/admin/categories/cat-1', {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'New Name' }),
+    })
+  })
+
+  it('applyLiveProductCountsToTree accurately sets ruleText and locked status', async () => {
+    const { applyLiveProductCountsToTree } = await import('./adminCategories')
+    const tree = [
+      {
+        id: '1',
+        name: 'Empty Cat',
+        skus: 0,
+        children: [],
+        locked: false,
+      },
+      {
+        id: '2',
+        name: 'Parent Cat',
+        skus: 0,
+        locked: false,
+        children: [
+          {
+            id: '2-1',
+            name: 'Sub Cat',
+            skus: 0,
+            children: [],
+            locked: false,
+          },
+        ],
+      },
+    ]
+
+    const result = applyLiveProductCountsToTree(tree, [])
+    expect(result[0].ruleText).toBe('Empty • Deletable')
+    expect(result[0].locked).toBe(false)
+    expect(result[1].ruleText).toBe('Locked • Has Subcategories')
+    expect(result[1].locked).toBe(true)
+  })
+
+  it('applyLiveProductCountsToTree locks category when store category mappings exist', async () => {
+    const { applyLiveProductCountsToTree } = await import('./adminCategories')
+    const tree = [
+      {
+        id: 'cat-mapped',
+        name: 'Mapped Category',
+        skus: 0,
+        children: [],
+        locked: false,
+      },
+    ]
+    const storeMappings = [
+      {
+        id: 'map-1',
+        globalCategoryId: 'cat-mapped',
+        storeCategoryName: 'Seller Store Cat',
+        status: 'APPROVED',
+      },
+    ]
+
+    const result = applyLiveProductCountsToTree(tree, [], storeMappings)
+    expect(result[0].hasStoreMappings).toBe(true)
+    expect(result[0].locked).toBe(true)
+    expect(result[0].ruleText).toBe('Locked • Has Store Mappings')
+  })
+
+  it('deleteAdminCategory sends DELETE request to /admin/categories/:id', async () => {
+    const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({})
+    const { deleteAdminCategory } = await import('./adminCategories')
+    await deleteAdminCategory('cat-purge-1')
+
+    expect(requestSpy).toHaveBeenCalledWith('/admin/categories/cat-purge-1', {
+      method: 'DELETE',
+    })
+  })
 })
 

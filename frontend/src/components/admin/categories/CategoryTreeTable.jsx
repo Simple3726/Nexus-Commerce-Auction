@@ -189,7 +189,13 @@ export default function CategoryTreeTable({
               <span className="material-symbols-outlined text-[14px] text-[#434343]">
                 lock
               </span>
-              <span>{cat.ruleText || `Locked (${cat.skus?.toLocaleString() || 0} SKUs)`}</span>
+              <span>
+                {cat.ruleText && !cat.ruleText.includes('Deletable')
+                  ? cat.ruleText
+                  : cat.skus > 0
+                  ? `Locked (${cat.skus.toLocaleString()} SKUs)`
+                  : 'Locked • Has Subcategories'}
+              </span>
             </div>
           ) : (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">

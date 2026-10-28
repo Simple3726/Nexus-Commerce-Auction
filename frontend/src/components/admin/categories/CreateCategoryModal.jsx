@@ -168,12 +168,16 @@ function CategoryForm({
           </label>
           <select
             value={parentId}
+            disabled={Boolean(categoryToEdit)}
             onChange={(e) => {
               const newPId = e.target.value
               setParentId(newPId)
               setSlug(generateSlug(name, newPId))
             }}
-            className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
+            className={`w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] ${
+              categoryToEdit ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+            title={categoryToEdit ? 'Category parent cannot be moved after creation' : ''}
           >
             <option value="">Root Level 1 (Top Level Parent)</option>
             {allCategories.map((root) => {
@@ -202,6 +206,11 @@ function CategoryForm({
               )
             })}
           </select>
+          {categoryToEdit && (
+            <p className="mt-1 text-[11px] text-[#434343]">
+              Category hierarchy cannot be changed after creation (Phase 1 Governance).
+            </p>
+          )}
         </div>
 
         <div>
