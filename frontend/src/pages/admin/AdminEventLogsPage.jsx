@@ -6,57 +6,36 @@ import EventToolbar from '../../components/admin/events/EventToolbar'
 import EventLogTable from '../../components/admin/events/EventLogTable'
 import EventPayloadModal from '../../components/admin/events/EventPayloadModal'
 import EventGovernanceNote from '../../components/admin/events/EventGovernanceNote'
-import { MOCK_ADMIN_EVENT_LOGS } from '../../data/mockAdminEventLogs'
-
 export default function AdminEventLogsPage() {
-  const [logs] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_event_logs')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed
-      }
-    } catch {
-      // ignore
-    }
-    return MOCK_ADMIN_EVENT_LOGS
-  })
-
-  const availableActions = useMemo(() => {
-    return Array.from(new Set(logs.map((l) => l.action).filter(Boolean))).sort()
-  }, [logs])
-
-  const availableServices = useMemo(() => {
-    return Array.from(new Set(logs.map((l) => l.service).filter(Boolean))).sort()
-  }, [logs])
+  const [logs] = useState([])
 
   const metrics = useMemo(() => {
     const count = logs.length
     return {
       indicators: {
-        ingestionRate: `${Math.max(1, Math.round(count / 10))} events/min`,
+        ingestionRate: '0 events/min',
         retention: '90 Days Hot',
         streamHealth: '100% Operational',
       },
       overview: {
         totalEvents: {
           count: count.toLocaleString(),
-          badge: '+18.4%',
-          note: 'Event stream synchronized with Supabase',
+          badge: '+0.0%',
+          note: 'Event stream synchronized',
         },
         securityAuth: {
           count: logs
-            .filter((l) => l.service?.includes('user') || l.action?.toLowerCase().includes('user') || l.action?.toLowerCase().includes('password'))
+            .filter((l) => l.service === 'auth-service' || l.action?.toLowerCase().includes('auth'))
             .length.toLocaleString(),
-          badge: 'Verified',
-          note: 'Security & user auth events monitored',
+          badge: '0 isolated',
+          note: 'Security events monitored',
         },
         commerceBidStream: {
           count: logs
-            .filter((l) => l.service?.includes('catalog') || l.action?.toLowerCase().includes('product') || l.action?.toLowerCase().includes('category'))
+            .filter((l) => l.service === 'commerce-engine' || l.action?.toLowerCase().includes('order'))
             .length.toLocaleString(),
-          badge: '100% Sync',
-          note: 'Catalog, category & product events',
+          badge: '100% TPS',
+          note: 'Auction bids & commerce events',
         },
         deadLetterFailures: {
           count: '0 Failures',
@@ -248,8 +227,6 @@ export default function AdminEventLogsPage() {
           onRefresh={handleRefresh}
           onExport={handleExport}
           onResetFilters={handleResetFilters}
-          availableActions={availableActions}
-          availableServices={availableServices}
         />
 
         {/* Section 3: Event Log Data Table */}

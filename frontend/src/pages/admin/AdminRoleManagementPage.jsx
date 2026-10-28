@@ -4,43 +4,14 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import RoleTable from '../../components/admin/roles/RoleTable'
 import CreateRoleModal from '../../components/admin/roles/CreateRoleModal'
 import RolePermissionDrawer from '../../components/admin/roles/RolePermissionDrawer'
-export default function AdminRoleManagementPage() {
-  const [roles, setRoles] = useState([])
+import {
+  MOCK_ROLE_METRICS,
+  MOCK_ADMIN_ROLES,
+} from '../../data/mockAdminRoles'
 
-  const metrics = useMemo(() => {
-    return {
-      totalRoles: roles.length,
-      totalPrivileges: roles.reduce((sum, r) => sum + (r.permissions?.length || 0), 0),
-      superuserTier: {
-        count: `${roles.filter((r) => r.code?.includes('ADMIN') || r.scope === 'system').length} Roles`,
-        badge: 'Full Access',
-        description: 'Superuser & Platform Admin',
-        icon: 'verified_user',
-        iconColor: 'text-purple-600',
-      },
-      commercialRoles: {
-        count: `${roles.filter((r) => r.scope === 'commercial' || r.code?.includes('SELLER')).length} Roles`,
-        badge: 'Merchant & Buyer',
-        description: 'Commercial participant tier',
-        icon: 'storefront',
-        iconColor: 'text-blue-600',
-      },
-      operationsRoles: {
-        count: `${roles.filter((r) => r.scope === 'operations').length} Roles`,
-        badge: 'Support & Ops',
-        description: 'Auditor & Support specialists',
-        icon: 'support_agent',
-        iconColor: 'text-amber-600',
-      },
-      systemRoles: {
-        count: `${roles.filter((r) => r.scope === 'service').length} Roles`,
-        badge: 'M2M Scopes',
-        description: 'Service & Integration workers',
-        icon: 'api',
-        iconColor: 'text-brand',
-      },
-    }
-  }, [roles])
+export default function AdminRoleManagementPage() {
+  const [roles, setRoles] = useState(MOCK_ADMIN_ROLES)
+  const [metrics] = useState(MOCK_ROLE_METRICS)
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')

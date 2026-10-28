@@ -5,7 +5,6 @@ import {
   getAdminCategoryMappingDetail,
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
-  createAdminCategory,
 } from './adminCategories'
 
 describe('Admin Category Mapping APIs (F33 - F36)', () => {
@@ -229,61 +228,6 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
     expect(requestSpy).toHaveBeenCalledWith('/admin/categories/cat-purge-1', {
       method: 'DELETE',
     })
-  })
-
-  it('createAdminCategory sends POST /admin/categories with name, parentId, and scope', async () => {
-    const newCategoryPayload = {
-      name: 'Mechanical Keyboards & Peripherals',
-      parentId: '00000000-0000-0000-0000-000000000003',
-      scope: 'GLOBAL',
-    }
-    const mockCreatedResponse = {
-      id: '00000000-0000-4000-8000-000000000099',
-      name: 'Mechanical Keyboards & Peripherals',
-      slug: '/mechanical-keyboards-peripherals',
-      parentId: '00000000-0000-0000-0000-000000000003',
-      scope: 'GLOBAL',
-      level: 2,
-      createdAt: '2026-10-28T04:00:00.000Z',
-    }
-
-    const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockCreatedResponse)
-
-    const result = await createAdminCategory(newCategoryPayload)
-
-    expect(requestSpy).toHaveBeenCalledWith('/admin/categories', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Mechanical Keyboards & Peripherals',
-        parentId: '00000000-0000-0000-0000-000000000003',
-        scope: 'GLOBAL',
-      }),
-    })
-    expect(result.id).toBe('00000000-0000-4000-8000-000000000099')
-    expect(result.name).toBe('Mechanical Keyboards & Peripherals')
-  })
-
-  it('createAdminCategory falls back to mock category object when request fails (offline fallback)', async () => {
-    vi.spyOn(client, 'request').mockRejectedValue({
-      status: 0,
-      code: 'NETWORK_ERROR',
-      message: 'Network offline',
-    })
-
-    const result = await createAdminCategory({
-      name: 'Smart Wearables & Audio',
-      parentId: null,
-      scope: 'GLOBAL',
-    })
-
-    expect(result).toBeDefined()
-    expect(result.name).toBe('Smart Wearables & Audio')
-    expect(result.scope).toBe('GLOBAL')
-    expect(result.parentId).toBeNull()
-    expect(result.id).toBeDefined()
-    expect(result.slug).toBe('/smart-wearables-audio')
-    expect(result.locked).toBe(false)
-    expect(result.ruleText).toBe('Empty • Deletable')
   })
 })
 

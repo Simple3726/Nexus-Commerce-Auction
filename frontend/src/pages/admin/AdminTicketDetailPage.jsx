@@ -5,30 +5,13 @@ import TicketDetailHeader from '../../components/admin/tickets/detail/TicketDeta
 import TicketConversationTimeline from '../../components/admin/tickets/detail/TicketConversationTimeline'
 import TicketReplyComposer from '../../components/admin/tickets/detail/TicketReplyComposer'
 import TicketPropertiesSidebar from '../../components/admin/tickets/detail/TicketPropertiesSidebar'
-export default function AdminTicketDetailPage({ ticketId = '', initialTicket = null }) {
-  const [ticket, setTicket] = useState(() => initialTicket || ({
-    id: ticketId ? (ticketId.startsWith('#') ? ticketId : `#${ticketId}`) : 'N/A',
-    rawId: ticketId || '',
-    title: ticketId ? `Support Ticket ${ticketId}` : 'Support Ticket',
-    status: 'OPEN',
-    priority: 'Normal',
-    category: 'General Support',
-    breachCountdown: 'Compliant SLA',
-    slaPercentage: 100,
-    slaEscalationTier: 'Standard Tier SLA',
-    slaWindowText: 'Normal Queue',
-    submittedVia: 'Web Portal',
-    submittedAt: new Date().toLocaleDateString('vi-VN'),
-    refCode: 'N/A',
-    engineStatus: 'Operational',
-    assignedSpecialist: {
-      name: 'Unassigned',
-      role: 'Support Specialist',
-      initials: 'UN',
-    },
-    queueRouting: 'General Support Queue',
-    tags: [],
-    timelineMessages: [],
+import { MOCK_TICKET_DETAIL } from '../../data/mockTicketDetail'
+
+export default function AdminTicketDetailPage({ ticketId = 'TCK-9428' }) {
+  const [ticket, setTicket] = useState(() => ({
+    ...MOCK_TICKET_DETAIL,
+    rawId: ticketId,
+    id: ticketId.startsWith('#') ? ticketId : `#${ticketId}`,
   }))
   const [toastMessage, setToastMessage] = useState(null)
 

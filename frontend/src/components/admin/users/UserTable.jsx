@@ -1,101 +1,140 @@
-export function UserRowActions({
+import { useState, useRef, useEffect } from 'react'
+
+function UserActionMenu({
   user,
+  isNearBottom = false,
   onViewUserDetail,
-  onEditUser,
   onResetPassword,
   onToggleSuspend,
   onApproveKyc,
 }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setIsOpen(false)
+      }
+    }
+    if (isOpen) {
+      document.addEventListener('mousedown', handleOutsideClick)
+      document.addEventListener('touchstart', handleOutsideClick)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('touchstart', handleOutsideClick)
+    }
+  }, [isOpen])
+
   const isSuspended = user.status === 'suspended'
   const isPending = user.status === 'pending'
 
   return (
-    <div className="flex items-center justify-end gap-1">
-      {/* View Profile */}
+    <div className="relative inline-block text-left" ref={menuRef}>
       <button
         type="button"
-        onClick={() => {
-          if (window.nexusNavigate) {
-            window.nexusNavigate(`/admin/users/${user.id}`)
-          } else if (onViewUserDetail) {
-            onViewUserDetail(user)
-          } else if (onEditUser) {
-            onEditUser(user)
-          }
-        }}
-        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
-        title="View Profile"
-        aria-label={`View profile of ${user.name}`}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="p-1.5 hover:text-[#222222] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer text-[#434343]"
+        title="More Actions"
+        aria-label="User actions"
       >
-        <span className="material-symbols-outlined text-[18px]">
-          visibility
+        <span className="material-symbols-outlined text-[20px] select-none">
+          more_vert
         </span>
       </button>
 
-      {/* Approve KYC (if pending) */}
-      {isPending && onApproveKyc && (
-        <button
-          type="button"
-          onClick={() => onApproveKyc(user)}
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
-          title="Approve KYC"
-          aria-label={`Approve KYC for ${user.name}`}
+      {isOpen && (
+        <div
+          className={`absolute right-0 ${isNearBottom ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+            } w-48 bg-white rounded-xl shadow-xl border border-[#E5E5E0] py-1.5 z-40 text-left text-xs divide-y divide-[#E5E5E0]/60 animate-in fade-in zoom-in-95 duration-150`}
         >
-          <span className="material-symbols-outlined text-[18px]">
-            check_circle
-          </span>
-        </button>
-      )}
+          <div className="py-1">
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                if (window.nexusNavigate) {
+                  window.nexusNavigate(`/admin/users/${user.id}`)
+                } else {
+                  onViewUserDetail(user)
+                }
+              }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+            >
+              <span className="material-symbols-outlined text-[17px] text-[#434343]">
+                open_in_new
+              </span>
+              <span>Full Profile Page</span>
+            </button>
 
-      {/* Reset Password */}
-      {onResetPassword && (
-        <button
-          type="button"
-          onClick={() => onResetPassword(user)}
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
-          title="Reset Password"
-          aria-label={`Reset password for ${user.name}`}
-        >
-          <span className="material-symbols-outlined text-[18px]">
-            lock_reset
-          </span>
-        </button>
-      )}
+            {isPending && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  onApproveKyc(user)
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left font-medium"
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  check_circle
+                </span>
+                <span>Approve KYC</span>
+              </button>
+            )}
 
-      {/* Suspend / Unsuspend */}
-      {onToggleSuspend && (
-        isSuspended ? (
-          <button
-            type="button"
-            onClick={() => onToggleSuspend(user)}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
-            title="Reactivate User"
-            aria-label={`Reactivate user ${user.name}`}
-          >
-            <span className="material-symbols-outlined text-[18px]">
-              lock_open
-            </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onToggleSuspend(user)}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-            title="Suspend Account"
-            aria-label={`Suspend user ${user.name}`}
-          >
-            <span className="material-symbols-outlined text-[18px]">
-              block
-            </span>
-          </button>
-        )
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                onResetPassword(user)
+              }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+            >
+              <span className="material-symbols-outlined text-[17px] text-[#434343]">
+                lock_reset
+              </span>
+              <span>Reset Password</span>
+            </button>
+          </div>
+
+          <div className="py-1">
+            {isSuspended ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  onToggleSuspend(user)
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left font-medium"
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  lock_open
+                </span>
+                <span>Unsuspend User</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  onToggleSuspend(user)
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  block
+                </span>
+                <span>Suspend Account</span>
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )
 }
-
-export const UserActionMenu = UserRowActions
-
 
 export default function UserTable({
   users,
@@ -170,9 +209,10 @@ export default function UserTable({
           </div>
         ) : (
           <div className="divide-y divide-[#E5E5E0]/70">
-            {users.map((user) => {
+            {users.map((user, index) => {
               const isSelected = selectedUserIds.includes(user.id)
               const isSuspended = user.status === 'suspended'
+              const isNearBottom = index >= users.length - 2 && users.length > 2
 
               return (
                 <div
@@ -198,8 +238,6 @@ export default function UserTable({
                           <img
                             src={user.avatar}
                             alt={user.name}
-                            loading="lazy"
-                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         </div>
@@ -250,8 +288,9 @@ export default function UserTable({
                         </span>
                       )}
 
-                      <UserRowActions
+                      <UserActionMenu
                         user={user}
+                        isNearBottom={isNearBottom}
                         onViewUserDetail={onViewUserDetail}
                         onEditUser={onEditUser}
                         onResetPassword={onResetPassword}
@@ -389,7 +428,7 @@ export default function UserTable({
                 Registered / Last Active
               </th>
               <th
-                className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right whitespace-nowrap"
+                className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right w-16"
                 scope="col"
               >
                 Actions
@@ -412,10 +451,11 @@ export default function UserTable({
                 </td>
               </tr>
             ) : (
-              users.map((user) => {
+              users.map((user, index) => {
                 const isSelected = selectedUserIds.includes(user.id)
                 const isSuspended = user.status === 'suspended'
                 const isPending = user.status === 'pending'
+                const isNearBottom = index >= users.length - 2 && users.length > 2
 
                 return (
                   <tr
@@ -446,8 +486,6 @@ export default function UserTable({
                             <img
                               src={user.avatar}
                               alt={user.name}
-                              loading="lazy"
-                              decoding="async"
                               className="w-full h-full object-cover"
                             />
                           </div>
@@ -610,12 +648,12 @@ export default function UserTable({
                       </div>
                     </td>
 
-                    {/* Actions Column: Permanently Visible Inline Action Buttons */}
-                    <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
-                      <UserRowActions
+                    {/* Actions Column: 3-Dots Menu */}
+                    <td className="py-3.5 pl-4 pr-6 text-right">
+                      <UserActionMenu
                         user={user}
+                        isNearBottom={isNearBottom}
                         onViewUserDetail={onViewUserDetail}
-                        onEditUser={onEditUser}
                         onResetPassword={onResetPassword}
                         onToggleSuspend={onToggleSuspend}
                         onApproveKyc={onApproveKyc}

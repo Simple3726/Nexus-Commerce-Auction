@@ -8,13 +8,8 @@ import AuditComplianceNotice from '../../components/admin/tickets/AuditComplianc
 import TicketSidebar from '../../components/admin/tickets/TicketSidebar'
 import { INITIAL_TICKET_STATE } from '../../data/mockAdminTickets'
 
-export default function AdminCreateTicketPage({
-  initialData = null,
-  routingInfo,
-  policies,
-  tickets,
-}) {
-  const [formData, setFormData] = useState(() => initialData || INITIAL_TICKET_STATE)
+export default function AdminCreateTicketPage() {
+  const [formData, setFormData] = useState(INITIAL_TICKET_STATE)
   const [toastMessage, setToastMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -273,10 +268,7 @@ export default function AdminCreateTicketPage({
 
             {/* Contextual Sidebar (Col 4) */}
             <TicketSidebar
-              userName={formData.associatedUser?.name || ''}
-              {...(routingInfo ? { routingInfo } : {})}
-              {...(policies ? { policies } : {})}
-              {...(tickets ? { tickets } : {})}
+              userName={formData.associatedUser?.name || 'Customer'}
               onTicketClick={(t) =>
                 showToast(`Viewing historical ticket record ${t.id}`, 'info')
               }

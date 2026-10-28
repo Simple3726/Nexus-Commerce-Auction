@@ -151,8 +151,6 @@ export function InventoryTable({
                             'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=120&q=80'
                           }
                           alt={product.name}
-                          loading="lazy"
-                          decoding="async"
                           className="w-10 h-10 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-[#FAF9F5]"
                         />
                         <div className="min-w-0 max-w-[240px]">

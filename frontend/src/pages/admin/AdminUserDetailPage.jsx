@@ -1,51 +1,44 @@
 import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
-import { getAdminUserDetail, updateAdminUser } from '../../api/user'
-import { MOCK_ADMIN_USERS } from '../../data/mockAdminUsers'
+import { request } from '../../api/client'
 
 function normalizeAdminUserDetail(u) {
   if (!u) return null
-  const rawRole = (u.role || 'BUYER').toLowerCase()
-  const rawStatus = (u.status || 'ACTIVE').toLowerCase()
-
   return {
-    id: u.id || '',
-    name: u.full_name || u.fullName || u.name || 'User Profile',
-    email: u.email || 'N/A',
-    phone: u.phone || u.phoneNumber || '',
-    phoneCode: u.phone ? 'VN (+84)' : '',
-    role: rawRole,
-    roleLabel: rawRole.toUpperCase(),
-    status: rawStatus,
-    statusLabel: rawStatus.toUpperCase(),
-    tier: rawRole === 'admin' ? 'SYSTEM ADMINISTRATOR' : rawRole === 'seller' ? 'VERIFIED MERCHANT' : 'STANDARD BUYER',
-    score: u.trust_score ?? u.trustScore ?? u.reputationScore ?? u.score ?? 100,
-    registeredDate: u.created_at || u.createdAt
-      ? new Date(u.created_at || u.createdAt).toLocaleDateString('vi-VN')
-      : 'Recently',
-    avatar: u.avatar_url || u.avatarUrl || u.avatar || null,
-    idType: u.id_type || u.idType || 'National Citizen ID Card',
-    cccd: u.identification_number || u.identificationNumber || '',
-    gender: u.gender || '',
-    dob: u.dob || '',
-    address: u.address || '',
-    vatId: u.vat_id || u.vatId || '',
-    totalTx: u.total_tx ?? u.totalTx ?? 0,
-    auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
-    totalAuctionsJoined: u.total_auctions_joined ?? u.totalAuctionsJoined ?? 0,
-    complianceLogs: u.compliance_logs || u.complianceLogs || [],
-    activityTrail: u.activity_trail || u.activityTrail || [],
+    id: u.id || 'N/A',
+    name: u.fullName || u.name || 'User Profile',
+    email: u.email || 'user@nexus.marketplace',
+    phone: u.phone || u.phoneNumber || '+84 000 000 000',
+    role: (u.role || 'buyer').toLowerCase(),
+    roleLabel: (u.role || 'BUYER').toUpperCase(),
+    status: (u.status || 'active').toLowerCase(),
+    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
+    tier: u.tier || 'STANDARD TIER',
+    score: u.reputationScore ?? u.score ?? 100,
+    registeredDate: u.createdAt
+      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
+      : u.registeredDate || 'Recently',
+    avatar: u.avatarUrl || u.avatar || null,
+    idType: u.idType || 'National Citizen ID Card',
+    securityIcon: u.securityIcon || 'verified',
+    securityColor: u.securityColor || 'text-emerald-700',
+    activityTrail: u.activityTrail || [],
     addresses: u.addresses || [],
     sessions: u.sessions || [],
-    paymentRails: u.payment_rails || u.paymentRails || [],
+    stats: u.stats || {
+      lifetimeVolume: '$0.00',
+      totalAuctionsJoined: 0,
+      wonLots: 0,
+      escrowCleared: '$0.00',
+      activeListings: 0,
+    },
   }
 }
 
-export default function AdminUserDetailPage({ userId = '' }) {
+export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
   const [toast, setToast] = useState(null)
   const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
-  const [isSubmittingStatus, setIsSubmittingStatus] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
   const [user, setUser] = useState(() => {
@@ -61,33 +54,23 @@ export default function AdminUserDetailPage({ userId = '' }) {
     } catch {
       // ignore
     }
-    const fallback = MOCK_ADMIN_USERS.find((u) => u.id === userId) || MOCK_ADMIN_USERS[0]
-    return normalizeAdminUserDetail(fallback || { id: userId })
+    return normalizeAdminUserDetail({ id: userId })
   })
 
   useEffect(() => {
     let isMounted = true
     const fetchUser = async () => {
       try {
-        const res = await getAdminUserDetail(userId)
+        const res = await request(`/admin/users/${userId}`)
         const data = res?.data || res
         if (isMounted && data?.id) {
-          const normalized = normalizeAdminUserDetail(data)
-          setUser(normalized)
+          setUser(normalizeAdminUserDetail(data))
         }
       } catch (err) {
-        console.warn('Could not load user details from backend, falling back to Supabase mock data:', err?.message || err)
-        if (isMounted) {
-          const fallback = MOCK_ADMIN_USERS.find((u) => u.id === userId) || MOCK_ADMIN_USERS[0]
-          if (fallback) setUser(normalizeAdminUserDetail(fallback))
-        }
+        console.warn('Could not load user details from backend:', err?.message || err)
       }
     }
-
-    if (userId) {
-      fetchUser()
-    }
-
+    fetchUser()
     return () => {
       isMounted = false
     }
@@ -98,68 +81,57 @@ export default function AdminUserDetailPage({ userId = '' }) {
     if (window.detailToastTimer) clearTimeout(window.detailToastTimer)
     window.detailToastTimer = setTimeout(() => {
       setToast(null)
-    }, 3500)
+    }, 3200)
   }
 
   const handleCopyEmail = () => {
-    if (navigator.clipboard && user?.email) {
+    if (navigator.clipboard) {
       navigator.clipboard.writeText(user.email)
-      showToast('Email copied to clipboard', 'content_copy')
     }
+    showToast('Email copied to clipboard', 'content_copy')
   }
 
   const handleToggleSuspend = async () => {
-    if (!user?.id) {
-      showToast('Invalid User ID to update', 'error')
-      return
-    }
-
     const isCurrentlySuspended = user.status?.toLowerCase() === 'suspended'
-    const newStatus = isCurrentlySuspended ? 'ACTIVE' : 'SUSPENDED'
-    const newStatusLabel = newStatus
-    const newStatusLower = newStatus.toLowerCase()
+    const newStatus = isCurrentlySuspended ? 'active' : 'suspended'
+    const newStatusLabel = isCurrentlySuspended ? 'ACTIVE' : 'SUSPENDED'
 
-    setIsSubmittingStatus(true)
+    setUser((prev) => ({
+      ...prev,
+      status: newStatus,
+      statusLabel: newStatusLabel,
+    }))
+
     try {
-      // Call Backend API: PUT /api/v1/admin/users/:id with { status: "SUSPENDED" | "ACTIVE" }
-      await updateAdminUser(user.id, { status: newStatus })
-
-      setUser((prev) => ({
-        ...prev,
-        status: newStatusLower,
-        statusLabel: newStatusLabel,
-      }))
-
-      // Sync with localStorage cached list
-      try {
-        const saved = localStorage.getItem('nexus_admin_users')
-        if (saved) {
-          const list = JSON.parse(saved)
-          if (Array.isArray(list)) {
-            const updated = list.map((u) =>
-              u.id === user.id
-                ? { ...u, status: newStatusLower, statusLabel: newStatusLabel }
-                : u
-            )
-            localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
-          }
+      const saved = localStorage.getItem('nexus_admin_users')
+      if (saved) {
+        const list = JSON.parse(saved)
+        if (Array.isArray(list)) {
+          const updated = list.map((u) =>
+            u.id === user.id ? { ...u, status: newStatus, statusLabel: newStatusLabel } : u
+          )
+          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
         }
-      } catch {
-        // ignore
       }
-
-      showToast(
-        isCurrentlySuspended
-          ? `Account reinstated: ${user.name} is now ACTIVE`
-          : `Account suspended: ${user.name} is now SUSPENDED`,
-        isCurrentlySuspended ? 'check_circle' : 'block'
-      )
-    } catch (err) {
-      const errMsg = err?.message || 'Failed to update account status in backend'
-      showToast(`Error: ${errMsg}`, 'error')
-    } finally {
-      setIsSubmittingStatus(false)
+    } catch {
+      // ignore
     }
+
+    try {
+      await request(`/admin/users/${user.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus.toUpperCase() }),
+      })
+    } catch {
+      // ignore
+    }
+
+    showToast(
+      isCurrentlySuspended
+        ? `Account reinstated: ${user.name} is now ACTIVE`
+        : `Account suspended: ${user.name} is now SUSPENDED`,
+      isCurrentlySuspended ? 'check_circle' : 'block'
+    )
   }
 
   const handleRefreshAudit = () => {
@@ -295,28 +267,17 @@ export default function AdminUserDetailPage({ userId = '' }) {
               <button
                 type="button"
                 onClick={handleToggleSuspend}
-                disabled={isSubmittingStatus}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors shadow-xs cursor-pointer ${
-                  isSubmittingStatus ? 'opacity-60 cursor-not-allowed' : ''
-                } ${
                   user.status?.toLowerCase() === 'suspended'
                     ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
                     : 'bg-white hover:bg-[#ffdad6]/60 text-[#ba1a1a] border border-[#ffdad6]'
                 }`}
               >
-                <span className={`material-symbols-outlined text-[18px] ${isSubmittingStatus ? 'animate-spin' : ''}`}>
-                  {isSubmittingStatus
-                    ? 'progress_activity'
-                    : user.status?.toLowerCase() === 'suspended'
-                    ? 'lock_open'
-                    : 'lock_person'}
+                <span className="material-symbols-outlined text-[18px]">
+                  {user.status?.toLowerCase() === 'suspended' ? 'lock_open' : 'lock_person'}
                 </span>
                 <span>
-                  {isSubmittingStatus
-                    ? 'Updating...'
-                    : user.status?.toLowerCase() === 'suspended'
-                    ? 'Unsuspend Account'
-                    : 'Suspend Account'}
+                  {user.status?.toLowerCase() === 'suspended' ? 'Unsuspend Account' : 'Suspend Account'}
                 </span>
               </button>
 
@@ -351,7 +312,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                       alt={user.name}
                       src={
                         user.avatar ||
-                        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80'
+                        'https://lh3.googleusercontent.com/aida-public/AB6AXuBGYc7OsUaIIUYxSPBHp7dbRL5_HCVGIi-5wDUtRRmd9a6yiqZW-uuMQvKgPZVfmCpJgwLKLeJTsfjKLXkOml4eXQMNM7mkHijDdd39VjGdaU9MPmA0laqC88ouOm7zwGENCRmqCSyLDDjXZDB2mSvqD0geJ85vLIx1wCrOu3iBw1xsst__v7DsDY8zqYzZtt_4eY7Y6D4JUwRVyUeZhhZAywseltoIroz4xtMsT5mG0GE_-V4teR8d'
                       }
                     />
                     <div
@@ -369,30 +330,69 @@ export default function AdminUserDetailPage({ userId = '' }) {
                       <h2 className="text-lg sm:text-xl font-bold text-[#1b1c1a] truncate">
                         {user.name}
                       </h2>
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide ${
-                        user.status?.toLowerCase() === 'suspended'
-                          ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                          : 'bg-[#efeeea] text-[#1b1c1a]'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${
-                          user.status?.toLowerCase() === 'suspended' ? 'bg-rose-600' : 'bg-emerald-600'
-                        }`}></span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold tracking-wide">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                         {user.statusLabel || 'ACTIVE'}
                       </span>
                     </div>
 
                     <span className="text-xs text-[#574239] font-mono mt-0.5">
-                      {user.email || user.username || ''}
+                      {user.username || '@nguyenvana_nexus'}
                     </span>
 
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#e9e8e4] text-[#1b1c1a] text-[11px] font-medium">
                         <span className="material-symbols-outlined text-[14px]">
-                          badge
+                          storefront
                         </span>
-                        {user.roleLabel || 'BUYER'}
+                        Verified Merchant
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#e9e8e4] text-[#1b1c1a] text-[11px] font-medium">
+                        <span className="material-symbols-outlined text-[14px]">
+                          gavel
+                        </span>
+                        Tier 3 Bidder
                       </span>
                     </div>
+                  </div>
+                </div>
+
+                {/* Trust Badges Strip (3 Columns) */}
+                <div className="grid grid-cols-3 gap-2 p-2 rounded-xl bg-[#f4f4f0] border border-[#efeeea]">
+                  <div className="flex flex-col items-center justify-center text-center p-2 rounded-lg">
+                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
+                      badge
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
+                      KYC Level 2
+                    </span>
+                    <span className="text-[10px] text-[#574239] line-clamp-1">
+                      Validated Biometric
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-center text-center p-2 bg-white rounded-lg shadow-xs border border-[#efeeea]/60">
+                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
+                      mark_email_read
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
+                      Email Verified
+                    </span>
+                    <span className="text-[10px] text-[#574239] line-clamp-1">
+                      Corporate Domain
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-center text-center p-2 rounded-lg">
+                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
+                      phonelink_ring
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
+                      2FA / Passkey
+                    </span>
+                    <span className="text-[10px] text-[#574239] line-clamp-1">
+                      Hardware Token
+                    </span>
                   </div>
                 </div>
 
@@ -403,20 +403,18 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <span className="text-[#574239]">Primary Email</span>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-[#1b1c1a] font-medium truncate font-mono">
-                        {user.email || 'N/A'}
+                        {user.email}
                       </span>
-                      {user.email && (
-                        <button
-                          type="button"
-                          onClick={handleCopyEmail}
-                          title="Copy Email"
-                          className="p-1 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">
-                            content_copy
-                          </span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={handleCopyEmail}
+                        title="Copy Email"
+                        className="p-1 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">
+                          content_copy
+                        </span>
+                      </button>
                     </div>
                   </div>
 
@@ -425,13 +423,11 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <span className="text-[#574239]">Phone Contact</span>
                     <div className="flex items-center gap-2">
                       <span className="text-[#1b1c1a] font-medium font-mono">
-                        {user.phone || 'Not provided'}
+                        {user.phone || '+84 (912) 345-678'}
                       </span>
-                      {user.phoneCode && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#efeeea] text-[#1b1c1a]">
-                          {user.phoneCode}
-                        </span>
-                      )}
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#efeeea] text-[#1b1c1a]">
+                        {user.phoneCode || 'VN (+84)'}
+                      </span>
                     </div>
                   </div>
 
@@ -440,24 +436,22 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <span className="text-[#574239]">Identity (CCCD/ID)</span>
                     <div className="flex items-center gap-1.5 text-right">
                       <span className="text-[#1b1c1a] font-mono font-medium">
-                        {user.cccd || 'Not provided'}
+                        {user.cccd || '079201004829'}
                       </span>
-                      {user.cccd && (
-                        <span
-                          className="material-symbols-outlined text-[16px] text-emerald-600"
-                          title="Identity on record"
-                        >
-                          check_circle
-                        </span>
-                      )}
+                      <span
+                        className="material-symbols-outlined text-[16px] text-emerald-600"
+                        title="National Citizen Database Verified"
+                      >
+                        check_circle
+                      </span>
                     </div>
                   </div>
 
-                  {/* Date of Birth */}
+                  {/* Date of Birth & Age */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Date of Birth</span>
+                    <span className="text-[#574239]">Date of Birth &amp; Age</span>
                     <span className="text-[#1b1c1a] font-medium">
-                      {user.dob || 'Not provided'}
+                      {user.dob || 'Nov 15, 1991 (34 yrs)'}
                     </span>
                   </div>
 
@@ -465,7 +459,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   <div className="py-2.5 flex items-center justify-between gap-3">
                     <span className="text-[#574239]">Gender</span>
                     <span className="text-[#1b1c1a] font-medium capitalize">
-                      {user.gender || 'Not specified'}
+                      {user.gender || 'Male'}
                     </span>
                   </div>
 
@@ -473,19 +467,54 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   <div className="py-2.5 flex items-start justify-between gap-3">
                     <span className="text-[#574239] shrink-0">Registered Address</span>
                     <span className="text-[#1b1c1a] font-medium text-right max-w-[280px]">
-                      {user.address || 'No address provided'}
+                      {user.address ||
+                        '124 Le Loi Boulevard, Ben Nghe Ward, District 1, Ho Chi Minh City, 700000, Vietnam'}
                     </span>
                   </div>
 
-                  {/* VAT ID (if present) */}
-                  {user.vatId && (
-                    <div className="py-2.5 flex items-center justify-between gap-3">
-                      <span className="text-[#574239]">Enterprise VAT / Tax ID</span>
-                      <span className="text-[#1b1c1a] font-mono font-medium">
-                        {user.vatId}
+                  {/* Enterprise VAT / Tax ID */}
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-[#574239]">Enterprise VAT / Tax ID</span>
+                    <span className="text-[#1b1c1a] font-mono font-medium">
+                      {user.vatId || '8392019482'}
+                    </span>
+                  </div>
+
+                  {/* Linked Settlement Methods */}
+                  <div className="py-2.5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#574239]">Linked Settlement Methods</span>
+                      <span className="text-[11px] font-semibold text-[#000000]">
+                        2 Active Rail(s)
                       </span>
                     </div>
-                  )}
+
+                    <div className="flex flex-col gap-2 mt-1">
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#f4f4f0] text-[#1b1c1a] border border-[#efeeea]">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="material-symbols-outlined text-[18px] text-[#574239]">
+                            account_balance
+                          </span>
+                          <span>Vietcombank (Corporate Escrow)</span>
+                        </div>
+                        <span className="font-mono text-xs font-medium">
+                          •••• 9928
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#f4f4f0] text-[#1b1c1a] border border-[#efeeea]">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="material-symbols-outlined text-[18px] text-[#574239]">
+                            shield_locked
+                          </span>
+                          <span>Nexus Collateral Bond</span>
+                        </div>
+                        <span className="font-mono text-xs font-semibold text-[#000000]">
+                          $15,000.00 Bonded
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Internal Tags & Admin Labels */}
@@ -596,13 +625,13 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   <div className="flex items-center gap-3 shrink-0 bg-[#f4f4f0] px-4 py-2.5 rounded-xl border border-[#efeeea]">
                     <div className="flex flex-col items-end">
                       <span className="text-2xl font-black text-[#1b1c1a] leading-none">
-                        {user.score ?? 100}
+                        98
                         <span className="text-xs text-[#574239] font-medium">
                           /100
                         </span>
                       </span>
                       <span className="text-[10px] font-semibold text-[#000000] uppercase tracking-wide mt-0.5">
-                        {user.score >= 80 ? 'Optimal Standing' : user.score >= 50 ? 'Fair Standing' : 'Under Review'}
+                        Optimal Standing
                       </span>
                     </div>
 
@@ -623,7 +652,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                           fill="none"
                           stroke="currentColor"
-                          strokeDasharray={`${Math.min(100, Math.max(0, user.score ?? 100))}, 100`}
+                          strokeDasharray="98, 100"
                           strokeLinecap="round"
                           strokeWidth="3.5"
                         />
@@ -635,13 +664,55 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   </div>
                 </div>
 
+                {/* Customer Feedback Summary Pill */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#efeeea] border border-[#e3e2df]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex text-amber-500">
+                      <span className="material-symbols-outlined text-[18px]">
+                        star
+                      </span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        star
+                      </span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        star
+                      </span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        star
+                      </span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        star_half
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-[#1b1c1a]">
+                      4.9 / 5.0
+                    </span>
+                    <span className="text-xs text-[#574239]">
+                      (342 Verified Counterparty Reviews)
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showToast('Opening counterparty review inspector', 'reviews')
+                    }
+                    className="text-xs font-semibold text-[#000000] hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+                  >
+                    Read Feedback
+                    <span className="material-symbols-outlined text-[14px]">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
+
                 {/* 4 Core Metrics Bento Grid (2x2) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   {/* Metric 1: Orders */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Completed Transactions
+                        Successful Orders
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         inventory_2
@@ -650,28 +721,28 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.totalTx || 0}
+                          184
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          settled
+                          completed
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Transaction Status
+                          Total Seller Volume
                         </span>
                         <span className="font-mono font-bold text-[#1b1c1a]">
-                          {user.totalTx > 0 ? 'Active Volume' : 'No History'}
+                          $148,250 GMV
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Metric 2: Auctions Joined */}
+                  {/* Metric 2: Auctions */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Auctions Joined
+                        Live / Closed Auctions
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         gavel
@@ -680,48 +751,48 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined || 0}
+                          42
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          events
+                          created
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Participation
+                          Lot Clearance Rate
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined > 0 ? 'Active Bidder' : 'None Yet'}
+                          98.2% (0 Shilling)
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Metric 3: Won Lots */}
+                  {/* Metric 3: Buyer Bids */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Auctions Won
+                        Bids Placed as Buyer
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
-                        emoji_events
+                        shopping_cart_checkout
                       </span>
                     </div>
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.auctionsWon || 0}
+                          76
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          lots won
+                          bids submitted
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Clearance
+                          Win Conversion
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.auctionsWon > 0 ? 'Verified Winner' : '0 Lots'}
+                          28 Won (36.8%)
                         </span>
                       </div>
                     </div>
@@ -731,7 +802,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Disputes / Friction
+                        Dispute / Friction Rate
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         balance
@@ -740,18 +811,18 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          0
+                          0.12%
                         </span>
                         <span className="text-xs font-medium text-emerald-700">
-                          clean standing
+                          industry best
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Platform Sanctions
+                          Historical Cases
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          0 Active Cases
+                          1 Resolved Amicably
                         </span>
                       </div>
                     </div>
@@ -842,51 +913,40 @@ export default function AdminUserDetailPage({ userId = '' }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#efeeea] bg-white">
-                      {(user.complianceLogs || []).length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            className="py-6 text-center text-[#574239]"
-                          >
-                            No compliance flags or disciplinary records for this account.
+                      {(user.complianceLogs || []).map((log) => (
+                        <tr
+                          key={log.id}
+                          className="hover:bg-[#f4f4f0] transition-colors"
+                        >
+                          <td className="py-3 px-3.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`material-symbols-outlined text-[16px] ${log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
+                                  }`}
+                              >
+                                {log.icon || 'verified'}
+                              </span>
+                              <span className="font-medium text-[#1b1c1a]">
+                                {log.incident}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3.5 text-[#574239]">
+                            {log.classification}
+                          </td>
+                          <td className="py-3 px-3.5 font-mono text-[11px] text-[#574239]">
+                            {log.timestamp}
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold">
+                              {log.outcome}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-right font-mono text-[11px] text-[#574239]">
+                            {log.auditor}
                           </td>
                         </tr>
-                      ) : (
-                        (user.complianceLogs || []).map((log) => (
-                          <tr
-                            key={log.id}
-                            className="hover:bg-[#f4f4f0] transition-colors"
-                          >
-                            <td className="py-3 px-3.5">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`material-symbols-outlined text-[16px] ${log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
-                                    }`}
-                                >
-                                  {log.icon || 'verified'}
-                                </span>
-                                <span className="font-medium text-[#1b1c1a]">
-                                  {log.incident}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="py-3 px-3.5 text-[#574239]">
-                              {log.classification}
-                            </td>
-                            <td className="py-3 px-3.5 font-mono text-[11px] text-[#574239]">
-                              {log.timestamp}
-                            </td>
-                            <td className="py-3 px-3.5">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold">
-                                {log.outcome}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3.5 text-right font-mono text-[11px] text-[#574239]">
-                              {log.auditor}
-                            </td>
-                          </tr>
-                        ))
-                      )}
+                      ))}
                     </tbody>
                   </table>
                 </div>

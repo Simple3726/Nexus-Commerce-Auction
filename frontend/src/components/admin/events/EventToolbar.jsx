@@ -16,8 +16,6 @@ export default function EventToolbar({
   onRefresh,
   onExport,
   onResetFilters,
-  availableActions = [],
-  availableServices = [],
 }) {
   const searchInputRef = useRef(null)
 
@@ -122,25 +120,15 @@ export default function EventToolbar({
             onChange={(e) => onActionFilterChange(e.target.value)}
             className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222] text-xs rounded-lg py-1.5 pl-2.5 pr-7 focus:outline-none cursor-pointer border border-[#e3e2df]"
           >
-            <option value="all">All Actions {availableActions.length > 0 ? `(${availableActions.length})` : ''}</option>
-            {availableActions.length > 0
-              ? availableActions.map((act) => (
-                  <option key={act} value={act}>
-                    {act}
-                  </option>
-                ))
-              : (
-                <>
-                  <option value="OrderCreated">OrderCreated</option>
-                  <option value="BidPlaced">BidPlaced</option>
-                  <option value="UserLoggedIn">UserLoggedIn</option>
-                  <option value="UserRegistered">UserRegistered</option>
-                  <option value="AuctionSettled">AuctionSettled</option>
-                  <option value="EscrowLocked">EscrowLocked</option>
-                  <option value="DisputeRaised">DisputeRaised</option>
-                  <option value="PayoutDispatched">PayoutDispatched</option>
-                </>
-              )}
+            <option value="all">All Actions (8 types)</option>
+            <option value="OrderCreated">OrderCreated</option>
+            <option value="BidPlaced">BidPlaced</option>
+            <option value="UserLoggedIn">UserLoggedIn</option>
+            <option value="UserRegistered">UserRegistered</option>
+            <option value="AuctionSettled">AuctionSettled</option>
+            <option value="EscrowLocked">EscrowLocked</option>
+            <option value="DisputeRaised">DisputeRaised</option>
+            <option value="PayoutDispatched">PayoutDispatched</option>
           </select>
           <span className="material-symbols-outlined absolute right-1.5 top-1/2 -translate-y-1/2 text-[14px] text-[#434343] pointer-events-none">
             expand_more
@@ -154,22 +142,12 @@ export default function EventToolbar({
             onChange={(e) => onServiceFilterChange(e.target.value)}
             className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222] text-xs rounded-lg py-1.5 pl-2.5 pr-7 focus:outline-none cursor-pointer border border-[#e3e2df]"
           >
-            <option value="all">All Services {availableServices.length > 0 ? `(${availableServices.length})` : ''}</option>
-            {availableServices.length > 0
-              ? availableServices.map((svc) => (
-                  <option key={svc} value={svc}>
-                    {svc}
-                  </option>
-                ))
-              : (
-                <>
-                  <option value="auth-service">auth-service</option>
-                  <option value="commerce-engine">commerce-engine</option>
-                  <option value="live-auction-broker">live-auction-broker</option>
-                  <option value="escrow-vault">escrow-vault</option>
-                  <option value="notification-worker">notification-worker</option>
-                </>
-              )}
+            <option value="all">All Services (5)</option>
+            <option value="auth-service">auth-service</option>
+            <option value="commerce-engine">commerce-engine</option>
+            <option value="live-auction-broker">live-auction-broker</option>
+            <option value="escrow-vault">escrow-vault</option>
+            <option value="notification-worker">notification-worker</option>
           </select>
           <span className="material-symbols-outlined absolute right-1.5 top-1/2 -translate-y-1/2 text-[14px] text-[#434343] pointer-events-none">
             expand_more

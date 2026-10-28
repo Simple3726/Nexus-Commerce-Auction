@@ -8,42 +8,25 @@ import UserPagination from '../../components/admin/users/UserPagination'
 import CreateUserModal from '../../components/admin/users/CreateUserModal'
 import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
 import { request } from '../../api/client'
-import { updateAdminUser } from '../../api/user'
-import { MOCK_ADMIN_USERS } from '../../data/mockAdminUsers'
 
 function normalizeAdminUser(u) {
-  const roleLower = (u.role || 'buyer').toLowerCase()
-  const statusLower = (u.status || 'active').toLowerCase()
-  const fullName = u.full_name || u.fullName || u.name || 'User'
-  const words = fullName.trim().split(/\s+/)
-  const initials = u.initials || (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
-
   return {
     id: u.id,
-    name: fullName,
-    fullName: fullName,
+    name: u.fullName || u.name || 'User',
     email: u.email || '',
     phone: u.phone || u.phoneNumber || '',
-    role: roleLower,
-    roleLabel: roleLower.toUpperCase(),
-    status: statusLower,
-    statusLabel: statusLower.toUpperCase(),
-    score: u.reputation_score ?? u.reputationScore ?? u.score ?? 100,
-    tier: u.tier || (roleLower === 'admin' ? 'SYSTEM ADMINISTRATOR' : roleLower === 'seller' ? 'VERIFIED MERCHANT' : 'VERIFIED BUYER'),
-    tierSub: u.tierSub || (roleLower === 'admin' ? 'Level 4 Clearance' : roleLower === 'seller' ? 'High Volume Seller' : 'Verified KYC'),
-    rating: u.rating || (roleLower === 'seller' ? 4.9 : roleLower === 'admin' ? 5.0 : 4.8),
-    registeredDate: u.created_at || u.createdAt
-      ? new Date(u.created_at || u.createdAt).toLocaleDateString('vi-VN')
+    role: (u.role || 'buyer').toLowerCase(),
+    roleLabel: (u.role || 'BUYER').toUpperCase(),
+    status: (u.status || 'active').toLowerCase(),
+    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
+    score: u.reputationScore ?? u.score ?? 100,
+    registeredDate: u.createdAt
+      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
       : u.registeredDate || 'Recently',
-    avatar: u.avatar_url || u.avatarUrl || u.avatar || null,
-    initials: initials,
-    initialsBg: u.initialsBg || 'bg-blue-100 text-blue-700 border-blue-200',
-    idType: u.id_type || u.idType || 'National ID',
+    avatar: u.avatarUrl || u.avatar || null,
+    idType: u.idType || 'National ID',
     securityIcon: u.securityIcon || 'verified',
     securityColor: u.securityColor || 'text-emerald-700',
-    auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
-    totalTx: u.total_tx ?? u.totalTx ?? 0,
-    pulse: Boolean(u.pulse),
   }
 }
 
@@ -53,20 +36,16 @@ export default function AdminUserManagementPage() {
       const saved = localStorage.getItem('nexus_admin_users')
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length >= MOCK_ADMIN_USERS.length) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
           const realOnly = parsed.filter((u) => !u.id || !String(u.id).startsWith('usr_'))
-          if (realOnly.length >= MOCK_ADMIN_USERS.length) return realOnly
+          if (realOnly.length > 0) return realOnly
+          localStorage.removeItem('nexus_admin_users')
         }
       }
     } catch {
       // ignore
     }
-    try {
-      localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-    } catch {
-      // ignore
-    }
-    return MOCK_ADMIN_USERS
+    return []
   })
 
   // Live calculation of user metrics
@@ -131,7 +110,7 @@ export default function AdminUserManagementPage() {
           res?.data?.items ||
           res?.items ||
           (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
-        if (isMounted && Array.isArray(items) && items.length >= MOCK_ADMIN_USERS.length) {
+        if (isMounted && Array.isArray(items) && items.length > 0) {
           const normalized = items.map(normalizeAdminUser)
           setUsers(normalized)
           try {
@@ -139,24 +118,9 @@ export default function AdminUserManagementPage() {
           } catch {
             // ignore
           }
-        } else if (isMounted) {
-          setUsers(MOCK_ADMIN_USERS)
-          try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-          } catch {
-            // ignore
-          }
         }
       } catch (err) {
-        console.warn('Could not load users from backend, using Supabase mock data:', err?.message || err)
-        if (isMounted) {
-          setUsers(MOCK_ADMIN_USERS)
-          try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-          } catch {
-            // ignore
-          }
-        }
+        console.warn('Could not load users from backend:', err?.message || err)
       }
     }
 
@@ -304,44 +268,32 @@ export default function AdminUserManagementPage() {
     showToast(`Password reset link dispatched for ${user.email}`)
   }
 
-  const handleToggleSuspend = async (user) => {
+  const handleToggleSuspend = (user) => {
     const isNowSuspended = user.status === 'suspended'
     const newStatus = isNowSuspended ? 'active' : 'suspended'
     const newStatusLabel = isNowSuspended ? 'ACTIVE' : 'SUSPENDED'
 
-    try {
-      await updateAdminUser(user.id, { status: newStatusLabel })
-
-      setUsers((prev) => {
-        const updated = prev.map((u) =>
-          u.id === user.id
-            ? { ...u, status: newStatus, statusLabel: newStatusLabel }
-            : u
-        )
-        try {
-          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
-        } catch {
-          // ignore
-        }
-        return updated
-      })
-
-      if (selectedUserForDetail && selectedUserForDetail.id === user.id) {
-        setSelectedUserForDetail((prev) => ({
-          ...prev,
-          status: newStatus,
-          statusLabel: newStatusLabel,
-        }))
-      }
-
-      showToast(
-        isNowSuspended
-          ? `Account reinstated for ${user.name}`
-          : `Account suspended for ${user.name}`
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === user.id
+          ? { ...u, status: newStatus, statusLabel: newStatusLabel }
+          : u
       )
-    } catch (err) {
-      showToast(`Failed to update status: ${err?.message || 'Server error'}`)
+    )
+
+    if (selectedUserForDetail && selectedUserForDetail.id === user.id) {
+      setSelectedUserForDetail((prev) => ({
+        ...prev,
+        status: newStatus,
+        statusLabel: newStatusLabel,
+      }))
     }
+
+    showToast(
+      isNowSuspended
+        ? `Account reinstated for ${user.name}`
+        : `Account suspended for ${user.name}`
+    )
   }
 
   const handleApproveKyc = (user) => {

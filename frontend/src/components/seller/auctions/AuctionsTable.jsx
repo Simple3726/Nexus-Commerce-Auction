@@ -64,8 +64,6 @@ export function AuctionsTable({
                       <img
                         src={lot.image}
                         alt={lot.title}
-                        loading="lazy"
-                        decoding="async"
                         className="w-12 h-12 rounded-lg object-cover border border-[#E5E2DA] shrink-0 bg-neutral-100"
                         onError={(e) => {
                           e.target.onerror = null
@@ -213,8 +211,6 @@ export function AuctionsTable({
                         <img
                           src={lot.topBidder.avatar}
                           alt={lot.topBidder.alias}
-                          loading="lazy"
-                          decoding="async"
                           className="w-6 h-6 rounded-full object-cover border border-[#E5E2DA]"
                         />
                         <div>
