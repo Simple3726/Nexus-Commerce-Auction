@@ -1,39 +1,72 @@
-import { useEffect, useState, useCallback } from 'react'
-import LoginPage from './pages/auth/LoginPage'
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
-import ResetPasswordPage from './pages/auth/ResetPasswordPage'
-import VerifyEmailPage from './pages/auth/VerifyEmailPage'
-import SignUpPage from './pages/auth/SignUpPage'
-import { ProductListPage } from './pages/catalog/ProductListPage'
-import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
-import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
-import { OrderDetailPage } from './pages/orders/OrderDetailPage'
-import { OrdersBidsHistoryPage } from './pages/orders/OrdersBidsHistoryPage'
-import SellerDashboardPage from './pages/seller/SellerDashboardPage'
-import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
-import SellerOrdersPage from './pages/seller/SellerOrdersPage'
-import SellerProductsPage from './pages/seller/SellerProductsPage'
-import SellerInventoryPage from './pages/seller/SellerInventoryPage'
-import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
-import { SellerCategoriesPage } from './pages/seller/SellerCategoriesPage'
-import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
-import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
-import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
-import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
-import AdminOrderManagementPage from './pages/admin/AdminOrderManagementPage'
-import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
-import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
-import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
-import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
-import AdminDisputeManagementPage from './pages/admin/AdminDisputeManagementPage'
-import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
-import AdminEventLogsPage from './pages/admin/AdminEventLogsPage'
-import { UserProfilePage } from './pages/profile/UserProfilePage'
-import AdminCreateTicketPage from './pages/admin/AdminCreateTicketPage'
-import AdminTicketListPage from './pages/admin/AdminTicketListPage'
-import AdminTicketDetailPage from './pages/admin/AdminTicketDetailPage'
-import AccessDeniedPage from './pages/auth/AccessDeniedPage'
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess } from './utils/auth'
+
+// Helper for named export components
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
+
+// Auth Pages (Lazy loaded)
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'))
+const SignUpPage = lazy(() => import('./pages/auth/SignUpPage'))
+const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
+
+// Catalog & Shopping (Lazy loaded)
+const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
+const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
+const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
+
+// Orders & Bids (Lazy loaded)
+const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
+const OrdersBidsHistoryPage = lazyNamed(() => import('./pages/orders/OrdersBidsHistoryPage'), 'OrdersBidsHistoryPage')
+
+// Live Auction (Lazy loaded)
+const LiveAuctionRoomPage = lazyNamed(() => import('./pages/auction/LiveAuctionRoomPage'), 'LiveAuctionRoomPage')
+
+// User Profile (Lazy loaded)
+const UserProfilePage = lazyNamed(() => import('./pages/profile/UserProfilePage'), 'UserProfilePage')
+
+// Seller Portal (Lazy loaded)
+const SellerDashboardPage = lazy(() => import('./pages/seller/SellerDashboardPage'))
+const SellerCreateProductPage = lazy(() => import('./pages/seller/SellerCreateProductPage'))
+const SellerOrdersPage = lazy(() => import('./pages/seller/SellerOrdersPage'))
+const SellerProductsPage = lazy(() => import('./pages/seller/SellerProductsPage'))
+const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPage'))
+const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
+const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
+
+// Admin Portal (Lazy loaded)
+const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
+const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
+const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
+const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
+const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
+const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
+const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
+const AdminRoleManagementPage = lazy(() => import('./pages/admin/AdminRoleManagementPage'))
+const AdminDisputeManagementPage = lazy(() => import('./pages/admin/AdminDisputeManagementPage'))
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'))
+const AdminEventLogsPage = lazy(() => import('./pages/admin/AdminEventLogsPage'))
+const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicketPage'))
+const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
+const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+
+// Loading Fallback Component
+function PageFallback() {
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center p-6 text-neutral-800">
+      <div className="relative flex items-center justify-center mb-4">
+        <div className="w-12 h-12 rounded-full border-4 border-[#DDD8CE] border-t-[#E46E2E] animate-spin" />
+        <span className="absolute font-bold text-xs tracking-wider text-[#E46E2E]">N</span>
+      </div>
+      <p className="text-sm font-medium text-neutral-500 animate-pulse tracking-wide">
+        Loading...
+      </p>
+    </div>
+  )
+}
 
 function App() {
   const [routePath, setRoutePath] = useState(window.location.pathname)
@@ -72,47 +105,48 @@ function App() {
     }
   }, [navigate])
 
-  // =========================================================================
-  // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
-  // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
-  // =========================================================================
+  const renderCurrentRoute = () => {
+    // =========================================================================
+    // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
+    // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
+    // =========================================================================
 
-  // When url is /login or /signin, always stay on LoginPage without redirecting away
-  if (routePath === '/login' || routePath === '/signin') {
-    return <LoginPage />
-  }
-
-  const access = checkRouteAccess(routePath, currentUser)
-
-  // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
-  if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
-    if (routePath !== access.redirectTo) {
-      window.history.replaceState({}, '', access.redirectTo)
+    // When url is /login or /signin, always stay on LoginPage without redirecting away
+    if (routePath === '/login' || routePath === '/signin') {
+      return <LoginPage />
     }
-  }
 
-  // 2. If unauthenticated user attempts to visit protected route
-  if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
-    window.history.replaceState({}, '', access.redirectTo)
-    return <LoginPage />
-  }
+    const access = checkRouteAccess(routePath, currentUser)
 
-  // 3. If authenticated user attempts to access route without sufficient role permission
-  if (!access.allowed && access.reason === 'FORBIDDEN') {
-    return (
-      <AccessDeniedPage
-        currentRole={currentUser?.role}
-        requiredRole={access.requiredRole}
-        currentPath={routePath}
-        userEmail={currentUser?.email}
-      />
-    )
-  }
+    // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
+    if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
 
-  const currentPath =
-    !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
-      ? access.redirectTo
-      : routePath
+    // 2. If unauthenticated user attempts to visit protected route
+    if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
+      window.history.replaceState({}, '', access.redirectTo)
+      return <LoginPage />
+    }
+
+    // 3. If authenticated user attempts to access route without sufficient role permission
+    if (!access.allowed && access.reason === 'FORBIDDEN') {
+      return (
+        <AccessDeniedPage
+          currentRole={currentUser?.role}
+          requiredRole={access.requiredRole}
+          currentPath={routePath}
+          userEmail={currentUser?.email}
+        />
+      )
+    }
+
+    const currentPath =
+      !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
+        ? access.redirectTo
+        : routePath
 
   // Admin Portal Routes
   if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
@@ -394,7 +428,14 @@ function App() {
     return <ProductListPage />
   }
 
-  return <LoginPage />
+    return <LoginPage />
+  }
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      {renderCurrentRoute()}
+    </Suspense>
+  )
 }
 
 export default App

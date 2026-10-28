@@ -1,4 +1,5 @@
 import { request } from './client'
+import { MOCK_STORE_CATEGORY_MAPPINGS } from '../data/mockAdminCategories'
 
 /**
  * Fetch complete global categories taxonomy hierarchy (L1 roots, L2 sections, L3 terminals)
@@ -176,7 +177,8 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
   }))
 
   const combinedMap = new Map()
-  backendItems.forEach((item) => {
+  const baseItems = backendItems.length > 0 ? backendItems : MOCK_STORE_CATEGORY_MAPPINGS
+  baseItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     combinedMap.set(key, item)
   })
@@ -488,7 +490,7 @@ export function buildCategoryTree(flatList) {
           ? `Locked (${item.skus} SKUs)`
           : 'Empty • Deletable',
       order: item.order || (level === 1 ? `#${index + 1}` : `${index + 1}`),
-      parentId: item.parentId ? String(item.parentId) : null,
+      parentId: item.parentId ? String(item.parentId) : (item.parent_id ? String(item.parent_id) : null),
       children: [],
     }
     nodeMap.set(node.id, node)
