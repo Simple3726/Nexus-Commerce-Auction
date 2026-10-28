@@ -52,6 +52,29 @@ function saveCategories(items) {
   }
 }
 
+const AUCTIONS_STORE_FILE = path.resolve(__dirname, '.auctions_store.json')
+
+function loadAuctionsStore() {
+  try {
+    if (fs.existsSync(AUCTIONS_STORE_FILE)) {
+      const data = fs.readFileSync(AUCTIONS_STORE_FILE, 'utf-8')
+      const parsed = JSON.parse(data)
+      return Array.isArray(parsed) ? parsed : []
+    }
+  } catch (err) {
+    console.error('Failed to read auctions store:', err)
+  }
+  return []
+}
+
+function saveAuctionsStore(items) {
+  try {
+    fs.writeFileSync(AUCTIONS_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
+  } catch (err) {
+    console.error('Failed to write auctions store:', err)
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve) => {
     let body = ''
@@ -496,6 +519,74 @@ const categoryMappingSyncPlugin = () => ({
           success: true,
           message: 'Category mapping deleted successfully',
           data: { id },
+        })
+      }
+
+      // ==========================================
+      // Mock / Sync API for Admin Auctions (Supabase Real Data)
+      // GET, POST /api/v1/admin/auctions
+      // ==========================================
+      if (pathname === '/api/v1/admin/auctions' && req.method === 'GET') {
+        const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
+            method: 'GET',
+            headers,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            const items = data?.data || data?.items || (Array.isArray(data) ? data : [])
+            if (Array.isArray(items) && items.length > 0) {
+              return sendJson(res, backendRes.status, data)
+            }
+          }
+        } catch {
+          // offline or unauthorized fallback
+        }
+
+        const auctions = loadAuctionsStore()
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Auctions retrieved successfully',
+          data: auctions,
+          items: auctions,
+        })
+      }
+
+      if (pathname === '/api/v1/admin/auctions' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const auctions = loadAuctionsStore()
+        const id = body.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `auc-${Date.now()}`)
+        const newAuction = {
+          id,
+          code: body.code || `#AUC-${String(id).slice(0, 4).toUpperCase()}`,
+          sku: body.sku || 'SKU-NEW',
+          title: body.title || 'New Auction Lot',
+          image: body.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=60',
+          category: body.category || 'General',
+          seller: body.seller || { name: 'Nexus Consign', id: '#USR-001', badge: 'VIP', score: '99%' },
+          currentBid: Number(body.startingPrice || body.currentBid || 100),
+          currentBidFormatted: `$${Number(body.startingPrice || body.currentBid || 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+          bidCount: 0,
+          startPriceFormatted: `$${Number(body.startingPrice || 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+          reserveStatus: body.reservePrice ? `Reserve $${body.reservePrice}` : 'No Reserve',
+          reserveMet: false,
+          timeStatus: 'Scheduled',
+          timeIcon: 'timer',
+          timeIconColor: 'text-amber-600',
+          dateRange: 'Scheduled open',
+          status: 'upcoming',
+          statusLabel: 'UPCOMING',
+          bidHistory: [],
+        }
+        const updated = [newAuction, ...auctions.filter((a) => a.id !== id)]
+        saveAuctionsStore(updated)
+        return sendJson(res, 201, {
+          success: true,
+          message: 'Auction created successfully',
+          data: newAuction,
         })
       }
 

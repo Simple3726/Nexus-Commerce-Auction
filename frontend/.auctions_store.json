@@ -1,0 +1,149 @@
+[
+  {
+    "id": "c0000000-0000-0000-0000-000000000001",
+    "code": "#AUC-1001",
+    "sku": "AUD-SNY-100",
+    "title": "Sony WH-1000XM5 Wireless Noise Cancelling Headphones - Studio Edition",
+    "image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=60",
+    "category": "Audio & Headphones",
+    "seller": {
+      "name": "Nexus Audio Lab",
+      "id": "#USR-008e",
+      "badge": "VIP",
+      "score": "99.2%"
+    },
+    "currentBid": 349.0,
+    "currentBidFormatted": "$349.00",
+    "bidCount": 12,
+    "startPriceFormatted": "$199.00",
+    "reserveStatus": "Reserve Met ($300.0)",
+    "reserveMet": true,
+    "timeStatus": "Ends in 1d 04h",
+    "timeIcon": "timer",
+    "timeIconColor": "text-amber-600",
+    "dateRange": "Oct 26, 10:00 → Oct 29, 18:00 UTC",
+    "status": "live",
+    "statusLabel": "LIVE",
+    "bidHistory": [
+      { "id": "b-1", "bidder": "Khánh Văn", "amount": "$349.00", "time": "10m ago", "verified": true },
+      { "id": "b-2", "bidder": "Test User", "amount": "$320.00", "time": "25m ago", "verified": true },
+      { "id": "b-3", "bidder": "audiophile_pro", "amount": "$290.00", "time": "1h ago", "verified": true }
+    ]
+  },
+  {
+    "id": "c0000000-0000-0000-0000-000000000002",
+    "code": "#AUC-1002",
+    "sku": "PHN-APL-15P",
+    "title": "Iphone 15 Pro Natural Titanium 256GB Like New",
+    "image": "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&auto=format&fit=crop&q=60",
+    "category": "Phone",
+    "seller": {
+      "name": "Apple Authorized Consign",
+      "id": "#USR-008e",
+      "badge": "VIP",
+      "score": "98.8%"
+    },
+    "currentBid": 820.0,
+    "currentBidFormatted": "$820.00",
+    "bidCount": 18,
+    "startPriceFormatted": "$500.00",
+    "reserveStatus": "Reserve Met ($750.0)",
+    "reserveMet": true,
+    "timeStatus": "Ends in 2d 12h",
+    "timeIcon": "timer",
+    "timeIconColor": "text-emerald-600",
+    "dateRange": "Oct 27, 08:00 → Oct 30, 20:00 UTC",
+    "status": "live",
+    "statusLabel": "LIVE",
+    "bidHistory": [
+      { "id": "b-11", "bidder": "Test User", "amount": "$820.00", "time": "5m ago", "verified": true },
+      { "id": "b-12", "bidder": "iphone_collector", "amount": "$780.00", "time": "40m ago", "verified": true }
+    ]
+  },
+  {
+    "id": "c0000000-0000-0000-0000-000000000004",
+    "code": "#AUC-1004",
+    "sku": "CAM-LCA-094",
+    "title": "Leica M3 Rangefinder (1956) Chrome Single Stroke Collector Edition",
+    "image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=800&auto=format&fit=crop&q=60",
+    "category": "Classic Rangefinders & Optics",
+    "seller": {
+      "name": "Vintage Vault Ltd",
+      "id": "#USR-1922",
+      "badge": "VIP",
+      "score": "99.8%"
+    },
+    "currentBid": 4850.0,
+    "currentBidFormatted": "$4,850.00",
+    "bidCount": 34,
+    "startPriceFormatted": "$1,200.00",
+    "reserveStatus": "Reserve Met ($3.5k)",
+    "reserveMet": true,
+    "timeStatus": "Ends in 03h 15m",
+    "timeIcon": "timer",
+    "timeIconColor": "text-amber-600",
+    "dateRange": "Oct 23, 10:00 → Oct 28, 18:00 UTC",
+    "status": "live",
+    "statusLabel": "LIVE",
+    "bidHistory": [
+      { "id": "b-21", "bidder": "Khánh Văn", "amount": "$4,850.00", "time": "2m ago", "verified": true },
+      { "id": "b-22", "bidder": "camera_master", "amount": "$4,700.00", "time": "15m ago", "verified": true }
+    ]
+  },
+  {
+    "id": "c0000000-0000-0000-0000-000000000003",
+    "code": "#AUC-1003",
+    "sku": "PHN-OPP-R15",
+    "title": "Điện thoại OPPO Reno15 Pro 5G 12GB/512GB Sunset Gold",
+    "image": "https://images.unsplash.com/photo-1592899677977-9c10ca588bbd?w=800&auto=format&fit=crop&q=60",
+    "category": "Phone",
+    "seller": {
+      "name": "Oppo Official Flagship",
+      "id": "#USR-1922",
+      "badge": "Verified",
+      "score": "97.5%"
+    },
+    "currentBid": 300.0,
+    "currentBidFormatted": "$300.00",
+    "bidCount": 0,
+    "startPriceFormatted": "$300.00",
+    "reserveStatus": "Reserve $300.0",
+    "reserveMet": false,
+    "timeStatus": "Starts in 12h",
+    "timeIcon": "timelapse",
+    "timeIconColor": "text-blue-600",
+    "dateRange": "Oct 28, 22:00 → Oct 31, 22:00 UTC",
+    "status": "upcoming",
+    "statusLabel": "UPCOMING",
+    "bidHistory": []
+  },
+  {
+    "id": "c0000000-0000-0000-0000-000000000005",
+    "code": "#AUC-1005",
+    "sku": "CAM-SNY-A74",
+    "title": "Sony Alpha 7 IV Full-frame Mirrorless Camera Kit",
+    "image": "https://images.unsplash.com/photo-1512790182412-b19e6d62bc39?w=800&auto=format&fit=crop&q=60",
+    "category": "Classic Rangefinders & Optics",
+    "seller": {
+      "name": "Pro Camera Studio",
+      "id": "#USR-008e",
+      "badge": "VIP",
+      "score": "99.0%"
+    },
+    "currentBid": 2450.0,
+    "currentBidFormatted": "$2,450.00",
+    "bidCount": 22,
+    "startPriceFormatted": "$1,500.00",
+    "reserveStatus": "Reserve Met ($2.0k)",
+    "reserveMet": true,
+    "timeStatus": "Ended & Settled",
+    "timeIcon": "check_circle",
+    "timeIconColor": "text-gray-500",
+    "dateRange": "Oct 20, 10:00 → Oct 27, 10:00 UTC",
+    "status": "settled",
+    "statusLabel": "ENDED",
+    "bidHistory": [
+      { "id": "b-31", "bidder": "Test User", "amount": "$2,450.00", "time": "1d ago", "verified": true }
+    ]
+  }
+]

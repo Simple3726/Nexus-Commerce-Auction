@@ -5,8 +5,59 @@ import AdminAuctionTable from '../../components/admin/auctions/AdminAuctionTable
 import LiveBidStreamModal from '../../components/admin/auctions/LiveBidStreamModal'
 import ForceCancelModal from '../../components/admin/auctions/ForceCancelModal'
 import CreateAuctionModal from '../../components/admin/auctions/CreateAuctionModal'
+import { MOCK_ADMIN_AUCTIONS } from '../../data/mockAdminAuctions'
+import { fetchAdminAuctions } from '../../api/adminAuctions'
+
 export default function AdminAuctionManagementPage() {
-  const [auctions, setAuctions] = useState([])
+  const [auctions, setAuctions] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_admin_auctions')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {
+      // ignore
+    }
+    return MOCK_ADMIN_AUCTIONS
+  })
+
+  useEffect(() => {
+    let isMounted = true
+    const loadAuctions = async () => {
+      try {
+        const list = await fetchAdminAuctions()
+        if (isMounted && Array.isArray(list) && list.length > 0) {
+          setAuctions(list)
+          try {
+            localStorage.setItem('nexus_admin_auctions', JSON.stringify(list))
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to fetch admin auctions:', err)
+      }
+    }
+    loadAuctions()
+
+    const handleUpdate = () => {
+      try {
+        const saved = localStorage.getItem('nexus_admin_auctions')
+        if (saved) {
+          const parsed = JSON.parse(saved)
+          if (Array.isArray(parsed) && parsed.length > 0) setAuctions(parsed)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    window.addEventListener('nexus_admin_auctions_updated', handleUpdate)
+    return () => {
+      isMounted = false
+      window.removeEventListener('nexus_admin_auctions_updated', handleUpdate)
+    }
+  }, [])
 
   const metrics = useMemo(() => {
     const live = auctions.filter((a) => a.status === 'live').length
@@ -210,7 +261,16 @@ export default function AdminAuctionManagementPage() {
 
   // Create Auction
   const handleSaveAuction = (newLot) => {
-    setAuctions((prev) => [newLot, ...prev])
+    setAuctions((prev) => {
+      const updated = [newLot, ...prev]
+      try {
+        localStorage.setItem('nexus_admin_auctions', JSON.stringify(updated))
+        window.dispatchEvent(new Event('nexus_admin_auctions_updated'))
+      } catch {
+        // ignore
+      }
+      return updated
+    })
     showToast(`New auction lot created: ${newLot.title}`)
   }
 
@@ -227,8 +287,8 @@ export default function AdminAuctionManagementPage() {
   }
 
   const handleConfirmForceCancel = ({ auctionId, reason }) => {
-    setAuctions((prev) =>
-      prev.map((a) =>
+    setAuctions((prev) => {
+      const updated = prev.map((a) =>
         a.id === auctionId
           ? {
               ...a,
@@ -240,7 +300,14 @@ export default function AdminAuctionManagementPage() {
             }
           : a
       )
-    )
+      try {
+        localStorage.setItem('nexus_admin_auctions', JSON.stringify(updated))
+        window.dispatchEvent(new Event('nexus_admin_auctions_updated'))
+      } catch {
+        // ignore
+      }
+      return updated
+    })
     showToast(`Auction ${auctionId} force-cancelled under RFC-AUC-402 protocol`)
   }
 
