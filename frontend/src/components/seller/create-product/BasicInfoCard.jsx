@@ -14,7 +14,7 @@ const TOOLBAR_BUTTONS = [
   { icon: 'redo', group: 3, command: 'redo' },
 ]
 
-const DEFAULT_DESCRIPTION = `<h3>Redefining Audio Immersion</h3><p>Industry-leading noise cancellation with two processors and eight microphones.</p>`
+const DEFAULT_DESCRIPTION = ''
 const MAX_WORDS = 10000
 
 const CONDITION_OPTIONS = [

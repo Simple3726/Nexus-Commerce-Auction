@@ -14,8 +14,8 @@ export default function RealEstateFormCard({ formData, onChange }) {
     furniture_status: 'Fully Furnished (Luxury Imported)',
     floor: '',
     seller_role: 'Certified Real Estate Agent',
-    contact_phone: '+84 909 888 777',
-    contact_name: 'Alex Nguyen',
+    contact_phone: '',
+    contact_name: '',
   }
 
   const updateProp = (field, val) => {

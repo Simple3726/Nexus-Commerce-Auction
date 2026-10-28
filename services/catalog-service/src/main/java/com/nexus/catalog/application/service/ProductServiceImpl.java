@@ -1,6 +1,7 @@
 package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
+import com.nexus.catalog.application.dto.request.ProductImageRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
@@ -240,11 +241,17 @@ public class ProductServiceImpl implements ProductService {
         membershipRepository.saveAll(categoryIds.stream()
                 .map(categoryId -> ProductCategoryMembershipJpaEntity.current(saved.getId(), categoryId, authenticatedActorId))
                 .toList());
-        log.info("Product created successfully with ID: {}", saved.getId());
+
+        List<ProductImageJpaEntity> savedImages = saveProductImages(saved.getId(), request.images());
+        log.info("Product created successfully with ID: {}, images: {}", saved.getId(), savedImages.size());
 
         outboxPublisher.publish("catalog.product_created.v1", saved.getId(), saved);
 
-        return ProductResponse.fromEntity(saved, orderedCategoryIds(saved, categoryIds));
+        return ProductResponse.fromEntity(
+                saved,
+                orderedCategoryIds(saved, categoryIds),
+                savedImages.stream().map(ProductImageResponse::fromEntity).toList()
+        );
     }
 
     @Override
@@ -267,19 +274,26 @@ public class ProductServiceImpl implements ProductService {
     public PublicProductDetailResponse getProductById(UUID id, UUID currentUserId, boolean isAdmin) {
         log.debug("Fetching product with ID: {}, user: {}, isAdmin: {}", id, currentUserId, isAdmin);
         Optional<ProductJpaEntity> publicEntity = productRepository.findActivePublicById(id, CategoryHierarchyPolicy.maxDepth());
+        ProductJpaEntity entity;
         if (publicEntity.isPresent()) {
-            return PublicProductDetailResponse.fromEntity(publicEntity.get());
-        }
-
-        if (currentUserId != null || isAdmin) {
-            ProductJpaEntity entity = productRepository.findByIdAndDeletedAtIsNull(id)
+            entity = publicEntity.get();
+        } else if (currentUserId != null || isAdmin) {
+            ProductJpaEntity found = productRepository.findByIdAndDeletedAtIsNull(id)
                     .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-            if (isAdmin || entity.getSellerId().equals(currentUserId)) {
-                return PublicProductDetailResponse.fromEntity(entity);
+            if (isAdmin || found.getSellerId().equals(currentUserId)) {
+                entity = found;
+            } else {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
             }
+        } else {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
 
-        throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+        List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(id);
+        return PublicProductDetailResponse.fromEntity(
+                entity,
+                images.stream().map(ProductImageResponse::fromEntity).toList()
+        );
     }
 
     @Override
@@ -328,6 +342,12 @@ public class ProductServiceImpl implements ProductService {
         ProductJpaEntity updated = productRepository.save(entity);
         log.info("Product updated successfully with ID: {}", updated.getId());
 
+        if (request.images() != null) {
+            imageRepository.deleteByProductId(updated.getId());
+            imageRepository.flush();
+            saveProductImages(updated.getId(), request.images());
+        }
+
         if (statusChanged) {
             outboxPublisher.publish("catalog.product_status_changed.v1", updated.getId(), Map.of(
                     "productId", updated.getId(),
@@ -338,7 +358,12 @@ public class ProductServiceImpl implements ProductService {
         }
         outboxPublisher.publish("catalog.product_updated.v1", updated.getId(), updated);
 
-        return ProductResponse.fromEntity(updated, categoryIdsForProduct(updated));
+        List<ProductImageJpaEntity> currentImages = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(updated.getId());
+        return ProductResponse.fromEntity(
+                updated,
+                categoryIdsForProduct(updated),
+                currentImages.stream().map(ProductImageResponse::fromEntity).toList()
+        );
     }
 
     @Override
@@ -625,5 +650,54 @@ public class ProductServiceImpl implements ProductService {
         ordered.sort(Comparator.comparing(UUID::toString));
         ordered.add(0, product.getCategoryId());
         return ordered;
+    }
+
+    private List<ProductImageJpaEntity> saveProductImages(UUID productId, List<ProductImageRequest> imageRequests) {
+        if (imageRequests == null || imageRequests.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        if (imageRequests.size() > 8) {
+            throw new BusinessException(CatalogErrorCode.MEDIA_TOO_MANY_FILES,
+                    "A product may have at most 8 images");
+        }
+
+        boolean hasPrimary = imageRequests.stream().anyMatch(img -> Boolean.TRUE.equals(img.isPrimary()));
+        List<ProductImageJpaEntity> entities = new ArrayList<>(imageRequests.size());
+        boolean primaryAssigned = false;
+
+        for (int i = 0; i < imageRequests.size(); i++) {
+            ProductImageRequest req = imageRequests.get(i);
+            if (req.imageUrl() == null || req.imageUrl().isBlank()) {
+                continue;
+            }
+            boolean isPrimary;
+            if (!hasPrimary) {
+                isPrimary = (i == 0);
+            } else if (Boolean.TRUE.equals(req.isPrimary()) && !primaryAssigned) {
+                isPrimary = true;
+                primaryAssigned = true;
+            } else {
+                isPrimary = false;
+            }
+
+            int sortOrder = req.sortOrder() != null ? req.sortOrder() : i;
+            entities.add(ProductImageJpaEntity.builder()
+                    .productId(productId)
+                    .imageUrl(req.imageUrl().trim())
+                    .isPrimary(isPrimary)
+                    .sortOrder(sortOrder)
+                    .build());
+        }
+
+        Set<Integer> usedOrders = new HashSet<>();
+        for (int i = 0; i < entities.size(); i++) {
+            ProductImageJpaEntity entity = entities.get(i);
+            if (entity.getSortOrder() < 0 || !usedOrders.add(entity.getSortOrder())) {
+                entity.setSortOrder(i);
+            }
+        }
+
+        return imageRepository.saveAll(entities);
     }
 }

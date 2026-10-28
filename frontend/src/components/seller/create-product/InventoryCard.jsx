@@ -8,6 +8,22 @@ import {
 
 const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE', 'DRAFT']
 
+/**
+ * Auto-generate clean, unique SKU string for variants.
+ * Format: NX-<PROD_PREFIX>-<VAR_PREFIX>-<RANDOM_CODE>
+ */
+export function generateSku(productTitle = '', variantName = '', index = 0) {
+  const clean = (str) =>
+    (str || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+  const titlePart = clean(productTitle).slice(0, 6) || 'PROD'
+  const varPart = clean(variantName).slice(0, 4) || `V${index + 1}`
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  return `NX-${titlePart}-${varPart}-${rand}`
+}
+
 const EMPTY_VARIANT = {
   sku: '',
   variant_name: '',
@@ -22,6 +38,7 @@ function VariantRow({
   variant,
   index,
   currency = 'USD',
+  productTitle = '',
   productImages = [],
   onChange,
   onRemove,
@@ -268,18 +285,37 @@ function VariantRow({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3.5">
         {/* SKU */}
         <div>
-          <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            SKU <span className="text-red-500">*</span>
-          </label>
-          <input
-            className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] font-mono uppercase placeholder:text-[#9ca3af] shadow-2xs transition-all"
-            type="text"
-            placeholder="e.g., NX-WHXM5-BLK"
-            value={variant.sku}
-            onChange={(e) => onChange(index, 'sku', e.target.value)}
-          />
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-semibold text-[#222222]">
+              SKU <span className="text-red-500">*</span>
+            </label>
+            <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+              Auto-generated
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              className="flex-1 text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] font-mono uppercase placeholder:text-[#9ca3af] shadow-2xs transition-all"
+              type="text"
+              placeholder="e.g., NX-WHXM5-BLK"
+              value={variant.sku}
+              onChange={(e) => onChange(index, 'sku', e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const newSku = generateSku(productTitle, variant.variant_name || `V${index + 1}`, index)
+                onChange(index, 'sku', newSku)
+              }}
+              className="px-2 py-1.5 bg-[#FAF9F5] hover:bg-orange-50 border border-[#DDD8CE] hover:border-[#E46E2E] rounded-lg text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer shrink-0 shadow-2xs flex items-center gap-1 text-[11px] font-medium"
+              title="Auto-generate new unique SKU"
+            >
+              <Icon name="autorenew" className="size-3.5" />
+              <span className="hidden sm:inline">Gen SKU</span>
+            </button>
+          </div>
           <span className="block text-[10px] text-[#737373] mt-0.5">
-            Must be unique across catalog
+            Unique identifier • Editable if needed
           </span>
         </div>
 
@@ -506,7 +542,17 @@ function InventoryCard({ formData, onChange }) {
   }
 
   const addVariant = () => {
-    onChange('variants', [...variants, { ...EMPTY_VARIANT }])
+    const nextIdx = variants.length
+    const nextName = `Variant ${nextIdx + 1}`
+    const autoSku = generateSku(formData?.name, nextName, nextIdx)
+    onChange('variants', [
+      ...variants,
+      {
+        ...EMPTY_VARIANT,
+        sku: autoSku,
+        variant_name: nextName,
+      },
+    ])
   }
 
   const removeVariant = (index) => {
@@ -535,6 +581,7 @@ function InventoryCard({ formData, onChange }) {
             variant={variant}
             index={i}
             currency={currency}
+            productTitle={formData?.name}
             productImages={productImages}
             onChange={handleVariantChange}
             onRemove={removeVariant}

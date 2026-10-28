@@ -63,4 +63,34 @@ public interface CategoryManagementService {
             CategoryManagementActor actor,
             UUID categoryId
     );
+
+    org.springframework.data.domain.Page<com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse> getAdminCategoryMappings(
+            CategoryManagementActor actor,
+            String statusFilter,
+            org.springframework.data.domain.Pageable pageable
+    );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingResponse getAdminCategoryMappingDetail(
+            CategoryManagementActor actor,
+            UUID mappingRequestId
+    );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse reviewAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            com.nexus.catalog.domain.model.MappingReviewDecision decision,
+            String reason
+    );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse approveAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    );
+
+    com.nexus.catalog.interfaces.rest.dto.AdminCategoryMappingReviewResponse rejectAdminCategoryMapping(
+            CategoryManagementActor actor,
+            UUID mappingRequestId,
+            String reason
+    );
 }

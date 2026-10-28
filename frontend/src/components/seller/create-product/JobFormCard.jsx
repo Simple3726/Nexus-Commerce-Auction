@@ -3,21 +3,21 @@ import Icon from '../../common/Icon'
 export default function JobFormCard({ formData, onChange }) {
   const job = formData.job_details || {
     company_name: '',
-    salary_range: '$2,500 - $4,000 / month',
+    salary_range: '',
     salary_period: 'Monthly',
-    education_level: "Bachelor's Degree or Higher",
-    experience_level: '1 - 2 years of experience',
+    education_level: '',
+    experience_level: '',
     job_type: 'Full-time',
-    vacancies: '02 positions',
+    vacancies: '',
     gender_requirement: 'No preference',
-    age_requirement: '22 - 35 years old',
+    age_requirement: '',
     deadline: '',
-    industry: 'Information Technology / Software',
+    industry: '',
     work_address: '',
-    work_time: 'Mon - Fri (08:30 - 17:30)',
-    contact_name: 'Talent Acquisition Team',
-    contact_phone: '+84 988 776 655',
-    contact_email: 'careers@example.com',
+    work_time: '',
+    contact_name: '',
+    contact_phone: '',
+    contact_email: '',
   }
 
   const updateJob = (field, val) => {

@@ -14,26 +14,58 @@ export const ROLES = {
  */
 export function getCookie(name) {
   if (typeof document === 'undefined') return null
-  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
+  const match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]+)'))
   return match ? decodeURIComponent(match[2]) : null
 }
 
 /**
- * Safely parse JWT access token from cookie.
+ * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
 export function getAuthUser() {
-  if (typeof document === 'undefined') return null
+  if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
-  const token = getCookie('access_token')
-  if (!token) return null
+  const token =
+    (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
+    getCookie('access_token')
+
+  const savedUser =
+    typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_user')
+      ? JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
+      : typeof window !== 'undefined' && window.localStorage
+      ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      : {}
+
+  if (!token) {
+    if (!savedUser?.id && !savedUser?.email) return null
+    const roleRaw = (savedUser.role || '').toUpperCase().trim()
+    const emailRaw = (savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (roleRaw === 'ADMIN' || roleRaw === 'ROLE_ADMIN' || emailRaw.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (roleRaw === 'SELLER' || roleRaw === 'ROLE_SELLER' || emailRaw.includes('seller')) {
+      role = ROLES.SELLER
+    }
+    return {
+      id: savedUser.id,
+      email: savedUser.email,
+      role,
+      name: savedUser.name || savedUser.email?.split('@')[0] || 'User',
+      avatar: savedUser.avatar || null,
+      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
+    }
+  }
 
   try {
     const parts = token.split('.')
     if (parts.length < 2) return null
 
-    const base64Url = parts[1]
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const pad = base64.length % 4
+    if (pad) {
+      base64 += '='.repeat(4 - pad)
+    }
+
     const jsonPayload = decodeURIComponent(
       window
         .atob(base64)
@@ -45,28 +77,42 @@ export function getAuthUser() {
 
     // Token expiration check (exp is in seconds)
     if (payload.exp && Date.now() >= payload.exp * 1000) {
-      // Token expired - clear cookies
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        sessionStorage.removeItem('nexus_access_token')
+        sessionStorage.removeItem('nexus_refresh_token')
+      }
       document.cookie = 'access_token=; path=/; max-age=0'
       document.cookie = 'refresh_token=; path=/; max-age=0'
-      return null
+      if (!savedUser?.id && !savedUser?.email) return null
     }
 
-    const savedUser =
-      typeof window !== 'undefined' && window.localStorage
-        ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
-        : {}
+    const rawRole = (payload.role || savedUser.role || '').toUpperCase().trim()
+    const rawEmail = (payload.email || savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (rawRole === 'ADMIN' || rawRole === 'ROLE_ADMIN' || rawEmail.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (rawRole === 'SELLER' || rawRole === 'ROLE_SELLER' || rawEmail.includes('seller')) {
+      role = ROLES.SELLER
+    }
 
-    const rawRole = (payload.role || savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = rawRole === 'ADMIN' ? ROLES.ADMIN : rawRole === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
-
-    return {
-      id: payload.sub || savedUser.id,
-      email: payload.email || savedUser.email,
+    const resultUser = {
+      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
+      email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.name || payload.name || payload.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
+      name: savedUser.name || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      avatar: savedUser.avatar || payload.avatar || null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
+
+    if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+      try {
+        window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+      } catch {
+        // ignore
+      }
+    }
+
+    return resultUser
   } catch {
     return null
   }
@@ -83,7 +129,7 @@ export function getDefaultRouteForRole(role) {
       return '/seller/dashboard'
     case ROLES.BUYER:
     default:
-      return '/marketplace'
+      return '/'
   }
 }
 

@@ -47,22 +47,8 @@ function normalizeAdminProduct(p) {
 }
 
 export default function AdminProductManagementPage() {
-  const [products, setProducts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_products')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realProds = parsed.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
-          if (realProds.length > 0) return realProds
-          localStorage.removeItem('nexus_admin_products')
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  // In-memory React state for catalog products loaded dynamically from database API
+  const [products, setProducts] = useState([])
 
   // Dynamic live catalog metrics
   const metrics = useMemo(() => {
@@ -119,11 +105,6 @@ export default function AdminProductManagementPage() {
         if (isMounted && Array.isArray(items)) {
           const normalized = items.map(normalizeAdminProduct)
           setProducts(normalized)
-          try {
-            localStorage.setItem('nexus_admin_products', JSON.stringify(normalized))
-          } catch {
-            // ignore
-          }
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
@@ -294,12 +275,7 @@ export default function AdminProductManagementPage() {
       } else {
         updated = [savedProduct, ...prev]
       }
-      try {
-        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      } catch {
-        // ignore
-      }
+      window.dispatchEvent(new Event('nexus_admin_products_updated'))
       return updated
     })
     showToast(
@@ -319,12 +295,7 @@ export default function AdminProductManagementPage() {
   const handleConfirmDelete = (productId) => {
     setProducts((prev) => {
       const updated = prev.filter((p) => p.id !== productId)
-      try {
-        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      } catch {
-        // ignore
-      }
+      window.dispatchEvent(new Event('nexus_admin_products_updated'))
       return updated
     })
     setSelectedIds((prev) => prev.filter((id) => id !== productId))

@@ -55,21 +55,23 @@ Lệnh này khởi động:
 
 Script `infra/db-init/00_local_override.sql` tự động tạo 6 schema và 6 role khi container khởi động lần đầu.
 
-### 2. Cấu hình file `.env`
+### 2. Cấu hình file `.env` & Chuyển đổi Database (Local ↔ Supabase)
 
-Mỗi service đọc cấu hình từ file `.env` trong thư mục của nó (`services/<name>-service/.env`).
+Dự án hỗ trợ chuyển đổi linh hoạt giữa **Local Docker Postgres** và **Supabase Cloud** chỉ với 1 câu lệnh:
 
-**Với local dev**, file `.env` mẫu như sau (xem thêm `infra/.env.local.example`):
+```powershell
+# Windows PowerShell:
+.\switch-db.ps1 local      # Chuyển sang Local Docker Postgres
+.\switch-db.ps1 supabase   # Chuyển sang Supabase
+.\switch-db.ps1            # Xem profile đang active
 
-```properties
-# services/user-service/.env
-DB_HOST=localhost
-USER_DB_USER=user_app
-USER_DB_PASSWORD=local_user_pw
-USER_DB_URL=jdbc:postgresql://localhost:5432/postgres?currentSchema=user_svc&options=-c%20TimeZone%3DUTC
+# macOS / Linux / Git Bash:
+./switch-db.sh local
+./switch-db.sh supabase
 ```
 
-> ⚠️ **Không commit file `.env`**. File này đã được `.gitignore`.
+> 📖 **Xem hướng dẫn chi tiết**: [docs/database-switching-guide.md](docs/database-switching-guide.md)
+> ⚠️ **Không commit file `.env`, `.env.local`, `.env.supabase`**. Các file này đã được `.gitignore`.
 
 ### 3. Chạy service
 

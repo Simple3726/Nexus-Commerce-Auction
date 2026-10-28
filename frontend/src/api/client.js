@@ -15,15 +15,57 @@ export function getCookie(name) {
 }
 
 /**
+ * Helper to get active access token (sessionStorage takes precedence for multi-tab isolation)
+ */
+export function getAccessToken() {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    const sessionToken = sessionStorage.getItem('nexus_access_token')
+    if (sessionToken) return sessionToken
+    const cookieToken = getCookie('access_token')
+    if (cookieToken) {
+      try {
+        sessionStorage.setItem('nexus_access_token', cookieToken)
+      } catch {
+        // ignore
+      }
+      return cookieToken
+    }
+    return null
+  }
+  return getCookie('access_token')
+}
+
+/**
+ * Helper to get active refresh token (sessionStorage takes precedence for multi-tab isolation)
+ */
+export function getRefreshToken() {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    const sessionToken = sessionStorage.getItem('nexus_refresh_token')
+    if (sessionToken) return sessionToken
+    const cookieToken = getCookie('refresh_token')
+    if (cookieToken) {
+      try {
+        sessionStorage.setItem('nexus_refresh_token', cookieToken)
+      } catch {
+        // ignore
+      }
+      return cookieToken
+    }
+    return null
+  }
+  return getCookie('refresh_token')
+}
+
+/**
  * Shared promise to prevent concurrent duplicate refresh requests
  */
 let refreshPromise = null
 
 /**
- * Call backend to refresh access token using refresh_token cookie
+ * Call backend to refresh access token using refresh token (session-first then cookie)
  */
 async function performTokenRefresh() {
-  const refreshToken = getCookie('refresh_token')
+  const refreshToken = getRefreshToken()
   if (!refreshToken) {
     throw new Error('No refresh token available')
   }
@@ -46,6 +88,11 @@ async function performTokenRefresh() {
   const accessToken = tokenData.accessToken || tokenData.access_token
   const newRefreshToken = tokenData.refreshToken || tokenData.refresh_token
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
+
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+    if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+  }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
   const secureAttr = isSecure ? '; Secure' : ''
@@ -72,22 +119,44 @@ function isAuthBypassEndpoint(endpoint) {
 }
 
 export async function request(endpoint, options = {}) {
-  const url = `${BASE_URL}${endpoint}`
+  // Normalize endpoint: avoid double prefixing BASE_URL
+  let url = endpoint.startsWith('http')
+    ? endpoint
+    : endpoint.startsWith(BASE_URL)
+      ? endpoint
+      : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
 
-  // If token is stored in non-HttpOnly cookie, attach Bearer header as fallback.
-  // When backend uses HttpOnly cookie, credentials: 'include' automatically sends it.
-  const token = getCookie('access_token')
+  const { params, headers: customHeaders, ...fetchOptions } = options
+
+  // Append query parameters if provided
+  if (params && typeof params === 'object') {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        searchParams.append(key, String(value))
+      }
+    })
+    const queryString = searchParams.toString()
+    if (queryString) {
+      url += (url.includes('?') ? '&' : '?') + queryString
+    }
+  }
+
+  // Attach Bearer token from tab session (or cookie fallback)
+  const token = getAccessToken()
+
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+    ...customHeaders,
   }
 
   try {
     const response = await fetch(url, {
       credentials: 'include', // Automatically send and receive cookies with requests
-      ...options,
+      ...fetchOptions,
       headers,
     })
 

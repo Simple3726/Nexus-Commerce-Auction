@@ -1,13 +1,61 @@
 import { request } from './client'
 
 /**
- * Fetch public global categories from catalog-service
- * GET /api/v1/categories?scope=GLOBAL&limit=100
+ * Fetch complete global categories taxonomy hierarchy (L1 roots, L2 sections, L3 terminals)
+ * from catalog-service navigation API
  */
 export async function fetchAdminCategories() {
-  return request('/categories?scope=GLOBAL&limit=100', {
+  const rootsRes = await request('/categories?scope=GLOBAL&limit=100', {
     method: 'GET',
   })
+  const roots =
+    rootsRes?.items ||
+    rootsRes?.data?.items ||
+    (Array.isArray(rootsRes) ? rootsRes : rootsRes?.data || [])
+
+  if (!Array.isArray(roots) || roots.length === 0) {
+    return []
+  }
+
+  // Fetch Level 2 children for all roots
+  const l2Results = await Promise.all(
+    roots.map(async (r) => {
+      try {
+        const res = await request(`/categories?scope=GLOBAL&parentId=${r.id}&limit=100`, {
+          method: 'GET',
+        })
+        return (
+          res?.items ||
+          res?.data?.items ||
+          (Array.isArray(res) ? res : res?.data || [])
+        )
+      } catch {
+        return []
+      }
+    })
+  )
+  const l2Children = l2Results.flat()
+
+  // Fetch Level 3 children for all Level 2 nodes
+  const l3Results = await Promise.all(
+    l2Children.map(async (c) => {
+      try {
+        const res = await request(`/categories?scope=GLOBAL&parentId=${c.id}&limit=100`, {
+          method: 'GET',
+        })
+        return (
+          res?.items ||
+          res?.data?.items ||
+          (Array.isArray(res) ? res : res?.data || [])
+        )
+      } catch {
+        return []
+      }
+    })
+  )
+  const l3Children = l3Results.flat()
+
+  return [...roots, ...l2Children, ...l3Children]
 }
 
 /**
@@ -26,15 +74,14 @@ export async function createAdminCategory({ name, parentId = null, scope = 'GLOB
 }
 
 /**
- * Update / Move an existing category
+ * Update an existing category name
  * PATCH /api/v1/admin/categories/{id}
  */
-export async function updateAdminCategory(id, { name, parentId = null }) {
+export async function updateAdminCategory(id, { name }) {
   return request(`/admin/categories/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({
-      name,
-      parentId: parentId || null,
+      name: (name || '').trim(),
     }),
   })
 }
@@ -129,11 +176,11 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
   }))
 
   const combinedMap = new Map()
-  backendItems.forEach((item) => {
+  mappedLocalItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     combinedMap.set(key, item)
   })
-  mappedLocalItems.forEach((item) => {
+  backendItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     if (combinedMap.has(key)) {
       combinedMap.set(key, { ...combinedMap.get(key), ...item })
@@ -466,7 +513,7 @@ export function buildCategoryTree(flatList) {
  * Base mock SKUs are preserved, and all extra user-added products from nexus_admin_products
  * are added to the corresponding category node and cascaded up to its parent/ancestors.
  */
-export function applyLiveProductCountsToTree(tree, products = []) {
+export function applyLiveProductCountsToTree(tree, products = [], storeMappings = []) {
   if (!Array.isArray(tree) || tree.length === 0) return []
 
   const defaultProductIds = new Set([
@@ -491,6 +538,17 @@ export function applyLiveProductCountsToTree(tree, products = []) {
     }
   })
 
+  // Map of store category mappings pointing to globalCategoryId
+  const storeMappingsMap = new Map()
+  if (Array.isArray(storeMappings) && storeMappings.length > 0) {
+    storeMappings.forEach((m) => {
+      const gId = m.globalCategoryId || m.global_category_id
+      if (gId) {
+        storeMappingsMap.set(String(gId), (storeMappingsMap.get(String(gId)) || 0) + 1)
+      }
+    })
+  }
+
   const processNode = (node) => {
     let extraFromDescendants = 0
     let updatedChildren = []
@@ -507,7 +565,6 @@ export function applyLiveProductCountsToTree(tree, products = []) {
     const directExtra = directCountsByName[normName] || 0
     const totalExtra = directExtra + extraFromDescendants
 
-    // Preserve original base SKUs from definition
     const baseSkus =
       typeof node.baseSkus === 'number'
         ? node.baseSkus
@@ -515,17 +572,24 @@ export function applyLiveProductCountsToTree(tree, products = []) {
         ? node.skus
         : 0
     const currentSkus = baseSkus + totalExtra
-    const isLocked = currentSkus > 0 ? true : Boolean(node.locked)
+    const nodeId = String(node.id || '')
+    const storeMappingsCount = storeMappingsMap.get(nodeId) || (node.hasStoreMappings ? 1 : 0)
+    const hasStoreMappings = storeMappingsCount > 0
+    const hasChildren = Boolean(updatedChildren && updatedChildren.length > 0)
+    const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(node.locked)
 
-    let ruleText = node.ruleText
+    let ruleText = 'Empty • Deletable'
     if (currentSkus > 0) {
-      if (node.level === 2) {
-        ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
-      } else if (!ruleText || ruleText.includes('Empty')) {
-        ruleText = 'Locked • allow_delete: false'
-      }
-    } else {
-      ruleText = 'Empty • Deletable'
+      ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
+    } else if (hasChildren) {
+      ruleText = 'Locked • Has Subcategories'
+    } else if (hasStoreMappings) {
+      ruleText = 'Locked • Has Store Mappings'
+    } else if (isLocked) {
+      ruleText =
+        node.ruleText && !node.ruleText.includes('Deletable')
+          ? node.ruleText
+          : 'Locked • Protected'
     }
 
     return {
@@ -534,6 +598,8 @@ export function applyLiveProductCountsToTree(tree, products = []) {
         baseSkus,
         skus: currentSkus,
         skusFormatted: currentSkus.toLocaleString(),
+        hasStoreMappings,
+        storeMappingsCount,
         locked: isLocked,
         ruleText,
         children: updatedChildren.length > 0 ? updatedChildren : node.children,

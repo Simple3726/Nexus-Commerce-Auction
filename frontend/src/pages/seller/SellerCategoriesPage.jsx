@@ -3,17 +3,25 @@ import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import Icon from '../../components/common/Icon'
 import {
-  getStoredSellerCategories,
   getSellerStoreCategories,
+  getStoredSellerCategories,
   deleteSellerCategory,
-  DEFAULT_GLOBAL_MAPPING_OPTIONS,
+  fetchGlobalCategories,
 } from '../../api/seller/categories'
 import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
 
 export function SellerCategoriesPage() {
-  const [categories, setCategories] = useState(() => getStoredSellerCategories())
+  const [categories, setCategories] = useState(() => {
+    try {
+      const initial = getStoredSellerCategories?.()
+      return Array.isArray(initial) ? initial : []
+    } catch {
+      return []
+    }
+  })
+  const [globalCategories, setGlobalCategories] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [globalFilter, setGlobalFilter] = useState('ALL')
@@ -42,6 +50,10 @@ export function SellerCategoriesPage() {
         const data = await getSellerStoreCategories(activeSellerId)
         if (!isCancelled && Array.isArray(data)) {
           setCategories(data)
+        }
+        const globals = await fetchGlobalCategories()
+        if (!isCancelled && Array.isArray(globals)) {
+          setGlobalCategories(globals)
         }
       } catch (err) {
         console.warn('Failed to load store categories:', err)
@@ -397,7 +409,7 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {DEFAULT_GLOBAL_MAPPING_OPTIONS.map((g) => (
+                  {globalCategories.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
                     </option>
@@ -468,7 +480,11 @@ export function SellerCategoriesPage() {
                       <td className="py-4 px-4 sm:px-6">
                         <div className="flex flex-col gap-1">
                           <span className="font-medium text-[#222222]">
-                            {cat.globalCategoryName}
+                            {cat.globalCategoryName ||
+                              globalCategories.find(
+                                (g) => g.id === cat.globalCategoryId
+                              )?.name ||
+                              'Nexus Standard Taxonomy'}
                           </span>
                           <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
                             <Icon name="check" className="size-3" />

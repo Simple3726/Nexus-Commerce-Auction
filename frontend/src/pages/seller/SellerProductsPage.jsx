@@ -6,15 +6,22 @@ import { ProductsFilterToolbar } from '../../components/seller/products/Products
 import { ProductsTable } from '../../components/seller/products/ProductsTable'
 import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
 import {
-  getStoredSellerProducts,
   getSellerProducts,
+  getStoredSellerProducts,
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
 } from '../../api/seller/products'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
-  const [products, setProducts] = useState(() => getStoredSellerProducts())
+  const [products, setProducts] = useState(() => {
+    try {
+      const initial = getStoredSellerProducts?.()
+      return Array.isArray(initial) ? initial : []
+    } catch {
+      return []
+    }
+  })
   const [activeTab, setActiveTab] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All Categories')

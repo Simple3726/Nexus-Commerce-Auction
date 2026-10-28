@@ -60,7 +60,8 @@ public class SellerCategoryController {
                         request.parentId(),
                         request.globalCategoryId(),
                         null,
-                        request.requestReason()
+                        request.requestReason(),
+                        request.description()
                 )
         );
 

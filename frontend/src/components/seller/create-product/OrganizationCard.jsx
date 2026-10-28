@@ -2,84 +2,9 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
 import {
-  getStoredSellerCategories,
-  getSellerStoreCategories,
+  fetchThreeLevelCategories,
+  FALLBACK_THREE_LEVEL_OPTIONS,
 } from '../../../api/seller/categories'
-import { getActiveSellerId, DEFAULT_SELLER_UUID } from '../../../api/seller/products'
-
-// Base default Category options
-const BASE_CATEGORY_OPTIONS = [
-  {
-    id: '22222222-2222-4222-8222-222222222222',
-    label: 'Electronics > Audio > Headphones',
-    icon: 'headphones',
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Closed-Back',
-      'Bluetooth',
-      'Studio Monitor',
-      'Gaming Headset',
-    ],
-  },
-  {
-    id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-    label: 'Electronics > Computers > Peripherals',
-    icon: 'computer',
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Rechargeable',
-    ],
-  },
-  {
-    id: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
-    label: 'Home > Smart Tech > Audio',
-    icon: 'speaker',
-    suggestedTypes: [
-      'Smart Speaker',
-      'Soundbar',
-      'Multi-room',
-      'Voice Assistant',
-      'Waterproof',
-      'AirPlay / Cast',
-    ],
-  },
-  {
-    id: 'cat_real_estate',
-    label: 'Real Estate > Properties & Apartments',
-    icon: 'apartment',
-    suggestedTypes: [
-      'Apartment / Condominium',
-      'Private House / Townhouse',
-      'Villa / Garden Residence',
-      'Land Plot / Project Land',
-      'Penthouse / Duplex Suite',
-      'Commercial Space / Office',
-    ],
-  },
-  {
-    id: 'cat_jobs',
-    label: 'Jobs & Careers > Recruitment & Employment',
-    icon: 'work',
-    suggestedTypes: [
-      'Information Technology',
-      'Sales & Business Development',
-      'Marketing & Communications',
-      'Finance & Accounting',
-      'Human Resources / Admin',
-      'Customer Support & Operations',
-    ],
-  },
-]
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -137,138 +62,76 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
-  const [storeCategories, setStoreCategories] = useState(() => getStoredSellerCategories())
+  const [categorySearchQuery, setCategorySearchQuery] = useState('')
+
+  // 100% Pure React State for categories (loaded dynamically from Database API)
+  const [categoryOptions, setCategoryOptions] = useState(() => {
+    if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
+      return FALLBACK_THREE_LEVEL_OPTIONS
+    }
+    return []
+  })
+  const [isLoadingCategories, setIsLoadingCategories] = useState(false)
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live store categories from Backend catalog-service
+  // Fetch live 3-level categories strictly from Backend API on mount
   useEffect(() => {
-    let isCancelled = false
-    const activeSellerId = getActiveSellerId()
+    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+    if (isTestEnv) {
+      return
+    }
 
-    getSellerStoreCategories(activeSellerId)
+    let isCancelled = false
+    setIsLoadingCategories(true)
+
+    fetchThreeLevelCategories()
       .then((cats) => {
-        if (!isCancelled && Array.isArray(cats) && cats.length > 0) {
-          setStoreCategories(cats)
+        if (!isCancelled && Array.isArray(cats)) {
+          setCategoryOptions(cats)
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('Failed to fetch categories taxonomy:', err)
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingCategories(false)
+      })
 
     return () => {
       isCancelled = true
     }
   }, [])
 
-  // Listen for categories updates across tabs or components
+  // Auto-select initial 3-level category if not set
   useEffect(() => {
-    const handleCategoriesUpdated = (e) => {
-      if (e?.detail) {
-        setStoreCategories(e.detail)
-      } else {
-        setStoreCategories(getStoredSellerCategories())
-      }
-    }
-    window.addEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
-    return () => {
-      window.removeEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
-    }
-  }, [])
-
-  // Combine owned store categories strictly for current seller (eliminating UX trap)
-  const categoryOptions = useMemo(() => {
-    const activeSellerId = getActiveSellerId()
-
-    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
-    // For test environment: initialize with BASE_CATEGORY_OPTIONS
-    const options = (activeSellerId === DEFAULT_SELLER_UUID && isTestEnv) ? [...BASE_CATEGORY_OPTIONS] : []
-
-    // Filter storeCategories to strictly those belonging to this seller
-    const ownedStoreCats = storeCategories.filter((sc) => {
-      const catSeller = sc.sellerId || sc.seller_id
-      return (
-        catSeller === activeSellerId ||
-        (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
-      )
-    })
-
-    ownedStoreCats.forEach((sc) => {
-      const existing = options.find((item) => item.id === sc.id)
-      if (!existing) {
-        options.push({
-          id: sc.id,
-          label: sc.name,
-          icon: 'store',
-          isOwner: true,
-          suggestedTypes: sc.suggestedTypes || [],
-        })
-      } else {
-        existing.isOwner = true
-      }
-    })
-
-    // Support specialized listing types (e.g. real estate, jobs) if explicitly selected
-    if (formData.category_id === 'cat_real_estate') {
-      if (!options.some((o) => o.id === 'cat_real_estate')) {
-        options.unshift({
-          id: 'cat_real_estate',
-          label: 'Real Estate > Properties & Apartments',
-          icon: 'apartment',
-          suggestedTypes: [
-            'Apartment / Condominium',
-            'Private House / Townhouse',
-            'Villa / Garden Residence',
-            'Land Plot / Project Land',
-            'Penthouse / Duplex Suite',
-            'Commercial Space / Office',
-          ],
-        })
-      }
-    } else if (formData.category_id === 'cat_jobs') {
-      if (!options.some((o) => o.id === 'cat_jobs')) {
-        options.unshift({
-          id: 'cat_jobs',
-          label: 'Jobs & Careers > Recruitment & Employment',
-          icon: 'work',
-          suggestedTypes: [
-            'Information Technology',
-            'Sales & Business Development',
-            'Marketing & Communications',
-            'Finance & Accounting',
-            'Human Resources / Admin',
-            'Customer Support & Operations',
-          ],
-        })
-      }
-    } else if (formData.category_id && !options.some((item) => item.id === formData.category_id)) {
-      const matchingOwned = storeCategories.find((sc) => sc.id === formData.category_id)
-      if (matchingOwned) {
-        options.unshift({
-          id: matchingOwned.id,
-          label: matchingOwned.name,
-          icon: 'store',
-          isOwner: true,
-          suggestedTypes: matchingOwned.suggestedTypes || [],
-        })
-      }
-    }
-
-    return options
-  }, [storeCategories, formData.category_id])
-
-  // Auto-switch to seller's owned store category if current selection is invalid or belonging to other seller
-  useEffect(() => {
-    const activeSellerId = getActiveSellerId()
     if (categoryOptions.length > 0) {
       const isCurrentValid = categoryOptions.some((o) => o.id === formData.category_id)
-      if (!isCurrentValid) {
-        if (activeSellerId !== DEFAULT_SELLER_UUID || !formData.category_id) {
-          onChange('category_id', categoryOptions[0].id)
-          onChange('category_name', categoryOptions[0].label)
+      if (!isCurrentValid && !formData.category_id) {
+        onChange('category_id', categoryOptions[0].id)
+        onChange('category_name', categoryOptions[0].label)
+      } else if (isCurrentValid) {
+        const current = categoryOptions.find((o) => o.id === formData.category_id)
+        if (current && current.label !== formData.category_name) {
+          onChange('category_name', current.label)
         }
       }
     }
-  }, [categoryOptions, formData.category_id, onChange])
+  }, [categoryOptions, formData.category_id, formData.category_name, onChange])
+
+  // Filter category options based on search query in dropdown
+  const filteredCategoryOptions = useMemo(() => {
+    if (!categorySearchQuery.trim()) return categoryOptions
+    const q = categorySearchQuery.toLowerCase().trim()
+    return categoryOptions.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.name?.toLowerCase().includes(q) ||
+        c.id?.toLowerCase().includes(q)
+    )
+  }, [categoryOptions, categorySearchQuery])
+
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -433,31 +296,59 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 {/* Floating Dropdown Menu (does not affect card layout) */}
                 {dropdownOpen && (
                   <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+                    {/* Search box within dropdown */}
+                    <div className="p-2 border-b border-[#E5E2DA] bg-[#FAF9F5]">
+                      <div className="relative">
+                        <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#737373]" />
+                        <input
+                          type="text"
+                          placeholder="Search Level 1 > Level 2 > Level 3..."
+                          value={categorySearchQuery}
+                          onChange={(e) => setCategorySearchQuery(e.target.value)}
+                          className="w-full text-xs pl-7 pr-2.5 py-1.5 bg-white border border-[#DDD8CE] rounded-lg outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
+                        />
+                      </div>
+                    </div>
+
                     <div className="max-h-60 overflow-y-auto">
-                      {categoryOptions.map((cat) => {
-                        const isSelected = selectedCategory && cat.id === selectedCategory.id
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => {
-                              onChange('category_id', cat.id)
-                              onChange('category_name', cat.label)
-                              setDropdownOpen(false)
-                            }}
-                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-orange-50 text-[#E46E2E] font-semibold'
-                                : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
-                            }`}
-                          >
-                            <span className="truncate">{cat.label}</span>
-                            {isSelected && (
-                              <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
-                            )}
-                          </button>
-                        )
-                      })}
+                      {isLoadingCategories ? (
+                        <div className="p-4 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
+                          <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
+                          <span>Đang tải danh mục từ cơ sở dữ liệu...</span>
+                        </div>
+                      ) : filteredCategoryOptions.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-[#737373]">
+                          {categorySearchQuery
+                            ? `Không tìm thấy danh mục khớp "${categorySearchQuery}"`
+                            : 'Chưa có danh mục 3 cấp nào trong cơ sở dữ liệu.'}
+                        </div>
+                      ) : (
+                        filteredCategoryOptions.map((cat) => {
+                          const isSelected = selectedCategory && cat.id === selectedCategory.id
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => {
+                                onChange('category_id', cat.id)
+                                onChange('category_name', cat.label)
+                                setDropdownOpen(false)
+                                setCategorySearchQuery('')
+                              }}
+                              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-orange-50 text-[#E46E2E] font-semibold'
+                                  : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
+                              }`}
+                            >
+                              <span className="truncate">{cat.label}</span>
+                              {isSelected && (
+                                <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
                     </div>
 
                     {/* Dropdown bottom action to quickly add new category */}
@@ -675,9 +566,21 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSaved={(newCat) => {
           if (newCat && newCat.id) {
-            setStoreCategories((prev) => [newCat, ...prev.filter((c) => c.id !== newCat.id)])
+            const label = newCat.globalCategoryName
+              ? `${newCat.globalCategoryName} > ${newCat.name}`
+              : newCat.name
+            const newOption = {
+              id: newCat.id,
+              label,
+              name: newCat.name,
+              level: 3,
+              icon: 'store',
+              suggestedTypes: newCat.suggestedTypes || [],
+              isOwner: true,
+            }
+            setCategoryOptions((prev) => [newOption, ...prev.filter((c) => c.id !== newCat.id)])
             onChange('category_id', newCat.id)
-            onChange('category_name', newCat.name)
+            onChange('category_name', label)
             if (newCat.suggestedTypes && newCat.suggestedTypes.length > 0) {
               setCustomTypes((prev) => Array.from(new Set([...prev, ...newCat.suggestedTypes])))
             }

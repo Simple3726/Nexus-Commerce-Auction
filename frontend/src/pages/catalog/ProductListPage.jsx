@@ -12,8 +12,14 @@ export const ProductListPage = () => {
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
 
+  // Initialize search keyword from URL search param if present (e.g. ?q=seiko)
+  const initialSearch =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('q') || ''
+      : '';
+
   // Filters state
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [minPrice, setMinPrice] = useState('');
@@ -110,6 +116,7 @@ export const ProductListPage = () => {
 
   const handleResetFilters = () => {
     setSearchTerm('');
+    setDebouncedSearch('');
     setSelectedCategory(null);
     setMinPrice('');
     setMaxPrice('');
@@ -124,7 +131,7 @@ export const ProductListPage = () => {
   // Client-side filtering & sorting:
   // Search keyword matching is intentionally delegated to Backend GET /api/v1/search (and smart mock fallback)
   // so fuzzy typos, unaccented Vietnamese, and SKU matches are never discarded on the client!
-  const filteredProducts = useMemo(() => {
+  const displayedProducts = useMemo(() => {
     return products
       .filter((item) => {
         if (selectedCategory && selectedCategory !== 'all' && item.category?.id !== selectedCategory) {
@@ -198,7 +205,7 @@ export const ProductListPage = () => {
               Home
             </a>
             <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-            <span className="text-on-surface font-semibold">Direct Buy Products</span>
+            <span className="text-on-surface font-semibold">Buy Now Products</span>
           </nav>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-surface-container-high">
@@ -207,7 +214,7 @@ export const ProductListPage = () => {
                 All Products
               </h1>
               <p className="text-sm sm:text-base text-secondary mt-1">
-                Browse verified lots and authentic direct purchases with escrow clearance.
+                Browse verified authentic products with secure buyer protection.
               </p>
             </div>
 
@@ -216,7 +223,7 @@ export const ProductListPage = () => {
               <span className="text-xs text-secondary tabular-nums">
                 Showing{' '}
                 <span className="font-semibold text-on-surface">
-                  {filteredProducts.length > 0 ? `1–${filteredProducts.length}` : '0'}
+                  {displayedProducts.length > 0 ? `1–${displayedProducts.length}` : '0'}
                 </span>{' '}
                 of {pagination?.total || products.length} products
               </span>
@@ -435,7 +442,7 @@ export const ProductListPage = () => {
             )}
 
             {/* Product Card Grid */}
-            {!loading && !error && filteredProducts.length > 0 && (
+            {!loading && !error && displayedProducts.length > 0 && (
               <div
                 className={
                   viewMode === 'grid'
@@ -443,14 +450,14 @@ export const ProductListPage = () => {
                     : 'space-y-4'
                 }
               >
-                {filteredProducts.map((item) => (
+                {displayedProducts.map((item) => (
                   <ProductCard key={item.id} product={item} />
                 ))}
               </div>
             )}
 
             {/* Empty State */}
-            {!loading && !error && filteredProducts.length === 0 && (
+            {!loading && !error && displayedProducts.length === 0 && (
               <div className="text-center py-20 bg-surface-container-lowest border border-surface-container-high rounded-xl space-y-3">
                 <span className="material-symbols-outlined text-4xl text-secondary">
                   inventory_2

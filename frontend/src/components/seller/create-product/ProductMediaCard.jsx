@@ -1,8 +1,10 @@
 import { useState, useRef } from 'react'
 import Icon from '../../common/Icon'
+import { uploadProductImages, deleteUploadedImage } from '../../../api/media'
 
 function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
   const [isDragging, setIsDragging] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
   const inputRef = useRef(null)
   const images = formData.images || []
 
@@ -45,16 +47,30 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
     ? 'Set as Logo'
     : 'Set Primary'
 
-  const handleFiles = (files) => {
-    const newImages = Array.from(files)
-      .slice(0, 8 - images.length)
-      .map((file, i) => ({
-        image_url: URL.createObjectURL(file),
+  const handleFiles = async (files) => {
+    if (!files || files.length === 0) return
+    const remainingSlots = Math.max(0, 8 - images.length)
+    if (remainingSlots === 0) return
+
+    const filesToUpload = Array.from(files).slice(0, remainingSlots)
+    setIsUploading(true)
+
+    try {
+      const uploaded = await uploadProductImages(filesToUpload)
+      const newImages = uploaded.map((item, i) => ({
+        media_id: item.mediaId,
+        mediaId: item.mediaId,
+        image_url: item.url,
+        imageUrl: item.url,
+        url: item.url,
         is_primary: images.length === 0 && i === 0,
         sort_order: images.length + i,
-        _file: file.name,
+        _file: item.name,
       }))
-    onChange('images', [...images, ...newImages])
+      onChange('images', [...images, ...newImages])
+    } finally {
+      setIsUploading(false)
+    }
   }
 
   const handleDrop = (e) => {
@@ -64,6 +80,12 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
   }
 
   const removeImage = (idx) => {
+    const targetImage = images[idx]
+    const mediaId = targetImage?.media_id || targetImage?.mediaId
+    if (mediaId) {
+      deleteUploadedImage(mediaId).catch(() => {})
+    }
+
     const updated = images
       .filter((_, i) => i !== idx)
       .map((img, i) => ({
@@ -114,17 +136,26 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
         </span>
       </div>
 
+      {/* Uploading Progress Indicator */}
+      {isUploading && (
+        <div className="flex items-center justify-center gap-2 p-3 bg-orange-50 text-[#E46E2E] rounded-lg border border-orange-200 text-xs font-semibold mb-4 animate-in fade-in">
+          <Icon name="progress_activity" className="size-4 animate-spin" />
+          <span>Uploading media to storage...</span>
+        </div>
+      )}
+
       {/* Drag and Drop Box */}
       {images.length < 8 && (
         <div
           role="button"
           tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+          onClick={() => !isUploading && inputRef.current?.click()}
+          onKeyDown={(e) => !isUploading && e.key === 'Enter' && inputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); if (!isUploading) setIsDragging(true) }}
           onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
           className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer group mb-4 transition-all shadow-2xs ${
+            isUploading ? 'opacity-60 pointer-events-none' : ''
+          } ${
             isDragging
               ? 'border-[#E46E2E] bg-orange-50/30'
               : 'border-[#DDD8CE] bg-[#FAF9F5]/70 hover:bg-[#FAF9F5] hover:border-[#E46E2E]'
@@ -135,6 +166,7 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
             type="file"
             accept="image/*"
             multiple
+            disabled={isUploading}
             className="hidden"
             onChange={(e) => handleFiles(e.target.files)}
           />

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { DEFAULT_USER_AVATAR } from '../../api/user';
-import { clearAuthCookies } from '../../api/auth';
+import { authApi, clearAuthCookies } from '../../api/auth';
 
 const PRESET_AVATARS = [
   {
@@ -37,14 +37,21 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleLogout = () => {
-    clearAuthCookies();
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      clearAuthCookies();
+    }
     if (typeof window !== 'undefined') {
-      window.localStorage.removeItem('nexus_user');
-      window.localStorage.removeItem('nexus_user_profile');
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
-      window.history.pushState({}, '', '/login');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }));
+      if (window.nexusNavigate) {
+        window.nexusNavigate('/login');
+      } else {
+        window.history.pushState({}, '', '/login');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
     }
   };
 

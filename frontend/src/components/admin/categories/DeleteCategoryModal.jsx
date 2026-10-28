@@ -6,7 +6,11 @@ export default function DeleteCategoryModal({
 }) {
   if (!isOpen || !category) return null
 
-  const isLocked = category.skus > 0 || (category.children && category.children.length > 0)
+  const isLocked =
+    Boolean(category.locked) ||
+    category.skus > 0 ||
+    Boolean(category.children && category.children.length > 0) ||
+    Boolean(category.hasStoreMappings)
 
   return (
     <div
@@ -63,10 +67,29 @@ export default function DeleteCategoryModal({
                 <span>Governance Rule: allow_delete: false</span>
               </div>
               <p className="text-[#434343] leading-relaxed">
-                This category cannot be deleted because it contains{' '}
-                <strong className="text-[#222222]">{category.skus} active product SKUs</strong>
-                {category.children && category.children.length > 0 && ' and child subcategories'}.
-                To delete this taxonomy node, please reassign or unbind all attached products first.
+                This category cannot be deleted because it{' '}
+                {category.hasStoreMappings ? (
+                  <>
+                    has associated <strong className="text-[#222222]">Seller Store Category Mappings</strong>.
+                  </>
+                ) : category.skus > 0 && category.children?.length > 0 ? (
+                  <>
+                    contains <strong className="text-[#222222]">{category.skus} active product SKUs</strong> and{' '}
+                    <strong className="text-[#222222]">{category.children.length} child subcategories</strong>.
+                  </>
+                ) : category.skus > 0 ? (
+                  <>
+                    contains <strong className="text-[#222222]">{category.skus} active product SKUs</strong>.
+                  </>
+                ) : (
+                  <>
+                    contains <strong className="text-[#222222]">{category.children?.length || 0} child subcategories</strong>.
+                  </>
+                )}
+                {' '}
+                {category.hasStoreMappings
+                  ? 'To protect catalog integrity and audit trails, categories with associated seller store category mappings cannot be deleted.'
+                  : 'To delete this taxonomy node, please delete or reassign all child subcategories and products first.'}
               </p>
             </div>
           ) : (

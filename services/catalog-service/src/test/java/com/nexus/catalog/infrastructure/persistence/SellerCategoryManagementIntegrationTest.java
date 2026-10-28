@@ -98,7 +98,14 @@ class SellerCategoryManagementIntegrationTest {
 
         ManagedCategoryResponse storeCat = service.createStoreCategory(
                 seller(),
-                new CreateStoreCategoryCommand("Bespoke Keyboards", null, globalCat.id(), null, "New keyboard store")
+                new CreateStoreCategoryCommand(
+                        "Bespoke Keyboards",
+                        null,
+                        globalCat.id(),
+                        null,
+                        "New keyboard store",
+                        "Custom mechanical keyboards and accessories"
+                )
         );
 
         assertThat(storeCat.id()).isNotNull();
@@ -108,6 +115,13 @@ class SellerCategoryManagementIntegrationTest {
         assertThat(storeCat.mapping().status()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
         assertThat(storeCat.mapping().currentRequestId()).isNotNull();
         assertThat(storeCat.mapping().currentRequestId()).isNotEqualTo(storeCat.id());
+
+        // Verify description persisted in categories table
+        String categoryDesc = jdbcTemplate.queryForObject(
+                "SELECT description FROM catalog_svc.categories WHERE id = ?",
+                String.class, storeCat.id()
+        );
+        assertThat(categoryDesc).isEqualTo("Custom mechanical keyboards and accessories");
 
         // Verify category_mapping_requests row
         String requestStatus = jdbcTemplate.queryForObject(
@@ -121,6 +135,23 @@ class SellerCategoryManagementIntegrationTest {
                 String.class, storeCat.mapping().currentRequestId()
         );
         assertThat(requestReason).isEqualTo("New keyboard store");
+    }
+
+    @Test
+    void f37_sellerCreateStoreCategory_persistsNullDescriptionWhenOmitted() {
+        ManagedCategoryResponse globalCat = service.createGlobalCategory(
+                admin(), new CreateGlobalCategoryCommand("Global Root 2", null));
+
+        ManagedCategoryResponse storeCat = service.createStoreCategory(
+                seller(),
+                new CreateStoreCategoryCommand("Store Without Desc", null, globalCat.id(), null, null)
+        );
+
+        String categoryDesc = jdbcTemplate.queryForObject(
+                "SELECT description FROM catalog_svc.categories WHERE id = ?",
+                String.class, storeCat.id()
+        );
+        assertThat(categoryDesc).isNull();
     }
 
     // F37: Max depth level 3 and reject level 4
@@ -197,12 +228,26 @@ class SellerCategoryManagementIntegrationTest {
                 admin(), new CreateGlobalCategoryCommand("Global Cat 2", null));
 
         ManagedCategoryResponse storeCat = service.createStoreCategory(
-                seller(), new CreateStoreCategoryCommand("Old Name", null, global1.id(), null, null));
+                seller(), new CreateStoreCategoryCommand("Old Name", null, global1.id(), null, null, "Initial Description"));
 
-        // 1. Metadata update (Name)
+        // 1. Metadata update (Name only -> description preserved)
         SellerCategoryResponse updatedName = service.updateSellerCategory(
                 seller(), storeCat.id(), "New Name", null, null, null);
         assertThat(updatedName.name()).isEqualTo("New Name");
+        assertThat(updatedName.description()).isEqualTo("Initial Description");
+
+        // 1b. Metadata update (Description only -> name preserved and no mapping resubmit)
+        SellerCategoryResponse updatedDesc = service.updateSellerCategory(
+                seller(), storeCat.id(), null, null, "Updated Description", null);
+        assertThat(updatedDesc.name()).isEqualTo("New Name");
+        assertThat(updatedDesc.description()).isEqualTo("Updated Description");
+        assertThat(updatedDesc.mappingStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
+
+        String descInDb = jdbcTemplate.queryForObject(
+                "SELECT description FROM catalog_svc.categories WHERE id = ?",
+                String.class, storeCat.id()
+        );
+        assertThat(descInDb).isEqualTo("Updated Description");
 
         // 2. Reject mapping
         service.reviewStoreCategoryMapping(
@@ -216,6 +261,7 @@ class SellerCategoryManagementIntegrationTest {
         assertThat(resubmitted.mappingStatus()).isEqualTo(StoreCategoryGlobalMappingStatus.PENDING);
         assertThat(resubmitted.globalCategoryId()).isEqualTo(global2.id());
         assertThat(resubmitted.mappingRequestId()).isNotEqualTo(oldRequestId);
+        assertThat(resubmitted.description()).isEqualTo("Updated Description");
 
         // Verify old request remains REJECTED
         String oldReqStatus = jdbcTemplate.queryForObject(

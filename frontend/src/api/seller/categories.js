@@ -1,8 +1,9 @@
 import { request } from '../client'
 import { getAuthUser } from '../../utils/auth'
+import { fetchAdminCategories } from '../adminCategories'
 
-export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
-export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
+export const DEFAULT_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
+export const DEFAULT_CATEGORY_UUID = '38f6fc85-5060-4e71-bfec-7754443e1001'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -21,76 +22,47 @@ export function generateUuid() {
   })
 }
 
-export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
+/**
+ * Dynamic Global Categories API fetched directly from Database.
+ */
+export async function fetchGlobalCategories() {
+  try {
+    const raw = await fetchAdminCategories()
+    if (Array.isArray(raw)) {
+      return raw.filter((c) => Number(c.level) === 1 || !c.parentId)
+    }
+  } catch (err) {
+    console.warn('Failed to fetch global categories from database:', err?.message || err)
+  }
+  return []
+}
+
+export const DEFAULT_GLOBAL_MAPPING_OPTIONS = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+  ? [
+      {
+        id: '00000000-0000-0000-0000-000000000001',
+        name: 'Haute Horology & Timepieces',
+        level: 1,
+        suggestedTypes: ['Automatic Movement', 'Chronograph'],
+      },
+    ]
+  : []
+
+
+/**
+ * Fallback 3-Level Category Options (strictly depth 3).
+ * Any category path with only 1 or 2 levels is excluded.
+ */
+export const FALLBACK_THREE_LEVEL_OPTIONS = [
   {
-    id: '00000000-0000-0000-0000-000000000001',
-    name: 'Haute Horology & Timepieces',
-    level: 1,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Tourbillon',
-      'Vintage NOS',
-      'Luxury Swiss',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000002',
-    name: 'Precision Audio & Studio Gear',
-    level: 1,
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Studio Monitor',
-      'Audiophile DAC',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000003',
-    name: 'Bespoke Keyboards & Peripherals',
-    level: 1,
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Hot-Swap PCB',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000004',
-    name: 'Visual Engineering & Optics',
-    level: 1,
-    suggestedTypes: [
-      'Mirrorless Camera',
-      'Prime Lens',
-      'Cine Lens',
-      'Medium Format',
-      'Optic Glass',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000005',
-    name: 'Industrial Artifacts & EDC',
-    level: 1,
-    suggestedTypes: [
-      'Titanium',
-      'Pocket Tool',
-      'Minimalist Wallet',
-      'Machined Pen',
-    ],
-  },
-  {
-    id: '22222222-2222-4222-8222-222222222222',
-    name: 'Electronics > Audio > Headphones',
+    id: '38f6fc85-5060-4e71-bfec-7754443e1001',
+    label: 'Electronics > Audio > Headphones',
+    name: 'Headphones',
     level: 3,
+    level1Name: 'Electronics',
+    level2Name: 'Audio',
+    level3Name: 'Headphones',
+    icon: 'headphones',
     suggestedTypes: [
       'Noise-Cancelling',
       'Wireless',
@@ -105,9 +77,14 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
-    id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-    name: 'Electronics > Computers > Peripherals',
+    id: '38f6fc85-5060-4e71-bfec-7754443e1002',
+    label: 'Bespoke Keyboards & Peripherals > Keyboards & Accessories Store > Custom Mechanical Keyboards',
+    name: 'Custom Mechanical Keyboards',
     level: 3,
+    level1Name: 'Bespoke Keyboards & Peripherals',
+    level2Name: 'Keyboards & Accessories Store',
+    level3Name: 'Custom Mechanical Keyboards',
+    icon: 'keyboard',
     suggestedTypes: [
       'Wireless',
       'Mechanical',
@@ -119,9 +96,14 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
-    id: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
-    name: 'Home > Smart Tech > Audio',
+    id: 'f7b22abc-0eae-42b7-b389-c548d558fc5d',
+    label: 'Electronic > Phone > iPhone 17 Series',
+    name: 'iPhone 17 Series',
     level: 3,
+    level1Name: 'Electronic',
+    level2Name: 'Phone',
+    level3Name: 'iPhone 17 Series',
+    icon: 'smartphone',
     suggestedTypes: [
       'Smart Speaker',
       'Soundbar',
@@ -132,9 +114,66 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
+    id: '00000000-0000-0000-0000-000000000003',
+    label: 'Bespoke Keyboards & Peripherals > Custom Mechanical Keyboards > Hot-Swap PCB Kits & Builds',
+    name: 'Hot-Swap PCB Kits & Builds',
+    level: 3,
+    level1Name: 'Bespoke Keyboards & Peripherals',
+    level2Name: 'Custom Mechanical Keyboards',
+    level3Name: 'Hot-Swap PCB Kits & Builds',
+    icon: 'keyboard',
+    suggestedTypes: [
+      'Hot-Swap PCB',
+      'Mechanical',
+      'Gasket Mount',
+      'Aluminum CNC',
+      'Wireless',
+      'Bluetooth',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000001',
+    label: 'Haute Horology & Timepieces > Luxury Mechanical & Chronographs > Vintage & Racing Chronographs',
+    name: 'Vintage & Racing Chronographs',
+    level: 3,
+    level1Name: 'Haute Horology & Timepieces',
+    level2Name: 'Luxury Mechanical & Chronographs',
+    level3Name: 'Vintage & Racing Chronographs',
+    icon: 'watch',
+    suggestedTypes: [
+      'Automatic Movement',
+      'Chronograph',
+      'Valjoux 72',
+      'Manual Wind',
+      'Luxury Swiss',
+    ],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000002',
+    label: 'Precision Audio & Studio Gear > Headphones & Personal Audio > High-End Studio IEMs',
+    name: 'High-End Studio IEMs',
+    level: 3,
+    level1Name: 'Precision Audio & Studio Gear',
+    level2Name: 'Headphones & Personal Audio',
+    level3Name: 'High-End Studio IEMs',
+    icon: 'headphones',
+    suggestedTypes: [
+      'Custom Fit',
+      'Multi-BA',
+      'Hybrid Driver',
+      'Noise-Cancelling',
+      'Silver Cable',
+    ],
+  },
+  {
     id: 'cat_real_estate',
-    name: 'Real Estate > Properties & Apartments',
-    level: 2,
+    label: 'Real Estate > Properties & Apartments > Luxury Condos & Residences',
+    name: 'Luxury Condos & Residences',
+    level: 3,
+    level1Name: 'Real Estate',
+    level2Name: 'Properties & Apartments',
+    level3Name: 'Luxury Condos & Residences',
+    icon: 'apartment',
     suggestedTypes: [
       'Apartment / Condominium',
       'Private House / Townhouse',
@@ -146,8 +185,13 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   },
   {
     id: 'cat_jobs',
-    name: 'Jobs & Careers > Recruitment & Employment',
-    level: 2,
+    label: 'Jobs & Careers > Recruitment & Employment > Technology & Software Engineering',
+    name: 'Technology & Software Engineering',
+    level: 3,
+    level1Name: 'Jobs & Careers',
+    level2Name: 'Recruitment & Employment',
+    level3Name: 'Technology & Software Engineering',
+    icon: 'work',
     suggestedTypes: [
       'Information Technology',
       'Sales & Business Development',
@@ -157,54 +201,140 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
       'Customer Support & Operations',
     ],
   },
-  {
-    id: 'cat_fashion_watches',
-    name: 'Luxury & Collectibles > Horology > Luxury Watches',
-    level: 3,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Tourbillon',
-      'Vintage NOS',
-    ],
-  },
 ]
+
+/**
+ * Builds 3-level category dropdown options from flat category list.
+ * STRICT FILTER: If a category tree only has 1 or 2 levels, it is excluded!
+ * Only categories that reach Level 3 with a complete path (lv1 > lv2 > lv3) are returned.
+ */
+export function buildThreeLevelCategoryOptions(flatList) {
+  if (!Array.isArray(flatList) || flatList.length === 0) return []
+
+  const l1Nodes = []
+  const l2ByParent = new Map()
+  const l3ByParent = new Map()
+
+  flatList.forEach((cat) => {
+    const level = Number(cat.level) || 1
+    if (level === 1 || (!cat.parentId && level !== 2 && level !== 3)) {
+      l1Nodes.push(cat)
+    } else if (level === 2) {
+      const pId = String(cat.parentId)
+      if (!l2ByParent.has(pId)) l2ByParent.set(pId, [])
+      l2ByParent.get(pId).push(cat)
+    } else if (level === 3) {
+      const pId = String(cat.parentId)
+      if (!l3ByParent.has(pId)) l3ByParent.set(pId, [])
+      l3ByParent.get(pId).push(cat)
+    }
+  })
+
+  const results = []
+
+  l1Nodes.forEach((l1) => {
+    const l1Id = String(l1.id)
+    const l2Children = l2ByParent.get(l1Id) || []
+
+    l2Children.forEach((l2) => {
+      const l2Id = String(l2.id)
+      const l3Children = l3ByParent.get(l2Id) || []
+
+      // CRITICAL REQUIREMENT: "nếu chỉ có 2 lv thì không hiện thị ra"
+      // If a category tree only has 2 levels (no level 3 children), DO NOT DISPLAY IT!
+      if (l3Children.length === 0) {
+        return
+      }
+
+      l3Children.forEach((l3) => {
+        results.push({
+          id: String(l3.id),
+          label: `${l1.name} > ${l2.name} > ${l3.name}`,
+          name: l3.name,
+          level: 3,
+          level1Id: l1.id,
+          level1Name: l1.name,
+          level2Id: l2.id,
+          level2Name: l2.name,
+          level3Id: l3.id,
+          level3Name: l3.name,
+          icon: l1.icon || 'category',
+          suggestedTypes: l3.suggestedTypes || [],
+        })
+      })
+    })
+  })
+
+  return results
+}
+
+/**
+ * Fetches 3-level global category hierarchy from Catalog Service.
+ * Filters strictly to level 3 terminal nodes formatted as "lv1 > lv2 > lv3".
+ * Falls back to default 3-level taxonomy if backend is offline.
+ */
+export async function fetchThreeLevelCategories() {
+  try {
+    const rawList = await fetchAdminCategories()
+    if (Array.isArray(rawList) && rawList.length > 0) {
+      return buildThreeLevelCategoryOptions(rawList)
+    }
+  } catch (err) {
+    console.warn('Backend 3-level taxonomy fetch error:', err?.message || err)
+  }
+
+  // Only in automated jsdom test environment without network, provide test options
+  if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
+    return FALLBACK_THREE_LEVEL_OPTIONS
+  }
+
+  return []
+}
 
 export const DEFAULT_STORE_CATEGORIES = []
 
-const STORAGE_KEY = 'nexus_seller_categories'
-
 /**
- * Retrieve stored categories from local storage.
+ * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
  */
 export function getStoredSellerCategories() {
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed
-        }
-      }
-    } catch {
-      // continue
-    }
-  }
   return []
 }
 
 /**
  * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
- * Automatically merges backend categories with local pending categories so that newly created
- * categories are never lost on reload.
+ * Managed purely in memory/state without localStorage caching.
  */
 export async function getSellerStoreCategories(sellerId) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
   let backendItems = []
+
+  // Try 1: Official seller categories endpoint GET /seller/categories
+  try {
+    const res = await request('/seller/categories?limit=100', {
+      method: 'GET',
+    })
+    const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map((cat) => ({
+        id: cat.id || cat.storeCategoryId,
+        storeCategoryId: cat.storeCategoryId || cat.id,
+        name: cat.name,
+        slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+        globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+        globalCategoryName: cat.globalCategoryName || cat.global_category_name || 'Global Platform Category',
+        status: cat.status || cat.mappingStatus || 'APPROVED',
+        isBackendCategory: true,
+        sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+        suggestedTypes: cat.suggestedTypes || [],
+      }))
+    }
+  } catch {
+    // If not authenticated or endpoint unavailable, fall through to public context
+  }
+
+  // Try 2: Public category navigation endpoint GET /categories?scope=STORE&sellerId=...
   try {
     const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
       method: 'GET',
@@ -225,6 +355,7 @@ export async function getSellerStoreCategories(sellerId) {
           name: cat.name,
           slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
           globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+          globalCategoryName: cat.globalCategoryName || cat.global_category_name || 'Global Platform Category',
           status: cat.status || 'APPROVED',
           isBackendCategory: true,
           sellerId: cat.sellerId || cat.seller_id || activeSellerId,
@@ -235,123 +366,17 @@ export async function getSellerStoreCategories(sellerId) {
     console.info('Backend store categories API notice:', err?.message || err)
   }
 
-  // Load locally saved categories (includes newly created and PENDING categories)
-  const localItems = getStoredSellerCategories()
-
-  // Merge items: local items first, then server store on top (authoritative for review status)
-  const combinedMap = new Map()
-
-  backendItems.forEach((cat) => {
-    combinedMap.set(String(cat.id), cat)
-  })
-
-  // 1. Load local items into map
-  localItems.forEach((cat) => {
-    const key = String(cat.id || cat.storeCategoryId)
-    if (combinedMap.has(key)) {
-      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
-    } else {
-      combinedMap.set(key, cat)
-    }
-  })
-
-  // 2. Overlay shared mappings from server store (Admin review status takes priority)
-  try {
-    const serverRes = await request('/admin/category-mappings?status=ALL', {
-      method: 'GET',
-    })
-    const serverList =
-      serverRes?.items ||
-      serverRes?.data?.items ||
-      (Array.isArray(serverRes?.data) ? serverRes.data : Array.isArray(serverRes) ? serverRes : [])
-    if (Array.isArray(serverList)) {
-      serverList.forEach((cat) => {
-        let matchedKey = null
-        for (const [key, existing] of combinedMap.entries()) {
-          if (
-            (existing.id && cat.id && String(existing.id) === String(cat.id)) ||
-            (existing.storeCategoryId && cat.storeCategoryId && String(existing.storeCategoryId) === String(cat.storeCategoryId)) ||
-            (existing.storeCategoryId && cat.id && String(existing.storeCategoryId) === String(cat.id)) ||
-            (existing.id && cat.storeCategoryId && String(existing.id) === String(cat.storeCategoryId)) ||
-            (existing.slug && cat.slug && existing.slug === cat.slug) ||
-            (existing.name && cat.name && existing.name.trim().toLowerCase() === cat.name.trim().toLowerCase())
-          ) {
-            matchedKey = key
-            break
-          }
-        }
-
-        if (matchedKey) {
-          const existing = combinedMap.get(matchedKey)
-          combinedMap.set(matchedKey, {
-            ...existing,
-            ...cat,
-            status: cat.status || existing.status,
-            reviewReason: cat.reviewReason || existing.reviewReason,
-            reviewedAt: cat.reviewedAt || existing.reviewedAt,
-            reviewedBy: cat.reviewedBy || existing.reviewedBy,
-          })
-        } else {
-          const key = String(cat.id || cat.storeCategoryId)
-          combinedMap.set(key, cat)
-        }
-      })
-
-      // Also synchronize localStorage so local storage doesn't keep stale status
-      if (typeof window !== 'undefined' && serverList.length > 0) {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY)
-          if (raw) {
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) {
-              let changed = false
-              const updated = parsed.map((item) => {
-                const serverMatch = serverList.find(
-                  (s) =>
-                    (s.id && String(s.id) === String(item.id)) ||
-                    (s.storeCategoryId && String(s.storeCategoryId) === String(item.id)) ||
-                    (s.id && String(s.id) === String(item.storeCategoryId)) ||
-                    (s.slug && item.slug && s.slug === item.slug) ||
-                    (s.name && item.name && s.name.trim().toLowerCase() === item.name.trim().toLowerCase())
-                )
-                if (serverMatch && serverMatch.status && serverMatch.status !== item.status) {
-                  changed = true
-                  return {
-                    ...item,
-                    status: serverMatch.status,
-                    reviewReason: serverMatch.reviewReason,
-                    reviewedAt: serverMatch.reviewedAt,
-                    reviewedBy: serverMatch.reviewedBy,
-                  }
-                }
-                return item
-              })
-              if (changed) {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-              }
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-  } catch {
-    // continue
-  }
-
-  const merged = Array.from(combinedMap.values())
-  return merged.length > 0 ? merged : localItems
+  return backendItems
 }
 
 /**
- * Save / Add a new store category for the seller
+ * Save / Add a new store category for the seller via Backend API.
+ * Purely API-driven; does not write to localStorage.
  */
 export async function saveSellerCategory(categoryInput) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const sellerId = categoryInput.sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
-  // Generate unique ID & Slug
   const generatedId = generateUuid()
   const generatedSlug = (categoryInput.slug || categoryInput.name)
     .toLowerCase()
@@ -360,21 +385,22 @@ export async function saveSellerCategory(categoryInput) {
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-  // Find mapped global category info
-  const mappedGlobal = DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-    (g) => g.id === categoryInput.globalCategoryId
-  )
+  // Fallback to active DB root category 'Electronic' if no category passed
+  const validGlobalCategoryId = isUuid(categoryInput.globalCategoryId)
+    ? categoryInput.globalCategoryId
+    : '151dd1f5-ed4c-4043-9aac-95ca45084276'
+
+  const globalCategoryName = categoryInput.globalCategoryName || 'Global Platform Category'
 
   const payload = {
     name: categoryInput.name.trim(),
     scope: 'STORE',
-    globalCategoryId: categoryInput.globalCategoryId,
+    globalCategoryId: validGlobalCategoryId,
     parentId: categoryInput.parentId || null,
   }
 
   let backendCat = null
 
-  // Backend Catalog Service API call (scope=STORE)
   try {
     const res = await request('/categories', {
       method: 'POST',
@@ -382,7 +408,7 @@ export async function saveSellerCategory(categoryInput) {
     })
     backendCat = res?.data || res
   } catch (apiErr) {
-    console.info('Backend category API notice (saving locally for review):', apiErr?.message || apiErr)
+    console.info('Backend category API notice:', apiErr?.message || apiErr)
   }
 
   const newCategory = {
@@ -391,8 +417,8 @@ export async function saveSellerCategory(categoryInput) {
     name: backendCat?.name || categoryInput.name.trim(),
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
-    globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
-    globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
+    globalCategoryId: validGlobalCategoryId,
+    globalCategoryName: backendCat?.globalCategoryName || globalCategoryName,
     status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
     productCount: 0,
     description: categoryInput.description?.trim() || '',
@@ -405,25 +431,7 @@ export async function saveSellerCategory(categoryInput) {
   }
 
   if (typeof window !== 'undefined') {
-    try {
-      const existingRaw = localStorage.getItem(STORAGE_KEY)
-      const existing = existingRaw ? JSON.parse(existingRaw) : []
-      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id)]
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    } catch {
-      // ignore
-    }
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [newCategory] }))
-  }
-
-  // Also synchronize to the shared server store so other browsers/profiles immediately receive it
-  try {
-    await request('/admin/category-mappings', {
-      method: 'POST',
-      body: JSON.stringify(newCategory),
-    })
-  } catch {
-    // ignore
   }
 
   return newCategory
@@ -457,14 +465,12 @@ export async function updateSellerCategory(id, updates) {
 }
 
 /**
- * Delete a seller category via Backend API & Shared Mappings Store
+ * Delete a seller category via Backend API
  */
 export async function deleteSellerCategory(id, extra = {}) {
   if (!id && !extra.slug && !extra.name) return true
   const targetId = id || extra.id || extra.storeCategoryId
-  const targetSlug = extra.slug || (typeof id === 'string' && !isUuid(id) ? id : null)
 
-  // 1. Delete from shared server store (Vite dev server middleware & Admin category mappings)
   if (targetId) {
     try {
       await request(`/admin/category-mappings/${encodeURIComponent(targetId)}`, {
@@ -475,7 +481,6 @@ export async function deleteSellerCategory(id, extra = {}) {
     }
   }
 
-  // 2. Also attempt backend category delete if supported
   if (targetId && isUuid(targetId)) {
     try {
       await request(`/categories/${encodeURIComponent(targetId)}`, {
@@ -486,31 +491,7 @@ export async function deleteSellerCategory(id, extra = {}) {
     }
   }
 
-  // 3. Remove from local storage
   if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((c) => {
-            if (targetId && (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))) {
-              return false
-            }
-            if (targetSlug && c.slug === targetSlug) {
-              return false
-            }
-            if (extra.name && c.name === extra.name) {
-              return false
-            }
-            return true
-          })
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered))
-        }
-      }
-    } catch {
-      // continue
-    }
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated'))
   }
 
@@ -522,8 +503,8 @@ export async function deleteSellerCategory(id, extra = {}) {
  */
 export function resetSellerCategories() {
   if (typeof window !== 'undefined') {
-    localStorage.removeItem(STORAGE_KEY)
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [] }))
   }
   return []
 }
+

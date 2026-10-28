@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: catalog-service
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 50MB
   config:
     import:
       - optional:file:.env[.properties]
@@ -21,6 +25,12 @@ spring:
     username: ${CATALOG_DB_USER:${USER_DB_USER:${DB_USER:${DB_USERNAME:catalog_app}}}}
     password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${CATALOG_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:3}}
+      minimum-idle: ${CATALOG_DB_MIN_IDLE:${DB_MIN_IDLE:1}}
+      idle-timeout: ${DB_IDLE_TIMEOUT:60000}
+      max-lifetime: ${DB_MAX_LIFETIME:600000}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -32,6 +42,9 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
+    url: ${CATALOG_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=catalog_svc}}
+    user: ${CATALOG_DB_USER:${USER_DB_USER:${DB_USER:${DB_USERNAME:catalog_app}}}}
+    password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     schemas: catalog_svc
     default-schema: catalog_svc
     table: flyway_schema_history
@@ -66,3 +79,18 @@ logging:
     level: "%5p [%X{traceId:-}]"
   level:
     com.nexus.catalog: DEBUG
+
+# S3-compatible object storage for product images.
+#  - Local dev : MinIO (docker compose -f infra/docker-compose.local.yml up -d minio), values below work as-is.
+#  - Production: set S3_ENDPOINT= (empty) and S3_PUBLIC_BASE_URL=https://<cdn-or-bucket-domain>;
+#                leave S3_ACCESS_KEY/S3_SECRET_KEY empty to use the IAM role / default credential chain.
+storage:
+  s3:
+    bucket-name: ${S3_BUCKET:nexus-product-images}
+    region: ${S3_REGION:ap-southeast-1}
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    access-key: ${S3_ACCESS_KEY:minioadmin}
+    secret-key: ${S3_SECRET_KEY:minioadmin}
+    path-style-access: ${S3_PATH_STYLE:true}
+    auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:true}
+    public-base-url: ${S3_PUBLIC_BASE_URL:}

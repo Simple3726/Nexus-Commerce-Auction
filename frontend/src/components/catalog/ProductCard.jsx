@@ -62,6 +62,15 @@ export const ProductCard = ({ product }) => {
     return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VND' : currency}`;
   };
 
+  const formatCondition = (cond) => {
+    if (!cond) return null;
+    const upper = cond.toUpperCase();
+    if (upper === 'NEW' || upper === 'MINT') return 'Brand New';
+    if (upper === 'LIKE_NEW') return 'Like New';
+    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Pre-Owned';
+    return cond.replace('_', ' ');
+  };
+
   return (
     <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
       <div>
@@ -94,13 +103,13 @@ export const ProductCard = ({ product }) => {
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Direct Buy
+                Buy Now
               </span>
             )}
 
             {condition && !isRealEstate && !isJob && (
               <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
-                {condition.replace('_', ' ')}
+                {formatCondition(condition)}
               </span>
             )}
           </div>
@@ -139,7 +148,7 @@ export const ProductCard = ({ product }) => {
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Verified Listing</span>
+              <span className="text-[0.75rem]">Verified Authentic</span>
             </div>
           )}
         </div>
@@ -155,7 +164,7 @@ export const ProductCard = ({ product }) => {
               ? 'SALARY'
               : is_auction_enabled
               ? 'CURRENT BID'
-              : 'FIXED PRICE'}
+              : 'BUY NOW PRICE'}
           </span>
           <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
             {formatCardPrice(display_price)}

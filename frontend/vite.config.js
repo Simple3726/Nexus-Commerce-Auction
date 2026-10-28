@@ -59,7 +59,24 @@ const categoryMappingSyncPlugin = () => ({
       const [pathname, search] = rawUrl.split('?')
       const searchParams = new URLSearchParams(search || '')
 
+      const CATALOG_TARGET = process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082'
+
       if (pathname === '/api/v1/admin/category-mappings' && req.method === 'GET') {
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'GET',
+            headers,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // Catalog service offline -> fallback to local store
+        }
+
         const mappings = loadMappings()
         const status = searchParams.get('status')
         const filtered = status && status !== 'ALL'
@@ -76,6 +93,22 @@ const categoryMappingSyncPlugin = () => ({
 
       if (pathname === '/api/v1/admin/category-mappings' && req.method === 'POST') {
         const body = await readJsonBody(req)
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // Catalog service offline -> fallback to local store
+        }
+
         const mappings = loadMappings()
         const newItem = {
           id: body.id || body.storeCategoryId || `cat-${Date.now()}`,
@@ -106,6 +139,22 @@ const categoryMappingSyncPlugin = () => ({
       if (approveMatch && req.method === 'POST') {
         const id = approveMatch[1]
         const body = await readJsonBody(req)
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
         const mappings = loadMappings()
         const updated = mappings.map((m) => {
           if (String(m.id) === String(id) || String(m.storeCategoryId) === String(id)) {
@@ -135,6 +184,22 @@ const categoryMappingSyncPlugin = () => ({
       if (rejectMatch && req.method === 'POST') {
         const id = rejectMatch[1]
         const body = await readJsonBody(req)
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
         const mappings = loadMappings()
         const updated = mappings.map((m) => {
           if (String(m.id) === String(id) || String(m.storeCategoryId) === String(id)) {
@@ -165,6 +230,22 @@ const categoryMappingSyncPlugin = () => ({
         const id = reviewMatch[1]
         const body = await readJsonBody(req)
         const isApprove = String(body.decision).toUpperCase() === 'APPROVE'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
         const mappings = loadMappings()
         const updated = mappings.map((m) => {
           if (String(m.id) === String(id) || String(m.storeCategoryId) === String(id)) {
@@ -190,9 +271,9 @@ const categoryMappingSyncPlugin = () => ({
       }
 
       // Delete route for store categories & mappings
-      const deleteMatch = pathname.match(/^\/api\/v1\/(admin\/category-mappings|admin\/categories|categories)\/([^/]+)$/)
+      const deleteMatch = pathname.match(/^\/api\/v1\/admin\/category-mappings\/([^/]+)$/)
       if (deleteMatch && req.method === 'DELETE') {
-        const id = decodeURIComponent(deleteMatch[2])
+        const id = decodeURIComponent(deleteMatch[1])
         const mappings = loadMappings()
         const updated = mappings.filter(
           (m) =>
@@ -230,11 +311,27 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/media': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
       '/api/v1/seller/products': {
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/seller/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
       '/api/v1/admin/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/category-mappings': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/products': {
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },

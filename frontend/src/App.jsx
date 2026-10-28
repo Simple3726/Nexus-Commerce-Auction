@@ -5,6 +5,8 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
 import SignUpPage from './pages/auth/SignUpPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
+import { HomePage } from './pages/home/HomePage'
+import { PrivateSalesPage } from './pages/privatesales/PrivateSalesPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
@@ -20,6 +22,7 @@ import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
 import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
+import AdminOrderManagementPage from './pages/admin/AdminOrderManagementPage'
 import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
 import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
 import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
@@ -60,13 +63,11 @@ function App() {
     }
 
     window.addEventListener('popstate', handlePopState)
-    window.addEventListener('storage', handleAuthChange)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
-      window.removeEventListener('storage', handleAuthChange)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
       delete window.nexusNavigate
@@ -77,9 +78,15 @@ function App() {
   // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
   // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
   // =========================================================================
+
+  // When url is /login or /signin, always stay on LoginPage without redirecting away
+  if (routePath === '/login' || routePath === '/signin') {
+    return <LoginPage />
+  }
+
   const access = checkRouteAccess(routePath, currentUser)
 
-  // 1. If user is already authenticated and visits /login or /signup
+  // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
   if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
     if (routePath !== access.redirectTo) {
       window.history.replaceState({}, '', access.redirectTo)
@@ -88,10 +95,8 @@ function App() {
 
   // 2. If unauthenticated user attempts to visit protected route
   if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
-    if (routePath !== '/login') {
-      window.history.replaceState({}, '', access.redirectTo)
-      return <LoginPage />
-    }
+    window.history.replaceState({}, '', access.redirectTo)
+    return <LoginPage />
   }
 
   // 3. If authenticated user attempts to access route without sufficient role permission
@@ -126,6 +131,13 @@ function App() {
     currentPath === '/admin/product-management'
   ) {
     return <AdminProductManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/orders' ||
+    currentPath === '/admin/order-management'
+  ) {
+    return <AdminOrderManagementPage />
   }
 
   if (
@@ -337,6 +349,7 @@ function App() {
   // Nexus Orders & Bids History Route
   if (
     currentPath === '/orders' ||
+    currentPath === '/order' ||
     currentPath === '/orders/history' ||
     currentPath === '/bids' ||
     currentPath === '/collector/orders'
@@ -345,8 +358,11 @@ function App() {
   }
 
   // Order Detail & Shipment Tracking Route
-  if (currentPath.startsWith('/orders/') && currentPath !== '/orders') {
-    const orderId = currentPath.replace('/orders/', '')
+  if (
+    (currentPath.startsWith('/orders/') && currentPath !== '/orders') ||
+    (currentPath.startsWith('/order/') && currentPath !== '/order')
+  ) {
+    const orderId = currentPath.replace(/^\/orders?\//, '')
     return <OrderDetailPage orderId={orderId} />
   }
 
@@ -381,12 +397,24 @@ function App() {
     return <LoginPage />
   }
 
+  // Home / Landing Page Route
+  if (currentPath === '/' || currentPath === '/home') {
+    return <HomePage />
+  }
+
+  // Private Sales & Private Treaty Route
+  if (currentPath === '/private-sales' || currentPath === '/private-treaty') {
+    return <PrivateSalesPage />
+  }
+
+  // Canonical redirect: /marketplace -> /products
+  if (currentPath === '/marketplace') {
+    window.history.replaceState({}, '', '/products')
+    return <ProductListPage />
+  }
+
   // Product List / Catalog Route
-  if (
-    currentPath === '/products' ||
-    currentPath === '/' ||
-    currentPath === '/marketplace'
-  ) {
+  if (currentPath === '/products') {
     return <ProductListPage />
   }
 
