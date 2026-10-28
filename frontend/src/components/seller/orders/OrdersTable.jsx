@@ -211,6 +211,8 @@ export function OrdersTable({
                             <img
                               src={item.thumbnail}
                               alt={item.title}
+                              loading="lazy"
+                              decoding="async"
                               className="w-10 h-10 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
                             />
                             <div className="space-y-0.5 min-w-0">

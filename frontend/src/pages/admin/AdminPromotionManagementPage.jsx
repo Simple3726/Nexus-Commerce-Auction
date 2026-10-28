@@ -4,14 +4,38 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import PromotionTable from '../../components/admin/promotions/PromotionTable'
 import CreatePromotionModal from '../../components/admin/promotions/CreatePromotionModal'
 import PromotionDetailDrawer from '../../components/admin/promotions/PromotionDetailDrawer'
-import {
-  MOCK_PROMOTION_METRICS,
-  MOCK_ADMIN_PROMOTIONS,
-} from '../../data/mockAdminPromotions'
-
 export default function AdminPromotionManagementPage() {
-  const [promotions, setPromotions] = useState(MOCK_ADMIN_PROMOTIONS)
-  const [metrics] = useState(MOCK_PROMOTION_METRICS)
+  const [promotions, setPromotions] = useState([])
+
+  const metrics = useMemo(() => {
+    const active = promotions.filter((p) => p.status === 'ACTIVE').length
+    return {
+      quickChips: {
+        activeCampaigns: `${active} Running`,
+        budgetAllocated: '$0.00',
+        redemptionRate: '0%',
+      },
+      overview: {
+        totalActiveCampaigns: {
+          count: `${active} Campaigns`,
+          subtext: `${promotions.length} Total Campaigns Recorded`,
+        },
+        totalDiscountsClaimed: {
+          amount: '$0.00',
+          subtext: '0 Vouchers Redeemed',
+          growthPct: '+0.0%',
+        },
+        gmvMarginImpact: {
+          impact: '0.0%',
+          subtext: 'Target cap: ≤ 4.5% GMV impact • Healthy',
+        },
+        antiFraudAbuse: {
+          count: '0 Exploits',
+          subtext: 'No abuse detected • System nominal',
+        },
+      },
+    }
+  }, [promotions])
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
