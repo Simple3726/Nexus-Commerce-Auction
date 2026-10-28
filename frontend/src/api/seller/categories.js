@@ -225,6 +225,7 @@ export async function getSellerStoreCategories(sellerId) {
           name: cat.name,
           slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
           globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Standard Taxonomy',
           status: cat.status || 'APPROVED',
           isBackendCategory: true,
           sellerId: cat.sellerId || cat.seller_id || activeSellerId,
@@ -360,15 +361,19 @@ export async function saveSellerCategory(categoryInput) {
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
+  const validGlobalCategoryId = isUuid(categoryInput.globalCategoryId)
+    ? categoryInput.globalCategoryId
+    : DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
+
   // Find mapped global category info
   const mappedGlobal = DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-    (g) => g.id === categoryInput.globalCategoryId
+    (g) => g.id === validGlobalCategoryId
   )
 
   const payload = {
     name: categoryInput.name.trim(),
     scope: 'STORE',
-    globalCategoryId: categoryInput.globalCategoryId,
+    globalCategoryId: validGlobalCategoryId,
     parentId: categoryInput.parentId || null,
   }
 
@@ -391,7 +396,7 @@ export async function saveSellerCategory(categoryInput) {
     name: backendCat?.name || categoryInput.name.trim(),
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
-    globalCategoryId: categoryInput.globalCategoryId || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id,
+    globalCategoryId: validGlobalCategoryId,
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
     status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
     productCount: 0,
@@ -414,16 +419,6 @@ export async function saveSellerCategory(categoryInput) {
       // ignore
     }
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [newCategory] }))
-  }
-
-  // Also synchronize to the shared server store so other browsers/profiles immediately receive it
-  try {
-    await request('/admin/category-mappings', {
-      method: 'POST',
-      body: JSON.stringify(newCategory),
-    })
-  } catch {
-    // ignore
   }
 
   return newCategory

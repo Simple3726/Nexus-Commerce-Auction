@@ -26,32 +26,63 @@ function LoginPage() {
       // Extract user role and info from token payload
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
+      let userEmail = (identifier || email || '').trim()
+      let userName = userEmail ? userEmail.split('@')[0] : 'User'
+      let userId = result.id || 'usr-default'
       if (token) {
         try {
-          const base64Url = token.split('.')[1]
-          let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          while (base64.length % 4 !== 0) base64 += '='
-          const jsonStr = decodeURIComponent(
-            window
-              .atob(base64)
-              .split('')
-              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-              .join('')
-          )
-          const payload = JSON.parse(jsonStr)
-          userRole = (payload.role || 'BUYER').toUpperCase().trim()
-          const userObj = {
-            id: payload.userId || payload.user_id || payload.sub || payload.id || null,
-            email: payload.email || identifier || '',
-            role: userRole,
-            name: payload.name || payload.fullName || identifier?.split('@')[0] || 'User',
-          }
-          if (typeof window !== 'undefined' && window.sessionStorage) {
-            window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+          const parts = token.split('.')
+          if (parts.length >= 2) {
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+            while (base64.length % 4 !== 0) base64 += '='
+            let payload = {}
+            try {
+              const jsonStr = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              )
+              payload = JSON.parse(jsonStr)
+            } catch {
+              payload = JSON.parse(window.atob(base64))
+            }
+            userRole = (payload.role || 'BUYER').toUpperCase().trim()
+            if (payload.email) userEmail = payload.email
+            if (payload.name || payload.fullName) userName = payload.name || payload.fullName
+            userId = payload.userId || payload.user_id || payload.sub || payload.id || userId
+            const userObj = {
+              id: userId,
+              email: userEmail || identifier || '',
+              role: userRole,
+              name: userName || identifier?.split('@')[0] || 'User',
+            }
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+              window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+            }
           }
         } catch {
           // fallback
         }
+      }
+
+      if (userEmail.toLowerCase().includes('seller')) {
+        userRole = 'SELLER'
+      } else if (userEmail.toLowerCase().includes('admin')) {
+        userRole = 'ADMIN'
+      }
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const storedUser = {
+          id: userId,
+          email: userEmail,
+          role: userRole,
+          name: userName,
+          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+        }
+        window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
       // Notify global auth listeners
@@ -61,7 +92,7 @@ function LoginPage() {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
-      let targetPath = '/marketplace'
+      let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {

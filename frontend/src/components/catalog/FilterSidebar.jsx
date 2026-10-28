@@ -158,7 +158,7 @@ export const FilterSidebar = ({
       <div className="space-y-4 pb-5 border-b border-surface-container-high">
         <div className="flex items-center justify-between">
           <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-            Price Range (đ)
+            Price Range (VND)
           </span>
           <button
             type="button"
@@ -172,7 +172,7 @@ export const FilterSidebar = ({
         <div className="grid grid-cols-2 gap-3 items-center">
           <div>
             <label className="text-[0.6875rem] text-secondary font-medium block mb-1">
-              MINIMUM
+              MIN PRICE
             </label>
             <div className="relative rounded-lg border border-surface-container-high bg-surface-container-lowest focus-within:border-primary">
               <input
@@ -186,7 +186,7 @@ export const FilterSidebar = ({
           </div>
           <div>
             <label className="text-[0.6875rem] text-secondary font-medium block mb-1">
-              MAXIMUM
+              MAX PRICE
             </label>
             <div className="relative rounded-lg border border-surface-container-high bg-surface-container-lowest focus-within:border-primary">
               <input
@@ -201,10 +201,10 @@ export const FilterSidebar = ({
         </div>
       </div>
 
-      {/* Logistics & Escrow Filters */}
+      {/* Shipping & Buyer Protection Filters */}
       <div className="space-y-3 pb-5 border-b border-surface-container-high">
         <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-          Logistics & Escrow
+          Shipping & Buyer Protection
         </span>
         <div className="space-y-2.5">
           <label className="flex items-center gap-3 cursor-pointer group">
@@ -215,7 +215,7 @@ export const FilterSidebar = ({
               className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
             />
             <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
-              In Stock Only (WH_001)
+              In Stock Items Only
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer group">
@@ -236,7 +236,7 @@ export const FilterSidebar = ({
               className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
             />
             <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
-              Escrow Bonded Verified
+              Secure Escrow Protection
             </span>
           </label>
         </div>
@@ -250,9 +250,9 @@ export const FilterSidebar = ({
         <div className="space-y-2">
           {[
             { value: 'all', label: 'All Conditions' },
-            { value: 'NEW', label: 'Brand New (Mint)' },
-            { value: 'LIKE_NEW', label: 'Like New (Open Box)' },
-            { value: 'USED', label: 'Pre-Owned (Vintage)' },
+            { value: 'NEW', label: 'Brand New' },
+            { value: 'LIKE_NEW', label: 'Like New' },
+            { value: 'USED', label: 'Pre-Owned' },
           ].map((cond) => (
             <label
               key={cond.value}
@@ -276,11 +276,11 @@ export const FilterSidebar = ({
       {/* Rating Score Radio */}
       <div className="space-y-3 pb-5 border-b border-surface-container-high">
         <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-          Rating Score
+          Customer Rating
         </span>
         <div className="space-y-2">
           {[
-            { value: 4.5, label: '4.5 & Above', stars: 5, count: 214 },
+            { value: 4.5, label: '4.5 Stars & Up', stars: 5, count: 214 },
             { value: 4.0, label: '4.0 Stars & Up', stars: 4, count: 398 },
             { value: 0, label: 'All Ratings', stars: 3, count: 480 },
           ].map((item) => (
@@ -311,10 +311,10 @@ export const FilterSidebar = ({
         </div>
       </div>
 
-      {/* Seller Accreditation */}
+      {/* Seller Verification */}
       <div className="space-y-3">
         <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-          Seller Accreditation
+          Seller Verification
         </span>
         <div className="space-y-2.5">
           <label className="flex items-center gap-3 cursor-pointer group">
@@ -325,7 +325,7 @@ export const FilterSidebar = ({
             />
             <span className="text-xs text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
               <span className="material-symbols-outlined text-primary text-[1rem]">verified</span>
-              Tier 1 Diamond Guild Only
+              Top Rated Sellers
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer group">
@@ -337,7 +337,7 @@ export const FilterSidebar = ({
               <span className="material-symbols-outlined text-secondary text-[1rem]">
                 workspace_premium
               </span>
-              Verified Atelier
+              Verified Stores
             </span>
           </label>
         </div>

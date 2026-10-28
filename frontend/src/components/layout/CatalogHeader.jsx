@@ -21,7 +21,7 @@ export const CatalogHeader = ({
   user = null,
 }) => {
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
-  const [syncedUser, setSyncedUser] = useState(null);
+  const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -35,12 +35,18 @@ export const CatalogHeader = ({
     const handleUserUpdate = (e) => {
       const detail = e?.detail;
       if (detail) {
-        setSyncedUser((prev) => ({
-          ...prev,
-          name: detail.name || prev?.name,
-          avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
-          email: detail.email || prev?.email,
-        }));
+        setSyncedUser((prev) => {
+          const fallback = getStoredUser(null) || {};
+          return {
+            ...(prev || fallback),
+            ...detail,
+            name: detail.name || prev?.name || fallback.name,
+            avatar: detail.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+            email: detail.email || prev?.email || fallback.email,
+            role: (detail.role || prev?.role || fallback.role || 'BUYER').toUpperCase(),
+            storeName: detail.storeName || prev?.storeName || fallback.storeName,
+          };
+        });
       } else {
         setSyncedUser(getStoredUser(null));
       }
@@ -74,15 +80,24 @@ export const CatalogHeader = ({
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
-            const userData = {
-              name: res.data.fullName,
-              email: res.data.email,
-              avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-            };
-            setSyncedUser((prev) => ({
-              ...prev,
-              ...userData,
-            }));
+            setSyncedUser((prev) => {
+              const fallback = getStoredUser(null) || {};
+              const effectiveRole = (
+                (res.data.role && res.data.role !== 'BUYER' ? res.data.role : null) ||
+                prev?.role ||
+                fallback.role ||
+                res.data.role ||
+                'BUYER'
+              ).toUpperCase();
+              return {
+                ...(prev || fallback),
+                name: res.data.fullName || prev?.name || fallback.name,
+                email: res.data.email || prev?.email || fallback.email,
+                avatar: res.data.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+                role: effectiveRole,
+                storeName: res.data.storeName || prev?.storeName || fallback.storeName,
+              };
+            });
           }
         })
         .catch(() => {});
@@ -109,14 +124,22 @@ export const CatalogHeader = ({
 
   const handleNavigateLogin = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', '/login');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/login');
+    } else {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleNavigateProfile = (e) => {
     e?.preventDefault();
-    window.history.pushState({}, '', '/profile');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/profile');
+    } else {
+      window.history.pushState({}, '', '/profile');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleLogout = async (e) => {
@@ -147,7 +170,13 @@ export const CatalogHeader = ({
         <div className="flex items-center gap-6 lg:gap-8 flex-1">
           <a
             href="/"
-            className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/');
+              }
+            }}
+            className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <span>NEXUS</span>
             <span className="w-2 h-2 rounded-full bg-primary inline-block mb-1"></span>
@@ -176,7 +205,29 @@ export const CatalogHeader = ({
         {/* Navigation Links */}
         <nav className="hidden lg:flex items-center gap-6">
           <a
+            href="/"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/');
+              }
+            }}
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname === '/' || window.location.pathname === '/home'
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
+          >
+            Home
+          </a>
+          <a
             href="/auctions"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/auctions');
+              }
+            }}
             className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 ${
               window.location.pathname.includes('auction')
                 ? 'text-primary border-b-2 border-primary font-semibold'
@@ -188,19 +239,19 @@ export const CatalogHeader = ({
           </a>
           <a
             href="/products"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/products');
+              }
+            }}
             className={`font-medium pb-1 text-sm transition-colors duration-150 ${
-              window.location.pathname === '/' || window.location.pathname === '/products'
+              window.location.pathname === '/products' || window.location.pathname === '/marketplace'
                 ? 'text-primary border-b-2 border-primary font-semibold'
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Direct Buy
-          </a>
-          <a
-            href="/orders"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
-          >
-            My Orders
+            Buy Now
           </a>
           {currentUser?.role === 'ADMIN' && (
             <a
@@ -217,31 +268,21 @@ export const CatalogHeader = ({
               <span>Admin Portal</span>
             </a>
           )}
-          {currentUser?.role === 'SELLER' && (
-            <a
-              href="/seller"
-              onClick={(e) => {
-                if (window.nexusNavigate) {
-                  e.preventDefault();
-                  window.nexusNavigate('/seller');
-                }
-              }}
-              className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
-            >
-              <span>Seller Hub</span>
-            </a>
-          )}
           <a
-            href="/marketplace"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
+            href="/private-sales"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault();
+                window.nexusNavigate('/private-sales');
+              }
+            }}
+            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+              window.location.pathname === '/private-sales'
+                ? 'text-primary border-b-2 border-primary font-semibold'
+                : 'text-secondary hover:text-on-surface'
+            }`}
           >
             Private Sales
-          </a>
-          <a
-            href="/seller"
-            className="text-secondary hover:text-on-surface font-medium pb-1 transition-colors duration-150 text-sm"
-          >
-            Consign
           </a>
         </nav>
 
@@ -364,24 +405,6 @@ export const CatalogHeader = ({
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
                       <span>Seller Hub</span>
-                    </a>
-                  )}
-                  {currentUser?.role === 'BUYER' && (
-                    <a
-                      href="/orders"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setIsDropdownOpen(false);
-                        if (window.nexusNavigate) {
-                          window.nexusNavigate('/orders');
-                        } else {
-                          window.location.assign('/orders');
-                        }
-                      }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
-                      <span>My Orders</span>
                     </a>
                   )}
                   <div className="h-px bg-slate-100 my-1"></div>

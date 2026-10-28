@@ -29,7 +29,7 @@ export const CatalogFooter = () => {
             <ul className="space-y-2 text-sm text-secondary">
               <li><a className="hover:text-on-surface transition-colors" href="/auctions">Live Auctions</a></li>
               <li><a className="hover:text-on-surface transition-colors font-medium text-primary" href="/products">Direct Buy Products</a></li>
-              <li><a className="hover:text-on-surface transition-colors" href="#private-treaty">Private Treaty Sales</a></li>
+              <li><a className="hover:text-on-surface transition-colors" href="/private-sales">Private Treaty Sales</a></li>
               <li><a className="hover:text-on-surface transition-colors" href="#past-lots">Past Lot Results</a></li>
               <li><a className="hover:text-on-surface transition-colors" href="#catalogues">Upcoming Catalogues</a></li>
             </ul>

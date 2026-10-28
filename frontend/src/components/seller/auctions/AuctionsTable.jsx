@@ -120,7 +120,7 @@ export function AuctionsTable({
                             </span>
                           )}
                           <span className="text-[10px] text-[#737373]">
-                            +{formatVND(lot.bidIncrement)} step
+                            +{formatVND(lot.bidIncrement)} min step
                           </span>
                         </div>
                       </div>
@@ -142,7 +142,7 @@ export function AuctionsTable({
                     </div>
                     {lot.uniqueBidders > 0 && (
                       <span className="text-[10px] text-[#737373] mt-0.5 block">
-                        {lot.uniqueBidders} registered bidders
+                        {lot.uniqueBidders} bidders
                       </span>
                     )}
                   </td>
@@ -180,7 +180,7 @@ export function AuctionsTable({
                     ) : (
                       <span className="text-[11px] text-[#737373] font-medium flex items-center gap-1">
                         <Icon name="check_circle" className="size-3.5 text-emerald-600" />
-                        Hammered & Closed
+                        Ended
                       </span>
                     )}
                   </td>

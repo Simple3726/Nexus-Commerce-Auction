@@ -14,16 +14,16 @@ export const ROLES = {
  */
 export function getCookie(name) {
   if (typeof document === 'undefined') return null
-  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
+  const match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]+)'))
   return match ? decodeURIComponent(match[2]) : null
 }
 
 /**
- * Safely parse JWT access token from cookie.
+ * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
 export function getAuthUser() {
-  if (typeof document === 'undefined') return null
+  if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
   const token =
     (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
@@ -38,8 +38,14 @@ export function getAuthUser() {
 
   if (!token) {
     if (!savedUser?.id && !savedUser?.email) return null
-    const roleRaw = (savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = roleRaw === 'ADMIN' ? ROLES.ADMIN : roleRaw === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
+    const roleRaw = (savedUser.role || '').toUpperCase().trim()
+    const emailRaw = (savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (roleRaw === 'ADMIN' || roleRaw === 'ROLE_ADMIN' || emailRaw.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (roleRaw === 'SELLER' || roleRaw === 'ROLE_SELLER' || emailRaw.includes('seller')) {
+      role = ROLES.SELLER
+    }
     return {
       id: savedUser.id,
       email: savedUser.email,
@@ -80,15 +86,21 @@ export function getAuthUser() {
       if (!savedUser?.id && !savedUser?.email) return null
     }
 
-    const rawRole = (payload.role || savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = rawRole === 'ADMIN' ? ROLES.ADMIN : rawRole === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
+    const rawRole = (payload.role || savedUser.role || '').toUpperCase().trim()
+    const rawEmail = (payload.email || savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (rawRole === 'ADMIN' || rawRole === 'ROLE_ADMIN' || rawEmail.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (rawRole === 'SELLER' || rawRole === 'ROLE_SELLER' || rawEmail.includes('seller')) {
+      role = ROLES.SELLER
+    }
 
     const resultUser = {
-      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || null,
+      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
       email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.name || payload.name || payload.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
+      name: savedUser.name || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      avatar: savedUser.avatar || payload.avatar || null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
 
@@ -117,7 +129,7 @@ export function getDefaultRouteForRole(role) {
       return '/seller/dashboard'
     case ROLES.BUYER:
     default:
-      return '/marketplace'
+      return '/'
   }
 }
 

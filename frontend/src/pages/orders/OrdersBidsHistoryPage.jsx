@@ -275,7 +275,7 @@ export const OrdersBidsHistoryPage = () => {
     } else if (actionId === 'invoice' || actionId === 'receipt') {
       handleDownloadInvoiceFile(tx);
       setActiveModal('invoice');
-      showToast(`Đã tải xuống hóa đơn điện tử cho ${tx.id || tx.lotNumber}!`);
+      showToast(`Electronic invoice downloaded for ${tx.id || tx.lotNumber}!`);
     } else if (actionId === 'review') {
       showToast('Opening verified buyer appraisal submission form...');
     } else if (actionId === 'reorder') {
@@ -683,7 +683,7 @@ export const OrdersBidsHistoryPage = () => {
             </div>
 
             <p className="text-[11px] text-secondary mb-6 leading-relaxed">
-              Tệp hóa đơn điện tử đã được tự động tải về máy của bạn. Bạn cũng có thể bấm nút &quot;In / Lưu PDF&quot; bên dưới để mở cửa sổ in hoặc lưu bản PDF tiêu chuẩn.
+              Your electronic invoice has been downloaded. You can also click &quot;Print / Save PDF&quot; below to view or print the official document.
             </p>
 
             <div className="flex items-center gap-3 justify-end flex-wrap">
@@ -692,18 +692,18 @@ export const OrdersBidsHistoryPage = () => {
                 onClick={() => setActiveModal(null)}
                 className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
               >
-                Đóng
+                Close
               </button>
               <button
                 type="button"
                 onClick={() => {
                   handleDownloadInvoiceFile(selectedTx);
-                  showToast('Đang tải lại file Hóa đơn...');
+                  showToast('Downloading invoice file...');
                 }}
                 className="px-4 py-2 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-sm">download</span>
-                <span>Tải lại file</span>
+                <span>Download Again</span>
               </button>
               <button
                 type="button"
@@ -719,7 +719,7 @@ export const OrdersBidsHistoryPage = () => {
                 className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-sm">print</span>
-                <span>In / Lưu PDF</span>
+                <span>Print / Save PDF</span>
               </button>
             </div>
           </div>
@@ -766,17 +766,17 @@ export const OrdersBidsHistoryPage = () => {
                 onClick={() => setActiveModal(null)}
                 className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
               >
-                Đóng
+                Close
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setActiveModal(null);
-                  showToast('Chứng thư lưu ký Certificate #AC-8810 đã được cấp phép.');
+                  showToast('Vault Certificate #AC-8810 verified and issued.');
                 }}
                 className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
               >
-                Tải chứng thư xác thực
+                Download Certificate
               </button>
             </div>
           </div>

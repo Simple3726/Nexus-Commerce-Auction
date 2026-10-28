@@ -5,6 +5,8 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
 import SignUpPage from './pages/auth/SignUpPage'
 import { ProductListPage } from './pages/catalog/ProductListPage'
+import { HomePage } from './pages/home/HomePage'
+import { PrivateSalesPage } from './pages/privatesales/PrivateSalesPage'
 import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
 import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
@@ -385,12 +387,24 @@ function App() {
     return <LoginPage />
   }
 
+  // Home / Landing Page Route
+  if (currentPath === '/' || currentPath === '/home') {
+    return <HomePage />
+  }
+
+  // Private Sales & Private Treaty Route
+  if (currentPath === '/private-sales' || currentPath === '/private-treaty') {
+    return <PrivateSalesPage />
+  }
+
+  // Canonical redirect: /marketplace -> /products
+  if (currentPath === '/marketplace') {
+    window.history.replaceState({}, '', '/products')
+    return <ProductListPage />
+  }
+
   // Product List / Catalog Route
-  if (
-    currentPath === '/products' ||
-    currentPath === '/' ||
-    currentPath === '/marketplace'
-  ) {
+  if (currentPath === '/products') {
     return <ProductListPage />
   }
 

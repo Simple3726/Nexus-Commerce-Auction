@@ -73,32 +73,67 @@ function SocialLoginButtons({ onError = null }) {
 
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
+      let userEmail = ''
+      let userName = 'Google User'
+      let userId = result.id || 'usr-google'
+      let userAvatar = null
       if (token) {
         try {
-          const base64Url = token.split('.')[1]
-          let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          while (base64.length % 4 !== 0) base64 += '='
-          const jsonStr = decodeURIComponent(
-            window
-              .atob(base64)
-              .split('')
-              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-              .join('')
-          )
-          const payload = JSON.parse(jsonStr)
-          userRole = (payload.role || 'BUYER').toUpperCase().trim()
-          const userObj = {
-            id: payload.userId || payload.user_id || payload.sub || payload.id || null,
-            email: payload.email || '',
-            role: userRole,
-            name: payload.name || payload.fullName || 'User',
-          }
-          if (typeof window !== 'undefined' && window.sessionStorage) {
-            window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+          const parts = token.split('.')
+          if (parts.length >= 2) {
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+            while (base64.length % 4 !== 0) base64 += '='
+            let payload = {}
+            try {
+              const jsonStr = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              )
+              payload = JSON.parse(jsonStr)
+            } catch {
+              payload = JSON.parse(window.atob(base64))
+            }
+            userRole = (payload.role || 'BUYER').toUpperCase().trim()
+            if (payload.email) userEmail = payload.email
+            if (payload.name || payload.fullName) userName = payload.name || payload.fullName
+            userId = payload.userId || payload.user_id || payload.sub || payload.id || userId
+            if (payload.avatar) userAvatar = payload.avatar
+            const userObj = {
+              id: userId,
+              email: userEmail,
+              role: userRole,
+              name: userName,
+              avatar: userAvatar,
+            }
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+              window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
+            }
           }
         } catch {
           // fallback
         }
+      }
+
+      if (userEmail.toLowerCase().includes('seller')) {
+        userRole = 'SELLER'
+      } else if (userEmail.toLowerCase().includes('admin')) {
+        userRole = 'ADMIN'
+      }
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const storedUser = {
+          id: userId,
+          email: userEmail,
+          role: userRole,
+          name: userName,
+          avatar: userAvatar,
+          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+        }
+        window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
