@@ -5,6 +5,10 @@ import { getAuthUser, checkRouteAccess } from './utils/auth'
 const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
 
+// Home & Private Sales (Lazy loaded)
+const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
+const PrivateSalesPage = lazyNamed(() => import('./pages/privatesales/PrivateSalesPage'), 'PrivateSalesPage')
+
 // Auth Pages (Lazy loaded)
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
@@ -419,12 +423,24 @@ function App() {
     return <LoginPage />
   }
 
+  // Home / Landing Page Route
+  if (currentPath === '/' || currentPath === '/home') {
+    return <HomePage />
+  }
+
+  // Private Sales & Private Treaty Route
+  if (currentPath === '/private-sales' || currentPath === '/private-treaty') {
+    return <PrivateSalesPage />
+  }
+
+  // Canonical redirect: /marketplace -> /products
+  if (currentPath === '/marketplace') {
+    window.history.replaceState({}, '', '/products')
+    return <ProductListPage />
+  }
+
   // Product List / Catalog Route
-  if (
-    currentPath === '/products' ||
-    currentPath === '/' ||
-    currentPath === '/marketplace'
-  ) {
+  if (currentPath === '/products') {
     return <ProductListPage />
   }
 

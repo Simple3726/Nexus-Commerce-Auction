@@ -221,12 +221,12 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
   }))
 
   const combinedMap = new Map()
-  const baseItems = backendItems.length > 0 ? backendItems : MOCK_STORE_CATEGORY_MAPPINGS
-  baseItems.forEach((item) => {
+  mappedLocalItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     combinedMap.set(key, item)
   })
-  mappedLocalItems.forEach((item) => {
+  const baseItems = backendItems.length > 0 ? backendItems : MOCK_STORE_CATEGORY_MAPPINGS
+  baseItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     if (combinedMap.has(key)) {
       combinedMap.set(key, { ...combinedMap.get(key), ...item })

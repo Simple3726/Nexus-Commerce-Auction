@@ -507,8 +507,8 @@ const categoryMappingSyncPlugin = () => ({
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const userServiceUrl = env.VITE_USER_SERVICE_URL || process.env.VITE_USER_SERVICE_URL || 'http://localhost:18081'
-  const catalogServiceUrl = env.VITE_CATALOG_SERVICE_URL || process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:18082'
+  const userServiceUrl = env.VITE_USER_SERVICE_URL || process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+  const catalogServiceUrl = env.VITE_CATALOG_SERVICE_URL || process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082'
 
   return {
     plugins: [react(), tailwindcss(), categoryMappingSyncPlugin()],
@@ -534,7 +534,19 @@ export default defineConfig(({ mode }) => {
           target: catalogServiceUrl,
           changeOrigin: true,
         },
+        '/api/v1/seller/categories': {
+          target: catalogServiceUrl,
+          changeOrigin: true,
+        },
         '/api/v1/admin/categories': {
+          target: catalogServiceUrl,
+          changeOrigin: true,
+        },
+        '/api/v1/admin/category-mappings': {
+          target: catalogServiceUrl,
+          changeOrigin: true,
+        },
+        '/api/v1/admin/products': {
           target: catalogServiceUrl,
           changeOrigin: true,
         },

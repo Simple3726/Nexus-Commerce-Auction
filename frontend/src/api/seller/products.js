@@ -249,6 +249,11 @@ export async function createSellerProduct(product) {
     categoryId,
     sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
+    images: (product.images || []).map((img, idx) => ({
+      imageUrl: img.image_url || img.imageUrl || img.url,
+      isPrimary: Boolean(img.is_primary ?? (idx === 0)),
+      sortOrder: idx,
+    })),
   }
 
   let backendResponse = null
@@ -351,6 +356,13 @@ export async function updateSellerProduct(id, updates) {
   if (updates.status !== undefined) payload.status = updates.status
   if (updates.categoryId !== undefined || updates.category_id !== undefined) {
     payload.categoryId = updates.categoryId || updates.category_id
+  }
+  if (updates.images !== undefined) {
+    payload.images = (updates.images || []).map((img, idx) => ({
+      imageUrl: img.image_url || img.imageUrl || img.url,
+      isPrimary: Boolean(img.is_primary ?? (idx === 0)),
+      sortOrder: idx,
+    }))
   }
 
   const res = await request(`/products/${id}`, {

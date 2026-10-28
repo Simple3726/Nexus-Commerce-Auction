@@ -105,7 +105,36 @@ describe('seller/products API security and payload resolution', () => {
       expect(sentPayload.categoryId).toBe(mockCategoryId)
       expect(sentPayload.name).toBe('Sony WH-1000XM5')
       expect(sentPayload.currency).toBe('VND')
+      expect(sentPayload.images).toEqual([])
       expect(created.id).toBe('99999999-9999-4999-8999-999999999999')
+    })
+
+    it('maps images correctly into payload with isPrimary and sortOrder', async () => {
+      const mockSellerId = '44444444-5555-6666-7777-888888888888'
+      const mockCategoryId = '11112222-3333-4444-5555-666677778888'
+      vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+        id: mockSellerId,
+        role: 'SELLER',
+      })
+
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: '99999999-9999-4999-8999-999999999999',
+      })
+
+      await createSellerProduct({
+        name: 'Product with Media',
+        category_id: mockCategoryId,
+        images: [
+          { url: 'https://example.com/cover.jpg', is_primary: true },
+          { imageUrl: 'https://example.com/side.jpg' },
+        ],
+      })
+
+      const sentPayload = JSON.parse(requestSpy.mock.calls[0][1].body)
+      expect(sentPayload.images).toEqual([
+        { imageUrl: 'https://example.com/cover.jpg', isPrimary: true, sortOrder: 0 },
+        { imageUrl: 'https://example.com/side.jpg', isPrimary: false, sortOrder: 1 },
+      ])
     })
 
     it('does not fallback to DEFAULT_CATEGORY_UUID for a non-seed seller (prevents STORE_CATEGORY_OWNER_MISMATCH)', async () => {

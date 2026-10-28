@@ -550,7 +550,7 @@ function SellerCreateProductPage() {
     }
 
     if (!formData.category_id) {
-      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi lưu bản nháp!')
+      showToast('Please select or create a Store Category before saving a draft!')
       return
     }
 
@@ -594,7 +594,7 @@ function SellerCreateProductPage() {
       updateStoredSellerProduct(editId, updates).catch((err) => {
         clearTimeout(navTimer)
         console.error('Failed to update product draft via backend API:', err)
-        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
+        showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
         setIsSubmitting(false)
       })
     } else {
@@ -625,7 +625,7 @@ function SellerCreateProductPage() {
       }).catch((err) => {
         clearTimeout(navTimer)
         console.error('Failed to save product draft via backend API:', err)
-        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
+        showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
         setIsSubmitting(false)
       })
     }
@@ -643,7 +643,7 @@ function SellerCreateProductPage() {
     if (!validateForm()) return
 
     if (!formData.category_id) {
-      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi đăng bán!')
+      showToast('Please select or create a Store Category before publishing!')
       return
     }
 
@@ -687,7 +687,7 @@ function SellerCreateProductPage() {
       updateStoredSellerProduct(editId, updates).catch((err) => {
         clearTimeout(navTimer)
         console.error('Failed to update product via backend API:', err)
-        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
+        showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
         setIsSubmitting(false)
       })
     } else {
@@ -718,7 +718,7 @@ function SellerCreateProductPage() {
       }).catch((err) => {
         clearTimeout(navTimer)
         console.error('Failed to publish product via backend API:', err)
-        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
+        showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
         setIsSubmitting(false)
       })
     }

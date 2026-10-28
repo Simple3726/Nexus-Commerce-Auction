@@ -145,8 +145,10 @@ export async function request(endpoint, options = {}) {
   // Attach Bearer token from tab session (or cookie fallback)
   const token = getAccessToken()
 
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...customHeaders,
   }

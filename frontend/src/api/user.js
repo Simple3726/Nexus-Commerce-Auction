@@ -116,18 +116,26 @@ export function getStoredAuthUser() {
   const isMatchingSavedUser = savedUser && (!tokenUserId || !savedUser.id || savedUser.id === tokenUserId);
   const activeUser = isMatchingSavedUser ? savedUser : null;
 
-  const role = (
-    activeUser?.role ||
-    payload.role ||
-    'BUYER'
-  ).toUpperCase();
+  const rawEmail = (payload.email || activeUser?.email || '').trim();
+  const explicitRole = (activeUser?.role || payload.role || '').toUpperCase().trim();
+
+  let role = 'BUYER';
+  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
+    role = 'ADMIN';
+  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
+    role = 'SELLER';
+  } else if (rawEmail.toLowerCase().includes('seller')) {
+    role = 'SELLER';
+  } else if (rawEmail.toLowerCase().includes('admin')) {
+    role = 'ADMIN';
+  }
 
   const userResult = {
-    id: tokenUserId || activeUser?.id,
-    name: activeUser?.name || payload.name || payload.fullName || payload.email?.split('@')[0] || 'User',
-    email: activeUser?.email || payload.email,
+    id: tokenUserId || activeUser?.id || 'usr-default',
+    name: activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User'),
+    email: rawEmail || activeUser?.email || payload.email,
     role,
-    storeName: activeUser?.storeName || 'Seller Partner',
+    storeName: activeUser?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
     avatar: activeUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
   };
 
@@ -193,13 +201,41 @@ export async function getUserProfile() {
   const email = data?.email || localSavedProfile.email || '';
   const avatar = data?.avatar || localSavedProfile.avatar || savedLocalAvatar || DEFAULT_USER_AVATAR;
 
+  let savedLocalUser = null;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      savedLocalUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+    } catch {
+      savedLocalUser = null;
+    }
+  }
+
+  const userEmail = (email || savedLocalUser?.email || '').trim();
+  const explicitRole = (
+    data?.role ||
+    localSavedProfile.role ||
+    savedLocalUser?.role ||
+    ''
+  ).toUpperCase().trim();
+
+  let resolvedRole = 'BUYER';
+  if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
+    resolvedRole = 'ADMIN';
+  } else if (explicitRole === 'SELLER' || explicitRole === 'ROLE_SELLER') {
+    resolvedRole = 'SELLER';
+  } else if (userEmail.toLowerCase().includes('seller')) {
+    resolvedRole = 'SELLER';
+  } else if (userEmail.toLowerCase().includes('admin')) {
+    resolvedRole = 'ADMIN';
+  }
+
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const profile = {
-    id: data?.id || localSavedProfile.id || 'usr-default',
+    id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
     fullName,
     alias,
-    role: data?.role || localSavedProfile.role || 'BUYER',
-    email,
+    role: resolvedRole,
+    email: userEmail,
     phone,
     dob,
     gender,
@@ -283,6 +319,7 @@ export async function getUserProfile() {
         id: profile.id || saved.id,
         name: profile.fullName || profile.alias || saved.name,
         email: profile.email || saved.email,
+        role: profile.role || saved.role,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
       };
       if (window.sessionStorage) {

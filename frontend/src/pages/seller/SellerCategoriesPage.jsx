@@ -468,7 +468,11 @@ export function SellerCategoriesPage() {
                       <td className="py-4 px-4 sm:px-6">
                         <div className="flex flex-col gap-1">
                           <span className="font-medium text-[#222222]">
-                            {cat.globalCategoryName}
+                            {cat.globalCategoryName ||
+                              DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
+                                (g) => g.id === cat.globalCategoryId
+                              )?.name ||
+                              'Nexus Standard Taxonomy'}
                           </span>
                           <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
                             <Icon name="check" className="size-3" />

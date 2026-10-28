@@ -205,7 +205,7 @@ export const ProductListPage = () => {
               Home
             </a>
             <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-            <span className="text-on-surface font-semibold">Direct Buy Products</span>
+            <span className="text-on-surface font-semibold">Buy Now Products</span>
           </nav>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-surface-container-high">
@@ -214,7 +214,7 @@ export const ProductListPage = () => {
                 All Products
               </h1>
               <p className="text-sm sm:text-base text-secondary mt-1">
-                Browse verified lots and authentic direct purchases with escrow clearance.
+                Browse verified authentic products with secure buyer protection.
               </p>
             </div>
 
