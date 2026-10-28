@@ -1,4 +1,4 @@
-import { SYSTEM_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
+import { MOCK_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
 
 export default function RolePermissionDrawer({
   isOpen,
@@ -128,7 +128,7 @@ export default function RolePermissionDrawer({
             </div>
 
             <div className="space-y-4">
-              {SYSTEM_PERMISSION_MODULES.map((module) => {
+              {MOCK_PERMISSION_MODULES.map((module) => {
                 const grantedInModule = module.permissions.filter(
                   (p) => role.isWildcard || rolePermissions.includes(p.code)
                 )

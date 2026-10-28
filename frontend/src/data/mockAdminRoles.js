@@ -31,7 +31,7 @@ export const MOCK_ROLE_METRICS = {
   },
 }
 
-export const SYSTEM_PERMISSION_MODULES = [
+export const MOCK_PERMISSION_MODULES = [
   {
     id: 'governance',
     name: 'System Governance',
@@ -97,8 +97,6 @@ export const SYSTEM_PERMISSION_MODULES = [
     ],
   },
 ]
-
-export const MOCK_PERMISSION_MODULES = SYSTEM_PERMISSION_MODULES
 
 export const MOCK_ADMIN_ROLES = [
   {

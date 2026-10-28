@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SYSTEM_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
+import { MOCK_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
 
 export default function CreateRoleModal({
   isOpen,
@@ -280,7 +280,7 @@ export default function CreateRoleModal({
             </div>
 
             <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-              {SYSTEM_PERMISSION_MODULES.map((module) => {
+              {MOCK_PERMISSION_MODULES.map((module) => {
                 const moduleCodes = module.permissions.map((p) => p.code)
                 const allSelected = moduleCodes.every((c) =>
                   formData.permissions.includes(c)

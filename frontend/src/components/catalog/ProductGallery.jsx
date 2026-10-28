@@ -197,8 +197,6 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               <img
                 src={img.url}
                 alt={img.alt}
-                loading="lazy"
-                decoding="async"
                 className="w-full h-full object-contain rounded"
               />
             </button>

@@ -1,5 +1,4 @@
 import { request } from './client'
-import { MOCK_STORE_CATEGORY_MAPPINGS } from '../data/mockAdminCategories'
 
 /**
  * Fetch complete global categories taxonomy hierarchy (L1 roots, L2 sections, L3 terminals)
@@ -62,60 +61,16 @@ export async function fetchAdminCategories() {
 /**
  * Create a new global category via admin adapter
  * POST /api/v1/admin/categories
- * Supports live backend response with fallback to mock category
  */
 export async function createAdminCategory({ name, parentId = null, scope = 'GLOBAL' }) {
-  const payload = {
-    name: (name || '').trim(),
-    parentId: parentId || null,
-    scope: scope || 'GLOBAL',
-  }
-
-  let backendResult = null
-  try {
-    backendResult = await request('/admin/categories', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  } catch (err) {
-    if (
-      err?.status !== 404 &&
-      err?.status !== 405 &&
-      err?.status !== 502 &&
-      err?.status !== 504 &&
-      err?.code !== 'NETWORK_ERROR'
-    ) {
-      console.info('createAdminCategory notice:', err?.message || err)
-    }
-  }
-
-  if (backendResult) {
-    return backendResult?.data !== undefined ? backendResult.data : backendResult
-  }
-
-  // Graceful offline mock fallback
-  const mockId =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`
-
-  const mockCreatedCategory = {
-    id: mockId,
-    name: payload.name,
-    slug: `/${payload.name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-')}`,
-    parentId: payload.parentId,
-    scope: payload.scope,
-    level: payload.parentId ? 2 : 1,
-    skus: 0,
-    skusFormatted: '0',
-    skusSubtext: 'empty',
-    locked: false,
-    ruleText: 'Empty • Deletable',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  }
-
-  return mockCreatedCategory
+  return request('/admin/categories', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      parentId: parentId || null,
+      scope,
+    }),
+  })
 }
 
 /**
@@ -225,8 +180,7 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     const key = String(item.id || item.storeCategoryId)
     combinedMap.set(key, item)
   })
-  const baseItems = backendItems.length > 0 ? backendItems : MOCK_STORE_CATEGORY_MAPPINGS
-  baseItems.forEach((item) => {
+  backendItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     if (combinedMap.has(key)) {
       combinedMap.set(key, { ...combinedMap.get(key), ...item })
@@ -534,7 +488,7 @@ export function buildCategoryTree(flatList) {
           ? `Locked (${item.skus} SKUs)`
           : 'Empty • Deletable',
       order: item.order || (level === 1 ? `#${index + 1}` : `${index + 1}`),
-      parentId: item.parentId ? String(item.parentId) : (item.parent_id ? String(item.parent_id) : null),
+      parentId: item.parentId ? String(item.parentId) : null,
       children: [],
     }
     nodeMap.set(node.id, node)

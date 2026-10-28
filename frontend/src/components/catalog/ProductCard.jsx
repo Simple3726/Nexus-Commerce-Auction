@@ -80,8 +80,6 @@ export const ProductCard = ({ product }) => {
             <img
               src={thumbnail || 'https://placehold.co/600x600?text=Nexus+Product'}
               alt={name}
-              loading="lazy"
-              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </a>

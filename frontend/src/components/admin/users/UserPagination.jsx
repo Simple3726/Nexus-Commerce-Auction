@@ -77,37 +77,51 @@ export default function UserPagination({
           Previous
         </button>
 
-        {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => onPageChange?.(p)}
-            className={`w-8 h-8 rounded text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
-              currentPage === p
-                ? 'bg-[#E46E2E] text-white'
-                : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
+        <button
+          type="button"
+          onClick={() => onPageChange?.(1)}
+          className={`w-8 h-8 rounded text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${currentPage === 1
+              ? 'bg-[#E46E2E] text-white'
+              : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
             }`}
-          >
-            {p}
-          </button>
-        ))}
+        >
+          1
+        </button>
 
-        {totalPages > 5 && (
-          <>
-            <span className="px-1 text-xs text-[#434343] select-none">...</span>
-            <button
-              type="button"
-              onClick={() => onPageChange?.(totalPages)}
-              className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${
-                currentPage === totalPages
-                  ? 'bg-[#E46E2E] text-white font-bold'
-                  : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-              }`}
-            >
-              {totalPages}
-            </button>
-          </>
-        )}
+        <button
+          type="button"
+          onClick={() => onPageChange?.(2)}
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === 2
+              ? 'bg-[#E46E2E] text-white font-bold'
+              : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
+            }`}
+        >
+          2
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onPageChange?.(3)}
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === 3
+              ? 'bg-[#E46E2E] text-white font-bold'
+              : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
+            }`}
+        >
+          3
+        </button>
+
+        <span className="px-1 text-xs text-[#434343] select-none">...</span>
+
+        <button
+          type="button"
+          onClick={() => onPageChange?.(totalPages)}
+          className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${currentPage === totalPages
+              ? 'bg-[#E46E2E] text-white font-bold'
+              : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
+            }`}
+        >
+          14,285
+        </button>
 
         <button
           type="button"
