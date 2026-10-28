@@ -22,6 +22,7 @@ import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
 import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
 import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
+import AdminOrderManagementPage from './pages/admin/AdminOrderManagementPage'
 import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
 import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
 import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
@@ -130,6 +131,13 @@ function App() {
     currentPath === '/admin/product-management'
   ) {
     return <AdminProductManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/orders' ||
+    currentPath === '/admin/order-management'
+  ) {
+    return <AdminOrderManagementPage />
   }
 
   if (
@@ -331,6 +339,7 @@ function App() {
   // Nexus Orders & Bids History Route
   if (
     currentPath === '/orders' ||
+    currentPath === '/order' ||
     currentPath === '/orders/history' ||
     currentPath === '/bids' ||
     currentPath === '/collector/orders'
@@ -339,8 +348,11 @@ function App() {
   }
 
   // Order Detail & Shipment Tracking Route
-  if (currentPath.startsWith('/orders/') && currentPath !== '/orders') {
-    const orderId = currentPath.replace('/orders/', '')
+  if (
+    (currentPath.startsWith('/orders/') && currentPath !== '/orders') ||
+    (currentPath.startsWith('/order/') && currentPath !== '/order')
+  ) {
+    const orderId = currentPath.replace(/^\/orders?\//, '')
     return <OrderDetailPage orderId={orderId} />
   }
 

@@ -119,7 +119,28 @@ function isAuthBypassEndpoint(endpoint) {
 }
 
 export async function request(endpoint, options = {}) {
-  const url = `${BASE_URL}${endpoint}`
+  // Normalize endpoint: avoid double prefixing BASE_URL
+  let url = endpoint.startsWith('http')
+    ? endpoint
+    : endpoint.startsWith(BASE_URL)
+      ? endpoint
+      : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
+
+  const { params, headers: customHeaders, ...fetchOptions } = options
+
+  // Append query parameters if provided
+  if (params && typeof params === 'object') {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        searchParams.append(key, String(value))
+      }
+    })
+    const queryString = searchParams.toString()
+    if (queryString) {
+      url += (url.includes('?') ? '&' : '?') + queryString
+    }
+  }
 
   // Attach Bearer token from tab session (or cookie fallback)
   const token = getAccessToken()
@@ -127,13 +148,13 @@ export async function request(endpoint, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+    ...customHeaders,
   }
 
   try {
     const response = await fetch(url, {
       credentials: 'include', // Automatically send and receive cookies with requests
-      ...options,
+      ...fetchOptions,
       headers,
     })
 

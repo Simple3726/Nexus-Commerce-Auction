@@ -1,6 +1,7 @@
 package com.nexus.catalog.application.dto.request;
 
 import com.nexus.catalog.domain.model.ProductCondition;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -29,9 +30,11 @@ public record CreateProductRequest(
 
     String currency,
 
-    Boolean isAuctionEnabled
-,
-    List<@NotNull(message = "Category ID cannot be null") UUID> categoryIds
+    Boolean isAuctionEnabled,
+
+    List<@NotNull(message = "Category ID cannot be null") UUID> categoryIds,
+
+    List<@Valid ProductImageRequest> images
 ) {
     public CreateProductRequest(
             UUID categoryId,
@@ -43,6 +46,20 @@ public record CreateProductRequest(
             String currency,
             Boolean isAuctionEnabled
     ) {
-        this(categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled, null);
+        this(categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled, null, null);
+    }
+
+    public CreateProductRequest(
+            UUID categoryId,
+            UUID sellerId,
+            String name,
+            String description,
+            ProductCondition condition,
+            BigDecimal displayPrice,
+            String currency,
+            Boolean isAuctionEnabled,
+            List<UUID> categoryIds
+    ) {
+        this(categoryId, sellerId, name, description, condition, displayPrice, currency, isAuctionEnabled, categoryIds, null);
     }
 }
