@@ -27,30 +27,29 @@ const BASE_CATEGORY_OPTIONS = [
     ],
   },
   {
-    id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-    label: 'Electronics > Computers > Peripherals',
-    icon: 'computer',
+    id: '30000000-0000-0000-0000-000000000002',
+    label: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
+    icon: 'keyboard',
     suggestedTypes: [
       'Wireless',
       'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Rechargeable',
+      'Bluetooth 5.2',
+      '2.4GHz Dongle',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
     ],
   },
   {
-    id: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
-    label: 'Home > Smart Tech > Audio',
-    icon: 'speaker',
+    id: '10000000-0000-0000-0000-000000000002',
+    label: 'Haute Horology > Luxury Watches > Mechanical Chronographs',
+    icon: 'watch',
     suggestedTypes: [
-      'Smart Speaker',
-      'Soundbar',
-      'Multi-room',
-      'Voice Assistant',
-      'Waterproof',
-      'AirPlay / Cast',
+      'Automatic Movement',
+      'Chronograph',
+      'Valjoux 72',
+      'Manual Wind',
+      'Vintage NOS',
     ],
   },
   {
@@ -394,10 +393,10 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
-                <span>Chưa có Danh mục Cửa hàng</span>
+                <span>No Store Categories Available</span>
               </div>
               <p className="text-[11px] text-amber-700 leading-relaxed">
-                Gian hàng của bạn chưa có danh mục nào. Vui lòng tạo danh mục để gán sản phẩm đăng bán.
+                Your store has no categories yet. Please create a category to organize your products.
               </p>
               <button
                 type="button"
@@ -405,7 +404,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
-                <span>+ Thêm Danh mục Cửa hàng mới</span>
+                <span>+ Add New Store Category</span>
               </button>
             </div>
           ) : (
@@ -498,7 +497,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
               {selectedCategory?.isOwner && (
                 <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Gian hàng của bạn (Store Category)</span>
+                  <span>Your Store Category</span>
                 </div>
               )}
             </>

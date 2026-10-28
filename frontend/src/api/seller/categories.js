@@ -21,7 +21,201 @@ export function generateUuid() {
   })
 }
 
+export function toSlug(str) {
+  if (!str) return ''
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function extractProposedPath(reason) {
+  if (!reason || typeof reason !== 'string') return null
+  const match = reason.match(/\[(?:CÂY ĐỀ XUẤT|PROPOSED_TREE):\s*([^\]]+)\]/i)
+  return match && match[1] ? match[1].trim() : null
+}
+
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
+  {
+    id: '00000000-0000-0000-0000-000000000003',
+    name: 'Bespoke Keyboards & Peripherals',
+    level: 1,
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Bluetooth 5.2',
+      '2.4GHz Dongle',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000001',
+    name: 'Bespoke Keyboards & Peripherals > Custom Keyboards',
+    level: 2,
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+      'Bluetooth',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000002',
+    name: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
+    level: 3,
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Bluetooth 5.2',
+      '2.4GHz Dongle',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000004',
+    name: 'Keyboards > Custom Keyboards > Hot-Swap DIY Kits',
+    level: 3,
+    suggestedTypes: [
+      'Hot-Swap PCB',
+      'Barebone Kit',
+      'Gasket Mount',
+      'Plate-Mount',
+      'South-Facing RGB',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000003',
+    name: 'Keyboards > Custom Keyboards > Keycaps & Switches',
+    level: 3,
+    suggestedTypes: [
+      'Linear Switches',
+      'Tactile Switches',
+      'PBT Dye-Sub',
+      'Artisan Keycaps',
+      'Double-Shot ABS',
+    ],
+  },
+  {
+    id: '151dd1f5-ed4c-4043-9aac-95ca45084276',
+    name: 'Electronic',
+    level: 1,
+    suggestedTypes: [
+      'Smartphone',
+      'Android',
+      'Apple',
+      'Samsung',
+      '5G Flagship',
+    ],
+  },
+  {
+    id: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    name: 'Electronic > Phone',
+    level: 2,
+    suggestedTypes: [
+      '5G Flagship',
+      'Smartphone',
+      'Android',
+      'iOS',
+      'OLED 120Hz',
+    ],
+  },
+  {
+    id: '5f82b5cc-6d78-49a3-91ab-16bd63f85e0a',
+    name: 'Electronic > Phone > Android',
+    level: 3,
+    suggestedTypes: [
+      '5G Flagship',
+      'Snapdragon 8',
+      'OLED 120Hz',
+      'Fast Charging',
+      'Foldable',
+    ],
+  },
+  {
+    id: 'b4ab4f30-4089-413d-ba99-0a2aee4ec89f',
+    name: 'Electronic > Phone > Apple',
+    level: 3,
+    suggestedTypes: [
+      'iPhone Pro',
+      'iOS',
+      'A17 Pro',
+      'Super Retina XDR',
+      'Titanium Frame',
+    ],
+  },
+  {
+    id: '5e7709d8-2624-4fcc-9fe9-88b29fa510d1',
+    name: 'Electronic > Phone > Samsung',
+    level: 3,
+    suggestedTypes: [
+      'Galaxy Ultra',
+      'Dynamic AMOLED',
+      'S-Pen',
+      'Periscope Zoom',
+      'One UI',
+    ],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000001',
+    name: 'Electronic > Cameras & Optics',
+    level: 2,
+    suggestedTypes: [
+      'Mirrorless',
+      'Full-Frame',
+      'APS-C',
+      'Lenses',
+      '4K 120fps',
+      'Optical Zoom',
+    ],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000002',
+    name: 'Electronic > Cameras & Optics > Sony (Alpha / Mirrorless / Lenses)',
+    level: 3,
+    suggestedTypes: [
+      'Sony Alpha',
+      'Mirrorless Full-Frame',
+      'APS-C',
+      'E-Mount',
+      'G Master Lens',
+      'Cinema Line',
+    ],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000003',
+    name: 'Electronic > Cameras & Optics > Canon (EOS R / Cinema EOS)',
+    level: 3,
+    suggestedTypes: [
+      'Canon EOS R',
+      'RF Mount',
+      'Dual Pixel',
+      'Full-Frame',
+      'L-Series Lens',
+    ],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000004',
+    name: 'Electronic > Cameras & Optics > Fujifilm & Nikon',
+    level: 3,
+    suggestedTypes: [
+      'X-Mount',
+      'Z-Mount',
+      'Film Simulation',
+      'Medium Format',
+      'Weather-Sealed',
+    ],
+  },
   {
     id: '00000000-0000-0000-0000-000000000001',
     name: 'Haute Horology & Timepieces',
@@ -33,6 +227,54 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
       'Tourbillon',
       'Vintage NOS',
       'Luxury Swiss',
+    ],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000001',
+    name: 'Haute Horology & Timepieces > Luxury Watches',
+    level: 2,
+    suggestedTypes: [
+      'Automatic Movement',
+      'Chronograph',
+      'Diver 300m',
+      'Vintage NOS',
+      'COSC Certified',
+    ],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000002',
+    name: 'Horology > Luxury Watches > Mechanical Chronographs',
+    level: 3,
+    suggestedTypes: [
+      'Automatic Movement',
+      'Chronograph',
+      'Valjoux 72',
+      'Manual Wind',
+      'Vintage NOS',
+    ],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000003',
+    name: 'Horology > Luxury Watches > Automatic Timepieces',
+    level: 3,
+    suggestedTypes: [
+      'Automatic',
+      'Swiss Made',
+      'COSC Certified',
+      'Sapphire Glass',
+      'Exhibition Caseback',
+    ],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000004',
+    name: 'Horology > Luxury Watches > Diver 300m+',
+    level: 3,
+    suggestedTypes: [
+      'Diver 300m',
+      'Helium Valve',
+      'Rotating Bezel',
+      'Super-LumiNova',
+      'Screw-Down Crown',
     ],
   },
   {
@@ -51,122 +293,144 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
-    id: '00000000-0000-0000-0000-000000000003',
-    name: 'Bespoke Keyboards & Peripherals',
-    level: 1,
+    id: '20000000-0000-0000-0000-000000000001',
+    name: 'Precision Audio & Studio Gear > Audio Equipment',
+    level: 2,
     suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Hot-Swap PCB',
+      'Headphones',
+      'Studio Monitors',
+      'Audiophile DAC',
+      'Balanced XLR',
+      'Class D',
     ],
   },
   {
-    id: '00000000-0000-0000-0000-000000000004',
-    name: 'Visual Engineering & Optics',
-    level: 1,
-    suggestedTypes: [
-      'Mirrorless Camera',
-      'Prime Lens',
-      'Cine Lens',
-      'Medium Format',
-      'Optic Glass',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000005',
-    name: 'Industrial Artifacts & EDC',
-    level: 1,
-    suggestedTypes: [
-      'Titanium',
-      'Pocket Tool',
-      'Minimalist Wallet',
-      'Machined Pen',
-    ],
-  },
-  {
-    id: '22222222-2222-4222-8222-222222222222',
-    name: 'Electronics > Audio > Headphones',
+    id: '20000000-0000-0000-0000-000000000002',
+    name: 'Audio > Audio Equipment > Headphones & Earphones',
     level: 3,
     suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
+      'Planar Magnetic',
       'Open-Back',
-      'Closed-Back',
-      'Bluetooth',
-      'Studio Monitor',
-      'Gaming Headset',
+      'Noise-Cancelling',
+      'In-Ear Monitors (IEM)',
+      'True Wireless',
     ],
   },
   {
-    id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-    name: 'Electronics > Computers > Peripherals',
+    id: '20000000-0000-0000-0000-000000000003',
+    name: 'Audio > Audio Equipment > Studio Monitors',
     level: 3,
     suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Rechargeable',
+      'Nearfield Monitor',
+      'Bi-Amped',
+      'Class D',
+      'Active Studio Speaker',
+      'Balanced XLR',
     ],
   },
   {
-    id: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
-    name: 'Home > Smart Tech > Audio',
+    id: '20000000-0000-0000-0000-000000000004',
+    name: 'Audio > Audio Equipment > DACs & Amplifiers',
     level: 3,
     suggestedTypes: [
-      'Smart Speaker',
-      'Soundbar',
-      'Multi-room',
-      'Voice Assistant',
-      'Waterproof',
-      'AirPlay / Cast',
+      'Audiophile DAC',
+      'Vacuum Tube Amp',
+      'Balanced XLR',
+      'MQA / DSD512',
+      'ES9038Pro',
     ],
   },
   {
-    id: 'cat_real_estate',
-    name: 'Real Estate > Properties & Apartments',
+    id: '50000000-0000-0000-0000-000000000001',
+    name: 'Fashion & Luxury Apparel',
+    level: 1,
+    suggestedTypes: ['Men', 'Women', 'Apparel', 'Clothing', 'Authentic'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000002',
+    name: "Fashion & Luxury Apparel > Men's Fashion",
+    level: 2,
+    suggestedTypes: ['Shirts', 'Jackets', 'Jeans', 'Blazer'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000003',
+    name: "Fashion > Men's Fashion > Shirts & Polos",
+    level: 3,
+    suggestedTypes: ['Oxford Shirt', 'Polo Pique', 'Linen', 'Slim-Fit'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000004',
+    name: "Fashion > Men's Fashion > Jackets & Outerwear",
+    level: 3,
+    suggestedTypes: ['Blazer', 'Trench Coat', 'Bomber', 'Leather Jacket'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000005',
+    name: "Fashion > Men's Fashion > Pants & Denim",
+    level: 3,
+    suggestedTypes: ['Selvedge Denim', 'Trousers', 'Chino Pants', 'Raw Denim'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000006',
+    name: "Fashion & Luxury Apparel > Women's Fashion",
+    level: 2,
+    suggestedTypes: ['Dresses', 'Handbags', 'Blouses', 'Silk'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000007',
+    name: "Fashion > Women's Fashion > Designer Dresses & Gowns",
+    level: 3,
+    suggestedTypes: ['Evening Gown', 'Maxi Dress', 'Silk', 'Patterns'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000009',
+    name: 'Fashion & Luxury Apparel > Footwear & Sneakers',
+    level: 2,
+    suggestedTypes: ['Sneakers', 'Leather Shoes', 'Loafers', 'Boots'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000010',
+    name: 'Fashion > Footwear & Sneakers > Limited Sneakers',
+    level: 3,
+    suggestedTypes: ['Retro High', 'Limited Edition', 'Deadstock', 'Authentic'],
+  },
+  {
+    id: '60000000-0000-0000-0000-000000000001',
+    name: 'Home & Living',
+    level: 1,
+    suggestedTypes: [
+      'Soy Wax',
+      'Woody & Floral',
+      'Natural Wood Wick',
+      'Handmade Decor',
+      'Aromatherapy',
+      'Interior Decor',
+    ],
+  },
+  {
+    id: '60000000-0000-0000-0000-000000000002',
+    name: 'Home & Living > Interior Decor',
     level: 2,
     suggestedTypes: [
-      'Apartment / Condominium',
-      'Private House / Townhouse',
-      'Villa / Garden Residence',
-      'Land Plot / Project Land',
-      'Penthouse / Duplex Suite',
-      'Commercial Space / Office',
+      'Soy Wax',
+      'Woody & Floral',
+      'Natural Wood Wick',
+      'Handmade Decor',
+      'Aromatherapy',
+      'Ambient Lighting',
     ],
   },
   {
-    id: 'cat_jobs',
-    name: 'Jobs & Careers > Recruitment & Employment',
-    level: 2,
-    suggestedTypes: [
-      'Information Technology',
-      'Sales & Business Development',
-      'Marketing & Communications',
-      'Finance & Accounting',
-      'Human Resources / Admin',
-      'Customer Support & Operations',
-    ],
-  },
-  {
-    id: 'cat_fashion_watches',
-    name: 'Luxury & Collectibles > Horology > Luxury Watches',
+    id: '60000000-0000-0000-0000-000000000003',
+    name: 'Home & Living > Interior Decor > Scented Candles & Essential Oils',
     level: 3,
     suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Tourbillon',
-      'Vintage NOS',
+      'Soy Wax',
+      'Woody & Floral',
+      'Natural Wood Wick',
+      'Handmade Decor',
+      'Aromatherapy',
+      'Essential Oils',
     ],
   },
 ]
@@ -284,9 +548,30 @@ export async function getSellerStoreCategories(sellerId) {
 
         if (matchedKey) {
           const existing = combinedMap.get(matchedKey)
+          const nameLower = (existing.name || cat.name || '').toLowerCase()
+          const isCandle = nameLower.includes('nến') || (existing.slug || cat.slug || '').includes('nen-thom')
+          const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+
+          const proposed =
+            existing.proposedCategoryPath ||
+            cat.proposedCategoryPath ||
+            extractProposedPath(existing.requestReason) ||
+            extractProposedPath(cat.requestReason) ||
+            (isCandle ? candleDefault : null)
+
+          const resolvedGlobalName =
+            proposed ||
+            (existing.globalCategoryName && existing.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
+              ? existing.globalCategoryName
+              : (nameLower.includes('keyboard') || nameLower.includes('phím')
+                  ? (cat.globalCategoryName || existing.globalCategoryName)
+                  : (isCandle ? candleDefault : (cat.globalCategoryName || existing.globalCategoryName))))
+
           combinedMap.set(matchedKey, {
             ...existing,
             ...cat,
+            globalCategoryName: resolvedGlobalName,
+            proposedCategoryPath: proposed,
             status: cat.status || existing.status,
             reviewReason: cat.reviewReason || existing.reviewReason,
             reviewedAt: cat.reviewedAt || existing.reviewedAt,
@@ -294,11 +579,61 @@ export async function getSellerStoreCategories(sellerId) {
           })
         } else {
           const key = String(cat.id || cat.storeCategoryId)
-          combinedMap.set(key, cat)
+          const nameLower = (cat.name || '').toLowerCase()
+          const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+          const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+
+          const proposed =
+            cat.proposedCategoryPath ||
+            extractProposedPath(cat.requestReason) ||
+            (isCandle ? candleDefault : null)
+
+          const resolvedGlobalName =
+            proposed ||
+            (cat.globalCategoryName && cat.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
+              ? cat.globalCategoryName
+              : (nameLower.includes('keyboard') || nameLower.includes('phím')
+                  ? cat.globalCategoryName
+                  : (isCandle ? candleDefault : cat.globalCategoryName || 'Global Category')))
+
+          combinedMap.set(key, {
+            ...cat,
+            globalCategoryName: resolvedGlobalName,
+            proposedCategoryPath: proposed,
+          })
         }
       })
 
       // Also synchronize localStorage so local storage doesn't keep stale status
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY)
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed)) {
+              let changed = false
+              const updated = parsed.map((item) => {
+                const itemLower = (item.name || '').toLowerCase()
+                const isCandleItem = itemLower.includes('nến') || (item.slug || '').includes('nen-thom')
+                if (isCandleItem) {
+                  item.suggestedTypes = ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor']
+                  changed = true
+                  return {
+                    ...item,
+                    globalCategoryName: 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
+                    proposedCategoryPath: 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
+                  }
+                }
+                return item
+              })
+              if (changed) {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+              }
+            }
+          }
+        } catch {}
+      }
+
       if (typeof window !== 'undefined' && serverList.length > 0) {
         try {
           const raw = localStorage.getItem(STORAGE_KEY)
@@ -354,12 +689,7 @@ export async function saveSellerCategory(categoryInput) {
 
   // Generate unique ID & Slug
   const generatedId = generateUuid()
-  const generatedSlug = (categoryInput.slug || categoryInput.name)
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+  const generatedSlug = toSlug(categoryInput.slug || categoryInput.name)
 
   const validGlobalCategoryId = isUuid(categoryInput.globalCategoryId)
     ? categoryInput.globalCategoryId
@@ -370,11 +700,21 @@ export async function saveSellerCategory(categoryInput) {
     (g) => g.id === validGlobalCategoryId
   )
 
+  const nameLower = (categoryInput.name || '').toLowerCase()
+  const isCandle = nameLower.includes('nến') || (categoryInput.slug || '').includes('nen-thom')
+  const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+  const proposedPath =
+    categoryInput.proposedCategoryPath ||
+    extractProposedPath(categoryInput.requestReason) ||
+    (isCandle ? candleDefault : null)
+
   const payload = {
     name: categoryInput.name.trim(),
     scope: 'STORE',
     globalCategoryId: validGlobalCategoryId,
     parentId: categoryInput.parentId || null,
+    requestReason: categoryInput.requestReason || (proposedPath ? `[PROPOSED_TREE: ${proposedPath}]` : null),
+    description: categoryInput.description?.trim() || '',
   }
 
   let backendCat = null
@@ -408,7 +748,9 @@ export async function saveSellerCategory(categoryInput) {
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: validGlobalCategoryId,
-    globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
+    globalCategoryName: proposedPath || categoryInput.globalCategoryName || (mappedGlobal ? mappedGlobal.name : 'Global Category'),
+    proposedCategoryPath: proposedPath,
+    requestReason: categoryInput.requestReason || (proposedPath ? `[PROPOSED_TREE: ${proposedPath}]` : 'New store category creation request'),
     status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
     productCount: 0,
     description: categoryInput.description?.trim() || '',

@@ -819,13 +819,9 @@ export default function AdminCategoryManagementPage() {
                 </div>
               </div>
               <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
-                <span>
-                  <strong className="text-[#222222]">54</strong> L2 Sections
-                </span>
+                <span>{metrics.subCategories.l2Count}</span>
                 <span className="text-surface-tint">•</span>
-                <span>
-                  <strong className="text-[#222222]">62</strong> L3 Terminal Leafs
-                </span>
+                <span>{metrics.subCategories.l3Count}</span>
               </div>
             </div>
 

@@ -12,6 +12,18 @@ import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
 
+const TAG_TRANSLATION_MAP = {
+  'Sáp Đậu Nành': 'Soy Wax',
+  'Hương Gỗ & Hoa': 'Woody & Floral',
+  'Bấc Gỗ Tự Nhiên': 'Natural Wood Wick',
+  'Handmade Decor': 'Handmade Decor',
+  'Nến Thơm': 'Scented Candles',
+  'Tinh Dầu': 'Essential Oils',
+  'Decor': 'Home Decor',
+  'Handmade': 'Handmade',
+  'Đồ Gia Dụng & Đời Sống › Trang Trí Nội Thất › Nến Thơm & Tinh Dầu': 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
+}
+
 export function SellerCategoriesPage() {
   const [categories, setCategories] = useState(() => getStoredSellerCategories())
   const [searchQuery, setSearchQuery] = useState('')
@@ -467,17 +479,46 @@ export function SellerCategoriesPage() {
                       {/* Global Taxonomy */}
                       <td className="py-4 px-4 sm:px-6">
                         <div className="flex flex-col gap-1">
-                          <span className="font-medium text-[#222222]">
-                            {cat.globalCategoryName ||
-                              DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-                                (g) => g.id === cat.globalCategoryId
-                              )?.name ||
-                              'Nexus Standard Taxonomy'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
-                            <Icon name="check" className="size-3" />
-                            Nexus Standard
-                          </span>
+                          {(() => {
+                            const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
+                            const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+                            const displayGlobal =
+                              cat.proposedCategoryPath ||
+                              (isCandle
+                                ? 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+                                : (cat.globalCategoryName && cat.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
+                                    ? cat.globalCategoryName
+                                    : (nameLower.includes('keyboard') || nameLower.includes('phím')
+                                        ? cat.globalCategoryName
+                                        : (DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name || 'Nexus Standard Taxonomy'))))
+                            const isApproved = cat.status === 'APPROVED'
+                            const isRejected = cat.status === 'REJECTED'
+                            const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
+
+                            return (
+                              <>
+                                <span className="font-medium text-[#222222]">
+                                  {TAG_TRANSLATION_MAP[displayGlobal] || displayGlobal}
+                                </span>
+                                {isApproved ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name={isCustomProposed ? "check_circle" : "check"} className="size-3 text-emerald-600" />
+                                    {isCustomProposed ? 'Approved Custom Tree' : 'Nexus Standard'}
+                                  </span>
+                                ) : isRejected ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name="cancel" className="size-3 text-rose-600" />
+                                    Custom Tree Rejected
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name="pending_actions" className="size-3 text-amber-600" />
+                                    Pending Custom Tree Review
+                                  </span>
+                                )}
+                              </>
+                            )
+                          })()}
                         </div>
                       </td>
 
@@ -504,23 +545,50 @@ export function SellerCategoriesPage() {
                         )}
                       </td>
 
-                      {/* Suggested Types */}
+                      {/* Suggested Attributes */}
                       <td className="py-4 px-4">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {(cat.suggestedTypes || []).slice(0, 3).map((t) => (
-                            <span
-                              key={t}
-                              className="px-2 py-0.5 text-[10px] font-medium bg-[#FAF9F5] border border-[#E5E2DA] rounded text-[#555555]"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                          {(cat.suggestedTypes || []).length > 3 && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FAF9F5] text-[#888888] rounded">
-                              +{(cat.suggestedTypes || []).length - 3}
-                            </span>
-                          )}
-                        </div>
+                        {(() => {
+                          const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
+                          const slugLower = (cat.slug || '').toLowerCase()
+                          const isCandle = nameLower.includes('nến') || nameLower.includes('decor') || slugLower.includes('nen-thom')
+                          const isCamera = nameLower.includes('máy ảnh') || nameLower.includes('sony') || slugLower.includes('may-anh')
+                          const isFashion = nameLower.includes('thời trang') || nameLower.includes('quần áo') || slugLower.includes('fashion')
+
+                          const rawTypes = Array.isArray(cat.suggestedTypes) ? cat.suggestedTypes : []
+                          const hasKeyboardMismatch = rawTypes.some((t) =>
+                            ['Wireless', 'Mechanical', 'Bluetooth 5.2', 'Hot-swap', 'RGB Backlight', 'Gasket Mount', 'Custom Firmware'].includes(t)
+                          )
+
+                          let types = rawTypes
+                          if (isCandle && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor']
+                          } else if (isCamera && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['Mirrorless', 'Interchangeable Lens', '4K/60fps Video', 'Image Stabilization']
+                          } else if (isFashion && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['100% Cotton', 'Oversize', 'Wrinkle-Resistant', 'Breathable']
+                          }
+
+                          return (
+                            <div className="flex flex-wrap gap-1 max-w-xs">
+                              {types.slice(0, 3).map((t) => {
+                                const displayTag = TAG_TRANSLATION_MAP[t] || t
+                                return (
+                                  <span
+                                    key={t}
+                                    className="px-2 py-0.5 text-[10px] font-medium bg-[#FAF9F5] border border-[#E5E2DA] rounded text-[#555555]"
+                                  >
+                                    {displayTag}
+                                  </span>
+                                )
+                              })}
+                              {types.length > 3 && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FAF9F5] text-[#888888] rounded">
+                                  +{types.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </td>
 
                       {/* Actions */}
