@@ -201,7 +201,18 @@ export async function getSellerProducts(params = {}) {
     bidCount: p.bid_count ?? p.bidCount ?? 0,
     thumbnail:
       p.thumbnail ||
+      p.primary_image_url ||
+      p.primaryImageUrl ||
+      (Array.isArray(p.images) && p.images.length > 0
+        ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+          p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+          p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+          p.images[0]?.imageUrl ||
+          p.images[0]?.image_url ||
+          p.images[0]?.url
+        : null) ||
       'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
+    images: p.images || [],
     salesCount: p.sales_count ?? p.salesCount ?? 0,
     createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
     rating: p.rating ?? 5.0,
@@ -249,6 +260,13 @@ export async function createSellerProduct(product) {
     categoryId,
     sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
+    images: (product.images || [])
+      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
+      .map((img, idx) => ({
+        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
+        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
+      })),
   }
 
   let backendResponse = null
@@ -351,6 +369,15 @@ export async function updateSellerProduct(id, updates) {
   if (updates.status !== undefined) payload.status = updates.status
   if (updates.categoryId !== undefined || updates.category_id !== undefined) {
     payload.categoryId = updates.categoryId || updates.category_id
+  }
+  if (updates.images !== undefined) {
+    payload.images = (updates.images || [])
+      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
+      .map((img, idx) => ({
+        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
+        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
+      }))
   }
 
   const res = await request(`/products/${id}`, {

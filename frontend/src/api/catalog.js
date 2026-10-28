@@ -1896,6 +1896,16 @@ export const getProductById = async (id) => {
         is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
         thumbnail:
           productData.thumbnail ||
+          productData.primary_image_url ||
+          productData.primaryImageUrl ||
+          (Array.isArray(productData.images) && (
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+            productData.images[0]?.imageUrl ||
+            productData.images[0]?.image_url ||
+            productData.images[0]?.url
+          )) ||
           'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
         images: productData.images || [],
         category: productData.category || {

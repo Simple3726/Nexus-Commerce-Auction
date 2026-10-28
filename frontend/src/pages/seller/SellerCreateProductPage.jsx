@@ -205,13 +205,26 @@ function SellerCreateProductPage() {
                   attributes: [],
                 },
               ],
-              images: [
-                {
-                  image_url: found.thumbnail || INITIAL_FORM.images[0].image_url,
-                  is_primary: true,
-                  sort_order: 0,
-                },
-              ],
+              images: Array.isArray(found.images) && found.images.length > 0
+                ? found.images.map((img, idx) => ({
+                    id: img.id || ('img-' + idx),
+                    media_id: img.mediaId || img.media_id,
+                    mediaId: img.mediaId || img.media_id,
+                    image_url: img.imageUrl || img.image_url || img.url || '',
+                    imageUrl: img.imageUrl || img.image_url || img.url || '',
+                    url: img.imageUrl || img.image_url || img.url || '',
+                    is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+                    sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
+                  }))
+                : [
+                    {
+                      image_url: found.thumbnail || found.primary_image_url || found.primaryImageUrl || INITIAL_FORM.images[0].image_url,
+                      imageUrl: found.thumbnail || found.primary_image_url || found.primaryImageUrl || INITIAL_FORM.images[0].image_url,
+                      url: found.thumbnail || found.primary_image_url || found.primaryImageUrl || INITIAL_FORM.images[0].image_url,
+                      is_primary: true,
+                      sort_order: 0,
+                    },
+                  ],
               property_details: found.property_details || null,
               job_details: found.job_details || null,
             }
@@ -311,10 +324,33 @@ function SellerCreateProductPage() {
           status: found.status || prev.status,
           currency: found.currency || prev.currency,
           is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-          category_id: isRE ? 'cat_real_estate' : isJB ? 'cat_jobs' : prev.category_id,
+          category_id: isRE ? 'cat_real_estate' : isJB ? 'cat_jobs' : (found.categoryId || found.category_id || prev.category_id),
           category_name: found.category?.name || found.category || prev.category_name,
           property_details: found.property_details || prev.property_details,
           job_details: found.job_details || prev.job_details,
+          images: Array.isArray(found.images) && found.images.length > 0
+            ? found.images.map((img, idx) => ({
+                id: img.id || ('img-' + idx),
+                media_id: img.mediaId || img.media_id,
+                mediaId: img.mediaId || img.media_id,
+                image_url: img.imageUrl || img.image_url || img.url || '',
+                imageUrl: img.imageUrl || img.image_url || img.url || '',
+                url: img.imageUrl || img.image_url || img.url || '',
+                is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+                sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
+              }))
+            : (found.thumbnail || found.primary_image_url || found.primaryImageUrl)
+            ? [
+                {
+                  id: 'primary-img',
+                  image_url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                  imageUrl: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                  url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                  is_primary: true,
+                  sort_order: 0,
+                },
+              ]
+            : prev.images,
         }))
       }
     }
@@ -586,6 +622,7 @@ function SellerCreateProductPage() {
         categoryId: formData.category_id,
         isAuctionEnabled: Boolean(formData.is_auction_enabled),
         thumbnail: primaryImg,
+        images: formData.images || [],
         category: categoryName,
         property_details: formData.property_details || null,
         job_details: formData.job_details || null,
@@ -617,6 +654,7 @@ function SellerCreateProductPage() {
         currentBid: formData.is_auction_enabled ? price : null,
         bidCount: 0,
         thumbnail: primaryImg,
+        images: formData.images || [],
         salesCount: 0,
         createdAt: new Date().toISOString(),
         rating: 5.0,
@@ -679,6 +717,7 @@ function SellerCreateProductPage() {
         categoryId: formData.category_id,
         isAuctionEnabled: Boolean(formData.is_auction_enabled),
         thumbnail: primaryImg,
+        images: formData.images || [],
         category: categoryName,
         property_details: formData.property_details || null,
         job_details: formData.job_details || null,
@@ -710,6 +749,7 @@ function SellerCreateProductPage() {
         currentBid: formData.is_auction_enabled ? price : null,
         bidCount: 0,
         thumbnail: primaryImg,
+        images: formData.images || [],
         salesCount: 0,
         createdAt: new Date().toISOString(),
         rating: 5.0,

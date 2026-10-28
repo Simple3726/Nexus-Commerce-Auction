@@ -186,7 +186,20 @@ export function ProductsTable({
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-3">
                         <img
-                          src={product.thumbnail}
+                          src={
+                          product.thumbnail ||
+                          product.primary_image_url ||
+                          product.primaryImageUrl ||
+                          (Array.isArray(product.images) && (
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+                            product.images[0]?.imageUrl ||
+                            product.images[0]?.image_url ||
+                            product.images[0]?.url
+                          )) ||
+                          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80'
+                        }
                           alt={product.name}
                           className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
                         />
