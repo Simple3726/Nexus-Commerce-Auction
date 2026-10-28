@@ -1,7 +1,7 @@
 import Icon from '../../common/Icon'
 import { navigate } from '../../../utils/navigation'
 
-export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
+export function ProductsSummaryHero({ stats, onRefresh, onExport, isLoading = false }) {
   return (
     <div className="bg-white border border-[#E5E2DA] rounded-xl p-5 shadow-xs space-y-4">
       {/* Top Header Row */}
@@ -28,7 +28,7 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] rounded-lg shadow-2xs transition-all active:scale-[0.99] cursor-pointer"
             title="Refresh data"
           >
-            <Icon name="refresh" className="size-4 text-[#666666]" />
+            <Icon name="refresh" className={`size-4 text-[#666666] ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
 
@@ -48,7 +48,7 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D45E20] rounded-lg shadow-xs transition-all active:scale-[0.99] cursor-pointer"
           >
             <Icon name="add" className="size-4 text-white" />
-            <span>+ Add New Product</span>
+            <span>Add New Product</span>
           </button>
         </div>
       </div>
@@ -61,7 +61,11 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             <span className="text-[11px] font-medium text-[#737373] block">Total Products</span>
             <Icon name="inventory_2" className="size-3.5 text-[#888888]" />
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-[#1A1A1A]">{stats.total}</div>
+          {isLoading ? (
+            <div className="mt-2 h-7 w-12 bg-[#E5E2DA] rounded-md animate-pulse" />
+          ) : (
+            <div className="mt-1 text-2xl font-bold tracking-tight text-[#1A1A1A]">{stats.total}</div>
+          )}
           <span className="text-[11px] text-[#888888] mt-0.5 block">In store inventory</span>
         </div>
 
@@ -71,7 +75,11 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             <span className="text-[11px] font-medium text-emerald-800">Active</span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-950">{stats.active}</div>
+          {isLoading ? (
+            <div className="mt-2 h-7 w-12 bg-emerald-200/60 rounded-md animate-pulse" />
+          ) : (
+            <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-950">{stats.active}</div>
+          )}
           <span className="text-[11px] text-emerald-700/80 mt-0.5 block">Live on marketplace</span>
         </div>
 
@@ -81,7 +89,11 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             <span className="text-[11px] font-medium text-[#C85A1B]">In Auction</span>
             <Icon name="gavel" className="size-3.5 text-[#E46E2E]" />
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-[#B04C14]">{stats.inAuction}</div>
+          {isLoading ? (
+            <div className="mt-2 h-7 w-12 bg-orange-200/60 rounded-md animate-pulse" />
+          ) : (
+            <div className="mt-1 text-2xl font-bold tracking-tight text-[#B04C14]">{stats.inAuction}</div>
+          )}
           <span className="text-[11px] text-[#C85A1B]/80 mt-0.5 block">Live bidding sessions</span>
         </div>
 
@@ -91,7 +103,11 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             <span className="text-[11px] font-medium text-amber-800">Low Stock</span>
             <Icon name="warning" className="size-3.5 text-amber-600" />
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-amber-950">{stats.lowStock}</div>
+          {isLoading ? (
+            <div className="mt-2 h-7 w-12 bg-amber-200/60 rounded-md animate-pulse" />
+          ) : (
+            <div className="mt-1 text-2xl font-bold tracking-tight text-amber-950">{stats.lowStock}</div>
+          )}
           <span className="text-[11px] text-amber-700 mt-0.5 block">Reorder needed</span>
         </div>
 
@@ -101,7 +117,11 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport }) {
             <span className="text-[11px] font-medium text-rose-800">Out of Stock</span>
             <span className="text-[10px] font-bold text-rose-700 bg-rose-100/90 border border-rose-200 px-1.5 py-0.2 rounded-md">Qty = 0</span>
           </div>
-          <div className="mt-1 text-2xl font-bold tracking-tight text-rose-950">{stats.outOfStock}</div>
+          {isLoading ? (
+            <div className="mt-2 h-7 w-12 bg-rose-200/60 rounded-md animate-pulse" />
+          ) : (
+            <div className="mt-1 text-2xl font-bold tracking-tight text-rose-950">{stats.outOfStock}</div>
+          )}
           <span className="text-[11px] text-rose-700 mt-0.5 block">Delisted from store</span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import LoginPage from './pages/auth/LoginPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
@@ -14,7 +14,8 @@ import { OrdersBidsHistoryPage } from './pages/orders/OrdersBidsHistoryPage'
 import SellerDashboardPage from './pages/seller/SellerDashboardPage'
 import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
-import SellerProductsPage from './pages/seller/SellerProductsPage'
+import SellerProductsPageSkeleton from './components/seller/products/SellerProductsSkeleton'
+const SellerProductsPage = lazy(() => import('./pages/seller/SellerProductsPage'))
 import SellerInventoryPage from './pages/seller/SellerInventoryPage'
 import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
 import { SellerCategoriesPage } from './pages/seller/SellerCategoriesPage'
@@ -273,7 +274,11 @@ function App() {
     currentPath === '/seller/product-list' ||
     currentPath === '/seller/products-management'
   ) {
-    return <SellerProductsPage />
+    return (
+      <Suspense fallback={<SellerProductsPageSkeleton />}>
+        <SellerProductsPage />
+      </Suspense>
+    )
   }
 
   if (

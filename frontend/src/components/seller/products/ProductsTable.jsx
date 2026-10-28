@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
+import { ProductsTableSkeleton } from './SellerProductsSkeleton'
 
 export function ProductsTable({
   products,
@@ -14,6 +15,7 @@ export function ProductsTable({
   onBulkDelete,
   onBulkUpdateStatus,
   onClearFilters,
+  isLoading = false,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
@@ -136,7 +138,9 @@ export function ProductsTable({
           </thead>
 
           <tbody className="divide-y divide-[#EFECE6]">
-            {paginatedProducts.length === 0 ? (
+            {isLoading ? (
+              <ProductsTableSkeleton rows={itemsPerPage} />
+            ) : paginatedProducts.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-14 px-4 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
@@ -188,7 +192,14 @@ export function ProductsTable({
                         <img
                           src={product.thumbnail}
                           alt={product.name}
-                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100 transition-opacity duration-300"
+                          onError={(e) => {
+                            e.target.onerror = null
+                            e.target.src =
+                              'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>'
+                          }}
                         />
                         <div className="flex flex-col min-w-0">
                           <span
@@ -332,7 +343,7 @@ export function ProductsTable({
       </div>
 
       {/* Pagination Bar */}
-      {products.length > 0 && (
+      {!isLoading && products.length > 0 && (
         <div className="px-5 py-3 border-t border-[#E5E2DA] bg-[#FAF9F5]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
           <span>
             Showing{' '}
