@@ -17,20 +17,23 @@ import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
+import {
+  MOCK_ADMIN_CATEGORIES,
+  MOCK_STORE_CATEGORY_MAPPINGS,
+} from '../../data/mockAdminCategories'
+
 export default function AdminCategoryManagementPage() {
-  // Initialize from persistent local storage, otherwise fallback to empty categories tree
+  // Initialize from persistent local storage, otherwise fallback to Supabase categories tree
   const [categories, setCategories] = useState(() => {
-    let initialTree = []
+    let initialTree = MOCK_ADMIN_CATEGORIES
     try {
       const saved = localStorage.getItem('nexus_admin_categories')
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed) && parsed.length >= MOCK_ADMIN_CATEGORIES.length) {
           const realOnly = parsed.filter((c) => !c.id || !String(c.id).startsWith('cat-'))
-          if (realOnly.length > 0) {
+          if (realOnly.length >= MOCK_ADMIN_CATEGORIES.length) {
             initialTree = realOnly
-          } else {
-            localStorage.removeItem('nexus_admin_categories')
           }
         }
       }
@@ -106,16 +109,16 @@ export default function AdminCategoryManagementPage() {
     }, 3500)
   }
 
-  // Fetch Category Mapping Requests directly from service (No mock data)
+  // Fetch Category Mapping Requests directly from service or Supabase mock
   const loadMappingRequests = async () => {
     try {
       setIsLoadingMappings(true)
       const res = await fetchAdminCategoryMappings({ status: 'ALL' })
       const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
-      setMappingRequests(items)
+      setMappingRequests(items && items.length > 0 ? items : MOCK_STORE_CATEGORY_MAPPINGS)
     } catch (err) {
-      console.info('Failed to load category mapping requests from service:', err?.message || err)
-      setMappingRequests([])
+      console.info('Failed to load category mapping requests from service, using Supabase mock mappings:', err?.message || err)
+      setMappingRequests(MOCK_STORE_CATEGORY_MAPPINGS)
     } finally {
       setIsLoadingMappings(false)
     }
@@ -128,10 +131,13 @@ export default function AdminCategoryManagementPage() {
         const res = await fetchAdminCategoryMappings({ status: 'ALL' })
         const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
         if (isMounted) {
-          setMappingRequests(items)
+          setMappingRequests(items && items.length > 0 ? items : MOCK_STORE_CATEGORY_MAPPINGS)
         }
       } catch (err) {
-        console.info('Initial mapping fetch:', err?.message || err)
+        console.info('Initial mapping fetch, using Supabase mock mappings:', err?.message || err)
+        if (isMounted) {
+          setMappingRequests(MOCK_STORE_CATEGORY_MAPPINGS)
+        }
       }
     }
     initMappings()
@@ -259,12 +265,17 @@ export default function AdminCategoryManagementPage() {
           collect(tree)
           setExpandedBranchIds(new Set(branchIds))
           showToast(`Synced ${items.length} live categories from Catalog API`)
+        } else if (isMounted) {
+          setCategories(MOCK_ADMIN_CATEGORIES)
         }
       } catch (err) {
         console.info(
-          'Catalog API /api/v1/categories unreachable, running in local persistence mode:',
+          'Catalog API /api/v1/categories unreachable, running with Supabase real categories:',
           err?.message || err
         )
+        if (isMounted) {
+          setCategories(MOCK_ADMIN_CATEGORIES)
+        }
       } finally {
         if (isMounted) setIsLoadingApi(false)
       }

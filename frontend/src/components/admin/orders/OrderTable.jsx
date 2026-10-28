@@ -153,6 +153,8 @@ export default function OrderTable({
                         <img
                           src={firstItem?.thumbnail}
                           alt={firstItem?.title}
+                          loading="lazy"
+                          decoding="async"
                           className="w-12 h-12 rounded-lg object-cover border border-[#efeeea] shrink-0 bg-neutral-100"
                         />
                         <div className="flex flex-col min-w-0">
