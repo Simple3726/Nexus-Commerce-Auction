@@ -198,7 +198,7 @@ export function ProductsTable({
                             product.images[0]?.image_url ||
                             product.images[0]?.url
                           )) ||
-                          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80'
+                          'https://placehold.co/400x400?text=Nexus+Product'
                         }
                           alt={product.name}
                           className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"

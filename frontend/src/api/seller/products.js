@@ -1,4 +1,4 @@
-import { request } from '../client'
+import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories } from './categories'
 
@@ -74,7 +74,47 @@ export function resolveCategoryId(rawCategoryId, sellerId) {
  * actorId.equals(requestedSellerId) for SELLER role.
  */
 export function getActiveSellerId(overrideSellerId) {
-  // 1. Try getAuthUser() from auth utility
+  // 1. Explicit override UUID if passed
+  if (isUuid(overrideSellerId)) {
+    return overrideSellerId
+  }
+
+  // 2. Decode sub claim directly from active access token (sessionStorage, cookie, or client)
+  try {
+    const token = typeof getAccessToken === 'function' ? getAccessToken() : null
+    if (token && typeof token === 'string') {
+      const parts = token.split('.')
+      if (parts.length >= 2) {
+        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const pad = base64.length % 4
+        if (pad) base64 += '='.repeat(4 - pad)
+        const atobFn = typeof window !== 'undefined' && window.atob
+          ? window.atob
+          : (b) => Buffer.from(b, 'base64').toString('binary')
+        const payload = JSON.parse(
+          decodeURIComponent(
+            atobFn(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+        )
+        if (payload?.sub && isUuid(payload.sub)) {
+          return payload.sub
+        }
+        if (payload?.userId && isUuid(payload.userId)) {
+          return payload.userId
+        }
+        if (payload?.id && isUuid(payload.id)) {
+          return payload.id
+        }
+      }
+    }
+  } catch {
+    // continue
+  }
+
+  // 3. Try getAuthUser() from auth utility
   try {
     const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
     if (authUser?.id && isUuid(authUser.id)) {
@@ -84,50 +124,20 @@ export function getActiveSellerId(overrideSellerId) {
     // continue
   }
 
-  // 2. Decode sub claim directly from access_token cookie
-  if (typeof document !== 'undefined') {
+  // 4. Try nexus_user in sessionStorage or localStorage
+  if (typeof window !== 'undefined') {
     try {
-      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
-      const token = match ? decodeURIComponent(match[2]) : null
-      if (token) {
-        const parts = token.split('.')
-        if (parts.length >= 2) {
-          const base64Url = parts[1]
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          const payload = JSON.parse(
-            decodeURIComponent(
-              window
-                .atob(base64)
-                .split('')
-                .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                .join('')
-            )
-          )
-          if (payload?.sub && isUuid(payload.sub)) {
-            return payload.sub
-          }
-        }
-      }
-    } catch {
-      // continue
-    }
-  }
-
-  // 3. Try nexus_user in localStorage
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const savedUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      const savedUser = JSON.parse(
+        window.sessionStorage?.getItem('nexus_user') ||
+        window.localStorage?.getItem('nexus_user') ||
+        '{}'
+      )
       if (savedUser?.id && isUuid(savedUser.id)) {
         return savedUser.id
       }
     } catch {
       // continue
     }
-  }
-
-  // 4. Explicit override UUID if passed
-  if (isUuid(overrideSellerId)) {
-    return overrideSellerId
   }
 
   // 5. Default dev fallback
@@ -211,7 +221,7 @@ export async function getSellerProducts(params = {}) {
           p.images[0]?.image_url ||
           p.images[0]?.url
         : null) ||
-      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
+      'https://placehold.co/400x400?text=Nexus+Product',
     images: p.images || [],
     salesCount: p.sales_count ?? p.salesCount ?? 0,
     createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),

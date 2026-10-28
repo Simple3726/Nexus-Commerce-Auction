@@ -41,27 +41,27 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Please enter product name!')).toBeInTheDocument()
   })
 
-  it('saves product as draft when clicking Save as Draft button', () => {
+  it('saves product as draft when clicking Save as Draft button', async () => {
     render(<SellerCreateProductPage />)
 
     const draftButton = screen.getByText('Save as Draft')
     fireEvent.click(draftButton)
 
     expect(
-      screen.getByText(
+      await screen.findByText(
         'Draft saved successfully! Redirecting to products list...'
       )
     ).toBeInTheDocument()
   })
 
-  it('successfully publishes product and displays success notification', () => {
+  it('successfully publishes product and displays success notification', async () => {
     render(<SellerCreateProductPage />)
 
     const publishButton = screen.getByText('Save & Publish Product')
     fireEvent.click(publishButton)
 
     expect(
-      screen.getByText(
+      await screen.findByText(
         'Product saved and published successfully! Redirecting...'
       )
     ).toBeInTheDocument()

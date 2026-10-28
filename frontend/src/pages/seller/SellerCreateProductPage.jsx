@@ -579,7 +579,7 @@ function SellerCreateProductPage() {
     return true
   }
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!formData.name || !formData.name.trim()) {
       showToast('Please enter at least a title to save draft!')
       return
@@ -594,9 +594,11 @@ function SellerCreateProductPage() {
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
       formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.find((i) => i.is_primary)?.imageUrl ||
       formData.images?.[0]?.image_url ||
+      formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+      ''
 
     let categoryName = formData.category_name || 'Store Category'
     if (isRealEstate) {
@@ -605,79 +607,75 @@ function SellerCreateProductPage() {
       categoryName = 'Jobs & Recruitment'
     }
 
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
+    try {
+      if (isEditMode) {
+        const updates = {
+          name: formData.name.trim(),
+          description: formData.description || '',
+          condition: formData.condition || 'NEW',
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          stock: Number(formData.variants?.[0]?.stock || 0),
+          status: 'DRAFT',
+          categoryId: formData.category_id,
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          category: categoryName,
+          property_details: formData.property_details || null,
+          job_details: formData.job_details || null,
+        }
 
-    if (isEditMode) {
-      const updates = {
-        name: formData.name.trim(),
-        description: formData.description || '',
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 0),
-        status: 'DRAFT',
-        categoryId: formData.category_id,
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        thumbnail: primaryImg,
-        images: formData.images || [],
-        category: categoryName,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
+        await updateStoredSellerProduct(editId, updates)
+      } else {
+        await saveSellerProduct({
+          name: formData.name.trim(),
+          description: formData.description || '',
+          categoryId: formData.category_id,
+          sellerId: getActiveSellerId(),
+          currency: 'VND',
+          sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
+          category: categoryName,
+          condition: formData.condition || 'NEW',
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          stock: Number(formData.variants?.[0]?.stock || 0),
+          lowStockThreshold: 5,
+          status: 'DRAFT',
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          currentBid: formData.is_auction_enabled ? price : null,
+          bidCount: 0,
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          salesCount: 0,
+          createdAt: new Date().toISOString(),
+          rating: 5.0,
+          property_details: formData.property_details || null,
+          job_details: formData.job_details || null,
+        })
       }
 
-      updateStoredSellerProduct(editId, updates).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to update product draft via backend API:', err)
-        showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
-    } else {
-      saveSellerProduct({
-        name: formData.name.trim(),
-        description: formData.description || '',
-        categoryId: formData.category_id,
-        sellerId: getActiveSellerId(),
-        currency: 'VND',
-        sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
-        category: categoryName,
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 0),
-        lowStockThreshold: 5,
-        status: 'DRAFT',
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        currentBid: formData.is_auction_enabled ? price : null,
-        bidCount: 0,
-        thumbnail: primaryImg,
-        images: formData.images || [],
-        salesCount: 0,
-        createdAt: new Date().toISOString(),
-        rating: 5.0,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
-      }).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to save product draft via backend API:', err)
-        showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
+      showToast(
+        isRealEstate
+          ? 'Real estate draft saved successfully! Redirecting to products list...'
+          : isJob
+          ? 'Job draft saved successfully! Redirecting to products list...'
+          : 'Draft saved successfully! Redirecting to products list...'
+      )
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+    } catch (err) {
+      console.error('Failed to save product draft via backend API:', err)
+      showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
+    } finally {
+      setIsSubmitting(false)
     }
-
-    showToast(
-      isRealEstate
-        ? 'Real estate draft saved successfully! Redirecting to products list...'
-        : isJob
-        ? 'Job draft saved successfully! Redirecting to products list...'
-        : 'Draft saved successfully! Redirecting to products list...'
-    )
   }
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!validateForm()) return
 
     if (!formData.category_id) {
@@ -689,9 +687,11 @@ function SellerCreateProductPage() {
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
       formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.find((i) => i.is_primary)?.imageUrl ||
       formData.images?.[0]?.image_url ||
+      formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+      ''
 
     let categoryName = formData.category_name || 'Store Category'
     if (isRealEstate) {
@@ -700,76 +700,72 @@ function SellerCreateProductPage() {
       categoryName = 'Jobs & Recruitment'
     }
 
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
+    try {
+      if (isEditMode) {
+        const updates = {
+          name: formData.name.trim(),
+          description: formData.description || '',
+          condition: formData.condition || 'NEW',
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          stock: Number(formData.variants?.[0]?.stock || 15),
+          status: 'ACTIVE',
+          categoryId: formData.category_id,
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          category: categoryName,
+          property_details: formData.property_details || null,
+          job_details: formData.job_details || null,
+        }
 
-    if (isEditMode) {
-      const updates = {
-        name: formData.name.trim(),
-        description: formData.description || '',
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 15),
-        status: 'ACTIVE',
-        categoryId: formData.category_id,
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        thumbnail: primaryImg,
-        images: formData.images || [],
-        category: categoryName,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
+        await updateStoredSellerProduct(editId, updates)
+      } else {
+        await saveSellerProduct({
+          name: formData.name.trim(),
+          description: formData.description || '',
+          categoryId: formData.category_id,
+          sellerId: getActiveSellerId(),
+          currency: 'VND',
+          sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
+          category: categoryName,
+          condition: formData.condition || 'NEW',
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          stock: Number(formData.variants?.[0]?.stock || 15),
+          lowStockThreshold: 5,
+          status: 'ACTIVE',
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          currentBid: formData.is_auction_enabled ? price : null,
+          bidCount: 0,
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          salesCount: 0,
+          createdAt: new Date().toISOString(),
+          rating: 5.0,
+          property_details: formData.property_details || null,
+          job_details: formData.job_details || null,
+        })
       }
 
-      updateStoredSellerProduct(editId, updates).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to update product via backend API:', err)
-        showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
-    } else {
-      saveSellerProduct({
-        name: formData.name.trim(),
-        description: formData.description || '',
-        categoryId: formData.category_id,
-        sellerId: getActiveSellerId(),
-        currency: 'VND',
-        sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
-        category: categoryName,
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 15),
-        lowStockThreshold: 5,
-        status: 'ACTIVE',
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        currentBid: formData.is_auction_enabled ? price : null,
-        bidCount: 0,
-        thumbnail: primaryImg,
-        images: formData.images || [],
-        salesCount: 0,
-        createdAt: new Date().toISOString(),
-        rating: 5.0,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
-      }).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to publish product via backend API:', err)
-        showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
+      showToast(
+        isRealEstate
+          ? 'Real estate listing published successfully! Redirecting...'
+          : isJob
+          ? 'Job posting published successfully! Redirecting...'
+          : 'Product saved and published successfully! Redirecting...'
+      )
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+    } catch (err) {
+      console.error('Failed to publish product via backend API:', err)
+      showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
+    } finally {
+      setIsSubmitting(false)
     }
-
-    showToast(
-      isRealEstate
-        ? 'Real estate listing published successfully! Redirecting...'
-        : isJob
-        ? 'Job posting published successfully! Redirecting...'
-        : 'Product saved and published successfully! Redirecting...'
-    )
   }
 
   const pageTitle = isEditMode
