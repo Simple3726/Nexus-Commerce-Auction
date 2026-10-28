@@ -1,46 +1,27 @@
 import Icon from '../../common/Icon'
 
-function ProductStatusCard({ formData, onChange, isRealEstate, isJob }) {
-  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
-  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
-
-  const cardTitle = isRE
-    ? 'Listing Status'
-    : isJB
-    ? 'Job Posting Status'
-    : 'Product Status'
+function ProductStatusCard({ formData, onChange }) {
+  const cardTitle = 'Product Status'
 
   const statusOptions = [
     {
       value: 'ACTIVE',
       label: 'Active',
-      hint: isRE
-        ? 'Live on property market — visible to buyers & investors'
-        : isJB
-        ? 'Accepting applications — visible to candidates'
-        : 'Live in catalog — visible to buyers',
+      hint: 'Live in catalog — visible to buyers',
       color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
       dot: 'bg-emerald-500',
     },
     {
       value: 'DRAFT',
       label: 'Draft',
-      hint: isRE
-        ? 'Internal draft — unlisted from public view'
-        : isJB
-        ? 'Internal draft — pending recruiter review'
-        : 'Internal only — not visible to buyers',
+      hint: 'Internal only — not visible to buyers',
       color: 'text-amber-700 bg-amber-50 border-amber-200',
       dot: 'bg-amber-500',
     },
     {
       value: 'INACTIVE',
       label: 'Inactive',
-      hint: isRE
-        ? 'Archived / Sold — removed from marketplace'
-        : isJB
-        ? 'Closed / Filled — applications disabled'
-        : 'Archived — removed from all listings',
+      hint: 'Archived — removed from all listings',
       color: 'text-[#434343] bg-[#FAF9F5] border-[#E5E2DA]',
       dot: 'bg-[#737373]',
     },

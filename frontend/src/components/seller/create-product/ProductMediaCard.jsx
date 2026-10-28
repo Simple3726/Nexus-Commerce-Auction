@@ -2,50 +2,18 @@ import { useState, useRef } from 'react'
 import Icon from '../../common/Icon'
 import { uploadProductImages, deleteUploadedImage } from '../../../api/media'
 
-function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
+function ProductMediaCard({ formData, onChange }) {
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const inputRef = useRef(null)
   const images = formData.images || []
 
-  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
-  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
-
-  const cardTitle = isRE
-    ? 'Property & Floorplan Media'
-    : isJB
-    ? 'Company & Workplace Media'
-    : 'Product Media'
-
-  const cardSubtitle = isRE
-    ? 'Upload high-res property photos, floor plans & title deed documents'
-    : isJB
-    ? 'Upload company logo, modern office spaces & team environment photos'
-    : 'Upload up to 8 images · Primary image shown as cover'
-
-  const uploadPrompt = isRE
-    ? 'Click to upload property photos '
-    : isJB
-    ? 'Click to upload company logo & workplace photos '
-    : 'Click to upload '
-
-  const uploadIcon = isRE
-    ? 'apartment'
-    : isJB
-    ? 'domain'
-    : 'cloud_upload'
-
-  const primaryBadgeLabel = isRE
-    ? 'Cover Photo'
-    : isJB
-    ? 'Logo / Cover'
-    : 'Primary'
-
-  const setPrimaryLabel = isRE
-    ? 'Set as Cover'
-    : isJB
-    ? 'Set as Logo'
-    : 'Set Primary'
+  const cardTitle = 'Product Media'
+  const cardSubtitle = 'Upload up to 8 images · Primary image shown as cover'
+  const uploadPrompt = 'Click to upload '
+  const uploadIcon = 'cloud_upload'
+  const primaryBadgeLabel = 'Primary'
+  const setPrimaryLabel = 'Set Primary'
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return

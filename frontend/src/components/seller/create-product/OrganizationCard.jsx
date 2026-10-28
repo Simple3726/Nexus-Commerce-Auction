@@ -52,84 +52,21 @@ const BASE_CATEGORY_OPTIONS = [
       'Vintage NOS',
     ],
   },
-  {
-    id: 'cat_real_estate',
-    label: 'Real Estate > Properties & Apartments',
-    icon: 'apartment',
-    suggestedTypes: [
-      'Apartment / Condominium',
-      'Private House / Townhouse',
-      'Villa / Garden Residence',
-      'Land Plot / Project Land',
-      'Penthouse / Duplex Suite',
-      'Commercial Space / Office',
-    ],
-  },
-  {
-    id: 'cat_jobs',
-    label: 'Jobs & Careers > Recruitment & Employment',
-    icon: 'work',
-    suggestedTypes: [
-      'Information Technology',
-      'Sales & Business Development',
-      'Marketing & Communications',
-      'Finance & Accounting',
-      'Human Resources / Admin',
-      'Customer Support & Operations',
-    ],
-  },
 ]
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
-function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
+function OrganizationCard({ formData, onChange }) {
   const attributes = formData.attributes || []
 
-  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
-  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
-
-  const cardTitle = isRE
-    ? 'Developer & Classification'
-    : isJB
-    ? 'Company & Industry Classification'
-    : 'Organization'
-
-  const brandLabel = isRE
-    ? 'Project Developer / Investor'
-    : isJB
-    ? 'Company / Employer Name'
-    : 'Brand'
-
-  const brandPlaceholder = isRE
-    ? 'e.g., Masterise Homes, Vinhomes, Direct Owner...'
-    : isJB
-    ? 'e.g., NEXUS Enterprise, FPT Software, Google...'
-    : 'e.g., Sony, Apple...'
-
-  const typeLabel = isRE
-    ? 'Property Classification'
-    : isJB
-    ? 'Industry / Career Sector'
-    : 'Type'
-
-  const typePlaceholder = isRE
-    ? 'Select property classification...'
-    : isJB
-    ? 'Select career sector...'
-    : 'Select types from dropdown...'
-
-  const addCustomTypePlaceholder = isRE
-    ? 'Add new classification...'
-    : isJB
-    ? 'Add new sector...'
-    : 'Add new type...'
-
-  const availableTypesLabel = isRE
-    ? 'Available property types:'
-    : isJB
-    ? 'Available career sectors:'
-    : 'Available types:'
+  const cardTitle = 'Organization'
+  const brandLabel = 'Brand'
+  const brandPlaceholder = 'e.g., Sony, Apple...'
+  const typeLabel = 'Type'
+  const typePlaceholder = 'Select types from dropdown...'
+  const addCustomTypePlaceholder = 'Add new type...'
+  const availableTypesLabel = 'Available types:'
 
   // Category dropdown & add modal state
   const [dropdownOpen, setDropdownOpen] = useState(false)
