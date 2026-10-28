@@ -244,6 +244,47 @@ const TAXONOMY_TREE = [
       },
     ],
   },
+  {
+    id: '00000000-0000-0000-0000-000000000010',
+    name: 'Thiết Bị Điện Tử & Công Nghệ',
+    icon: 'devices',
+    subcategories: [
+      {
+        id: 'sub_cameras_optics',
+        name: 'Máy Ảnh & Thiết Bị Quang Học',
+        items: [
+          {
+            id: 'item_sony_cameras',
+            name: 'Máy Ảnh Sony (Alpha / Mirrorless / Lenses)',
+            types: [
+              'Sony Alpha',
+              'Mirrorless Full-Frame',
+              'APS-C',
+              'E-Mount',
+              'G Master Lens',
+              'Cinema Line',
+            ],
+          },
+          {
+            id: 'item_canon_cameras',
+            name: 'Máy Ảnh Canon (EOS R / Cinema EOS)',
+            types: ['Canon EOS R', 'RF Mount', 'Dual Pixel', 'Full-Frame', 'L-Series Lens'],
+          },
+        ],
+      },
+      {
+        id: 'sub_mobile_tablets',
+        name: 'Điện Thoại & Máy Tính Bảng',
+        items: [
+          {
+            id: 'item_flagship_phones',
+            name: 'Smartphone Flagship & Cao Cấp',
+            types: ['5G', 'OLED 120Hz', 'Camera Zoom', 'Snapdragon 8', 'Titanium Frame'],
+          },
+        ],
+      },
+    ],
+  },
 ]
 
 function resolveInitialSelection(categoryToEdit) {
@@ -310,6 +351,14 @@ function AddSellerCategoryModalDialog({
   const [level2Id, setLevel2Id] = useState(() => resolveInitialSelection(categoryToEdit).l2Id)
   const [level3Id, setLevel3Id] = useState(() => resolveInitialSelection(categoryToEdit).l3Id)
 
+  // Dynamic taxonomy tree allowing custom user additions
+  const [taxonomyTree, setTaxonomyTree] = useState(() => TAXONOMY_TREE)
+
+  // Custom Category Inputs for when system doesn't have the desired category
+  const [customL1Input, setCustomL1Input] = useState('')
+  const [customL2Input, setCustomL2Input] = useState('')
+  const [customL3Input, setCustomL3Input] = useState('')
+
   // Which dropdown is currently expanded: null | 'level1' | 'level2' | 'level3'
   const [openDropdown, setOpenDropdown] = useState(null)
   const containerRef = useRef(null)
@@ -342,8 +391,8 @@ function AddSellerCategoryModalDialog({
 
   // Current Level objects
   const currentLevel1 = useMemo(() => {
-    return TAXONOMY_TREE.find((l) => l.id === level1Id) || TAXONOMY_TREE[0]
-  }, [level1Id])
+    return taxonomyTree.find((l) => l.id === level1Id) || taxonomyTree[0]
+  }, [taxonomyTree, level1Id])
 
   const currentLevel2 = useMemo(() => {
     const subs = currentLevel1?.subcategories || []
@@ -386,9 +435,9 @@ function AddSellerCategoryModalDialog({
 
   const handleSelectLevel1 = (l1) => {
     setLevel1Id(l1.id)
-    const firstSub = l1.subcategories[0]
+    const firstSub = l1.subcategories?.[0]
     setLevel2Id(firstSub?.id || '')
-    const firstItem = firstSub?.items[0]
+    const firstItem = firstSub?.items?.[0]
     setLevel3Id(firstItem?.id || '')
     setOpenDropdown(null)
     if (firstItem?.types?.length > 0) {
@@ -398,7 +447,7 @@ function AddSellerCategoryModalDialog({
 
   const handleSelectLevel2 = (l2) => {
     setLevel2Id(l2.id)
-    const firstItem = l2.items[0]
+    const firstItem = l2.items?.[0]
     setLevel3Id(firstItem?.id || '')
     setOpenDropdown(null)
     if (firstItem?.types?.length > 0) {
@@ -412,6 +461,108 @@ function AddSellerCategoryModalDialog({
     if (l3.types?.length > 0) {
       setTypes(l3.types)
     }
+  }
+
+  // Handlers for adding custom categories when system doesn't have them
+  const handleAddCustomLevel1 = () => {
+    const trimmed = customL1Input.trim()
+    if (!trimmed) return
+    const newId = `custom_l1_${Date.now()}`
+    const defaultSubId = `custom_l2_${Date.now()}`
+    const defaultItemId = `custom_l3_${Date.now()}`
+    const newL1 = {
+      id: newId,
+      name: trimmed,
+      icon: 'category',
+      subcategories: [
+        {
+          id: defaultSubId,
+          name: `Nhóm hàng ${trimmed}`,
+          items: [
+            {
+              id: defaultItemId,
+              name: `Phân loại ${trimmed}`,
+              types: [trimmed, 'Chính hãng', 'Tiêu chuẩn'],
+            },
+          ],
+        },
+      ],
+    }
+    setTaxonomyTree((prev) => [newL1, ...prev])
+    setLevel1Id(newId)
+    setLevel2Id(defaultSubId)
+    setLevel3Id(defaultItemId)
+    setTypes([trimmed, 'Chính hãng', 'Tiêu chuẩn'])
+    setCustomL1Input('')
+    setOpenDropdown(null)
+  }
+
+  const handleAddCustomLevel2 = () => {
+    const trimmed = customL2Input.trim()
+    if (!trimmed) return
+    const newSubId = `custom_l2_${Date.now()}`
+    const defaultItemId = `custom_l3_${Date.now()}`
+    const newSub = {
+      id: newSubId,
+      name: trimmed,
+      items: [
+        {
+          id: defaultItemId,
+          name: `Phân loại ${trimmed}`,
+          types: [trimmed, 'Tiêu chuẩn'],
+        },
+      ],
+    }
+    setTaxonomyTree((prev) =>
+      prev.map((l1) => {
+        if (l1.id === currentLevel1?.id) {
+          return {
+            ...l1,
+            subcategories: [newSub, ...(l1.subcategories || [])],
+          }
+        }
+        return l1
+      })
+    )
+    setLevel2Id(newSubId)
+    setLevel3Id(defaultItemId)
+    setTypes([trimmed, 'Tiêu chuẩn'])
+    setCustomL2Input('')
+    setOpenDropdown(null)
+  }
+
+  const handleAddCustomLevel3 = () => {
+    const trimmed = customL3Input.trim()
+    if (!trimmed) return
+    const newItemId = `custom_l3_${Date.now()}`
+    const newItem = {
+      id: newItemId,
+      name: trimmed,
+      types: [trimmed, currentLevel2?.name || '', currentLevel1?.name || ''].filter(Boolean),
+    }
+    setTaxonomyTree((prev) =>
+      prev.map((l1) => {
+        if (l1.id === currentLevel1?.id) {
+          return {
+            ...l1,
+            subcategories: (l1.subcategories || []).map((l2) => {
+              if (l2.id === currentLevel2?.id) {
+                return {
+                  ...l2,
+                  items: [newItem, ...(l2.items || [])],
+                }
+              }
+              return l2
+            }),
+          }
+        }
+        return l1
+      })
+    )
+    setLevel3Id(newItemId)
+    setTypes(newItem.types)
+    setCustomL3Input('')
+    setOpenDropdown(null)
   }
 
   const handleAddType = () => {
@@ -538,7 +689,7 @@ function AddSellerCategoryModalDialog({
               Slug Identifier
             </label>
             <div className="flex items-center px-3 py-2 bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl text-xs font-mono text-[#555555]">
-              <span className="text-[#888888] mr-1">/store/categories/</span>
+              <span className="text-[#888888]">/store/categories/</span>
               <input
                 type="text"
                 value={slug}
@@ -562,7 +713,7 @@ function AddSellerCategoryModalDialog({
               </span>
             </div>
 
-            <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-2.5">
+            <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-3">
               {/* Level 1: Master Category */}
               <div className="relative">
                 <div className="flex items-center justify-between mb-1">
@@ -570,7 +721,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">1</span>
                     <span>Level 1 • Master Category</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Click to choose master sector</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose or type custom below</span>
                 </div>
 
                 <button
@@ -599,8 +750,8 @@ function AddSellerCategoryModalDialog({
                 </button>
 
                 {openDropdown === 'level1' && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                    {TAXONOMY_TREE.map((l1) => {
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-48 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    {taxonomyTree.map((l1) => {
                       const isSel = l1.id === currentLevel1?.id
                       return (
                         <button
@@ -623,6 +774,32 @@ function AddSellerCategoryModalDialog({
                     })}
                   </div>
                 )}
+
+                {/* Custom Level 1 Input Row with Add Button */}
+                <div className="flex items-center gap-1.5 mt-2">
+                  <input
+                    type="text"
+                    value={customL1Input}
+                    onChange={(e) => setCustomL1Input(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddCustomLevel1()
+                      }
+                    }}
+                    placeholder="Hoặc thêm Ngành hàng Cấp 1 mới (VD: Điện tử)..."
+                    className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomLevel1}
+                    disabled={!customL1Input.trim()}
+                    className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E2DA] hover:border-[#E46E2E] hover:text-[#E46E2E] hover:bg-orange-50 disabled:opacity-40 disabled:pointer-events-none rounded-lg text-[#444444] transition-all flex items-center gap-1 cursor-pointer shrink-0 shadow-xs"
+                  >
+                    <Icon name="add" className="size-3.5 text-[#E46E2E]" />
+                    <span>Add</span>
+                  </button>
+                </div>
               </div>
 
               {/* Level 2: Sub-Category */}
@@ -632,7 +809,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">2</span>
                     <span>Level 2 • Sub-Category</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Click to choose sub-branch</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose or type custom below</span>
                 </div>
 
                 <button
@@ -659,7 +836,7 @@ function AddSellerCategoryModalDialog({
                 </button>
 
                 {openDropdown === 'level2' && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-48 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
                     {(currentLevel1?.subcategories || []).map((l2) => {
                       const isSel = l2.id === currentLevel2?.id
                       return (
@@ -680,6 +857,32 @@ function AddSellerCategoryModalDialog({
                     })}
                   </div>
                 )}
+
+                {/* Custom Level 2 Input Row with Add Button */}
+                <div className="flex items-center gap-1.5 mt-2">
+                  <input
+                    type="text"
+                    value={customL2Input}
+                    onChange={(e) => setCustomL2Input(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddCustomLevel2()
+                      }
+                    }}
+                    placeholder={`Hoặc thêm Nhóm ngành Cấp 2 mới cho ${currentLevel1?.name || 'Cấp 1'}...`}
+                    className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomLevel2}
+                    disabled={!customL2Input.trim()}
+                    className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E2DA] hover:border-[#E46E2E] hover:text-[#E46E2E] hover:bg-orange-50 disabled:opacity-40 disabled:pointer-events-none rounded-lg text-[#444444] transition-all flex items-center gap-1 cursor-pointer shrink-0 shadow-xs"
+                  >
+                    <Icon name="add" className="size-3.5 text-[#E46E2E]" />
+                    <span>Add</span>
+                  </button>
+                </div>
               </div>
 
               {/* Level 3: Specialized Classification */}
@@ -689,7 +892,7 @@ function AddSellerCategoryModalDialog({
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">3</span>
                     <span>Level 3 • Specialized Classification</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Click to choose specialization</span>
+                  <span className="text-[10px] text-[#737373]">Click to choose or type custom below</span>
                 </div>
 
                 <button
@@ -716,7 +919,7 @@ function AddSellerCategoryModalDialog({
                 </button>
 
                 {openDropdown === 'level3' && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-48 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
                     {(currentLevel2?.items || []).map((l3) => {
                       const isSel = l3.id === currentLevel3?.id
                       return (
@@ -744,6 +947,32 @@ function AddSellerCategoryModalDialog({
                     })}
                   </div>
                 )}
+
+                {/* Custom Level 3 Input Row with Add Button */}
+                <div className="flex items-center gap-1.5 mt-2">
+                  <input
+                    type="text"
+                    value={customL3Input}
+                    onChange={(e) => setCustomL3Input(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddCustomLevel3()
+                      }
+                    }}
+                    placeholder="Hoặc thêm Phân loại Cấp 3 mới (VD: Sony, Phụ kiện)..."
+                    className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomLevel3}
+                    disabled={!customL3Input.trim()}
+                    className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E2DA] hover:border-[#E46E2E] hover:text-[#E46E2E] hover:bg-orange-50 disabled:opacity-40 disabled:pointer-events-none rounded-lg text-[#444444] transition-all flex items-center gap-1 cursor-pointer shrink-0 shadow-xs"
+                  >
+                    <Icon name="add" className="size-3.5 text-[#E46E2E]" />
+                    <span>Add</span>
+                  </button>
+                </div>
               </div>
 
               {/* Hierarchy Breadcrumb Trail */}

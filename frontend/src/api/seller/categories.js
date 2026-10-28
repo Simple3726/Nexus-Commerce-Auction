@@ -387,7 +387,18 @@ export async function saveSellerCategory(categoryInput) {
     })
     backendCat = res?.data || res
   } catch (apiErr) {
-    console.info('Backend category API notice (saving locally for review):', apiErr?.message || apiErr)
+    const isOffline =
+      !apiErr ||
+      apiErr.message?.includes('Failed to fetch') ||
+      apiErr.message?.includes('NetworkError') ||
+      apiErr.message?.includes('ECONNREFUSED') ||
+      apiErr.message?.includes('Failed to parse URL')
+    if (isOffline) {
+      console.info('Backend category API offline, saving to fallback:', apiErr?.message || apiErr)
+    } else {
+      console.error('Backend category creation failed:', apiErr)
+      throw apiErr
+    }
   }
 
   const newCategory = {

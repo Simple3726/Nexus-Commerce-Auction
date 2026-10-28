@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { request } from '../../api/client'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
@@ -18,48 +19,8 @@ import {
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
 export default function AdminCategoryManagementPage() {
-  // Initialize from persistent local storage, otherwise fallback to empty categories tree
-  const [categories, setCategories] = useState(() => {
-    let initialTree = []
-    try {
-      const saved = localStorage.getItem('nexus_admin_categories')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realOnly = parsed.filter((c) => !c.id || !String(c.id).startsWith('cat-'))
-          if (realOnly.length > 0) {
-            initialTree = realOnly
-          } else {
-            localStorage.removeItem('nexus_admin_categories')
-          }
-        }
-      }
-    } catch {
-      // ignore parsing error
-    }
-
-    return initialTree
-  })
-
-  const [products, setProducts] = useState(() => {
-    try {
-      const savedProds = localStorage.getItem('nexus_admin_products')
-      if (savedProds) {
-        const parsedProds = JSON.parse(savedProds)
-        if (Array.isArray(parsedProds) && parsedProds.length > 0) {
-          const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
-          if (realProds.length > 0) {
-            return realProds
-          } else {
-            localStorage.removeItem('nexus_admin_products')
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState([])
 
   const [isLoadingApi, setIsLoadingApi] = useState(false)
 
@@ -203,68 +164,46 @@ export default function AdminCategoryManagementPage() {
     }
   }
 
-  // Persist categories to localStorage on changes
-  useEffect(() => {
-    try {
-      localStorage.setItem('nexus_admin_categories', JSON.stringify(categories))
-    } catch {
-      // ignore
-    }
-  }, [categories])
-
-  // Real-time synchronization when products are added/modified in Admin Products
-  useEffect(() => {
-    const handleProductsUpdated = () => {
-      try {
-        const savedProds = localStorage.getItem('nexus_admin_products')
-        if (savedProds) {
-          const parsed = JSON.parse(savedProds)
-          if (Array.isArray(parsed)) {
-            setProducts(parsed)
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    window.addEventListener('nexus_admin_products_updated', handleProductsUpdated)
-    window.addEventListener('storage', handleProductsUpdated)
-    return () => {
-      window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
-      window.removeEventListener('storage', handleProductsUpdated)
-    }
-  }, [])
-
-  // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
+  // Fetch real categories and live products from Catalog API on mount
   useEffect(() => {
     let isMounted = true
     const syncFromBackend = async () => {
       try {
         setIsLoadingApi(true)
-        const res = await fetchAdminCategories()
-        const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
-        if (isMounted && Array.isArray(items) && items.length > 0) {
-          const tree = buildCategoryTree(items)
-          setCategories(tree)
-          const branchIds = []
-          const collect = (nodes) => {
-            nodes.forEach((n) => {
-              if (n.children && n.children.length > 0) {
-                branchIds.push(n.id)
-                collect(n.children)
-              }
-            })
+        const [catRes, prodRes] = await Promise.allSettled([
+          fetchAdminCategories(),
+          request('/products?limit=100'),
+        ])
+
+        if (isMounted && catRes.status === 'fulfilled') {
+          const res = catRes.value
+          const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
+          if (Array.isArray(items) && items.length > 0) {
+            const tree = buildCategoryTree(items)
+            setCategories(tree)
+            const branchIds = []
+            const collect = (nodes) => {
+              nodes.forEach((n) => {
+                if (n.children && n.children.length > 0) {
+                  branchIds.push(n.id)
+                  collect(n.children)
+                }
+              })
+            }
+            collect(tree)
+            setExpandedBranchIds(new Set(branchIds))
           }
-          collect(tree)
-          setExpandedBranchIds(new Set(branchIds))
-          showToast(`Synced ${items.length} live categories from Catalog API`)
+        }
+
+        if (isMounted && prodRes.status === 'fulfilled') {
+          const res = prodRes.value
+          const items = res?.data?.items || res?.items || (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+          if (Array.isArray(items)) {
+            setProducts(items)
+          }
         }
       } catch (err) {
-        console.info(
-          'Catalog API /api/v1/categories unreachable, running in local persistence mode:',
-          err?.message || err
-        )
+        console.info('Catalog API unreachable, running with clean state:', err?.message || err)
       } finally {
         if (isMounted) setIsLoadingApi(false)
       }
@@ -533,20 +472,8 @@ export default function AdminCategoryManagementPage() {
   }
 
   const handleSaveAdminProduct = (newProduct) => {
-    // 1. Save product into local storage for Admin Products catalog
-    let updatedProducts = []
-    try {
-      const existingRaw = localStorage.getItem('nexus_admin_products')
-      const existing = existingRaw ? JSON.parse(existingRaw) : []
-      updatedProducts = [newProduct, ...existing]
-      localStorage.setItem('nexus_admin_products', JSON.stringify(updatedProducts))
-      window.dispatchEvent(new Event('nexus_admin_products_updated'))
-    } catch {
-      // ignore
-    }
-
-    // 2. Cascade SKU counts to the category node and all its ancestors
-    setProducts(updatedProducts)
+    // Cascade SKU counts to the category node and all its ancestors via React state
+    setProducts((prev) => [newProduct, ...prev])
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
@@ -687,7 +614,6 @@ export default function AdminCategoryManagementPage() {
       if (Array.isArray(items) && items.length > 0) {
         const tree = buildCategoryTree(items)
         setCategories(tree)
-        localStorage.setItem('nexus_admin_categories', JSON.stringify(tree))
         showToast(`Synced ${items.length} categories from Catalog API`)
       } else {
         showToast('Catalog API returned 0 categories')

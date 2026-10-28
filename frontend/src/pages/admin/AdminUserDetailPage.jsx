@@ -41,21 +41,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
   const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_users')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          const found = parsed.find((u) => u.id === userId)
-          if (found) return normalizeAdminUserDetail(found)
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return normalizeAdminUserDetail({ id: userId })
-  })
+  const [user, setUser] = useState(() => normalizeAdminUserDetail({ id: userId }))
 
   useEffect(() => {
     let isMounted = true
@@ -101,21 +87,6 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
       status: newStatus,
       statusLabel: newStatusLabel,
     }))
-
-    try {
-      const saved = localStorage.getItem('nexus_admin_users')
-      if (saved) {
-        const list = JSON.parse(saved)
-        if (Array.isArray(list)) {
-          const updated = list.map((u) =>
-            u.id === user.id ? { ...u, status: newStatus, statusLabel: newStatusLabel } : u
-          )
-          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
-        }
-      }
-    } catch {
-      // ignore
-    }
 
     try {
       await request(`/admin/users/${user.id}/status`, {

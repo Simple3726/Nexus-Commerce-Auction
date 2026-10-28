@@ -31,22 +31,7 @@ function normalizeAdminUser(u) {
 }
 
 export default function AdminUserManagementPage() {
-  const [users, setUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_users')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realOnly = parsed.filter((u) => !u.id || !String(u.id).startsWith('usr_'))
-          if (realOnly.length > 0) return realOnly
-          localStorage.removeItem('nexus_admin_users')
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [users, setUsers] = useState([])
 
   // Live calculation of user metrics
   const metrics = useMemo(() => {
@@ -113,11 +98,6 @@ export default function AdminUserManagementPage() {
         if (isMounted && Array.isArray(items) && items.length > 0) {
           const normalized = items.map(normalizeAdminUser)
           setUsers(normalized)
-          try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(normalized))
-          } catch {
-            // ignore
-          }
         }
       } catch (err) {
         console.warn('Could not load users from backend:', err?.message || err)

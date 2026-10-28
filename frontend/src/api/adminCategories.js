@@ -292,7 +292,7 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
     sellerId: categoryFormData.sellerId || null,
   }
 
-  let backendResult = null
+  let backendResult
 
   // 1. Primary contract endpoint
   try {
@@ -303,17 +303,15 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
   } catch (err) {
     // 2. Fallback to review endpoint
     if (err?.status === 404 || err?.status === 405) {
-      try {
-        backendResult = await request(`/category-mappings/${id}/reviews`, {
-          method: 'POST',
-          body: JSON.stringify({
-            decision: 'APPROVE',
-            reason: payload.reason,
-          }),
-        })
-      } catch {
-        // offline / local fallback
-      }
+      backendResult = await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'APPROVE',
+          reason: payload.reason,
+        }),
+      })
+    } else {
+      throw err
     }
   }
 
@@ -390,7 +388,7 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
     sellerId: categoryFormData.sellerId || null,
   }
 
-  let backendResult = null
+  let backendResult
 
   // 1. Primary contract endpoint
   try {
@@ -401,17 +399,15 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
   } catch (err) {
     // 2. Fallback to review endpoint
     if (err?.status === 404 || err?.status === 405) {
-      try {
-        backendResult = await request(`/category-mappings/${id}/reviews`, {
-          method: 'POST',
-          body: JSON.stringify({
-            decision: 'REJECT',
-            reason: payload.reason,
-          }),
-        })
-      } catch {
-        // offline / local fallback
-      }
+      backendResult = await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'REJECT',
+          reason: payload.reason,
+        }),
+      })
+    } else {
+      throw err
     }
   }
 
