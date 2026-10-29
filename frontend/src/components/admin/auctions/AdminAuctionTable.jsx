@@ -9,6 +9,7 @@ export default function AdminAuctionTable({
   onActionToast,
   rowsPerPage = 20,
   onRowsPerPageChange,
+  isLoading = false,
 }) {
   const isAllSelected =
     auctions.length > 0 && selectedIds.length === auctions.length
@@ -22,10 +23,11 @@ export default function AdminAuctionTable({
               <th className="py-3.5 px-4 w-10 text-center">
                 <input
                   type="checkbox"
+                  disabled={isLoading}
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
                   aria-label="Select all auctions"
-                  className="rounded border-[#cfc4c5] accent-[#E46E2E] focus:ring-0 cursor-pointer"
+                  className="rounded border-[#cfc4c5] accent-[#E46E2E] focus:ring-0 cursor-pointer disabled:opacity-40"
                 />
               </th>
               <th className="py-3.5 px-4 min-w-[280px]">
@@ -46,7 +48,51 @@ export default function AdminAuctionTable({
           </thead>
 
           <tbody className="divide-y divide-[#E5E5E0] text-[13px]">
-            {auctions.length === 0 ? (
+            {isLoading ? (
+              [...Array(rowsPerPage > 5 ? 5 : rowsPerPage)].map((_, idx) => (
+                <tr key={idx} className="animate-pulse">
+                  <td className="py-4 px-4 text-center">
+                    <div className="w-4 h-4 bg-gray-200 rounded mx-auto" />
+                  </td>
+                  <td className="py-4 px-4 min-w-[280px]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-gray-200 shrink-0" />
+                      <div className="space-y-1.5 flex-1">
+                        <div className="h-4 bg-gray-200 rounded w-44" />
+                        <div className="h-3 bg-gray-200 rounded w-28" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 min-w-[180px]">
+                    <div className="space-y-1.5">
+                      <div className="h-3.5 bg-gray-200 rounded w-32" />
+                      <div className="h-3 bg-gray-200 rounded w-20" />
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 min-w-[200px]">
+                    <div className="space-y-1.5">
+                      <div className="h-4 bg-gray-200 rounded w-24" />
+                      <div className="h-3 bg-gray-200 rounded w-28" />
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 min-w-[210px]">
+                    <div className="space-y-1.5">
+                      <div className="h-3.5 bg-gray-200 rounded w-36" />
+                      <div className="h-3 bg-gray-200 rounded w-24" />
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 min-w-[120px]">
+                    <div className="h-6 bg-gray-200 rounded-full w-20" />
+                  </td>
+                  <td className="py-4 px-4 min-w-[140px] text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <div className="w-8 h-8 bg-gray-200 rounded-lg" />
+                      <div className="w-8 h-8 bg-gray-200 rounded-lg" />
+                    </div>
+                  </td>
+                </tr>
+              ))
+            ) : auctions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">

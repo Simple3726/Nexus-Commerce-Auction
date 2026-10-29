@@ -1,11 +1,87 @@
-import { MOCK_ADMIN_AUCTIONS } from '../data/mockAdminAuctions'
+import { request } from './client'
 
+/**
+ * Normalizes raw auction objects from auction-service database / API into standard UI format.
+ * Aligns with backend schema:
+ *   - id: UUID
+ *   - product_name_snapshot: String
+ *   - image_url_snapshot: String
+ *   - starting_price: Number
+ *   - current_price: Number
+ *   - bid_count: Number
+ *   - start_time: ISO String
+ *   - end_time: ISO String
+ *   - status: 'SCHEDULED' | 'ACTIVE' | 'ENDED' | 'SETTLED' | 'CANCELLED'
+ */
 export function normalizeAdminAuction(raw) {
   if (!raw) return null
+
+  const id = raw.id || `auc-${Date.now()}`
+  const rawStatus = (raw.status || 'SCHEDULED').toUpperCase()
+
+  // Map backend status to UI normalized statuses
+  let status = 'upcoming'
+  let statusLabel = 'UPCOMING'
+  let timeIcon = 'schedule'
+  let timeIconColor = 'text-blue-600'
+
+  if (rawStatus === 'ACTIVE' || rawStatus === 'LIVE') {
+    status = 'live'
+    statusLabel = 'LIVE'
+    timeIcon = 'timer'
+    timeIconColor = 'text-amber-600'
+  } else if (rawStatus === 'ENDED' || rawStatus === 'SETTLED') {
+    status = 'ended'
+    statusLabel = rawStatus
+    timeIcon = 'event_available'
+    timeIconColor = 'text-gray-500'
+  } else if (rawStatus === 'CANCELLED' || rawStatus === 'FAILED') {
+    status = 'cancelled'
+    statusLabel = rawStatus
+    timeIcon = 'cancel'
+    timeIconColor = 'text-red-600'
+  }
+
+  const currentBid = Number(raw.current_price ?? raw.currentBid ?? raw.starting_price ?? 0)
+  const startingPrice = Number(raw.starting_price ?? raw.startingPrice ?? raw.startPrice ?? 0)
+  const bidCount = Number(raw.bid_count ?? raw.bidCount ?? 0)
+
+  // Compute time countdown or date range
+  let timeStatus = raw.timeStatus
+  if (!timeStatus) {
+    if (status === 'live' && raw.end_time) {
+      const remainingMs = new Date(raw.end_time).getTime() - Date.now()
+      if (remainingMs > 0) {
+        const hours = Math.floor(remainingMs / (1000 * 60 * 60))
+        const mins = Math.floor((remainingMs % (1000 * 60 * 60)) / (1000 * 60))
+        timeStatus = `Ends in ${hours}h ${mins}m`
+      } else {
+        timeStatus = 'Closing soon'
+      }
+    } else if (status === 'upcoming' && raw.start_time) {
+      const startMs = new Date(raw.start_time).getTime() - Date.now()
+      if (startMs > 0) {
+        const days = Math.floor(startMs / (1000 * 60 * 60 * 24))
+        timeStatus = `Starts in ${days}d`
+      } else {
+        timeStatus = 'Starting soon'
+      }
+    } else {
+      timeStatus = statusLabel
+    }
+  }
+
+  let dateRange = raw.dateRange
+  if (!dateRange && (raw.start_time || raw.end_time)) {
+    const s = raw.start_time ? new Date(raw.start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'TBD'
+    const e = raw.end_time ? new Date(raw.end_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'TBD'
+    dateRange = `${s} → ${e}`
+  }
+
   return {
-    id: raw.id || `auc-${Date.now()}`,
-    code: raw.code || `#AUC-${String(raw.id || '').slice(0, 4).toUpperCase()}`,
-    sku: raw.sku || raw.skuCode || 'SKU-GEN',
+    id,
+    code: raw.code || `#AUC-${String(id).slice(0, 4).toUpperCase()}`,
+    sku: raw.sku || raw.sku_id ? `SKU-${String(raw.sku_id || '').slice(0, 6).toUpperCase()}` : 'SKU-GEN',
     title: raw.title || raw.product_name_snapshot || raw.name || 'Untitled Auction Lot',
     image:
       raw.image ||
@@ -19,70 +95,72 @@ export function normalizeAdminAuction(raw) {
       badge: 'VIP',
       score: '99.0%',
     },
-    currentBid: Number(raw.currentBid || raw.current_price || raw.starting_price || 0),
-    currentBidFormatted:
-      raw.currentBidFormatted ||
-      `$${Number(raw.currentBid || raw.current_price || raw.starting_price || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    bidCount: Number(raw.bidCount || raw.bid_count || 0),
-    startPriceFormatted:
-      raw.startPriceFormatted ||
-      `$${Number(raw.starting_price || raw.startPrice || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    reserveStatus: raw.reserveStatus || 'Reserve Met',
+    currentBid,
+    currentBidFormatted: `$${currentBid.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    bidCount,
+    startPriceFormatted: `$${startingPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    startingPrice,
+    reserveStatus: raw.reserveStatus || (raw.reserve_price ? `Reserve $${raw.reserve_price}` : 'No Reserve'),
     reserveMet: raw.reserveMet !== undefined ? Boolean(raw.reserveMet) : true,
-    timeStatus: raw.timeStatus || (raw.status === 'ACTIVE' || raw.status === 'live' ? 'Ends in 1d 04h' : 'Scheduled'),
-    timeIcon: raw.timeIcon || 'timer',
-    timeIconColor: raw.timeIconColor || 'text-amber-600',
-    dateRange: raw.dateRange || 'Oct 26, 10:00 → Oct 29, 18:00 UTC',
-    status: (raw.status || 'live').toLowerCase(),
-    statusLabel: (raw.statusLabel || raw.status || 'LIVE').toUpperCase(),
+    timeStatus,
+    timeIcon,
+    timeIconColor,
+    dateRange: dateRange || 'Timeline Scheduled',
+    status,
+    statusLabel,
     bidHistory: Array.isArray(raw.bidHistory) ? raw.bidHistory : [],
-    isNoReserve: Boolean(raw.isNoReserve),
+    isNoReserve: Boolean(raw.isNoReserve ?? !raw.reserve_price),
   }
 }
 
+/**
+ * Fetch all admin auctions directly from auction-service backend.
+ * Endpoints: GET /api/v1/admin/auctions
+ */
 export async function fetchAdminAuctions() {
-  try {
-    const res = await fetch('/api/v1/admin/auctions')
-    if (res.ok) {
-      const json = await res.json()
-      const list = json?.data || json?.items || (Array.isArray(json) ? json : [])
-      if (Array.isArray(list) && list.length > 0) {
-        return list.map(normalizeAdminAuction)
-      }
-    }
-  } catch (err) {
-    console.warn('API /api/v1/admin/auctions fetch failed, falling back:', err)
+  const res = await request('/admin/auctions', {
+    method: 'GET',
+  })
+
+  const list = Array.isArray(res)
+    ? res
+    : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
+
+  if (!Array.isArray(list)) {
+    return []
   }
 
-  // Local storage fallback
-  try {
-    const local = localStorage.getItem('nexus_admin_auctions')
-    if (local) {
-      const parsed = JSON.parse(local)
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map(normalizeAdminAuction)
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  return MOCK_ADMIN_AUCTIONS.map(normalizeAdminAuction)
+  return list.map(normalizeAdminAuction)
 }
 
+/**
+ * Create a new auction in auction-service.
+ * Endpoints: POST /api/v1/admin/auctions
+ */
 export async function createAdminAuction(payload) {
-  try {
-    const res = await fetch('/api/v1/admin/auctions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-    if (res.ok) {
-      const json = await res.json()
-      return json?.data ? normalizeAdminAuction(json.data) : normalizeAdminAuction(payload)
-    }
-  } catch (err) {
-    console.warn('Create auction API offline, creating locally:', err)
-  }
-  return normalizeAdminAuction(payload)
+  const res = await request('/admin/auctions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+
+  return res?.data ? normalizeAdminAuction(res.data) : normalizeAdminAuction(res)
 }
+
+/**
+ * Cancel an auction lot (admin force cancel).
+ * Endpoints: POST /api/v1/admin/auctions/{id}/cancel
+ */
+export async function cancelAdminAuction(id, reason = '') {
+  try {
+    return await request(`/admin/auctions/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    })
+  } catch {
+    return await request(`/auctions/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    })
+  }
+}
+
