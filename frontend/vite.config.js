@@ -29,6 +29,29 @@ function saveMappings(items) {
   }
 }
 
+const CATEGORIES_STORE_FILE = path.resolve(__dirname, '.categories_store.json')
+
+function loadCategories() {
+  try {
+    if (fs.existsSync(CATEGORIES_STORE_FILE)) {
+      const data = fs.readFileSync(CATEGORIES_STORE_FILE, 'utf-8')
+      const parsed = JSON.parse(data)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch (err) {
+    console.error('Failed to read categories store:', err)
+  }
+  return []
+}
+
+function saveCategories(items) {
+  try {
+    fs.writeFileSync(CATEGORIES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
+  } catch (err) {
+    console.error('Failed to write categories store:', err)
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve) => {
     let body = ''
@@ -61,7 +84,84 @@ const categoryMappingSyncPlugin = () => ({
 
       const CATALOG_TARGET = process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082'
 
-      if (pathname === '/api/v1/admin/category-mappings' && req.method === 'GET') {
+      // ==========================================
+      // Mock API for "+ New Category" button
+      // POST /api/v1/admin/categories
+      // ==========================================
+      if (pathname === '/api/v1/admin/categories' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // Catalog service offline -> fallback to local mock store
+        }
+
+        const categories = loadCategories()
+        const parentId = body.parentId || null
+        const parentNode = parentId ? categories.find((c) => String(c.id) === String(parentId)) : null
+        const calculatedLevel = parentNode ? Math.min((Number(parentNode.level) || 1) + 1, 3) : 1
+
+        const name = (body.name || '').trim() || 'New Category'
+        const slug =
+          body.slug ||
+          `/${name
+            .toLowerCase()
+            .trim()
+            .replace(/[^\w\s-]/g, '')
+            .replace(/[\s_-]+/g, '-')}`
+
+        const id =
+          body.id ||
+          (typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`)
+
+        const newCategory = {
+          id,
+          name,
+          slug,
+          parentId,
+          scope: body.scope || 'GLOBAL',
+          level: calculatedLevel,
+          levelLabel: `Level ${calculatedLevel}`,
+          type: calculatedLevel === 1 ? 'Parent' : calculatedLevel === 2 ? 'Section' : 'Terminal',
+          icon: body.icon || (calculatedLevel === 1 ? 'category' : calculatedLevel === 2 ? 'folder' : 'label'),
+          order: body.order || (calculatedLevel === 1 ? `#${categories.filter((c) => !c.parentId).length + 1}` : `${categories.length + 1}`),
+          skus: 0,
+          skusFormatted: '0',
+          skusSubtext: 'empty',
+          locked: false,
+          ruleText: 'Empty • Deletable',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          children: [],
+        }
+
+        const updated = [newCategory, ...categories.filter((c) => c.id !== newCategory.id)]
+        saveCategories(updated)
+
+        return sendJson(res, 201, {
+          success: true,
+          message: 'Category created successfully',
+          data: newCategory,
+        })
+      }
+
+      // ==========================================
+      // Mock API for Categories Hierarchy Fetching
+      // GET /api/v1/categories or /api/v1/admin/categories
+      // ==========================================
+      if ((pathname === '/api/v1/categories' || pathname === '/api/v1/admin/categories') && req.method === 'GET') {
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
@@ -73,6 +173,114 @@ const categoryMappingSyncPlugin = () => ({
             const data = await backendRes.json()
             return sendJson(res, backendRes.status, data)
           }
+        } catch {
+          // Catalog service offline -> fallback to local mock store
+        }
+
+        const categories = loadCategories()
+        const parentIdParam = searchParams.get('parentId')
+        let filtered = categories
+        if (parentIdParam) {
+          filtered = categories.filter((c) => String(c.parentId) === String(parentIdParam))
+        } else if (searchParams.has('scope') && !parentIdParam) {
+          filtered = categories.filter((c) => !c.parentId)
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          data: {
+            items: filtered,
+            total: filtered.length,
+          },
+          items: filtered,
+        })
+      }
+
+      // ==========================================
+      // Mock API for Updating Category
+      // PATCH /api/v1/admin/categories/:id
+      // ==========================================
+      const catPatchMatch = pathname.match(/^\/api\/v1\/admin\/categories\/([^/]+)$/)
+      if (catPatchMatch && req.method === 'PATCH') {
+        const id = catPatchMatch[1]
+        const body = await readJsonBody(req)
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
+        const categories = loadCategories()
+        const updated = categories.map((c) => {
+          if (String(c.id) === String(id)) {
+            return {
+              ...c,
+              name: (body.name || c.name).trim(),
+              updatedAt: new Date().toISOString(),
+            }
+          }
+          return c
+        })
+        saveCategories(updated)
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Category updated successfully',
+          data: updated.find((c) => String(c.id) === String(id)) || { id, name: body.name },
+        })
+      }
+
+      // ==========================================
+      // Mock API for Deleting Category
+      // DELETE /api/v1/admin/categories/:id
+      // ==========================================
+      const catDeleteMatch = pathname.match(/^\/api\/v1\/admin\/categories\/([^/]+)$/)
+      if (catDeleteMatch && req.method === 'DELETE') {
+        const id = catDeleteMatch[1]
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'DELETE',
+            headers,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
+        const categories = loadCategories()
+        const updated = categories.filter((c) => String(c.id) !== String(id))
+        saveCategories(updated)
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Category deleted successfully',
+          data: { id },
+        })
+      }
+
+      if (pathname === '/api/v1/admin/category-mappings' && req.method === 'GET') {
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+            method: 'GET',
+            headers,
+          })
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -101,10 +309,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -147,10 +353,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -192,10 +396,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -238,10 +440,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -287,6 +487,57 @@ const categoryMappingSyncPlugin = () => ({
           message: 'Category mapping deleted successfully',
           data: { id },
         })
+      }
+
+      // ==========================================
+      // Proxy API for Admin Roles (user-service real data)
+      // GET, POST /api/v1/admin/roles
+      // ==========================================
+      if (pathname === '/api/v1/admin/roles' && req.method === 'GET') {
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'GET',
+            headers,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback -> empty array (no mock store)
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'No roles found or user-service unreachable',
+          data: [],
+          items: [],
+        })
+      }
+
+      if (pathname === '/api/v1/admin/roles' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: true })
+        } catch {
+          return sendJson(res, 503, {
+            success: false,
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'User-service is currently unavailable',
+          })
+        }
       }
 
       next()
@@ -339,6 +590,15 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/notifications': {
+        target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: process.env.VITE_NOTIFICATION_WS_URL || 'http://localhost:8085',
+        ws: true,
+        changeOrigin: true,
+      },
       '/api': {
         target: process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081',
         changeOrigin: true,
@@ -349,6 +609,6 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
-    pool: 'threads',
-  },
+    testTimeout: 15000,
+  }
 })

@@ -5,14 +5,34 @@ import AdminAuctionTable from '../../components/admin/auctions/AdminAuctionTable
 import LiveBidStreamModal from '../../components/admin/auctions/LiveBidStreamModal'
 import ForceCancelModal from '../../components/admin/auctions/ForceCancelModal'
 import CreateAuctionModal from '../../components/admin/auctions/CreateAuctionModal'
-import {
-  MOCK_ADMIN_AUCTIONS,
-  MOCK_ADMIN_AUCTION_METRICS,
-} from '../../data/mockAdminAuctions'
-
 export default function AdminAuctionManagementPage() {
-  const [auctions, setAuctions] = useState(MOCK_ADMIN_AUCTIONS)
-  const [metrics] = useState(MOCK_ADMIN_AUCTION_METRICS)
+  const [auctions, setAuctions] = useState([])
+
+  const metrics = useMemo(() => {
+    const live = auctions.filter((a) => a.status === 'live').length
+    const upcoming = auctions.filter((a) => a.status === 'upcoming' || a.status === 'scheduled').length
+    return {
+      totalAuctions: {
+        count: auctions.length.toLocaleString(),
+        growth: '+0.0%',
+        subText: 'vs baseline',
+      },
+      activeLive: {
+        count: `${live} Auctions`,
+        traffic: live > 0 ? 'Active Traffic' : 'Idle',
+        volume: '$0.00 Current Vol',
+      },
+      upcoming: {
+        count: `${upcoming} Lots`,
+        subText: 'Scheduled catalog open',
+      },
+      flagged: {
+        count: '0 Flagged',
+        badge: 'Nominal',
+        subText: 'All auctions compliant',
+      },
+    }
+  }, [auctions])
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('')

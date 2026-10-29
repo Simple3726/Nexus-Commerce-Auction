@@ -1,14 +1,28 @@
-<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Bidder'}">Bidder</span>,</p>
+<div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 12px;">
+        <span class="badge-rejected">&#9888; Cảnh Báo &bull; Bạn đã bị vượt giá</span>
+    </div>
 
-<p>You have been outbid on auction <b th:text="${auctionTitle != null ? auctionTitle : 'Auction Item'}">Auction Item</b>.</p>
+    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+        Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Bidder'}">Bidder</span>,
+    </h2>
 
-<div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px; margin: 20px 0; border-radius: 4px;">
-    <p style="margin: 0; color: #991b1b; font-size: 14px;">Current highest bid:</p>
-    <p class="price" style="margin: 4px 0 0 0;"><span th:text="${#numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT')}">1,000,000</span> VND</p>
+    <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
+        Giá đặt của bạn tại phiên đấu giá <b class="highlight" th:text="${auctionTitle != null ? auctionTitle : 'Auction Item'}">Auction Item</b> vừa bị người khác trả giá cao hơn.
+    </p>
+
+    <div class="info-card" style="border-left: 4px solid #e05638; background: #fffaf7;">
+        <p style="margin: 0; color: #9a3412; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Mức giá thầu cao nhất hiện tại:</p>
+        <p class="price" style="margin: 6px 0 0 0; font-size: 26px;">
+            <span th:text="${#numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT')}">1,000,000</span> VND
+        </p>
+    </div>
+
+    <p style="margin: 16px 0 0 0; color: #64748b; font-size: 14px;">
+        Đừng để vuột mất cơ hội sở hữu sản phẩm! Hãy vào phòng đấu giá và nâng giá đặt để giành lại vị trí dẫn đầu.
+    </p>
+
+    <p style="text-align: center; margin-top: 24px;">
+        <a th:href="${auctionLink != null ? auctionLink : 'http://localhost:5173/auctions/' + auctionId}" class="button">Bid Again Now</a>
+    </p>
 </div>
-
-<p>Don't miss out on winning this item! Place a higher bid now to regain the lead.</p>
-
-<p style="text-align: center;">
-    <a th:href="${auctionLink != null ? auctionLink : 'http://localhost:5173/auctions/' + auctionId}" class="button">Bid Again Now</a>
-</p>

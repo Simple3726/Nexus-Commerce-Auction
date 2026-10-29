@@ -12,30 +12,32 @@ export const ProductConfigPanel = ({
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
-  const primaryType = product?.variant_types?.primary || {
-    name: 'Finish',
-    options: [
-      { id: 'walnut', name: 'Walnut & Obsidian', color: '#5d3a1a', label: 'Solid Natural Hardwood' },
-      { id: 'titanium', name: 'Brushed Titanium', color: '#b8b8b8', label: 'Aerospace Grade 5' },
-      { id: 'carbon', name: 'Carbon & Brass', color: '#2a2928', label: 'Bespoke Carbon Weave' },
-    ],
-  };
+  // Derive primary variant type:
+  // 1. If product has explicitly structured variant_types.primary, use it.
+  // 2. Or if product has seller-created variants array with > 1 variant, map them to selectable options.
+  // 3. Otherwise null (do NOT fall back to headphone options!).
+  const primaryType = product?.variant_types?.primary || (
+    Array.isArray(product?.variants) && product.variants.length > 1
+      ? {
+          name: 'Variants',
+          options: product.variants.map((v, i) => ({
+            id: v.id || v.sku || `var-${i}`,
+            name: v.variant_name || v.name || v.sku || `Option ${i + 1}`,
+            price: v.price ? Number(v.price) : null,
+            label: v.sku ? `SKU: ${v.sku}` : '',
+            image: v.image_url || v.imageUrl || (Array.isArray(v.images) ? v.images[0] : null),
+          })),
+        }
+      : null
+  );
 
-  const secondaryType = product?.variant_types?.secondary || {
-    name: 'Cable Termination',
-    guide_label: 'Termination Guide',
-    guide_link: '#termination-guide',
-    options: [
-      { id: '3.5mm', name: '3.5mm SE', note: '+ 6.35mm Adapter' },
-      { id: '4.4mm', name: '4.4mm Balanced', note: 'Pentaconn Gold' },
-      { id: 'xlr', name: '4-Pin XLR', note: 'Balanced Amp' },
-    ],
-  };
+  // Secondary type is only rendered if explicitly defined on the product (e.g. specialized mock items)
+  const secondaryType = product?.variant_types?.secondary || null;
 
-  const activeFinishId = selectedFinishId ?? internalFinishId ?? primaryType.options[0]?.id;
-  const activeSecondaryId = selectedSecondaryId ?? internalSecondaryId ?? secondaryType.options[0]?.id;
+  const activeFinishId = selectedFinishId ?? internalFinishId ?? primaryType?.options?.[0]?.id ?? null;
+  const activeSecondaryId = selectedSecondaryId ?? internalSecondaryId ?? secondaryType?.options?.[0]?.id ?? null;
 
-  const currentFinish = primaryType.options.find((f) => f.id === activeFinishId) || primaryType.options[0];
+  const currentFinish = primaryType?.options?.find((f) => f.id === activeFinishId) || primaryType?.options?.[0] || null;
 
   const handleFinishClick = (f) => {
     if (onSelectFinish) {
@@ -53,24 +55,27 @@ export const ProductConfigPanel = ({
     }
   };
 
-  const price = product?.display_price || 8500000;
-  const originalPrice = product?.original_price || Math.round(price * 1.2);
+  // Pricing: prioritize variant price if selected, otherwise fallback to product display_price
+  const price = (currentFinish?.price != null && currentFinish.price > 0)
+    ? currentFinish.price
+    : Number(product?.display_price ?? 0);
+  const originalPrice = product?.original_price || (price > 0 ? Math.round(price * 1.2) : 0);
   const discountAmount = originalPrice - price;
-  const discountPercent = Math.round((discountAmount / originalPrice) * 100);
+  const discountPercent = originalPrice > 0 ? Math.round((discountAmount / originalPrice) * 100) : 0;
   const currency = product?.currency === 'USD' ? '$' : 'đ';
 
   const [addedSuccess, setAddedSuccess] = useState(false);
 
   const handleAddToCart = (e) => {
     e?.preventDefault();
-    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
-    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+    const selectedFinish = primaryType?.options?.find((o) => o.id === activeFinishId) || null;
+    const selectedSecondary = secondaryType?.options?.find((o) => o.id === activeSecondaryId) || null;
 
     addToCart(product, quantity, {
       selectedFinish,
       selectedSecondary,
       variantName: selectedFinish?.name || product?.variant_name,
-      variantId: activeFinishId,
+      variantId: activeFinishId || product?.default_variant_id || product?.id,
       thumbnail: selectedFinish?.image || product?.thumbnail,
     });
 
@@ -95,12 +100,10 @@ export const ProductConfigPanel = ({
       {/* Category & Title Block */}
       <div>
         <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-          {product?.category?.name && product.category.name.toLowerCase().includes('tai nghe')
-            ? 'Planar Magnetic Headphones'
-            : product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
+          {product?.category?.name || 'Curated General'}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
-          {product?.name || 'Studio Reference Planar Magnetic Headphones (Gen-2)'}
+          {product?.name || 'Curated Product'}
         </h1>
 
         {/* Rating & Badge */}
@@ -125,7 +128,13 @@ export const ProductConfigPanel = ({
           </a>
 
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface border border-line text-secondary">
-            Top Rated Studio Gear
+            {product?.condition === 'NEW'
+              ? 'Brand New'
+              : product?.condition === 'USED'
+              ? 'Pre-Owned'
+              : product?.condition === 'REFURBISHED' || product?.condition === 'LIKE_NEW'
+              ? 'Refurbished'
+              : 'Verified Authentic'}
           </span>
         </div>
       </div>
@@ -153,11 +162,15 @@ export const ProductConfigPanel = ({
         <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
           <span className="material-symbols-outlined text-[16px] text-emerald-600">inventory_2</span>
           <span>
-            SKU: <strong className="text-ink font-semibold">{product?.sku || 'NX-AUDIO-01'}</strong>
+            SKU: <strong className="text-ink font-semibold">{product?.sku || (product?.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-GEN-01')}</strong>
           </span>
           <span className="text-outline-variant">•</span>
           <span>
-            In Stock at <strong className="text-ink font-medium">{product?.warehouse || 'WH_001'}</strong> (Ready for Dispatch)
+            {product?.warehouse ? (
+              <>In Stock at <strong className="text-ink font-medium">{product.warehouse}</strong> (Ready for Dispatch)</>
+            ) : (
+              <><strong className="text-ink font-medium">In Stock</strong> (Ready for Dispatch)</>
+            )}
           </span>
         </div>
       </div>
@@ -165,85 +178,107 @@ export const ProductConfigPanel = ({
       {/* Configuration Options */}
       <div className="space-y-5">
         {/* Variant: Primary Finish / Material */}
-        <div>
-          <div className="flex items-center justify-between text-xs mb-2.5">
-            <span className="text-secondary">
-              {primaryType.name}:{' '}
-              <strong className="text-ink font-semibold">
-                {currentFinish?.name}
-              </strong>
-            </span>
-            <span className="text-[11px] text-secondary font-medium">
-              {currentFinish?.label}
-            </span>
-          </div>
+        {primaryType && primaryType.options?.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between text-xs mb-2.5">
+              <span className="text-secondary">
+                {primaryType.name}:{' '}
+                <strong className="text-ink font-semibold">
+                  {currentFinish?.name}
+                </strong>
+              </span>
+              {currentFinish?.label && (
+                <span className="text-[11px] text-secondary font-medium">
+                  {currentFinish.label}
+                </span>
+              )}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {primaryType.options.map((f) => {
-              const isSelected = activeFinishId === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => handleFinishClick(f)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
-                      : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
-                  }`}
-                >
-                  <span
-                    className="w-4 h-4 rounded-full border border-black/20 flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: f.color }}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {primaryType.options.map((f) => {
+                const isSelected = activeFinishId === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => handleFinishClick(f)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
+                        : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
+                    }`}
                   >
-                    {isSelected && (
-                      <span className="material-symbols-outlined text-[10px] text-white fill">
-                        check
+                    {f.color ? (
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/20 flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: f.color }}
+                      >
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-[10px] text-white fill">
+                            check
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected ? 'border-primary bg-primary text-white' : 'border-line bg-surface'
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-[10px] fill">
+                            check
+                          </span>
+                        )}
                       </span>
                     )}
-                  </span>
-                  <span className="text-xs font-semibold text-ink truncate">{f.name}</span>
-                </button>
-              );
-            })}
+                    <span className="text-xs font-semibold text-ink truncate">{f.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Variant: Secondary Option */}
-        <div>
-          <div className="flex items-center justify-between text-xs mb-2.5">
-            <span className="text-secondary">{secondaryType.name}:</span>
-            {secondaryType.guide_label && (
-              <a
-                href={secondaryType.guide_link || '#guide'}
-                className="text-[11px] text-primary font-semibold hover:underline"
-              >
-                {secondaryType.guide_label}
-              </a>
-            )}
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            {secondaryType.options.map((c) => {
-              const isSelected = activeSecondaryId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleSecondaryClick(c)}
-                  className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
-                      : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
-                  }`}
+        {secondaryType && secondaryType.options?.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between text-xs mb-2.5">
+              <span className="text-secondary">{secondaryType.name}:</span>
+              {secondaryType.guide_label && (
+                <a
+                  href={secondaryType.guide_link || '#guide'}
+                  className="text-[11px] text-primary font-semibold hover:underline"
                 >
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
-                </button>
-              );
-            })}
+                  {secondaryType.guide_label}
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {secondaryType.options.map((c) => {
+                const isSelected = activeSecondaryId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSecondaryClick(c)}
+                    className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
+                        : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
+                    }`}
+                  >
+                    <span className="font-semibold">{c.name}</span>
+                    {c.note && (
+                      <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Quantity & Stock Notice */}
         <div className="flex items-center justify-between gap-4 pt-1">
@@ -268,10 +303,12 @@ export const ProductConfigPanel = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
-            <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
-            <span>Only 4 units left in WH_001 stock</span>
-          </div>
+          {product?.stock != null && product.stock > 0 && product.stock <= 10 && (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
+              <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
+              <span>Only {product.stock} units left in stock</span>
+            </div>
+          )}
         </div>
 
         {/* CTAs */}

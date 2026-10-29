@@ -70,12 +70,27 @@ public class UserServiceImpl implements UserService {
         if (request.dob() != null) {
             user.setDob(request.dob());
         }
-        if (request.phone() != null && !request.phone().isBlank() && !request.phone().trim().equals(user.getPhone())) {
-            String cleanPhone = request.phone().trim();
-            if (userRepository.existsByPhone(cleanPhone)) {
-                throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+if (request.phone() != null) {
+            if (request.phone().isBlank()) {
+                user.setPhone(null);
+            } else {
+                String cleanPhone = request.phone().trim().replaceAll("[\\s\\-()./]", "");
+                if (!cleanPhone.equals(user.getPhone())) {
+                    if (userRepository.existsByPhone(cleanPhone)) {
+                        throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+                    }
+                    user.setPhone(cleanPhone);
+                }
             }
-            user.setPhone(cleanPhone);
+        }
+        if (request.avatarUrl() != null && !request.avatarUrl().isBlank()) {
+            user.setAvatarUrl(request.avatarUrl().trim());
+        }
+        if (request.bio() != null) {
+            user.setBio(request.bio().trim());
+        }
+        if (request.alias() != null) {
+            user.setAlias(request.alias().trim());
         }
 
         userRepository.save(user);
@@ -284,6 +299,39 @@ public class UserServiceImpl implements UserService {
             user.setActive("ACTIVE".equalsIgnoreCase(newStatus));
         }
 
+        if (request.fullName() != null && !request.fullName().isBlank()) {
+            user.setFullName(request.fullName().trim());
+        }
+        if (request.email() != null && !request.email().isBlank() && !request.email().trim().equalsIgnoreCase(user.getEmail())) {
+            String cleanEmail = request.email().trim().toLowerCase();
+            if (userRepository.existsByEmail(cleanEmail)) {
+                throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
+            }
+            user.setEmail(cleanEmail);
+        }
+        if (request.phone() != null) {
+            if (request.phone().isBlank()) {
+                user.setPhone(null);
+            } else {
+                String cleanPhone = request.phone().trim().replaceAll("[\\s\\-()./]", "");
+                if (!cleanPhone.equals(user.getPhone())) {
+                    if (userRepository.existsByPhone(cleanPhone)) {
+                        throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+                    }
+                    user.setPhone(cleanPhone);
+                }
+            }
+        }
+        if (request.gender() != null) {
+            user.setGender(request.gender());
+        }
+        if (request.address() != null) {
+            user.setAddress(request.address());
+        }
+        if (request.dob() != null) {
+            user.setDob(request.dob());
+        }
+
         userRepository.save(user);
 
         eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
@@ -341,7 +389,10 @@ public class UserServiceImpl implements UserService {
                 user.getRole(),
                 user.getReputationScore(),
                 user.getAuctionsWon(),
-                user.getTotalTx()
+                user.getTotalTx(),
+                user.getAvatarUrl(),
+                user.getBio(),
+                user.getAlias()
         );
     }
 

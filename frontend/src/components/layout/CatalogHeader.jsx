@@ -3,6 +3,7 @@ import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../ap
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount } from '../../utils/cart';
+import { NotificationBell } from '../notifications/NotificationBell';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -289,13 +290,7 @@ export const CatalogHeader = ({
         {/* Trailing Actions Cluster */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Notification Button */}
-          <button
-            type="button"
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 relative cursor-pointer"
-            title="Notifications"
-          >
-            <span className="material-symbols-outlined text-[1.35rem]">notifications</span>
-          </button>
+          <NotificationBell />
 
           {/* Wishlist Button */}
           <button

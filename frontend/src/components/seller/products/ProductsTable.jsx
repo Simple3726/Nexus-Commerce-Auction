@@ -90,9 +90,16 @@ export function ProductsTable({
             <button
               type="button"
               onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
-              className="px-3 py-1 bg-[#444444] hover:bg-[#555555] text-white rounded-lg font-medium transition cursor-pointer"
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-medium transition cursor-pointer"
             >
               Set to Draft
+            </button>
+            <button
+              type="button"
+              onClick={() => onBulkUpdateStatus(selectedIds, 'INACTIVE')}
+              className="px-3 py-1 bg-stone-600 hover:bg-stone-500 text-white rounded-lg font-medium transition cursor-pointer"
+            >
+              Set to Inactive
             </button>
             <button
               type="button"
@@ -186,9 +193,29 @@ export function ProductsTable({
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-3">
                         <img
-                          src={product.thumbnail}
+                          src={
+                          product.thumbnail ||
+                          product.primary_image_url ||
+                          product.primaryImageUrl ||
+                          (Array.isArray(product.images) && (
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+                            product.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+                            product.images[0]?.imageUrl ||
+                            product.images[0]?.image_url ||
+                            product.images[0]?.url
+                          )) ||
+                          'https://placehold.co/400x400?text=Nexus+Product'
+                        }
                           alt={product.name}
-                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100 transition-opacity duration-300"
+                          onError={(e) => {
+                            e.target.onerror = null
+                            e.target.src =
+                              'https://placehold.co/400x400?text=Nexus+Product'
+                          }}
                         />
                         <div className="flex flex-col min-w-0">
                           <span
@@ -205,9 +232,35 @@ export function ProductsTable({
                             <span>•</span>
                             <span>{product.category}</span>
                             <span>•</span>
-                            <span className="font-medium text-[#444444]">
-                              {product.condition}
-                            </span>
+                            {(() => {
+                              const cond = String(product.condition || 'NEW').toUpperCase().trim()
+                              if (cond === 'NEW') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs tracking-wider">
+                                    NEW
+                                  </span>
+                                )
+                              }
+                              if (cond === 'LIKE_NEW' || cond === 'REFURBISHED') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-300 shadow-2xs tracking-wider">
+                                    REFURBISHED
+                                  </span>
+                                )
+                              }
+                              if (cond === 'USED') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs tracking-wider">
+                                    USED
+                                  </span>
+                                )
+                              }
+                              return (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-300">
+                                  {product.condition}
+                                </span>
+                              )
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -270,14 +323,24 @@ export function ProductsTable({
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                           Active
                         </button>
+                      ) : product.status === 'INACTIVE' ? (
+                        <button
+                          type="button"
+                          onClick={() => onToggleStatus(product.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 transition cursor-pointer"
+                          title="Click to set to Active"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                          Inactive
+                        </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer"
                           title="Click to set to Active"
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                           Draft
                         </button>
                       )}
@@ -300,6 +363,13 @@ export function ProductsTable({
                         <button
                           type="button"
                           onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              try {
+                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+                              } catch {
+                                // ignore
+                              }
+                            }
                             if (onEditProduct) {
                               onEditProduct(product)
                             } else {

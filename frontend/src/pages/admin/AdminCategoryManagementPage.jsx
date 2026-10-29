@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { request } from '../../api/client'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
@@ -18,48 +19,8 @@ import {
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
 export default function AdminCategoryManagementPage() {
-  // Initialize from persistent local storage, otherwise fallback to empty categories tree
-  const [categories, setCategories] = useState(() => {
-    let initialTree = []
-    try {
-      const saved = localStorage.getItem('nexus_admin_categories')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realOnly = parsed.filter((c) => !c.id || !String(c.id).startsWith('cat-'))
-          if (realOnly.length > 0) {
-            initialTree = realOnly
-          } else {
-            localStorage.removeItem('nexus_admin_categories')
-          }
-        }
-      }
-    } catch {
-      // ignore parsing error
-    }
-
-    return initialTree
-  })
-
-  const [products, setProducts] = useState(() => {
-    try {
-      const savedProds = localStorage.getItem('nexus_admin_products')
-      if (savedProds) {
-        const parsedProds = JSON.parse(savedProds)
-        if (Array.isArray(parsedProds) && parsedProds.length > 0) {
-          const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
-          if (realProds.length > 0) {
-            return realProds
-          } else {
-            localStorage.removeItem('nexus_admin_products')
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState([])
 
   const [isLoadingApi, setIsLoadingApi] = useState(false)
 
@@ -203,68 +164,37 @@ export default function AdminCategoryManagementPage() {
     }
   }
 
-  // Persist categories to localStorage on changes
-  useEffect(() => {
-    try {
-      localStorage.setItem('nexus_admin_categories', JSON.stringify(categories))
-    } catch {
-      // ignore
-    }
-  }, [categories])
-
-  // Real-time synchronization when products are added/modified in Admin Products
-  useEffect(() => {
-    const handleProductsUpdated = () => {
-      try {
-        const savedProds = localStorage.getItem('nexus_admin_products')
-        if (savedProds) {
-          const parsed = JSON.parse(savedProds)
-          if (Array.isArray(parsed)) {
-            setProducts(parsed)
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    window.addEventListener('nexus_admin_products_updated', handleProductsUpdated)
-    window.addEventListener('storage', handleProductsUpdated)
-    return () => {
-      window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
-      window.removeEventListener('storage', handleProductsUpdated)
-    }
-  }, [])
-
-  // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
+  // Fetch real categories and live products from Catalog API on mount
   useEffect(() => {
     let isMounted = true
     const syncFromBackend = async () => {
       try {
         setIsLoadingApi(true)
-        const res = await fetchAdminCategories()
-        const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
-        if (isMounted && Array.isArray(items) && items.length > 0) {
-          const tree = buildCategoryTree(items)
-          setCategories(tree)
-          const branchIds = []
-          const collect = (nodes) => {
-            nodes.forEach((n) => {
-              if (n.children && n.children.length > 0) {
-                branchIds.push(n.id)
-                collect(n.children)
-              }
-            })
+        const [catRes, prodRes] = await Promise.allSettled([
+          fetchAdminCategories(),
+          request('/products?limit=100'),
+        ])
+
+        if (isMounted && catRes.status === 'fulfilled') {
+          const res = catRes.value
+          const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
+          if (Array.isArray(items) && items.length > 0) {
+            const tree = buildCategoryTree(items)
+            setCategories(tree)
+            // Keep all parent categories closed/collapsed by default on initial page load
+            setExpandedBranchIds(new Set())
           }
-          collect(tree)
-          setExpandedBranchIds(new Set(branchIds))
-          showToast(`Synced ${items.length} live categories from Catalog API`)
+        }
+
+        if (isMounted && prodRes.status === 'fulfilled') {
+          const res = prodRes.value
+          const items = res?.data?.items || res?.items || (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+          if (Array.isArray(items)) {
+            setProducts(items)
+          }
         }
       } catch (err) {
-        console.info(
-          'Catalog API /api/v1/categories unreachable, running in local persistence mode:',
-          err?.message || err
-        )
+        console.info('Catalog API unreachable, running with clean state:', err?.message || err)
       } finally {
         if (isMounted) setIsLoadingApi(false)
       }
@@ -533,20 +463,11 @@ export default function AdminCategoryManagementPage() {
   }
 
   const handleSaveAdminProduct = (newProduct) => {
-    // 1. Save product into local storage for Admin Products catalog
-    let updatedProducts = []
-    try {
-      const existingRaw = localStorage.getItem('nexus_admin_products')
-      const existing = existingRaw ? JSON.parse(existingRaw) : []
-      updatedProducts = [newProduct, ...existing]
-      localStorage.setItem('nexus_admin_products', JSON.stringify(updatedProducts))
+    // Cascade SKU counts to the category node and all its ancestors via React state
+    setProducts((prev) => [newProduct, ...prev])
+    if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('nexus_admin_products_updated'))
-    } catch {
-      // ignore
     }
-
-    // 2. Cascade SKU counts to the category node and all its ancestors
-    setProducts(updatedProducts)
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
@@ -687,7 +608,6 @@ export default function AdminCategoryManagementPage() {
       if (Array.isArray(items) && items.length > 0) {
         const tree = buildCategoryTree(items)
         setCategories(tree)
-        localStorage.setItem('nexus_admin_categories', JSON.stringify(tree))
         showToast(`Synced ${items.length} categories from Catalog API`)
       } else {
         showToast('Catalog API returned 0 categories')
@@ -814,7 +734,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">rule_folder</span>
-              <span>Store Mapping Requests (Review &amp; Approve)</span>
+              <span>Store Mapping Requests</span>
               {pendingMappingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
                   {pendingMappingCount}
@@ -832,7 +752,7 @@ export default function AdminCategoryManagementPage() {
                     Seller Store Category Mapping Requests
                   </h2>
                   <p className="text-xs text-[#737373] mt-0.5">
-                    Review, approve (F35), or reject (F36) store categories created by sellers. Transmits JSON data directly to backend catalog service.
+                    Review, approve, or reject store categories created by sellers.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
@@ -893,13 +813,9 @@ export default function AdminCategoryManagementPage() {
                 </div>
               </div>
               <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
-                <span>
-                  <strong className="text-[#222222]">54</strong> L2 Sections
-                </span>
+                <span>{metrics.subCategories.l2Count}</span>
                 <span className="text-surface-tint">•</span>
-                <span>
-                  <strong className="text-[#222222]">62</strong> L3 Terminal Leafs
-                </span>
+                <span>{metrics.subCategories.l3Count}</span>
               </div>
             </div>
 
@@ -1110,46 +1026,7 @@ export default function AdminCategoryManagementPage() {
           </>
           )}
 
-          {/* Bottom Governance / Integrity Rules Callout */}
-          <div className="bg-[#FFFFFF] p-6 rounded-xl border border-[#E5E5E0] shadow-xs">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#E46E2E] shrink-0 mt-0.5 border border-[#E5E5E0]">
-                <span className="material-symbols-outlined text-[24px]">verified_user</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-sm uppercase tracking-wider font-bold text-[#222222]">
-                    Nexus Category Taxonomy Integrity &amp; Deletion Policy
-                  </h2>
-                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-surface-container text-[#434343] border border-[#E5E5E0]">
-                    GOV-RULE-CAT-09
-                  </span>
-                </div>
-                <p className="text-sm text-[#434343] mt-2 leading-relaxed">
-                  To maintain transactional immutability across settled orders, auction bid ledgers, and reporting streams, categories containing active or historical product bindings cannot be hard deleted (
-                  <code className="font-mono text-xs bg-surface-container px-1 py-0.5 rounded text-[#222222]">
-                    allow_delete: false
-                  </code>
-                  ). Category hierarchies are strictly capped at{' '}
-                  <strong className="text-[#222222]">Level 3 (Terminal Leafs)</strong> to optimize elastic search performance. Re-parenting or nesting a node automatically updates all associated child slug paths.
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#434343]">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
-                    Hard Delete Lock Enforced
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                    Cascade Re-parenting Engine Active
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
-                    Real-time Slug Canonicalization
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          
         </div>
       </main>
 
