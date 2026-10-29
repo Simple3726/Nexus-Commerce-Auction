@@ -544,23 +544,69 @@ export async function fetchThreeLevelCategories() {
   }
 }
 
+const LEGACY_STORAGE_KEY = 'nexus_seller_categories'
+
+function hydrateSellerCategoriesFromLegacy() {
+  if (sellerCategoriesState.length > 0) {
+    return sellerCategoriesState
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          sellerCategoriesState = parsed.map((c) => normalizeCategoryToEnglish(c))
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return sellerCategoriesState
+}
+
 /**
- * Retrieve categories from in-memory state (no localStorage).
+ * Retrieve categories from in-memory state.
  */
 export function getStoredSellerCategories() {
+  hydrateSellerCategoriesFromLegacy()
   return sellerCategoriesState.map((c) => normalizeCategoryToEnglish(c))
+}
+
+function resolveValidSellerUuid(sellerId) {
+  if (isUuid(sellerId)) return sellerId
+  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+  if (authUser?.id && isUuid(authUser.id)) return authUser.id
+  return DEFAULT_SELLER_UUID
 }
 
 /**
  * Fetch seller store categories directly from Supabase via Backend catalog-service
  * (GET /api/v1/seller/categories and GET /api/v1/categories?scope=STORE).
- * Stores results in in-memory state (no localStorage).
+ * Stores results in in-memory state.
  */
 export async function getSellerStoreCategories(sellerId) {
-  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
-  const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
+  hydrateSellerCategoriesFromLegacy()
+  const activeSellerId = resolveValidSellerUuid(sellerId)
+
+  if (globalCategoriesState.length === 0) {
+    try {
+      await getGlobalMappingOptions()
+    } catch {
+      // continue
+    }
+  }
 
   const combinedMap = new Map()
+
+  // Seed combinedMap with current in-memory state so categories are preserved
+  sellerCategoriesState.forEach((cat) => {
+    const key = String(cat.id || cat.storeCategoryId)
+    if (key) {
+      combinedMap.set(key, normalizeCategoryToEnglish(cat))
+    }
+  })
 
   // 1. Fetch from /categories?scope=STORE&sellerId=...
   try {
@@ -578,23 +624,30 @@ export async function getSellerStoreCategories(sellerId) {
           )
         })
         .forEach((cat) => {
-          const gId = cat.globalCategoryId || cat.global_category_id
+          const key = String(cat.id)
+          const existing = combinedMap.get(key) || {}
+          const gId = cat.globalCategoryId || cat.global_category_id || existing.globalCategoryId
           const matchedGlobal = globalCategoriesState.find((g) => g.id === gId)
-          combinedMap.set(String(cat.id), {
+          combinedMap.set(key, {
+            ...existing,
             id: cat.id,
             storeCategoryId: cat.id,
-            name: cat.name,
-            slug: cat.slug || toSlug(cat.name),
+            name: cat.name || existing.name,
+            slug: cat.slug || existing.slug || toSlug(cat.name),
             globalCategoryId: gId,
             globalCategoryName:
               cat.globalCategoryName ||
               cat.global_category_name ||
               matchedGlobal?.name ||
+              existing.globalCategoryName ||
               '',
-            status: cat.status || 'APPROVED',
+            status: cat.status || existing.status || 'APPROVED',
             isBackendCategory: true,
             sellerId: cat.sellerId || cat.seller_id || activeSellerId,
-            suggestedTypes: cat.suggestedTypes || [],
+            suggestedTypes:
+              Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0
+                ? cat.suggestedTypes
+                : existing.suggestedTypes || [],
           })
         })
     }
@@ -654,6 +707,10 @@ export async function getSellerStoreCategories(sellerId) {
             reviewReason: cat.reviewReason || existing.reviewReason,
             reviewedAt: cat.reviewedAt || existing.reviewedAt,
             reviewedBy: cat.reviewedBy || existing.reviewedBy,
+            suggestedTypes:
+              Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0
+                ? cat.suggestedTypes
+                : existing.suggestedTypes || [],
           })
         } else {
           const key = String(cat.id || cat.storeCategoryId)
@@ -674,9 +731,52 @@ export async function getSellerStoreCategories(sellerId) {
     // continue
   }
 
+  // 3. Reconcile product counts from live seller products in Supabase
+  const productCountsByCategory = new Map()
+  try {
+    const prodRes = await request(`/products?sellerId=${activeSellerId}&page=1&limit=50`, {
+      method: 'GET',
+    })
+    const prodItems = prodRes?.items || prodRes?.data?.items || prodRes?.data || []
+    if (Array.isArray(prodItems)) {
+      prodItems.forEach((p) => {
+        const cid = p.categoryId || p.category_id || p.category?.id
+        if (cid) {
+          const key = String(cid)
+          productCountsByCategory.set(key, (productCountsByCategory.get(key) || 0) + 1)
+        }
+      })
+    }
+  } catch {
+    // continue
+  }
+
   const merged = Array.from(combinedMap.values()).map((c) => {
     const rawName = c.name
     const norm = normalizeCategoryToEnglish(c)
+
+    // Align globalCategoryId with real Supabase globalCategoriesState if matched by name
+    if (globalCategoriesState.length > 0) {
+      const hasExactId = globalCategoriesState.some((g) => g.id === norm.globalCategoryId)
+      if (!hasExactId && norm.globalCategoryName) {
+        const cleanTarget = norm.globalCategoryName.replace(/›/g, '>').trim().toLowerCase()
+        const byName = globalCategoriesState.find(
+          (g) =>
+            g.name.toLowerCase() === cleanTarget ||
+            (g.rawName && g.rawName.toLowerCase() === cleanTarget) ||
+            cleanTarget.startsWith(g.name.toLowerCase() + ' >')
+        )
+        if (byName) {
+          norm.globalCategoryId = byName.id
+        }
+      }
+    }
+
+    const catKey = String(norm.id || norm.storeCategoryId)
+    if (productCountsByCategory.has(catKey)) {
+      norm.productCount = Math.max(Number(norm.productCount) || 0, productCountsByCategory.get(catKey))
+    }
+
     if (rawName && norm.name && rawName !== norm.name && isUuid(norm.id)) {
       request(`/seller/categories/${norm.id}`, {
         method: 'PATCH',
