@@ -57,7 +57,7 @@ describe('CategoryMappingDetailModal Component', () => {
       />
     )
 
-    const approveButton = screen.getByRole('button', { name: /Approve Mapping \(F35\)/i })
+    const approveButton = screen.getByRole('button', { name: /Approve Mapping/i })
     fireEvent.click(approveButton)
 
     await waitFor(() => {
@@ -98,7 +98,7 @@ describe('CategoryMappingDetailModal Component', () => {
     const textarea = screen.getByPlaceholderText(/Enter approval note or mandatory rejection reason/i)
     fireEvent.change(textarea, { target: { value: 'Product items do not match high-end audio standards.' } })
 
-    const rejectButton = screen.getByRole('button', { name: /Reject \(F36\)/i })
+    const rejectButton = screen.getByRole('button', { name: /Reject/i })
     fireEvent.click(rejectButton)
 
     await waitFor(() => {

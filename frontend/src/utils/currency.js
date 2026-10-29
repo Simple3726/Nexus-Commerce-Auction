@@ -58,10 +58,12 @@ export function formatPriceInput(value, currency = 'USD') {
   if (value === null || value === undefined || value === '') return ''
 
   if (currency === 'VND') {
-    const raw = String(value).replace(/\D/g, '')
-    if (!raw) return ''
-    const cleaned = raw.replace(/^0+(?=\d)/, '')
-    return cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+    const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/,/g, ''))
+    if (isNaN(num)) return ''
+    if (num === 0) return '0'
+    const rounded = Math.round(num)
+    const raw = String(rounded)
+    return raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   }
 
   // USD, EUR, GBP

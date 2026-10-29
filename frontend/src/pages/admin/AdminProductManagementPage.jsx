@@ -47,22 +47,7 @@ function normalizeAdminProduct(p) {
 }
 
 export default function AdminProductManagementPage() {
-  const [products, setProducts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_products')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realProds = parsed.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
-          if (realProds.length > 0) return realProds
-          localStorage.removeItem('nexus_admin_products')
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [products, setProducts] = useState([])
 
   // Dynamic live catalog metrics
   const metrics = useMemo(() => {
@@ -119,11 +104,6 @@ export default function AdminProductManagementPage() {
         if (isMounted && Array.isArray(items)) {
           const normalized = items.map(normalizeAdminProduct)
           setProducts(normalized)
-          try {
-            localStorage.setItem('nexus_admin_products', JSON.stringify(normalized))
-          } catch {
-            // ignore
-          }
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
@@ -288,19 +268,13 @@ export default function AdminProductManagementPage() {
 
   const handleSaveProduct = (savedProduct, isEdit) => {
     setProducts((prev) => {
-      let updated
       if (isEdit) {
-        updated = prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
-      } else {
-        updated = [savedProduct, ...prev]
+        return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
       }
-      try {
-        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
+      if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      } catch {
-        // ignore
       }
-      return updated
+      return [savedProduct, ...prev]
     })
     showToast(
       isEdit
@@ -319,11 +293,8 @@ export default function AdminProductManagementPage() {
   const handleConfirmDelete = (productId) => {
     setProducts((prev) => {
       const updated = prev.filter((p) => p.id !== productId)
-      try {
-        localStorage.setItem('nexus_admin_products', JSON.stringify(updated))
+      if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      } catch {
-        // ignore
       }
       return updated
     })

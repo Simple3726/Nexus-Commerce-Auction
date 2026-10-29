@@ -126,7 +126,7 @@ export async function request(endpoint, options = {}) {
       ? endpoint
       : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
 
-  const { params, headers: customHeaders, ...fetchOptions } = options
+  const { params, headers: customHeaders, skipAuthRedirect, ...fetchOptions } = options
 
   // Append query parameters if provided
   if (params && typeof params === 'object') {
@@ -187,7 +187,7 @@ export async function request(endpoint, options = {}) {
         document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
         document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
 
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        if (!skipAuthRedirect && typeof window !== 'undefined' && window.location.pathname !== '/login') {
           if (window.nexusNavigate) {
             window.nexusNavigate('/login')
           } else {
