@@ -35,6 +35,9 @@ public class User {
     private Instant deletedAt;
     private Instant createdAt;
     private Instant updatedAt;
+    private String avatarUrl;
+    private String bio;
+    private String alias;
 
     public boolean isDeleted() {
         return deletedAt != null || "DELETED".equalsIgnoreCase(status);
