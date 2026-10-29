@@ -29,23 +29,26 @@ const ProductDetailContent = ({ product }) => {
   const [selectedSecondaryId, setSelectedSecondaryId] = useState(
     secondaryOptions[0]?.id || null
   );
-  const [activeImageUrl, setActiveImageUrl] = useState(primaryProductImage);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [prevProductId, setPrevProductId] = useState(product?.id);
 
-  useEffect(() => {
-    if (primaryProductImage) {
-      setActiveImageUrl(primaryProductImage);
-    }
-  }, [product?.id, primaryProductImage]);
+  if (product?.id !== prevProductId) {
+    setPrevProductId(product?.id);
+    setSelectedImage(null);
+  }
+
+  const activeImageUrl = selectedImage || primaryProductImage;
+
 
   const handleSelectFinish = (finish) => {
     setSelectedFinishId(finish.id);
     if (finish.image) {
-      setActiveImageUrl(finish.image);
+      setSelectedImage(finish.image);
     }
   };
 
   const handleSelectImage = (url) => {
-    setActiveImageUrl(url);
+    setSelectedImage(url);
     const matchedFinish = primaryOptions.find((opt) => opt.image === url);
     if (matchedFinish) {
       setSelectedFinishId(matchedFinish.id);

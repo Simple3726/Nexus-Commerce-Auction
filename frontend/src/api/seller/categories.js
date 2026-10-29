@@ -631,7 +631,9 @@ export async function getSellerStoreCategories(sellerId) {
               }
             }
           }
-        } catch {}
+        } catch {
+          /* ignore storage error */
+        }
       }
 
       if (typeof window !== 'undefined' && serverList.length > 0) {

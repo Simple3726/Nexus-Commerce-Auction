@@ -302,7 +302,9 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
           }
         }
       }
-    } catch {}
+    } catch {
+      /* ignore storage error */
+    }
   }
 
   const merged = Array.from(combinedMap.values())
@@ -713,7 +715,9 @@ export function applyLiveProductCountsToTree(tree, products = [], storeMappings 
           })
         }
       }
-    } catch {}
+    } catch {
+      /* ignore storage error */
+    }
   }
 
   if (allMappings.length > 0) {

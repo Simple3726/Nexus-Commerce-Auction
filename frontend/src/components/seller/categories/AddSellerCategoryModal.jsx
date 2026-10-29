@@ -304,7 +304,9 @@ function getMergedTaxonomyTree(baseTree) {
           })
         }
       }
-    } catch {}
+    } catch {
+      /* ignore */
+    }
   }
   return Array.from(map.values())
 }

@@ -90,7 +90,7 @@ export function getActiveSellerId(overrideSellerId) {
         if (pad) base64 += '='.repeat(4 - pad)
         const atobFn = typeof window !== 'undefined' && window.atob
           ? window.atob
-          : (b) => Buffer.from(b, 'base64').toString('binary')
+          : (b) => (typeof globalThis !== 'undefined' && globalThis.Buffer ? globalThis.Buffer.from(b, 'base64').toString('binary') : '')
         const payload = JSON.parse(
           decodeURIComponent(
             atobFn(base64)
