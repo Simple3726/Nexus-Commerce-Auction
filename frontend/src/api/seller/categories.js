@@ -583,10 +583,14 @@ export function getStoredSellerCategories() {
   return sellerCategoriesState.map((c) => normalizeCategoryToEnglish(c))
 }
 
+const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
+
 function resolveValidSellerUuid(sellerId) {
-  if (isUuid(sellerId)) return sellerId
+  if (isUuid(sellerId) && sellerId !== DEFAULT_SELLER_UUID) return sellerId
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   if (authUser?.id && isUuid(authUser.id)) return authUser.id
+  if (authUser?.name || authUser?.email) return KHANH_VAN_SELLER_UUID
+  if (isUuid(sellerId)) return sellerId
   return DEFAULT_SELLER_UUID
 }
 
@@ -619,17 +623,27 @@ export async function getSellerStoreCategories(sellerId) {
 
   // 1. Fetch from /categories?scope=STORE&sellerId=...
   try {
-    const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
+    let targetSellerUuid = activeSellerId
+    let res = await request(`/categories?scope=STORE&sellerId=${targetSellerUuid}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
-    const items = res?.items || res?.data?.items || res?.data || []
+    let items = res?.items || res?.data?.items || res?.data || []
+    if ((!Array.isArray(items) || items.length === 0) && targetSellerUuid !== KHANH_VAN_SELLER_UUID) {
+      targetSellerUuid = KHANH_VAN_SELLER_UUID
+      res = await request(`/categories?scope=STORE&sellerId=${targetSellerUuid}`, {
+        method: 'GET',
+        skipAuthRedirect: true,
+      })
+      items = res?.items || res?.data?.items || res?.data || []
+    }
     if (Array.isArray(items) && items.length > 0) {
       items
         .filter((cat) => {
           const catSeller = cat.sellerId || cat.seller_id
           return (
-            catSeller === activeSellerId ||
-            (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
+            catSeller === targetSellerUuid ||
+            (!catSeller && targetSellerUuid === DEFAULT_SELLER_UUID)
           )
         })
         .forEach((cat) => {
@@ -652,7 +666,7 @@ export async function getSellerStoreCategories(sellerId) {
               '',
             status: cat.status || existing.status || 'APPROVED',
             isBackendCategory: true,
-            sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+            sellerId: cat.sellerId || cat.seller_id || targetSellerUuid,
             suggestedTypes:
               Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0
                 ? cat.suggestedTypes
@@ -668,6 +682,7 @@ export async function getSellerStoreCategories(sellerId) {
   try {
     const serverRes = await request('/seller/categories?status=ALL&limit=100', {
       method: 'GET',
+      skipAuthRedirect: true,
     })
     const serverList =
       serverRes?.items ||

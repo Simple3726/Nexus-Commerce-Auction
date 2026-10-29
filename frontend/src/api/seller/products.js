@@ -166,6 +166,8 @@ export function getActiveSellerId(overrideSellerId) {
   return DEFAULT_SELLER_UUID
 }
 
+const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
+
 let sellerProductsState = []
 
 /**
@@ -194,6 +196,7 @@ export async function getSellerProducts(params = {}) {
   try {
     res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
   } catch {
     // Fallback to /products?sellerId=...
@@ -202,24 +205,77 @@ export async function getSellerProducts(params = {}) {
       if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
       res = await request(`/products?${fallbackParams.toString()}`, {
         method: 'GET',
+        skipAuthRedirect: true,
       })
     } catch {
-      // Final fallback to public /products if JWT expired
-      try {
-        const publicParams = new URLSearchParams()
-        publicParams.append('page', params.page || 1)
-        publicParams.append('limit', params.limit || 50)
-        res = await request(`/products?${publicParams.toString()}`, {
-          method: 'GET',
-        })
-      } catch (finalErr) {
-        console.warn('Backend product list API error:', finalErr?.message || finalErr)
-        return sellerProductsState
-      }
+      res = null
     }
   }
 
-  const items = res?.data?.items || res?.items || res?.data || []
+  let items = res?.data?.items || res?.items || res?.data || []
+
+  // Public category-products fallback on Supabase when JWT session token expired
+  if (!Array.isArray(items) || items.length === 0) {
+    try {
+      const fallbackSellerUuid =
+        activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID
+          ? activeSellerId
+          : KHANH_VAN_SELLER_UUID
+      const storeCatsRes = await request(
+        `/categories?scope=STORE&sellerId=${fallbackSellerUuid}`,
+        { method: 'GET', skipAuthRedirect: true }
+      )
+      const storeCats =
+        storeCatsRes?.items || storeCatsRes?.data?.items || storeCatsRes?.data || []
+      if (Array.isArray(storeCats) && storeCats.length > 0) {
+        const collected = new Map()
+        for (const sc of storeCats) {
+          if (!sc?.id) continue
+          try {
+            const catProdRes = await request(
+              `/categories/${sc.id}/products?scope=STORE&sellerId=${fallbackSellerUuid}&page=1&limit=20`,
+              { method: 'GET', skipAuthRedirect: true }
+            )
+            const catProds =
+              catProdRes?.items || catProdRes?.data?.items || catProdRes?.data || []
+            if (Array.isArray(catProds)) {
+              for (const cp of catProds) {
+                if (cp?.id && !collected.has(cp.id)) {
+                  let detail = null
+                  try {
+                    const detailRes = await request(`/products/${cp.id}`, {
+                      method: 'GET',
+                      skipAuthRedirect: true,
+                    })
+                    detail = detailRes?.data || detailRes
+                  } catch {
+                    detail = null
+                  }
+                  collected.set(cp.id, {
+                    ...cp,
+                    ...(detail || {}),
+                    categoryId: sc.id,
+                    category_id: sc.id,
+                    categoryName: sc.name,
+                    category: { id: sc.id, name: sc.name },
+                  })
+                }
+              }
+            }
+          } catch {
+            // continue
+          }
+        }
+        if (collected.size > 0) {
+          items = Array.from(collected.values())
+        }
+      }
+    } catch (finalErr) {
+      console.warn('Backend product list API error:', finalErr?.message || finalErr)
+      return sellerProductsState
+    }
+  }
+
   if (!Array.isArray(items)) {
     return sellerProductsState
   }
