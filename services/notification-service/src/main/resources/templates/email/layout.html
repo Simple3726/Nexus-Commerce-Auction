@@ -5,30 +5,197 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${subject}">Nexus Notification</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #1e293b; }
-        .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
-        .header { background: #0f172a; padding: 24px 32px; text-align: left; }
-        .header h1 { color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
-        .header .badge { display: inline-block; background: #3b82f6; color: #ffffff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; margin-left: 8px; text-transform: uppercase; }
-        .content { padding: 32px; line-height: 1.6; font-size: 15px; }
-        .button { display: inline-block; background-color: #2563eb; color: #ffffff !important; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 6px; margin: 20px 0; text-align: center; }
-        .footer { background: #f1f5f9; padding: 20px 32px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; text-align: center; }
-        .highlight { font-weight: 600; color: #0f172a; }
-        .price { color: #dc2626; font-size: 18px; font-weight: 700; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #faf8f5;
+            margin: 0;
+            padding: 30px 15px;
+            color: #1e293b;
+            -webkit-font-smoothing: antialiased;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid #ede8e1;
+            overflow: hidden;
+            box-shadow: 0 4px 20px -2px rgba(224, 86, 56, 0.05), 0 2px 8px rgba(0, 0, 0, 0.03);
+        }
+        .header {
+            background: #ffffff;
+            padding: 24px 32px;
+            border-bottom: 1px solid #f1ece4;
+        }
+        .logo-box {
+            display: inline-block;
+            width: 34px;
+            height: 34px;
+            background-color: #e05638;
+            border-radius: 8px;
+            text-align: center;
+            line-height: 34px;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 19px;
+            vertical-align: middle;
+        }
+        .logo-title {
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 10px;
+        }
+        .logo-title h1 {
+            color: #111827;
+            margin: 0;
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        .logo-title .badge-seller {
+            display: inline-block;
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            margin-left: 6px;
+            text-transform: uppercase;
+            vertical-align: middle;
+        }
+        .logo-subtitle {
+            font-size: 9px;
+            color: #94a3b8;
+            letter-spacing: 0.8px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .content {
+            padding: 32px;
+            line-height: 1.6;
+            font-size: 15px;
+            color: #334155;
+        }
+        .button {
+            display: inline-block;
+            background-color: #e05638;
+            color: #ffffff !important;
+            font-weight: 600;
+            text-decoration: none;
+            padding: 12px 26px;
+            border-radius: 8px;
+            margin: 18px 0;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(224, 86, 56, 0.25);
+            font-size: 14px;
+        }
+        .button-secondary {
+            display: inline-block;
+            background-color: #ffffff;
+            color: #334155 !important;
+            font-weight: 600;
+            text-decoration: none;
+            padding: 11px 22px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            margin: 18px 0;
+            font-size: 14px;
+        }
+        .badge-verified {
+            display: inline-block;
+            background: #dcfce7;
+            color: #15803d;
+            border: 1px solid #bbf7d0;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+        }
+        .badge-rejected {
+            display: inline-block;
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+        }
+        .badge-pending {
+            display: inline-block;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+        }
+        .info-card {
+            background: #faf8f5;
+            border: 1px solid #ede8e1;
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin: 18px 0;
+        }
+        .footer {
+            background: #f8f6f2;
+            padding: 24px 32px;
+            font-size: 12px;
+            color: #8c827a;
+            border-top: 1px solid #ede8e1;
+            text-align: center;
+            line-height: 1.5;
+        }
+        .footer a {
+            color: #e05638;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .highlight {
+            font-weight: 700;
+            color: #111827;
+        }
+        .price {
+            color: #e05638;
+            font-size: 22px;
+            font-weight: 800;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>NEXUS <span class="badge">E-Commerce &amp; Auction</span></h1>
+            <table cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                    <td align="left">
+                        <div class="logo-box">N</div>
+                        <div class="logo-title">
+                            <div>
+                                <h1>NEXUS</h1>
+                                <span class="badge-seller">SELLER</span>
+                            </div>
+                            <div class="logo-subtitle">PARTNER CONSOLE &bull; AUCTION</div>
+                        </div>
+                    </td>
+                    <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; color: #94a3b8; font-weight: 500;">Official System Notification</span>
+                    </td>
+                </tr>
+            </table>
         </div>
         <div class="content" th:utext="${content}">
             <!-- Main Content Placeholder -->
         </div>
         <div class="footer">
-            <p>This is an automated notification from the Nexus E-Commerce &amp; Auction platform.</p>
-            <p>If you need assistance, please contact our support team at <a href="mailto:support@nexus.vn" style="color: #2563eb;">support@nexus.vn</a>.</p>
-            <p>&copy; 2026 Nexus Platform. All rights reserved.</p>
+            <p style="margin: 0 0 6px 0;">This is an automated notification from the <b>Nexus E-Commerce &amp; Auction Platform</b>.</p>
+            <p style="margin: 0 0 8px 0;">Need assistance? Contact our partner support team at <a href="mailto:support@nexus.vn">support@nexus.vn</a>.</p>
+            <p style="margin: 0; color: #a8a29e;">&copy; 2026 Nexus Platform. All rights reserved.</p>
         </div>
     </div>
 </body>

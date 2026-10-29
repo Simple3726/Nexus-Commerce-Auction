@@ -25,7 +25,8 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
             "order-paid", "[Nexus] Order Payment Confirmation",
             "password-reset", "[Nexus] Your Password Reset OTP Code",
             "password-changed", "[Nexus] Security Alert: Your password has been changed",
-            "auction-won", "[Nexus] Congratulations, You Won the Auction!"
+            "auction-won", "[Nexus] Congratulations, You Won the Auction!",
+            "category-mapping-reviewed", "[Nexus Partner Console] Kết quả duyệt liên kết danh mục cửa hàng"
     );
 
     public ThymeleafTemplateRenderer(TemplateEngine templateEngine, NotificationTemplateRepository templateRepository) {
