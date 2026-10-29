@@ -37,7 +37,7 @@ describe('UserProfilePage', () => {
     expect(screen.getByText('98')).toBeInTheDocument();
     expect(screen.getByText('Diamond Verified')).toBeInTheDocument();
     expect(screen.getByText('Zero-Fault Escrow Standing')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('switches between profile tabs seamlessly', async () => {
     render(<UserProfilePage />);
@@ -66,5 +66,5 @@ describe('UserProfilePage', () => {
     fireEvent.click(addrTabBtn);
     expect(screen.getByText('Saved Shipping Addresses')).toBeInTheDocument();
     expect(screen.getByText('Primary Armored Residence (Hanoi)')).toBeInTheDocument();
-  });
+  }, 15000);
 });

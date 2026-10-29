@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import {
+  validatePasswordChangeForm,
+  checkPasswordStrength,
+} from '../../utils/profileValidation';
 
 export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword }) => {
   const [passwords, setPasswords] = useState({
@@ -7,24 +11,78 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
     confirmPassword: '',
   });
 
-  const [sessions, setSessions] = useState(profile.activeSessions || []);
-  const [is2faActive, setIs2faActive] = useState(profile.is2faEnabled ?? true);
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [showPassword, setShowPassword] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  });
+
+  const [sessions, setSessions] = useState(profile?.activeSessions || []);
+  const [is2faActive, setIs2faActive] = useState(profile?.is2faEnabled ?? true);
   const [statusMessage, setStatusMessage] = useState(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const showStatus = (msg, isError = false) => {
     setStatusMessage({ text: msg, isError });
-    setTimeout(() => setStatusMessage(null), 3500);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  const strength = checkPasswordStrength(passwords.newPassword);
+
+  const handleBlur = (field) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    const result = validatePasswordChangeForm(passwords);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (result.errors[field]) {
+        next[field] = result.errors[field];
+      } else {
+        delete next[field];
+      }
+      return next;
+    });
+  };
+
+  const handlePasswordChange = (field, value) => {
+    const updated = { ...passwords, [field]: value };
+    setPasswords(updated);
+
+    if (touched[field]) {
+      const result = validatePasswordChangeForm(updated);
+      setErrors((prev) => {
+        const next = { ...prev };
+        if (result.errors[field]) {
+          next[field] = result.errors[field];
+        } else {
+          delete next[field];
+        }
+        // Also re-check confirmPassword if newPassword changes
+        if (field === 'newPassword' && touched.confirmPassword) {
+          if (result.errors.confirmPassword) {
+            next.confirmPassword = result.errors.confirmPassword;
+          } else {
+            delete next.confirmPassword;
+          }
+        }
+        return next;
+      });
+    }
   };
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    if (passwords.newPassword !== passwords.confirmPassword) {
-      showStatus('New passwords do not match.', true);
-      return;
-    }
-    if (passwords.newPassword.length < 8) {
-      showStatus('New password must be at least 8 characters long.', true);
+    setTouched({
+      currentPassword: true,
+      newPassword: true,
+      confirmPassword: true,
+    });
+
+    const validation = validatePasswordChangeForm(passwords);
+    if (!validation.isValid) {
+      setErrors(validation.errors);
+      showStatus('Please fix the validation errors below before submitting.', true);
       return;
     }
 
@@ -35,6 +93,8 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       }
       showStatus('Password updated successfully!');
       setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setTouched({});
+      setErrors({});
     } catch (err) {
       showStatus(err.message || 'Failed to update password.', true);
     } finally {
@@ -88,60 +148,201 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
             Authentication & Password
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Ensure your account is secured with a strong password.
+            Ensure your account is secured with a strong password (minimum 8 characters with letters and numbers).
           </p>
         </div>
 
-        <form onSubmit={handlePasswordSubmit} className="pt-5 max-w-xl space-y-4">
+        <form onSubmit={handlePasswordSubmit} noValidate className="pt-5 max-w-xl space-y-4">
+          {/* Current Password */}
           <div className="space-y-1">
             <label className="block text-xs font-medium text-slate-700">
-              Current Password
+              Current Password <span className="text-rose-500">*</span>
             </label>
-            <input
-              type="password"
-              value={passwords.currentPassword}
-              onChange={(e) =>
-                setPasswords((prev) => ({ ...prev, currentPassword: e.target.value }))
-              }
-              placeholder="••••••••••••"
-              className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
-              required
-            />
+            <div className="relative">
+              <input
+                type={showPassword.current ? 'text' : 'password'}
+                value={passwords.currentPassword}
+                onChange={(e) => handlePasswordChange('currentPassword', e.target.value)}
+                onBlur={() => handleBlur('currentPassword')}
+                aria-invalid={Boolean(touched.currentPassword && errors.currentPassword)}
+                placeholder="••••••••••••"
+                className={`w-full bg-white border rounded-md pl-3 pr-10 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                  touched.currentPassword && errors.currentPassword
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                    : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                }`}
+                required
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setShowPassword((prev) => ({ ...prev, current: !prev.current }))
+                }
+                className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showPassword.current ? 'Hide current password' : 'Show current password'}
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  {showPassword.current ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
+            {touched.currentPassword && errors.currentPassword && (
+              <p className="text-xs text-rose-600 flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">error</span>
+                <span>{errors.currentPassword}</span>
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* New Password */}
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-700">
-                New Password
+                New Password <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="password"
-                value={passwords.newPassword}
-                onChange={(e) =>
-                  setPasswords((prev) => ({ ...prev, newPassword: e.target.value }))
-                }
-                placeholder="At least 8 characters"
-                className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
-                required
-              />
+              <div className="relative">
+                <input
+                  type={showPassword.new ? 'text' : 'password'}
+                  value={passwords.newPassword}
+                  onChange={(e) => handlePasswordChange('newPassword', e.target.value)}
+                  onBlur={() => handleBlur('newPassword')}
+                  aria-invalid={Boolean(touched.newPassword && errors.newPassword)}
+                  placeholder="At least 8 characters"
+                  className={`w-full bg-white border rounded-md pl-3 pr-10 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.newPassword && errors.newPassword
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowPassword((prev) => ({ ...prev, new: !prev.new }))
+                  }
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label={showPassword.new ? 'Hide new password' : 'Show new password'}
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    {showPassword.new ? 'visibility_off' : 'visibility'}
+                  </span>
+                </button>
+              </div>
+              {touched.newPassword && errors.newPassword && (
+                <p className="text-xs text-rose-600 flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px]">error</span>
+                  <span>{errors.newPassword}</span>
+                </p>
+              )}
             </div>
 
+            {/* Confirm New Password */}
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-700">
-                Confirm New Password
+                Confirm New Password <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="password"
-                value={passwords.confirmPassword}
-                onChange={(e) =>
-                  setPasswords((prev) => ({ ...prev, confirmPassword: e.target.value }))
-                }
-                placeholder="Repeat new password"
-                className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
-                required
-              />
+              <div className="relative">
+                <input
+                  type={showPassword.confirm ? 'text' : 'password'}
+                  value={passwords.confirmPassword}
+                  onChange={(e) => handlePasswordChange('confirmPassword', e.target.value)}
+                  onBlur={() => handleBlur('confirmPassword')}
+                  aria-invalid={Boolean(touched.confirmPassword && errors.confirmPassword)}
+                  placeholder="Repeat new password"
+                  className={`w-full bg-white border rounded-md pl-3 pr-10 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.confirmPassword && errors.confirmPassword
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowPassword((prev) => ({ ...prev, confirm: !prev.confirm }))
+                  }
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label={showPassword.confirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    {showPassword.confirm ? 'visibility_off' : 'visibility'}
+                  </span>
+                </button>
+              </div>
+              {touched.confirmPassword && errors.confirmPassword && (
+                <p className="text-xs text-rose-600 flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px]">error</span>
+                  <span>{errors.confirmPassword}</span>
+                </p>
+              )}
             </div>
           </div>
+
+          {/* Password Strength Meter */}
+          {passwords.newPassword && (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-600 font-medium">Password Strength:</span>
+                <span
+                  className={`font-semibold ${
+                    strength.score <= 1
+                      ? 'text-rose-600'
+                      : strength.score === 2
+                      ? 'text-amber-600'
+                      : strength.score === 3
+                      ? 'text-blue-600'
+                      : 'text-emerald-600'
+                  }`}
+                >
+                  {strength.label}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 h-1.5">
+                {[1, 2, 3, 4].map((step) => (
+                  <div
+                    key={step}
+                    className={`rounded-full h-full transition-colors duration-200 ${
+                      strength.score >= step
+                        ? strength.score <= 1
+                          ? 'bg-rose-500'
+                          : strength.score === 2
+                          ? 'bg-amber-500'
+                          : strength.score === 3
+                          ? 'bg-blue-500'
+                          : 'bg-emerald-500'
+                        : 'bg-slate-200'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] pt-1 text-slate-600">
+                <span className={`flex items-center gap-1 ${strength.criteria.length ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  <span className="material-symbols-outlined text-[14px]">
+                    {strength.criteria.length ? 'check' : 'close'}
+                  </span>
+                  <span>8+ characters</span>
+                </span>
+                <span className={`flex items-center gap-1 ${strength.criteria.upper ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  <span className="material-symbols-outlined text-[14px]">
+                    {strength.criteria.upper ? 'check' : 'close'}
+                  </span>
+                  <span>Uppercase letter</span>
+                </span>
+                <span className={`flex items-center gap-1 ${strength.criteria.lower ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  <span className="material-symbols-outlined text-[14px]">
+                    {strength.criteria.lower ? 'check' : 'close'}
+                  </span>
+                  <span>Lowercase letter</span>
+                </span>
+                <span className={`flex items-center gap-1 ${strength.criteria.numberOrSpecial ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  <span className="material-symbols-outlined text-[14px]">
+                    {strength.criteria.numberOrSpecial ? 'check' : 'close'}
+                  </span>
+                  <span>Number / symbol</span>
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="pt-2">
             <button
@@ -228,9 +429,9 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
                   <span className="material-symbols-outlined text-[18px]">
-                    {sess.device.includes('iPhone')
+                    {sess.device?.includes('iPhone')
                       ? 'smartphone'
-                      : sess.device.includes('iPad')
+                      : sess.device?.includes('iPad')
                       ? 'tablet_mac'
                       : 'laptop_mac'}
                   </span>
