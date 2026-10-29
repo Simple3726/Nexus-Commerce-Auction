@@ -120,28 +120,124 @@ export function SellerCategoriesPage() {
     }
   }, [categories])
 
+  const activeGlobalOptions = useMemo(() => {
+    const baseList = globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS
+    const map = new Map()
+    baseList.forEach((g) => {
+      if (g.id && g.name) {
+        map.set(g.id, {
+          id: g.id,
+          name: TAG_TRANSLATION_MAP[g.name] || g.name,
+          level: g.level || 1,
+          parentId: g.parentId || null,
+        })
+      }
+    })
+    return Array.from(map.values())
+  }, [globalCategories])
+
+  const resolveCategoryGlobalInfo = useMemo(() => {
+    return (cat) => {
+      const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
+      const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+      const matchedGlobal =
+        activeGlobalOptions.find((g) => g.id === cat.globalCategoryId)?.name ||
+        DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name
+
+      const validCatGlobalName =
+        cat.globalCategoryName &&
+        cat.globalCategoryName !== 'Nexus Standard Taxonomy' &&
+        cat.globalCategoryName !== 'Global Category' &&
+        cat.globalCategoryName !== 'Global Catalog'
+          ? cat.globalCategoryName
+          : null
+
+      const hasFullBreadcrumb = validCatGlobalName && (validCatGlobalName.includes('>') || validCatGlobalName.includes('›'))
+
+      const rawDisplay =
+        cat.proposedCategoryPath ||
+        (isCandle
+          ? 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+          : (hasFullBreadcrumb
+              ? validCatGlobalName
+              : (matchedGlobal ||
+                  (validCatGlobalName && validCatGlobalName !== 'Bespoke Keyboards & Peripherals'
+                    ? validCatGlobalName
+                    : (nameLower.includes('keyboard') || nameLower.includes('phím')
+                        ? (matchedGlobal || validCatGlobalName || 'Bespoke Keyboards & Peripherals')
+                        : (matchedGlobal || validCatGlobalName || 'Precision Audio & Studio Gear'))))))
+
+      const displayGlobal = TAG_TRANSLATION_MAP[rawDisplay] || rawDisplay
+      const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
+      return { displayGlobal, isCustomProposed }
+    }
+  }, [activeGlobalOptions])
+
   // Filtered categories
   const filteredCategories = useMemo(() => {
+    const normalizePath = (str) => (str || '').replace(/›/g, '>').replace(/\s*>\s*/g, ' > ').trim().toLowerCase()
+
     return categories.filter((cat) => {
       // Status filter
       if (statusFilter !== 'ALL' && cat.status !== statusFilter) return false
 
       // Global mapping filter
-      if (globalFilter !== 'ALL' && cat.globalCategoryId !== globalFilter) return false
+      if (globalFilter !== 'ALL') {
+        const { displayGlobal, isCustomProposed } = resolveCategoryGlobalInfo(cat)
+        const catNormPath = normalizePath(displayGlobal)
+
+        if (globalFilter.startsWith('CUSTOM:')) {
+          const targetCustom = normalizePath(globalFilter.slice('CUSTOM:'.length))
+          if (catNormPath !== targetCustom && !catNormPath.startsWith(targetCustom + ' > ')) {
+            return false
+          }
+        } else {
+          const selectedOpt = activeGlobalOptions.find((g) => g.id === globalFilter)
+          const selectedNorm = normalizePath(selectedOpt?.name)
+
+          if (isCustomProposed) {
+            if (!selectedNorm || (catNormPath !== selectedNorm && !catNormPath.startsWith(selectedNorm + ' > '))) {
+              return false
+            }
+          } else {
+            let matchesIdOrParent = cat.globalCategoryId === globalFilter
+            if (!matchesIdOrParent && cat.globalCategoryId) {
+              const catGlobalObj = activeGlobalOptions.find((g) => g.id === cat.globalCategoryId)
+              if (catGlobalObj) {
+                if (catGlobalObj.parentId === globalFilter) {
+                  matchesIdOrParent = true
+                } else if (catGlobalObj.parentId) {
+                  const parentObj = activeGlobalOptions.find((g) => g.id === catGlobalObj.parentId)
+                  if (parentObj && parentObj.parentId === globalFilter) {
+                    matchesIdOrParent = true
+                  }
+                }
+              }
+            }
+            if (!matchesIdOrParent && selectedNorm) {
+              if (catNormPath === selectedNorm || catNormPath.startsWith(selectedNorm + ' > ')) {
+                matchesIdOrParent = true
+              }
+            }
+            if (!matchesIdOrParent) return false
+          }
+        }
+      }
 
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim()
+        const { displayGlobal } = resolveCategoryGlobalInfo(cat)
         const matchName = cat.name.toLowerCase().includes(q)
         const matchSlug = cat.slug.toLowerCase().includes(q)
-        const matchGlobal = cat.globalCategoryName.toLowerCase().includes(q)
+        const matchGlobal = displayGlobal.toLowerCase().includes(q)
         const matchDesc = cat.description?.toLowerCase().includes(q)
         return matchName || matchSlug || matchGlobal || matchDesc
       }
 
       return true
     })
-  }, [categories, statusFilter, globalFilter, searchQuery])
+  }, [categories, statusFilter, globalFilter, searchQuery, activeGlobalOptions, resolveCategoryGlobalInfo])
 
   // Handlers
   const handleOpenAdd = () => {
@@ -425,17 +521,25 @@ export function SellerCategoriesPage() {
                   <option value="ALL">All Global Categories</option>
                   {(() => {
                     const map = new Map()
-                    const baseList = globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS
-                    baseList.forEach((g) => {
-                      if (g.id && g.name) map.set(g.id, g.name)
-                    })
-                    categories.forEach((c) => {
-                      const gId = c.globalCategoryId
-                      const gName = c.proposedCategoryPath || c.globalCategoryName
-                      if (gId && gName && gName !== 'Nexus Standard Taxonomy' && gName !== 'Global Catalog' && !map.has(gId)) {
-                        map.set(gId, gName)
+                    const existingNames = new Set()
+                    const norm = (s) => (s || '').replace(/›/g, '>').replace(/\s*>\s*/g, ' > ').trim().toLowerCase()
+
+                    activeGlobalOptions.forEach((g) => {
+                      if (g.id && g.name) {
+                        map.set(g.id, g.name)
+                        existingNames.add(norm(g.name))
                       }
                     })
+
+                    categories.forEach((c) => {
+                      const { displayGlobal } = resolveCategoryGlobalInfo(c)
+                      const normDisplay = norm(displayGlobal)
+                      if (displayGlobal && !existingNames.has(normDisplay)) {
+                        existingNames.add(normDisplay)
+                        map.set(`CUSTOM:${displayGlobal}`, displayGlobal)
+                      }
+                    })
+
                     return Array.from(map.entries()).map(([id, name]) => (
                       <option key={id} value={id}>
                         {name}
@@ -508,37 +612,14 @@ export function SellerCategoriesPage() {
                       <td className="py-4 px-4 sm:px-6">
                         <div className="flex flex-col gap-1">
                           {(() => {
-                            const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
-                            const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
-                            const matchedGlobal =
-                              globalCategories.find((g) => g.id === cat.globalCategoryId)?.name ||
-                              DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name
-
-                            const validCatGlobalName =
-                              cat.globalCategoryName &&
-                              cat.globalCategoryName !== 'Nexus Standard Taxonomy' &&
-                              cat.globalCategoryName !== 'Global Category' &&
-                              cat.globalCategoryName !== 'Global Catalog'
-                                ? cat.globalCategoryName
-                                : null
-
-                            const displayGlobal =
-                              cat.proposedCategoryPath ||
-                              (isCandle
-                                ? 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
-                                : (validCatGlobalName && validCatGlobalName !== 'Bespoke Keyboards & Peripherals'
-                                    ? validCatGlobalName
-                                    : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                                        ? (validCatGlobalName || matchedGlobal || 'Keyboards & Peripherals')
-                                        : (matchedGlobal || validCatGlobalName || 'Precision Audio & Studio Gear'))))
+                            const { displayGlobal, isCustomProposed } = resolveCategoryGlobalInfo(cat)
                             const isApproved = cat.status === 'APPROVED'
                             const isRejected = cat.status === 'REJECTED'
-                            const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
 
                             return (
                               <>
                                 <span className="font-medium text-[#222222]">
-                                  {TAG_TRANSLATION_MAP[displayGlobal] || displayGlobal}
+                                  {displayGlobal}
                                 </span>
                                 {isApproved ? (
                                   <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">

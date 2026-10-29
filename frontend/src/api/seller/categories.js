@@ -42,48 +42,393 @@ function extractProposedPath(reason) {
 
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   {
-    id: '00000000-0000-0000-0000-000000000002',
-    name: 'Precision Audio & Studio Gear',
-    level: 1,
-    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Bluetooth', 'Over-Ear'],
-  },
-  {
     id: '00000000-0000-0000-0000-000000000003',
-    name: 'Keyboards & Peripherals',
+    name: 'Bespoke Keyboards & Peripherals',
     level: 1,
-    suggestedTypes: ['Wireless', 'Mechanical', 'Bluetooth 5.2', 'Hot-Swap PCB'],
+    parentId: null,
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Bluetooth 5.2',
+      '2.4GHz Dongle',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+    ],
   },
   {
-    id: '22222222-2222-4222-8222-222222222222',
-    name: 'Planar Magnetic Headphones',
+    id: '30000000-0000-0000-0000-000000000001',
+    name: 'Bespoke Keyboards & Peripherals > Custom Keyboards',
+    level: 2,
+    parentId: '00000000-0000-0000-0000-000000000003',
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+      'Bluetooth',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000002',
+    name: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
+    level: 3,
+    parentId: '30000000-0000-0000-0000-000000000001',
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Bluetooth 5.2',
+      '2.4GHz Dongle',
+      'Hot-Swap PCB',
+      'Gasket Mount',
+      'Aluminum CNC',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000004',
+    name: 'Keyboards > Custom Keyboards > Hot-Swap DIY Kits',
+    level: 3,
+    parentId: '30000000-0000-0000-0000-000000000001',
+    suggestedTypes: [
+      'Hot-Swap PCB',
+      'Barebone Kit',
+      'Gasket Mount',
+      'Plate-Mount',
+      'South-Facing RGB',
+    ],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000003',
+    name: 'Keyboards > Custom Keyboards > Keycaps & Switches',
+    level: 3,
+    parentId: '30000000-0000-0000-0000-000000000001',
+    suggestedTypes: [
+      'Linear Switches',
+      'Tactile Switches',
+      'PBT Dye-Sub',
+      'Artisan Keycaps',
+      'Double-Shot ABS',
+    ],
+  },
+  {
+    id: '151dd1f5-ed4c-4043-9aac-95ca45084276',
+    name: 'Electronic',
     level: 1,
-    suggestedTypes: ['Audiophile', 'Open-Back', 'Studio Reference'],
+    parentId: null,
+    suggestedTypes: ['Smartphone', 'Android', 'Apple', 'Samsung', '5G Flagship'],
+  },
+  {
+    id: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    name: 'Electronic > Phone',
+    level: 2,
+    parentId: '151dd1f5-ed4c-4043-9aac-95ca45084276',
+    suggestedTypes: ['5G Flagship', 'Smartphone', 'Android', 'iOS', 'OLED 120Hz'],
+  },
+  {
+    id: '5f82b5cc-6d78-49a3-91ab-16bd63f85e0a',
+    name: 'Electronic > Phone > Android',
+    level: 3,
+    parentId: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    suggestedTypes: ['5G Flagship', 'Snapdragon 8', 'OLED 120Hz', 'Fast Charging', 'Foldable'],
+  },
+  {
+    id: 'b4ab4f30-4089-413d-ba99-0a2aee4ec89f',
+    name: 'Electronic > Phone > Apple',
+    level: 3,
+    parentId: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    suggestedTypes: ['iPhone Pro', 'iOS', 'A17 Pro', 'Super Retina XDR', 'Titanium Frame'],
+  },
+  {
+    id: '5e7709d8-2624-4fcc-9fe9-88b29fa510d1',
+    name: 'Electronic > Phone > Samsung',
+    level: 3,
+    parentId: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    suggestedTypes: ['Galaxy Ultra', 'Dynamic AMOLED', 'S-Pen', 'Periscope Zoom', 'One UI'],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000001',
+    name: 'Electronic > Cameras & Optics',
+    level: 2,
+    parentId: '151dd1f5-ed4c-4043-9aac-95ca45084276',
+    suggestedTypes: ['Mirrorless', 'Full-Frame', 'APS-C', 'Lenses', '4K 120fps', 'Optical Zoom'],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000002',
+    name: 'Electronic > Cameras & Optics > Sony (Alpha / Mirrorless / Lenses)',
+    level: 3,
+    parentId: '40000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Sony Alpha', 'Mirrorless Full-Frame', 'APS-C', 'E-Mount', 'G Master Lens', 'Cinema Line'],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000003',
+    name: 'Electronic > Cameras & Optics > Canon (EOS R / Cinema EOS)',
+    level: 3,
+    parentId: '40000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Canon EOS R', 'RF Mount', 'Dual Pixel', 'Full-Frame', 'L-Series Lens'],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000004',
+    name: 'Electronic > Cameras & Optics > Fujifilm & Nikon',
+    level: 3,
+    parentId: '40000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['X-Mount', 'Z-Mount', 'Film Simulation', 'Medium Format', 'Weather-Sealed'],
   },
   {
     id: '00000000-0000-0000-0000-000000000001',
-    name: 'General Category',
+    name: 'Haute Horology & Timepieces',
     level: 1,
-    suggestedTypes: ['Standard', 'Retail'],
+    parentId: null,
+    suggestedTypes: ['Automatic Movement', 'Chronograph', 'Diver 300m', 'Tourbillon', 'Vintage NOS', 'Luxury Swiss'],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000001',
+    name: 'Haute Horology & Timepieces > Luxury Watches',
+    level: 2,
+    parentId: '00000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Automatic Movement', 'Chronograph', 'Diver 300m', 'Vintage NOS', 'COSC Certified'],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000002',
+    name: 'Horology > Luxury Watches > Mechanical Chronographs',
+    level: 3,
+    parentId: '10000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Automatic Movement', 'Chronograph', 'Valjoux 72', 'Manual Wind', 'Vintage NOS'],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000003',
+    name: 'Horology > Luxury Watches > Automatic Timepieces',
+    level: 3,
+    parentId: '10000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Automatic', 'Swiss Made', 'COSC Certified', 'Sapphire Glass', 'Exhibition Caseback'],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000004',
+    name: 'Horology > Luxury Watches > Diver 300m+',
+    level: 3,
+    parentId: '10000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Diver 300m', 'Helium Valve', 'Rotating Bezel', 'Super-LumiNova', 'Screw-Down Crown'],
+  },
+  {
+    id: '00000000-0000-0000-0000-000000000002',
+    name: 'Precision Audio & Studio Gear',
+    level: 1,
+    parentId: null,
+    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear', 'In-Ear', 'True Wireless (TWS)', 'Open-Back', 'Studio Monitor', 'Audiophile DAC'],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000001',
+    name: 'Precision Audio & Studio Gear > Audio Equipment',
+    level: 2,
+    parentId: '00000000-0000-0000-0000-000000000002',
+    suggestedTypes: ['Headphones', 'Studio Monitors', 'Audiophile DAC', 'Balanced XLR', 'Class D'],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000002',
+    name: 'Audio > Audio Equipment > Headphones & Earphones',
+    level: 3,
+    parentId: '20000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Planar Magnetic', 'Open-Back', 'Noise-Cancelling', 'In-Ear Monitors (IEM)', 'True Wireless'],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000003',
+    name: 'Audio > Audio Equipment > Studio Monitors',
+    level: 3,
+    parentId: '20000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Nearfield Monitor', 'Bi-Amped', 'Class D', 'Active Studio Speaker', 'Balanced XLR'],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000004',
+    name: 'Audio > Audio Equipment > DACs & Amplifiers',
+    level: 3,
+    parentId: '20000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Audiophile DAC', 'Vacuum Tube Amp', 'Balanced XLR', 'MQA / DSD512', 'ES9038Pro'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000001',
+    name: 'Fashion & Luxury Apparel (Thời Trang & May Mặc)',
+    level: 1,
+    parentId: null,
+    suggestedTypes: ['Men', 'Women', 'Apparel', 'Clothing', 'Authentic'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000002',
+    name: "Fashion & Luxury Apparel > Men's Fashion",
+    level: 2,
+    parentId: '50000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Shirts', 'Jackets', 'Jeans', 'Blazer'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000003',
+    name: "Fashion > Men's Fashion > Shirts & Polos",
+    level: 3,
+    parentId: '50000000-0000-0000-0000-000000000002',
+    suggestedTypes: ['Oxford Shirt', 'Polo Pique', 'Linen', 'Slim-Fit'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000004',
+    name: "Fashion > Men's Fashion > Jackets & Outerwear",
+    level: 3,
+    parentId: '50000000-0000-0000-0000-000000000002',
+    suggestedTypes: ['Blazer', 'Trench Coat', 'Bomber', 'Leather Jacket'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000005',
+    name: "Fashion > Men's Fashion > Pants & Denim",
+    level: 3,
+    parentId: '50000000-0000-0000-0000-000000000002',
+    suggestedTypes: ['Selvedge Denim', 'Trousers', 'Chino Pants', 'Raw Denim'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000006',
+    name: "Fashion & Luxury Apparel > Women's Fashion",
+    level: 2,
+    parentId: '50000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Dresses', 'Handbags', 'Blouses', 'Silk'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000007',
+    name: "Fashion > Women's Fashion > Designer Dresses & Gowns",
+    level: 3,
+    parentId: '50000000-0000-0000-0000-000000000006',
+    suggestedTypes: ['Evening Gown', 'Maxi Dress', 'Silk', 'Patterns'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000009',
+    name: 'Fashion & Luxury Apparel > Footwear & Sneakers',
+    level: 2,
+    parentId: '50000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Sneakers', 'Leather Shoes', 'Loafers', 'Boots'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000010',
+    name: 'Fashion > Footwear & Sneakers > Limited Sneakers',
+    level: 3,
+    parentId: '50000000-0000-0000-0000-000000000009',
+    suggestedTypes: ['Retro High', 'Limited Edition', 'Deadstock', 'Authentic'],
+  },
+  {
+    id: '60000000-0000-0000-0000-000000000001',
+    name: 'Home & Living',
+    level: 1,
+    parentId: null,
+    suggestedTypes: ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor', 'Aromatherapy', 'Interior Decor'],
+  },
+  {
+    id: '60000000-0000-0000-0000-000000000002',
+    name: 'Home & Living > Interior Decor',
+    level: 2,
+    parentId: '60000000-0000-0000-0000-000000000001',
+    suggestedTypes: ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor', 'Aromatherapy', 'Ambient Lighting'],
+  },
+  {
+    id: '60000000-0000-0000-0000-000000000003',
+    name: 'Home & Living > Interior Decor > Scented Candles & Essential Oils',
+    level: 3,
+    parentId: '60000000-0000-0000-0000-000000000002',
+    suggestedTypes: ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor', 'Aromatherapy', 'Essential Oils'],
   },
 ]
 
 /**
- * Fetch live GLOBAL categories directly from Backend catalog-service (GET /api/v1/categories?scope=GLOBAL&limit=100).
+ * Fetch live 3-level GLOBAL categories tree directly from Backend catalog-service
+ * (GET /api/v1/categories?scope=GLOBAL&parentId={id}&limit=100), merged with full 3-level taxonomy paths.
  */
 export async function getGlobalMappingOptions() {
+  const defaultById = new Map(DEFAULT_GLOBAL_MAPPING_OPTIONS.map((opt) => [opt.id, opt]))
   try {
-    const res = await request('/categories?scope=GLOBAL&limit=100', {
-      method: 'GET',
-    })
-    const items = res?.items || res?.data?.items || res?.data || (Array.isArray(res) ? res : [])
-    if (Array.isArray(items) && items.length > 0) {
-      return items.map((cat) => ({
-        id: cat.id,
-        name: cat.name,
-        level: cat.level || 1,
-        parentId: cat.parentId || cat.parent_id || null,
-        suggestedTypes: cat.suggestedTypes || [],
-      }))
+    const fetchChildren = async (parentId = null) => {
+      const url = parentId
+        ? `/categories?scope=GLOBAL&parentId=${parentId}&limit=100`
+        : '/categories?scope=GLOBAL&limit=100'
+      const res = await request(url, { method: 'GET' })
+      return res?.items || res?.data?.items || res?.data || (Array.isArray(res) ? res : [])
+    }
+
+    const level1Items = await fetchChildren(null)
+    if (Array.isArray(level1Items) && level1Items.length > 0) {
+      const resultMap = new Map()
+
+      const level2Groups = await Promise.all(
+        level1Items.map(async (l1) => {
+          try {
+            const children = await fetchChildren(l1.id)
+            return { l1, children: Array.isArray(children) ? children : [] }
+          } catch {
+            return { l1, children: [] }
+          }
+        })
+      )
+
+      for (const { l1, children: l2Items } of level2Groups) {
+        const defL1 = defaultById.get(l1.id)
+        resultMap.set(l1.id, {
+          id: l1.id,
+          name: l1.name || defL1?.name,
+          rawName: l1.name,
+          level: 1,
+          parentId: null,
+          suggestedTypes: l1.suggestedTypes?.length ? l1.suggestedTypes : (defL1?.suggestedTypes || []),
+        })
+
+        const level3Groups = await Promise.all(
+          l2Items.map(async (l2) => {
+            try {
+              const children = await fetchChildren(l2.id)
+              return { l2, children: Array.isArray(children) ? children : [] }
+            } catch {
+              return { l2, children: [] }
+            }
+          })
+        )
+
+        for (const { l2, children: l3Items } of level3Groups) {
+          const defL2 = defaultById.get(l2.id)
+          const l2Path = defL2?.name || `${l1.name} > ${l2.name}`
+          resultMap.set(l2.id, {
+            id: l2.id,
+            name: l2Path,
+            rawName: l2.name,
+            level: 2,
+            parentId: l1.id,
+            suggestedTypes: l2.suggestedTypes?.length ? l2.suggestedTypes : (defL2?.suggestedTypes || []),
+          })
+
+          for (const l3 of l3Items) {
+            const defL3 = defaultById.get(l3.id)
+            const l3Path = defL3?.name || `${l1.name} > ${l2.name} > ${l3.name}`
+            resultMap.set(l3.id, {
+              id: l3.id,
+              name: l3Path,
+              rawName: l3.name,
+              level: 3,
+              parentId: l2.id,
+              suggestedTypes: l3.suggestedTypes?.length ? l3.suggestedTypes : (defL3?.suggestedTypes || []),
+            })
+          }
+        }
+
+        // Also include any standard 3-level subcategories under this L1 if the DB only seeded L1
+        for (const opt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
+          if (opt.parentId === l1.id && !resultMap.has(opt.id)) {
+            resultMap.set(opt.id, opt)
+            for (const subOpt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
+              if (subOpt.parentId === opt.id && !resultMap.has(subOpt.id)) {
+                resultMap.set(subOpt.id, subOpt)
+              }
+            }
+          }
+        }
+      }
+
+      // Include remaining standard taxonomy trees (e.g., Home & Living) so all 3-level mappings are available
+      for (const opt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
+        if (!resultMap.has(opt.id)) {
+          resultMap.set(opt.id, opt)
+        }
+      }
+
+      return Array.from(resultMap.values())
     }
   } catch (err) {
     console.info('Backend global categories API notice:', err?.message || err)
