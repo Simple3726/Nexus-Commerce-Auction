@@ -340,7 +340,7 @@ export function validateShippingAddressForm(addr) {
   }
 
   if (addr?.ward && String(addr.ward).trim().length > 100) {
-    errors.ward = 'Ward / District must not exceed 100 characters.';
+    errors.ward = 'Phường / Xã (Ward / Commune) must not exceed 100 characters.';
   }
 
   if (addr?.deliveryNotes && String(addr.deliveryNotes).trim().length > 255) {

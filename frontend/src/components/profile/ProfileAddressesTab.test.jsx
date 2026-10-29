@@ -102,7 +102,7 @@ describe('ProfileAddressesTab Component', () => {
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
     fireEvent.change(screen.getByPlaceholderText(/House \/ building number/i), { target: { value: '789 Nguyen Hue' } });
     fireEvent.change(screen.getByPlaceholderText(/City \/ Province/i), { target: { value: 'Ho Chi Minh' } });
-    fireEvent.change(screen.getByPlaceholderText(/Ward \/ District/i), { target: { value: 'Ben Nghe' } });
+    fireEvent.change(screen.getByPlaceholderText(/Ward \/ District|Phường \/ Xã/i), { target: { value: 'Xã Tân Triều' } });
 
     const saveBtn = screen.getByRole('button', { name: /Save Address/i });
     fireEvent.click(saveBtn);
@@ -115,7 +115,7 @@ describe('ProfileAddressesTab Component', () => {
           phone: '0912345678',
           addressLine: '789 Nguyen Hue',
           city: 'Ho Chi Minh',
-          ward: 'Ben Nghe',
+          ward: 'Xã Tân Triều',
         })
       );
     });
@@ -140,9 +140,34 @@ describe('ProfileAddressesTab Component', () => {
       expect(screen.getByRole('option', { name: 'Phường Hải Châu 1' })).toBeInTheDocument();
     });
 
-    const wardSelect = screen.getByLabelText(/Ward \/ District/i);
+    const wardSelect = screen.getByLabelText(/Ward \/ District|Phường \/ Xã/i);
     fireEvent.change(wardSelect, { target: { value: 'Phường Hải Châu 1' } });
 
     expect(wardSelect.value).toBe('Phường Hải Châu 1');
+  });
+
+  it('loads and selects a Commune (Xã) dynamically from dropdown', async () => {
+    const mockWards = [
+      { code: 1, name: 'Phường Phúc Xá', division_type: 'phường', province_code: 1 },
+      { code: 101, name: 'Xã Bát Tràng', division_type: 'xã', province_code: 1 },
+    ];
+    vi.spyOn(vietnamProvincesApi, 'fetchWardsByProvince').mockResolvedValue(mockWards);
+
+    render(<ProfileAddressesTab profile={sampleProfile} />);
+
+    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    fireEvent.click(addBtn);
+
+    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    fireEvent.change(provinceSelect, { target: { value: '1' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Xã Bát Tràng' })).toBeInTheDocument();
+    });
+
+    const wardSelect = screen.getByLabelText(/Ward \/ District|Phường \/ Xã/i);
+    fireEvent.change(wardSelect, { target: { value: 'Xã Bát Tràng' } });
+
+    expect(wardSelect.value).toBe('Xã Bát Tràng');
   });
 });

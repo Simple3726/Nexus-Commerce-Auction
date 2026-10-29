@@ -476,7 +476,7 @@ export const ProfileAddressesTab = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-medium text-slate-600 flex items-center gap-1">
                     <span className="material-symbols-outlined text-[14px] text-primary">pin_drop</span>
-                    <span>Administrative Division (Vietnam API v2)</span>
+                    <span>Administrative Division (Tỉnh/Thành & Phường/Xã)</span>
                   </span>
                   <button
                     type="button"
@@ -540,7 +540,7 @@ export const ProfileAddressesTab = ({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <label htmlFor="ward-select" className="block font-medium text-slate-700">
-                          Ward / Commune
+                          Phường / Xã (Ward / Commune)
                         </label>
                         {isLoadingWards && (
                           <span className="text-[11px] text-slate-400 flex items-center gap-1">
@@ -552,7 +552,7 @@ export const ProfileAddressesTab = ({
                       <select
                         id="ward-select"
                         name="ward"
-                        aria-label="Ward / District"
+                        aria-label="Phường / Xã (Ward / District)"
                         value={newAddr.ward || ''}
                         onChange={(e) => handleFieldChange('ward', e.target.value)}
                         disabled={!selectedProvinceCode || isLoadingWards}
@@ -560,12 +560,12 @@ export const ProfileAddressesTab = ({
                       >
                         <option value="">
                           {!selectedProvinceCode
-                            ? '-- Select province first --'
+                            ? '-- Chọn Tỉnh / Thành trước --'
                             : isLoadingWards
-                              ? 'Loading wards...'
+                              ? 'Đang tải Phường / Xã...'
                               : wards.length === 0
-                                ? 'No wards found (optional)'
-                                : '-- Select Ward / Commune --'}
+                                ? 'Nhập Phường / Xã thủ công'
+                                : '-- Chọn Phường / Xã (Ward / Commune) --'}
                         </option>
                         {wards.map((w) => (
                           <option key={w.code} value={w.name}>
@@ -606,10 +606,10 @@ export const ProfileAddressesTab = ({
 
                     {/* Manual Ward input */}
                     <div className="space-y-1">
-                      <label className="block font-medium text-slate-700">Ward / District</label>
+                      <label className="block font-medium text-slate-700">Phường / Xã (Ward / District)</label>
                       <input
                         type="text"
-                        placeholder="Ward / District"
+                        placeholder="Phường / Xã (Ward / District)"
                         value={newAddr.ward}
                         onChange={(e) => handleFieldChange('ward', e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
