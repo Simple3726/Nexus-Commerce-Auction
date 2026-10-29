@@ -6,6 +6,10 @@ public interface AuthService {
 
     RegisterResponse register(RegisterRequest request);
 
+    RegisterResponse verifyRegistration(VerifyRegistrationRequest request);
+
+    void resendRegistrationOtp(ResendRegistrationOtpRequest request);
+
     TokenResponse login(LoginRequest request);
 
     void logout(String refreshToken);
