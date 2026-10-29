@@ -64,6 +64,11 @@ export function translateViToEn(str) {
   if (VI_TO_EN_EXACT_MAP[lower]) {
     return VI_TO_EN_EXACT_MAP[lower]
   }
+  // Handle "Vietnamese (English)" pattern from DB, e.g. "Áo Khoác & Blazer (Jackets & Outerwear)"
+  const viPrefixEnParenMatch = trimmed.match(/^([^()]*[\u00C0-\u024F\u1E00-\u1EFF]+[^()]*)\(([^()]+)\)$/)
+  if (viPrefixEnParenMatch && !/[\u00C0-\u024F\u1E00-\u1EFF]/.test(viPrefixEnParenMatch[2])) {
+    return viPrefixEnParenMatch[2].trim()
+  }
   let cleaned = trimmed.replace(/\s*\(Thời Trang & May Mặc\)/gi, '')
   cleaned = cleaned.replace(/\s*\([^)]*[\u00C0-\u024F\u1E00-\u1EFF]+[^)]*\)/g, '').trim()
   if (VI_TO_EN_EXACT_MAP[cleaned.toLowerCase()]) {

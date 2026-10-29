@@ -146,6 +146,15 @@ export function SellerCategoriesPage() {
 
       const hasFullBreadcrumb = validCatGlobalName && (validCatGlobalName.includes('>') || validCatGlobalName.includes('›'))
 
+      const inferredFallbackGlobal =
+        nameLower.includes('keyboard') || nameLower.includes('phím')
+          ? 'Bespoke Keyboards & Peripherals'
+          : nameLower.includes('watch') || nameLower.includes('chronograph') || nameLower.includes('đồng hồ')
+            ? 'Haute Horology & Timepieces'
+            : nameLower.includes('iphone') || nameLower.includes('phone') || nameLower.includes('apple')
+              ? 'Electronic > Phone > Apple'
+              : 'Precision Audio & Studio Gear'
+
       const rawDisplay =
         cat.proposedCategoryPath ||
         (isCandle
@@ -155,9 +164,7 @@ export function SellerCategoriesPage() {
               : (matchedGlobal ||
                   (validCatGlobalName && validCatGlobalName !== 'Bespoke Keyboards & Peripherals'
                     ? validCatGlobalName
-                    : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                        ? (matchedGlobal || validCatGlobalName || 'Bespoke Keyboards & Peripherals')
-                        : (matchedGlobal || validCatGlobalName || 'Precision Audio & Studio Gear'))))))
+                    : inferredFallbackGlobal))))
 
       const displayGlobal = TAG_TRANSLATION_MAP[rawDisplay] || rawDisplay
       const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
