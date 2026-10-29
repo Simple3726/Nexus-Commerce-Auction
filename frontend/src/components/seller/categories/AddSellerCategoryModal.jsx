@@ -206,7 +206,7 @@ function getCategoryIcon(name = '') {
   return 'category'
 }
 
-export async function fetchGlobalTaxonomyTree() {
+async function fetchGlobalTaxonomyTree() {
   try {
     const rootRes = await getCategories({ scope: 'GLOBAL', limit: 100 })
     const roots = rootRes?.data || []

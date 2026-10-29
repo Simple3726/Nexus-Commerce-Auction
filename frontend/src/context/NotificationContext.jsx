@@ -106,15 +106,19 @@ export function NotificationProvider({ children }) {
         stompClientRef.current.deactivate()
         stompClientRef.current = null
       }
-      setIsConnected(false)
-      setNotifications([])
-      setUnreadCount(0)
+      queueMicrotask(() => {
+        setIsConnected(false)
+        setNotifications([])
+        setUnreadCount(0)
+      })
       return
     }
 
     // Initial REST sync
-    fetchUnreadCount()
-    fetchNotifications()
+    queueMicrotask(() => {
+      fetchUnreadCount()
+      fetchNotifications()
+    })
 
     // Determine WS Broker URL
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -233,6 +237,7 @@ const defaultNotificationState = {
   fetchUnreadCount: () => Promise.resolve(),
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useNotifications() {
   const context = useContext(NotificationContext)
   if (!context) {

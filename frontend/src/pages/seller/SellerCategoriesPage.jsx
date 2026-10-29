@@ -54,13 +54,13 @@ export function SellerCategoriesPage() {
   useEffect(() => {
     let isCancelled = false
 
-    loadLiveCategories()
+    queueMicrotask(() => { if (!isCancelled) loadLiveCategories() })
 
     const handleUpdated = (e) => {
       if (!isCancelled && Array.isArray(e?.detail)) {
         setCategories(e.detail)
       } else {
-        loadLiveCategories()
+        queueMicrotask(() => { if (!isCancelled) loadLiveCategories() })
       }
     }
 

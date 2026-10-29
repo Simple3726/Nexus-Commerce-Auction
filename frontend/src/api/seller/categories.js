@@ -144,13 +144,13 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   },
   {
     id: '50000000-0000-0000-0000-000000000002',
-    name: 'Fashion > Men\'s Fashion',
+    name: "Fashion > Men's Fashion",
     level: 2,
     suggestedTypes: ['Shirts', 'Polos', 'Jackets', 'Pants'],
   },
   {
     id: '50000000-0000-0000-0000-000000000003',
-    name: 'Fashion > Men\'s Fashion > Áo Sơ Mi & Polo',
+    name: "Fashion > Men's Fashion > Áo Sơ Mi & Polo",
     level: 3,
     suggestedTypes: ['Cotton', 'Silk', 'Polo', 'Oxford'],
   },
@@ -203,7 +203,10 @@ export async function getSellerStoreCategories(sellerId) {
         name: cat.name,
         slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
         globalCategoryId: cat.globalCategoryId,
-        globalCategoryName: cat.globalCategoryName || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name || 'Nexus Taxonomy',
+        globalCategoryName:
+          cat.globalCategoryName ||
+          DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name ||
+          'Nexus Taxonomy',
         status: cat.mappingStatus || cat.status || 'PENDING',
         isBackendCategory: true,
         sellerId: cat.sellerId || activeSellerId,
@@ -215,7 +218,7 @@ export async function getSellerStoreCategories(sellerId) {
         reviewedBy: cat.reviewedBy || null,
       }))
     }
-  } catch (sellerErr) {
+  } catch {
     // 2. Fallback to public store categories navigation query
     try {
       const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
@@ -237,7 +240,13 @@ export async function getSellerStoreCategories(sellerId) {
             name: cat.name,
             slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
             globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-            globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Taxonomy',
+            globalCategoryName:
+              cat.globalCategoryName ||
+              cat.global_category_name ||
+              DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
+                (g) => g.id === (cat.globalCategoryId || cat.global_category_id)
+              )?.name ||
+              'Nexus Taxonomy',
             status: cat.status || 'APPROVED',
             isBackendCategory: true,
             sellerId: cat.sellerId || cat.seller_id || activeSellerId,
@@ -267,9 +276,10 @@ export async function getSellerStoreCategories(sellerId) {
       combinedMap.set(key, {
         ...cat,
         ...backendCat,
-        suggestedTypes: (backendCat.suggestedTypes && backendCat.suggestedTypes.length > 0)
-          ? backendCat.suggestedTypes
-          : (cat.suggestedTypes || []),
+        suggestedTypes:
+          backendCat.suggestedTypes && backendCat.suggestedTypes.length > 0
+            ? backendCat.suggestedTypes
+            : cat.suggestedTypes || [],
       })
     } else {
       combinedMap.set(key, cat)
@@ -297,8 +307,7 @@ export async function saveSellerCategory(categoryInput) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const sellerId = categoryInput.sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
-  // Generate unique ID & Slug
-  const generatedId = generateUuid()
+  // Generate unique Slug
   const generatedSlug = (categoryInput.slug || categoryInput.name)
     .toLowerCase()
     .trim()
@@ -322,7 +331,7 @@ export async function saveSellerCategory(categoryInput) {
     parentId: categoryInput.parentId || null,
   }
 
-  let backendCat = null
+  let backendCat
 
   // Backend Catalog Service API call (scope=STORE)
   try {
@@ -339,15 +348,11 @@ export async function saveSellerCategory(categoryInput) {
     backendCat = res?.data || res
   } catch (sellerApiErr) {
     if (sellerApiErr?.status === 404 || sellerApiErr?.status === 405) {
-      try {
-        const res = await request('/categories', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        })
-        backendCat = res?.data || res
-      } catch (catErr) {
-        throw catErr
-      }
+      const res = await request('/categories', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      backendCat = res?.data || res
     } else {
       throw sellerApiErr
     }
@@ -365,13 +370,20 @@ export async function saveSellerCategory(categoryInput) {
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: validGlobalCategoryId,
-    globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
-    status: backendCat?.mapping?.status || backendCat?.mappingStatus || backendCat?.status || 'PENDING',
+    globalCategoryName: mappedGlobal
+      ? mappedGlobal.name
+      : categoryInput.globalCategoryName || 'Global Category',
+    status:
+      backendCat?.mapping?.status ||
+      backendCat?.mappingStatus ||
+      backendCat?.status ||
+      'PENDING',
     productCount: 0,
     description: categoryInput.description?.trim() || '',
-    suggestedTypes: Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
-      ? categoryInput.suggestedTypes
-      : (mappedGlobal?.suggestedTypes || []),
+    suggestedTypes:
+      Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
+        ? categoryInput.suggestedTypes
+        : mappedGlobal?.suggestedTypes || [],
     createdAt: backendCat?.createdAt || new Date().toISOString(),
     sellerId,
     sellerName: authUser?.name || 'Verified Seller',
@@ -381,7 +393,10 @@ export async function saveSellerCategory(categoryInput) {
     try {
       const existingRaw = localStorage.getItem(STORAGE_KEY)
       const existing = existingRaw ? JSON.parse(existingRaw) : []
-      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id)]
+      const updated = [
+        newCategory,
+        ...existing.filter((c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id),
+      ]
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
     } catch {
       // ignore
@@ -446,7 +461,10 @@ export async function deleteSellerCategory(id, extra = {}) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed)) {
           const filtered = parsed.filter((c) => {
-            if (targetId && (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))) {
+            if (
+              targetId &&
+              (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))
+            ) {
               return false
             }
             if (targetSlug && c.slug === targetSlug) {
