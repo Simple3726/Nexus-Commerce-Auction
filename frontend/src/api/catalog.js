@@ -1883,24 +1883,80 @@ export const getProductById = async (id) => {
     const res = await request(`/products/${id}`, { method: 'GET' });
     const productData = res?.data || res;
     if (productData && (productData.id || productData.name)) {
+      const displayPriceNum = Number(
+        productData.displayPrice ?? productData.display_price ?? productData.price ?? 0
+      );
+      const comparePrice =
+        productData.compareAtPrice ??
+        productData.compare_at_price ??
+        productData.originalPrice ??
+        productData.original_price ??
+        null;
+      const costPrice =
+        productData.costPerItem ??
+        productData.cost_per_item ??
+        null;
+      const categoryId =
+        productData.categoryId ||
+        productData.category_id ||
+        productData.category?.id ||
+        null;
+      const categoryName =
+        productData.category?.name ||
+        productData.categoryName ||
+        productData.category_name ||
+        (typeof productData.category === 'string' ? productData.category : 'Store Category');
+
       return {
+        ...productData,
         id: productData.id,
         name: productData.name,
         description: productData.description,
         long_description:
           productData.longDescription || productData.long_description || productData.description,
-        display_price: Number(productData.displayPrice ?? productData.display_price ?? 0),
+        display_price: displayPriceNum,
+        displayPrice: displayPriceNum,
+        price: displayPriceNum,
+        compare_at_price: comparePrice,
+        compareAtPrice: comparePrice,
+        original_price: comparePrice,
+        cost_per_item: costPrice,
+        costPerItem: costPrice,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
         is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        isAuctionEnabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        categoryId,
+        category_id: categoryId,
         thumbnail:
           productData.thumbnail ||
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
-        images: productData.images || [],
+          productData.primary_image_url ||
+          productData.primaryImageUrl ||
+          (Array.isArray(productData.images) && (
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+            productData.images[0]?.imageUrl ||
+            productData.images[0]?.image_url ||
+            productData.images[0]?.url
+          )) ||
+          'https://placehold.co/600x600?text=Nexus+Product',
+        images: Array.isArray(productData.images)
+          ? productData.images.map((img) => ({
+              id: img.id,
+              url: img.url || img.imageUrl || img.image_url,
+              imageUrl: img.imageUrl || img.url || img.image_url,
+              image_url: img.image_url || img.imageUrl || img.url,
+              isPrimary: Boolean(img.isPrimary ?? img.is_primary),
+              is_primary: Boolean(img.isPrimary ?? img.is_primary),
+              sortOrder: img.sortOrder ?? img.sort_order ?? 0,
+              sort_order: img.sortOrder ?? img.sort_order ?? 0,
+            }))
+          : [],
         category: productData.category || {
-          id: 'cat_general',
-          name: 'Curated General',
+          id: categoryId || 'cat_general',
+          name: categoryName,
         },
         seller_id: productData.sellerId || productData.seller_id,
         rating: productData.rating || null,

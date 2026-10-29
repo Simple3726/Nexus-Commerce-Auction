@@ -2,50 +2,18 @@ import { useState, useRef } from 'react'
 import Icon from '../../common/Icon'
 import { uploadProductImages, deleteUploadedImage } from '../../../api/media'
 
-function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
+function ProductMediaCard({ formData, onChange }) {
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const inputRef = useRef(null)
   const images = formData.images || []
 
-  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
-  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
-
-  const cardTitle = isRE
-    ? 'Property & Floorplan Media'
-    : isJB
-    ? 'Company & Workplace Media'
-    : 'Product Media'
-
-  const cardSubtitle = isRE
-    ? 'Upload high-res property photos, floor plans & title deed documents'
-    : isJB
-    ? 'Upload company logo, modern office spaces & team environment photos'
-    : 'Upload up to 8 images · Primary image shown as cover'
-
-  const uploadPrompt = isRE
-    ? 'Click to upload property photos '
-    : isJB
-    ? 'Click to upload company logo & workplace photos '
-    : 'Click to upload '
-
-  const uploadIcon = isRE
-    ? 'apartment'
-    : isJB
-    ? 'domain'
-    : 'cloud_upload'
-
-  const primaryBadgeLabel = isRE
-    ? 'Cover Photo'
-    : isJB
-    ? 'Logo / Cover'
-    : 'Primary'
-
-  const setPrimaryLabel = isRE
-    ? 'Set as Cover'
-    : isJB
-    ? 'Set as Logo'
-    : 'Set Primary'
+  const cardTitle = 'Product Media'
+  const cardSubtitle = 'Upload up to 8 images · Primary image shown as cover'
+  const uploadPrompt = 'Click to upload '
+  const uploadIcon = 'cloud_upload'
+  const primaryBadgeLabel = 'Primary'
+  const setPrimaryLabel = 'Set Primary'
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return
@@ -116,20 +84,20 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
   }
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
-      <div className="border-b border-[#E5E2DA] pb-3 mb-4 flex items-center justify-between">
+      <div className="border-b border-[#E5E2DA] pb-4 mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-[#222222]">{cardTitle}</h2>
-          <p className="text-[11px] text-[#434343] mt-0.5">
+          <h2 className="text-base font-bold text-[#222222]">{cardTitle}</h2>
+          <p className="text-xs text-[#737373] mt-0.5">
             {cardSubtitle}
           </p>
         </div>
         <span
-          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shadow-2xs ${
             images.length > 0
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-[#FAF9F5] text-[#434343] border-[#E5E2DA]'
+              : 'bg-[#FAF9F5] text-[#737373] border-[#DDD8CE]'
           }`}
         >
           {images.length} of 8 Uploaded
@@ -154,12 +122,12 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
           onDragOver={(e) => { e.preventDefault(); if (!isUploading) setIsDragging(true) }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer group mb-4 transition-all ${
+          className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer group mb-4 transition-all shadow-2xs ${
             isUploading ? 'opacity-60 pointer-events-none' : ''
           } ${
             isDragging
-              ? 'border-[#E46E2E] bg-[#E46E2E]/5'
-              : 'border-[#E5E2DA] bg-[#FAF9F5] hover:border-[#E46E2E]'
+              ? 'border-[#E46E2E] bg-orange-50/30'
+              : 'border-[#DDD8CE] bg-[#FAF9F5]/70 hover:bg-[#FAF9F5] hover:border-[#E46E2E]'
           }`}
         >
           <input
@@ -172,17 +140,19 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
             onChange={(e) => handleFiles(e.target.files)}
           />
           <div className="flex flex-col items-center">
-            <Icon
-              name={uploadIcon}
-              className={`size-8 transition-colors ${
-                isDragging ? 'text-[#E46E2E]' : 'text-[#434343] group-hover:text-[#E46E2E]'
-              }`}
-            />
-            <p className="text-xs font-semibold text-[#222222] mt-2">
+            <div className="size-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+              <Icon
+                name={uploadIcon}
+                className={`size-5 transition-colors ${
+                  isDragging ? 'text-[#E46E2E]' : 'text-[#737373] group-hover:text-[#E46E2E]'
+                }`}
+              />
+            </div>
+            <p className="text-xs font-semibold text-[#222222]">
               {uploadPrompt}
-              <span className="font-normal text-[#434343]">or drag and drop</span>
+              <span className="font-normal text-[#737373]">or drag and drop</span>
             </p>
-            <p className="text-[10px] text-[#434343] mt-1">
+            <p className="text-[10px] text-[#737373] mt-1">
               SVG, PNG, JPG, or WEBP (Max 10MB each)
             </p>
           </div>
@@ -195,7 +165,7 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
           {images.map((img, idx) => (
             <div
               key={idx}
-              className="relative group rounded border border-[#E5E2DA] overflow-hidden bg-stone-100 aspect-square"
+              className="relative group rounded-xl border border-[#E5E2DA] overflow-hidden bg-stone-100 aspect-square shadow-2xs"
             >
               <img
                 className="w-full h-full object-cover"
@@ -215,35 +185,35 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
               </div>
 
               {/* Badges */}
-              <div className="absolute top-1 left-1 flex flex-col gap-0.5">
+              <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
                 {img.is_primary && (
-                  <span className="bg-[#E46E2E] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                  <span className="bg-[#E46E2E] text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
                     {primaryBadgeLabel}
                   </span>
                 )}
-                <span className="bg-black/50 text-white text-[9px] font-mono px-1 py-0.5 rounded">
+                <span className="bg-black/60 backdrop-blur-xs text-white text-[9px] font-mono px-1.5 py-0.5 rounded-full">
                   #{img.sort_order}
                 </span>
               </div>
 
               {/* Hover Actions */}
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">
+              <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
                 {!img.is_primary && (
                   <button
                     type="button"
                     onClick={() => setPrimary(idx)}
-                    className="px-1.5 py-0.5 bg-[#E46E2E]/90 rounded text-white text-[9px] font-bold hover:bg-[#E46E2E] cursor-pointer"
+                    className="px-2 py-1 bg-[#E46E2E] hover:bg-[#d05c1e] rounded-md text-white text-[10px] font-bold shadow-xs cursor-pointer transition-colors"
                     title={setPrimaryLabel}
                   >
                     {setPrimaryLabel}
                   </button>
                 )}
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => moveImage(idx, -1)}
                     disabled={idx === 0}
-                    className="p-1 bg-white/90 rounded text-[#222222] hover:bg-white disabled:opacity-30"
+                    className="p-1.5 bg-white/95 rounded-md text-[#222222] hover:bg-white disabled:opacity-30 transition-colors shadow-2xs"
                     title="Move left"
                   >
                     <Icon name="chevron_left" className="size-3" />
@@ -251,7 +221,7 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
                   <button
                     type="button"
                     onClick={() => removeImage(idx)}
-                    className="p-1 bg-white/90 rounded text-red-600 hover:bg-white"
+                    className="p-1.5 bg-white/95 rounded-md text-red-600 hover:bg-white hover:text-red-700 transition-colors shadow-2xs"
                     title="Remove"
                   >
                     <Icon name="delete" className="size-3.5" />
@@ -260,7 +230,7 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
                     type="button"
                     onClick={() => moveImage(idx, 1)}
                     disabled={idx === images.length - 1}
-                    className="p-1 bg-white/90 rounded text-[#222222] hover:bg-white disabled:opacity-30"
+                    className="p-1.5 bg-white/95 rounded-md text-[#222222] hover:bg-white disabled:opacity-30 transition-colors shadow-2xs"
                     title="Move right"
                   >
                     <Icon name="chevron_right" className="size-3" />

@@ -42,7 +42,13 @@ export function ProductsFilterToolbar({
       id: 'DRAFT',
       label: 'Draft',
       count: stats.draft,
-      badgeColor: 'bg-gray-100 text-gray-700',
+      badgeColor: 'bg-amber-100 text-amber-800',
+    },
+    {
+      id: 'INACTIVE',
+      label: 'Inactive',
+      count: stats.inactive || 0,
+      badgeColor: 'bg-stone-100 text-stone-700',
     },
   ]
 

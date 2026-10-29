@@ -6,17 +6,33 @@ import {
   getStoredSellerCategories,
   getSellerStoreCategories,
   deleteSellerCategory,
+  getGlobalMappingOptions,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
+  translateViToEn,
+  isCandleText,
 } from '../../api/seller/categories'
 import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
+
+const TAG_TRANSLATION_MAP = {
+  'Sáp Đậu Nành': 'Soy Wax',
+  'Hương Gỗ & Hoa': 'Woody & Floral',
+  'Bấc Gỗ Tự Nhiên': 'Natural Wood Wick',
+  'Handmade Decor': 'Handmade Decor',
+  'Nến Thơm': 'Scented Candles',
+  'Tinh Dầu': 'Essential Oils',
+  'Decor': 'Home Decor',
+  'Handmade': 'Handmade',
+  'Đồ Gia Dụng & Đời Sống › Trang Trí Nội Thất › Nến Thơm & Tinh Dầu': 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
+}
 
 export function SellerCategoriesPage() {
   const [categories, setCategories] = useState(() => getStoredSellerCategories())
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [globalFilter, setGlobalFilter] = useState('ALL')
+  const [globalCategories, setGlobalCategories] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
 
   // Modal states
@@ -50,6 +66,18 @@ export function SellerCategoriesPage() {
 
     loadLiveCategories()
 
+    const loadLiveGlobalCategories = async () => {
+      try {
+        const liveGlobals = await getGlobalMappingOptions()
+        if (!isCancelled && Array.isArray(liveGlobals) && liveGlobals.length > 0) {
+          setGlobalCategories(liveGlobals)
+        }
+      } catch (err) {
+        console.warn('Failed to load global categories:', err)
+      }
+    }
+    loadLiveGlobalCategories()
+
     const handleUpdated = (e) => {
       if (!isCancelled && Array.isArray(e?.detail)) {
         setCategories(e.detail)
@@ -60,22 +88,35 @@ export function SellerCategoriesPage() {
 
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
     window.addEventListener('focus', loadLiveCategories)
-    window.addEventListener('storage', loadLiveCategories)
-
-    const pollInterval = setInterval(() => {
-      if (!isCancelled) {
-        loadLiveCategories()
-      }
-    }, 4000)
 
     return () => {
       isCancelled = true
-      clearInterval(pollInterval)
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
       window.removeEventListener('focus', loadLiveCategories)
-      window.removeEventListener('storage', loadLiveCategories)
     }
   }, [])
+
+  const activeGlobalOptions = useMemo(() => {
+    const map = new Map()
+    globalCategories.forEach((g) => {
+      if (g.id && g.name) {
+        map.set(g.id, {
+          id: g.id,
+          name: TAG_TRANSLATION_MAP[g.name] || translateViToEn(g.name),
+          rawName: translateViToEn(g.rawName || g.name),
+          level: g.level || 1,
+          parentId: g.parentId || null,
+        })
+      }
+    })
+    return Array.from(map.values())
+  }, [globalCategories])
+
+  // Compact root-level Global Categories for the toolbar filter dropdown
+  const rootGlobalOptions = useMemo(() => {
+    const roots = activeGlobalOptions.filter((g) => !g.parentId && (!g.level || g.level === 1))
+    return roots.length > 0 ? roots : activeGlobalOptions
+  }, [activeGlobalOptions])
 
   // Metrics calculation
   const metrics = useMemo(() => {
@@ -83,7 +124,7 @@ export function SellerCategoriesPage() {
     const approved = categories.filter((c) => c.status === 'APPROVED').length
     const pending = categories.filter((c) => c.status === 'PENDING').length
     const totalProducts = categories.reduce((sum, c) => sum + (c.productCount || 0), 0)
-    const uniqueGlobals = new Set(categories.map((c) => c.globalCategoryId)).size
+    const uniqueGlobals = rootGlobalOptions.length || new Set(categories.map((c) => c.globalCategoryId)).size
 
     return {
       total,
@@ -92,30 +133,124 @@ export function SellerCategoriesPage() {
       totalProducts,
       uniqueGlobals,
     }
-  }, [categories])
+  }, [categories, rootGlobalOptions])
+
+  const resolveCategoryGlobalInfo = useMemo(() => {
+    return (cat) => {
+      const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
+      const isCandle = isCandleText(cat.name || cat.storeCategoryName, cat.slug)
+      const matchedGlobal =
+        activeGlobalOptions.find((g) => g.id === cat.globalCategoryId)?.name ||
+        DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name
+
+      const validCatGlobalName =
+        cat.globalCategoryName &&
+        cat.globalCategoryName !== 'Nexus Standard Taxonomy' &&
+        cat.globalCategoryName !== 'Global Category' &&
+        cat.globalCategoryName !== 'Global Catalog'
+          ? cat.globalCategoryName
+          : null
+
+      const hasFullBreadcrumb = validCatGlobalName && (validCatGlobalName.includes('>') || validCatGlobalName.includes('›'))
+
+      const inferredFallbackGlobal =
+        nameLower.includes('keyboard') || nameLower.includes('phím')
+          ? 'Bespoke Keyboards & Peripherals'
+          : nameLower.includes('watch') || nameLower.includes('chronograph') || nameLower.includes('đồng hồ')
+            ? 'Haute Horology & Timepieces'
+            : nameLower.includes('iphone') || nameLower.includes('phone') || nameLower.includes('apple')
+              ? 'Electronic > Phone > Apple'
+              : 'Precision Audio & Studio Gear'
+
+      const rawDisplay =
+        cat.proposedCategoryPath ||
+        (isCandle
+          ? 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
+          : (hasFullBreadcrumb
+              ? validCatGlobalName
+              : (matchedGlobal ||
+                  (validCatGlobalName && validCatGlobalName !== 'Bespoke Keyboards & Peripherals'
+                    ? validCatGlobalName
+                    : inferredFallbackGlobal))))
+
+      const fullGlobalPath = TAG_TRANSLATION_MAP[rawDisplay] || translateViToEn(rawDisplay)
+      const parts = fullGlobalPath.split(/\s*[>›]\s*/).filter(Boolean)
+      const displayGlobal =
+        parts.length >= 3 && fullGlobalPath.length > 42
+          ? `${parts[0]} › ${parts[parts.length - 1]}`
+          : parts.join(' › ')
+      const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
+      return { displayGlobal, fullGlobalPath, isCustomProposed }
+    }
+  }, [activeGlobalOptions])
 
   // Filtered categories
   const filteredCategories = useMemo(() => {
+    const normalizePath = (str) => (str || '').replace(/›/g, '>').replace(/\s*>\s*/g, ' > ').trim().toLowerCase()
+
     return categories.filter((cat) => {
       // Status filter
       if (statusFilter !== 'ALL' && cat.status !== statusFilter) return false
 
       // Global mapping filter
-      if (globalFilter !== 'ALL' && cat.globalCategoryId !== globalFilter) return false
+      if (globalFilter !== 'ALL') {
+        const { displayGlobal, fullGlobalPath, isCustomProposed } = resolveCategoryGlobalInfo(cat)
+        const catNormPath = normalizePath(fullGlobalPath || displayGlobal)
+
+        if (globalFilter.startsWith('CUSTOM:')) {
+          const targetCustom = normalizePath(globalFilter.slice('CUSTOM:'.length))
+          if (catNormPath !== targetCustom && !catNormPath.startsWith(targetCustom + ' > ')) {
+            return false
+          }
+        } else {
+          const selectedOpt = activeGlobalOptions.find((g) => g.id === globalFilter)
+          const selectedNorm = normalizePath(selectedOpt?.name)
+
+          if (isCustomProposed) {
+            if (!selectedNorm || (catNormPath !== selectedNorm && !catNormPath.startsWith(selectedNorm + ' > '))) {
+              return false
+            }
+          } else {
+            let matchesIdOrParent = cat.globalCategoryId === globalFilter
+            if (!matchesIdOrParent && cat.globalCategoryId) {
+              const catGlobalObj = activeGlobalOptions.find((g) => g.id === cat.globalCategoryId)
+              if (catGlobalObj) {
+                if (catGlobalObj.parentId === globalFilter) {
+                  matchesIdOrParent = true
+                } else if (catGlobalObj.parentId) {
+                  const parentObj = activeGlobalOptions.find((g) => g.id === catGlobalObj.parentId)
+                  if (parentObj && parentObj.parentId === globalFilter) {
+                    matchesIdOrParent = true
+                  }
+                }
+              }
+            }
+            if (!matchesIdOrParent && selectedNorm) {
+              if (catNormPath === selectedNorm || catNormPath.startsWith(selectedNorm + ' > ')) {
+                matchesIdOrParent = true
+              }
+            }
+            if (!matchesIdOrParent) return false
+          }
+        }
+      }
 
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim()
+        const { displayGlobal, fullGlobalPath } = resolveCategoryGlobalInfo(cat)
         const matchName = cat.name.toLowerCase().includes(q)
         const matchSlug = cat.slug.toLowerCase().includes(q)
-        const matchGlobal = cat.globalCategoryName.toLowerCase().includes(q)
+        const matchGlobal =
+          displayGlobal.toLowerCase().includes(q) ||
+          (fullGlobalPath && fullGlobalPath.toLowerCase().includes(q))
         const matchDesc = cat.description?.toLowerCase().includes(q)
         return matchName || matchSlug || matchGlobal || matchDesc
       }
 
       return true
     })
-  }, [categories, statusFilter, globalFilter, searchQuery])
+  }, [categories, statusFilter, globalFilter, searchQuery, activeGlobalOptions, resolveCategoryGlobalInfo])
 
   // Handlers
   const handleOpenAdd = () => {
@@ -227,10 +362,18 @@ export function SellerCategoriesPage() {
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    const fresh = getStoredSellerCategories()
-                    setCategories(fresh)
-                    showToast('Store categories refreshed')
+                  onClick={async () => {
+                    try {
+                      const [liveCats, liveGlobals] = await Promise.all([
+                        getSellerStoreCategories(getActiveSellerId()),
+                        getGlobalMappingOptions(),
+                      ])
+                      if (Array.isArray(liveCats)) setCategories(liveCats)
+                      if (Array.isArray(liveGlobals)) setGlobalCategories(liveGlobals)
+                      showToast('Store categories refreshed from Supabase')
+                    } catch {
+                      showToast('Failed to refresh categories')
+                    }
                   }}
                   className="px-3.5 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 >
@@ -397,9 +540,9 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {DEFAULT_GLOBAL_MAPPING_OPTIONS.map((g) => (
+                  {rootGlobalOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name}
+                      {g.rawName || g.name}
                     </option>
                   ))}
                 </select>
@@ -450,7 +593,7 @@ export function SellerCategoriesPage() {
                           </div>
                           <div>
                             <div className="font-bold text-[#222222] text-sm group-hover:text-[#E46E2E] transition-colors">
-                              {cat.name}
+                              {translateViToEn(cat.name)}
                             </div>
                             <div className="text-[11px] font-mono text-[#737373] mt-0.5">
                               /store/categories/{cat.slug}
@@ -467,17 +610,35 @@ export function SellerCategoriesPage() {
                       {/* Global Taxonomy */}
                       <td className="py-4 px-4 sm:px-6">
                         <div className="flex flex-col gap-1">
-                          <span className="font-medium text-[#222222]">
-                            {cat.globalCategoryName ||
-                              DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-                                (g) => g.id === cat.globalCategoryId
-                              )?.name ||
-                              'Nexus Standard Taxonomy'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
-                            <Icon name="check" className="size-3" />
-                            Nexus Standard
-                          </span>
+                          {(() => {
+                            const { displayGlobal, isCustomProposed } = resolveCategoryGlobalInfo(cat)
+                            const isApproved = cat.status === 'APPROVED'
+                            const isRejected = cat.status === 'REJECTED'
+
+                            return (
+                              <>
+                                <span className="font-medium text-[#222222]">
+                                  {displayGlobal}
+                                </span>
+                                {isApproved ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name={isCustomProposed ? "check_circle" : "check"} className="size-3 text-emerald-600" />
+                                    {isCustomProposed ? 'Approved Custom Tree' : 'Nexus Standard'}
+                                  </span>
+                                ) : isRejected ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name="cancel" className="size-3 text-rose-600" />
+                                    Custom Tree Rejected
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full w-max font-semibold">
+                                    <Icon name="pending_actions" className="size-3 text-amber-600" />
+                                    Pending Custom Tree Review
+                                  </span>
+                                )}
+                              </>
+                            )
+                          })()}
                         </div>
                       </td>
 
@@ -504,23 +665,50 @@ export function SellerCategoriesPage() {
                         )}
                       </td>
 
-                      {/* Suggested Types */}
+                      {/* Suggested Attributes */}
                       <td className="py-4 px-4">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {(cat.suggestedTypes || []).slice(0, 3).map((t) => (
-                            <span
-                              key={t}
-                              className="px-2 py-0.5 text-[10px] font-medium bg-[#FAF9F5] border border-[#E5E2DA] rounded text-[#555555]"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                          {(cat.suggestedTypes || []).length > 3 && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FAF9F5] text-[#888888] rounded">
-                              +{(cat.suggestedTypes || []).length - 3}
-                            </span>
-                          )}
-                        </div>
+                        {(() => {
+                          const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
+                          const slugLower = (cat.slug || '').toLowerCase()
+                          const isCandle = isCandleText(cat.name || cat.storeCategoryName, cat.slug) || nameLower.includes('decor')
+                          const isCamera = nameLower.includes('máy ảnh') || nameLower.includes('sony') || slugLower.includes('may-anh')
+                          const isFashion = nameLower.includes('thời trang') || nameLower.includes('quần áo') || slugLower.includes('fashion')
+
+                          const rawTypes = Array.isArray(cat.suggestedTypes) ? cat.suggestedTypes : []
+                          const hasKeyboardMismatch = rawTypes.some((t) =>
+                            ['Wireless', 'Mechanical', 'Bluetooth 5.2', 'Hot-swap', 'RGB Backlight', 'Gasket Mount', 'Custom Firmware'].includes(t)
+                          )
+
+                          let types = rawTypes
+                          if (isCandle && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor']
+                          } else if (isCamera && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['Mirrorless', 'Interchangeable Lens', '4K/60fps Video', 'Image Stabilization']
+                          } else if (isFashion && (hasKeyboardMismatch || rawTypes.length === 0)) {
+                            types = ['100% Cotton', 'Oversize', 'Wrinkle-Resistant', 'Breathable']
+                          }
+
+                          return (
+                            <div className="flex flex-wrap gap-1 max-w-xs">
+                              {types.slice(0, 3).map((t) => {
+                                const displayTag = TAG_TRANSLATION_MAP[t] || t
+                                return (
+                                  <span
+                                    key={t}
+                                    className="px-2 py-0.5 text-[10px] font-medium bg-[#FAF9F5] border border-[#E5E2DA] rounded text-[#555555]"
+                                  >
+                                    {displayTag}
+                                  </span>
+                                )
+                              })}
+                              {types.length > 3 && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FAF9F5] text-[#888888] rounded">
+                                  +{types.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </td>
 
                       {/* Actions */}

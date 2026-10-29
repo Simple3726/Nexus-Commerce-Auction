@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react'
+import { useState, useEffect } from 'react'
+import { fetchAdminCategories } from '../../../api/adminCategories'
 
 export default function CreateProductModal({
   isOpen,
@@ -7,49 +8,23 @@ export default function CreateProductModal({
   initialCategory,
   productToEdit,
 }) {
-  const categoryOptions = useMemo(() => {
-    const defaults = [
-      'Electronics & Studio Audio',
-      'Audio & Headphones',
-      'Noise Cancelling Over-Ear',
-      'Studio In-Ear Monitors',
-      'Computing & Laptops',
-      'Gaming Laptops & Rigs',
-      'Mechanical Keyboards & Peripherals',
-      'Antiques & Rare Collectibles',
-      'Vintage Cameras & Optics',
-      '35mm Mechanical Rangefinders',
-      'Horology & Luxury Watches',
-      'Automatic Chronographs',
-      'Seasonal Clearance & Overstock',
-      'Collectibles & Optics',
-      'Computing & Peripherals',
-      'Fashion & Leather Goods',
-      'Collectibles & Streetwear',
-      'Electronics & Drones',
-    ]
-    try {
-      const saved = localStorage.getItem('nexus_admin_categories')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          const names = []
-          const collectNames = (nodes) => {
-            nodes.forEach((n) => {
-              if (n.name) names.push(n.name)
-              if (n.children && n.children.length > 0) collectNames(n.children)
-            })
-          }
-          collectNames(parsed)
-          if (names.length > 0) {
-            return Array.from(new Set([...names, ...defaults]))
-          }
+  const [categoryOptions, setCategoryOptions] = useState([])
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchAdminCategories()
+      .then((cats) => {
+        if (!isCancelled && Array.isArray(cats) && cats.length > 0) {
+          const names = cats.map((c) => c.name).filter(Boolean)
+          setCategoryOptions(Array.from(new Set(names)))
         }
-      }
-    } catch {
-      // ignore
+      })
+      .catch((err) => {
+        console.warn('Failed to fetch categories for product modal:', err)
+      })
+    return () => {
+      isCancelled = true
     }
-    return defaults
   }, [])
 
   const [formData, setFormData] = useState(() => ({

@@ -33,19 +33,19 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
   }, [products, selectedCategory])
 
   return (
-    <div className="lg:col-span-7 bg-white border border-[#E5E2DA] rounded-lg p-5 shadow-sm flex flex-col justify-between">
+    <div className="lg:col-span-7 bg-white border border-[#E5E2DA] rounded-xl p-6 shadow-xs flex flex-col justify-between">
       <div>
         {/* Header with Search & Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#FAF9F5]">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#E5E2DA]">
           <div>
             <h2 className="text-base font-bold text-[#222222]">Top Products</h2>
-            <p className="text-xs text-[#737373]">Top performing merchandise by revenue</p>
+            <p className="text-xs text-[#737373] mt-0.5">Top performing merchandise by revenue</p>
           </div>
           <div className="flex items-center gap-2">
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="text-xs bg-[#FAF9F5] border border-[#E5E2DA] rounded-md px-2 py-1 text-[#434343] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none cursor-pointer"
+              className="text-xs bg-[#FAF9F5] hover:bg-[#F2EFE9] border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 text-[#222222] font-medium focus:ring-1 focus:ring-[#E46E2E] focus:outline-none cursor-pointer shadow-2xs transition-colors"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -57,7 +57,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
               <button
                 type="button"
                 onClick={onAddProduct}
-                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 bg-[#E46E2E] text-white rounded hover:bg-[#CE5E20] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 bg-[#E46E2E] text-white rounded-lg hover:bg-[#d05c1e] transition-all shadow-xs cursor-pointer"
                 title="Add New Product"
               >
                 <Icon name="add" className="size-3.5" />
@@ -67,7 +67,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
             <button
               type="button"
               onClick={() => navigate('/seller/products')}
-              className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap cursor-pointer ml-1"
             >
               View All ({products.length}) →
             </button>
@@ -75,10 +75,10 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
         </div>
 
         {/* Table Container */}
-        <div className="overflow-x-auto mt-3">
+        <div className="overflow-x-auto mt-4 border border-[#E5E2DA] rounded-xl">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA] bg-[#FAF9F5]/60">
+              <tr className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA] bg-[#FAF9F5]/70">
                 <th className="py-2.5 px-3">Product</th>
                 <th className="py-2.5 px-2">SKU</th>
                 <th className="py-2.5 px-2 text-center">Units</th>
@@ -88,14 +88,16 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                 <th className="py-2.5 px-2 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#FAF9F5]">
+            <tbody className="divide-y divide-[#E5E2DA]/60">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-[#737373]">
-                    <div className="flex flex-col items-center justify-center gap-1.5">
-                      <Icon name="inventory_2" className="size-6 text-[#999999]" />
-                      <span className="font-semibold text-xs text-[#333333]">No products added yet</span>
-                      <span className="text-[11px] text-[#888888]">
+                  <td colSpan="7" className="py-10 text-center text-[#737373]">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <div className="size-10 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center">
+                        <Icon name="inventory_2" className="size-5 text-[#999999]" />
+                      </div>
+                      <span className="font-semibold text-xs text-[#222222]">No products added yet</span>
+                      <span className="text-[11px] text-[#737373]">
                         Click Add Product to create your first store listing.
                       </span>
                     </div>
@@ -110,17 +112,17 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                     : '0 đ'
 
                   return (
-                    <tr key={product.id} className="hover:bg-neutral-50/70 transition">
+                    <tr key={product.id} className="hover:bg-[#FAF9F5]/60 transition-colors">
                       <td className="py-3 px-3 font-medium text-[#222222]">
                         <div className="flex items-center gap-2.5">
                           {product.image ? (
                             <img
                               src={product.image}
                               alt={product.name}
-                              className="w-8 h-8 rounded object-cover border border-neutral-200"
+                              className="size-8 rounded-lg object-cover border border-[#E5E2DA] shadow-2xs"
                             />
                           ) : (
-                            <div className="w-8 h-8 rounded bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xs text-[#737373] font-mono">
+                            <div className="size-8 rounded-lg bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-xs text-[#737373] font-mono shadow-2xs">
                               📦
                             </div>
                           )}
@@ -139,17 +141,17 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                         {formattedRev}
                       </td>
                       <td className="py-3 px-2 text-center">
-                        <span className="inline-flex items-center text-amber-500 font-medium">
+                        <span className="inline-flex items-center text-amber-500 font-semibold">
                           5.0 ★
                         </span>
                       </td>
                       <td className="py-3 px-2">
                         {isLow ? (
-                          <span className="px-2 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded whitespace-nowrap">
+                          <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded-full whitespace-nowrap shadow-2xs">
                             {stock}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded whitespace-nowrap">
+                          <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full whitespace-nowrap shadow-2xs">
                             {stock}
                           </span>
                         )}
@@ -157,7 +159,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                       <td className="py-3 px-2 text-center">
                         <button
                           type="button"
-                          className="p-1 text-[#737373] hover:text-[#E46E2E] rounded transition cursor-pointer"
+                          className="p-1.5 text-[#737373] hover:text-[#E46E2E] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
                           title="Edit Product"
                           onClick={() => onEditProduct && onEditProduct(product)}
                         >
@@ -173,12 +175,12 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
         </div>
       </div>
 
-      <div className="pt-3 mt-2 border-t border-[#FAF9F5] flex items-center justify-between text-xs text-[#737373]">
+      <div className="pt-3.5 mt-3 border-t border-[#E5E2DA] flex items-center justify-between text-xs text-[#737373]">
         <span>Showing {filteredProducts.length} of {products.length} products</span>
         <button
           type="button"
           onClick={() => navigate('/seller/products')}
-          className="text-[#434343] font-medium hover:text-[#E46E2E] transition cursor-pointer"
+          className="text-[#434343] font-medium hover:text-[#E46E2E] transition-colors cursor-pointer"
         >
           Manage Catalog &amp; Stock Limits →
         </button>
