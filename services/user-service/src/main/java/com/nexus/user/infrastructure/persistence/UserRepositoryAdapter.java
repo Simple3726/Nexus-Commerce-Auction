@@ -86,6 +86,8 @@ public class UserRepositoryAdapter implements UserRepository {
                 .status(entity.getStatus())
                 .active(entity.getActive())
                 .deletedAt(entity.getDeletedAt())
+                .avatarUrl(entity.getAvatarUrl())
+                .bio(entity.getBio())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
@@ -110,6 +112,8 @@ public class UserRepositoryAdapter implements UserRepository {
                 .status(domain.getStatus() != null ? domain.getStatus() : "ACTIVE")
                 .active(domain.getActive() != null ? domain.getActive() : true)
                 .deletedAt(domain.getDeletedAt())
+                .avatarUrl(domain.getAvatarUrl())
+                .bio(domain.getBio())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
