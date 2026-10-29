@@ -522,7 +522,7 @@ export async function getSellerStoreCategories(sellerId) {
 
   // 2. Overlay shared mappings from server store (Admin review status takes priority)
   try {
-    const serverRes = await request('/admin/category-mappings?status=ALL', {
+    const serverRes = await request('/seller/categories?status=ALL&limit=100', {
       method: 'GET',
     })
     const serverList =
@@ -817,7 +817,7 @@ export async function deleteSellerCategory(id, extra = {}) {
   // 1. Delete from shared server store (Vite dev server middleware & Admin category mappings)
   if (targetId) {
     try {
-      await request(`/admin/category-mappings/${encodeURIComponent(targetId)}`, {
+      await request(`/seller/categories/${encodeURIComponent(targetId)}`, {
         method: 'DELETE',
       })
     } catch (err) {
