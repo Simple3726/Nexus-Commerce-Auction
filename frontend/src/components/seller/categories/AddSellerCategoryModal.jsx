@@ -6,8 +6,9 @@ import {
   toSlug,
   saveSellerCategory,
   updateSellerCategory,
+  getGlobalMappingOptions,
+  getStoredSellerCategories,
 } from '../../../api/seller/categories'
-import { getCategories } from '../../../api/catalog'
 
 const TAXONOMY_TREE = [
   {
@@ -245,9 +246,8 @@ function getMergedTaxonomyTree(baseTree) {
   const map = new Map(baseTree.map((t) => [t.id, { ...t }]))
   if (typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem('nexus_seller_categories')
-      if (raw) {
-        const parsed = JSON.parse(raw)
+      const parsed = getStoredSellerCategories()
+      if (Array.isArray(parsed) && parsed.length > 0) {
         if (Array.isArray(parsed)) {
           parsed.forEach((cat) => {
             if (cat.status === 'APPROVED' && (cat.proposedCategoryPath || cat.requestReason)) {
@@ -442,62 +442,42 @@ function AddSellerCategoryModalDialog({
     return items.find((i) => i.id === level3Id) || items[0] || null
   }, [currentLevel2, level3Id])
 
-  // Fetch live global categories from Backend Catalog Service: GET /api/v1/categories?scope=GLOBAL
+  // Fetch live global categories strictly from Supabase via getGlobalMappingOptions()
   useEffect(() => {
     let isCancelled = false
-    getCategories({ scope: 'GLOBAL', limit: 100 })
-      .then((res) => {
-        if (!isCancelled && Array.isArray(res?.data) && res.data.length > 0) {
-          const items = res.data
+    getGlobalMappingOptions()
+      .then((items) => {
+        if (!isCancelled && Array.isArray(items) && items.length > 0) {
           const l1s = items.filter((c) => !c.parentId || c.level === 1)
           if (l1s.length > 0) {
             const builtTree = l1s.map((l1) => {
-              const l2s = items.filter((c) => c.parentId === l1.id || (c.level === 2 && c.parentId === l1.id))
+              const l2s = items.filter((c) => c.parentId === l1.id && c.level === 2)
               return {
                 id: l1.id,
-                name: l1.name,
+                name: l1.rawName || l1.name,
                 icon: 'category',
                 subcategories: l2s.map((l2) => {
-                  const l3s = items.filter((c) => c.parentId === l2.id || (c.level === 3 && c.parentId === l2.id))
+                  const l3s = items.filter((c) => c.parentId === l2.id && c.level === 3)
                   return {
                     id: l2.id,
-                    name: l2.name,
+                    name: l2.rawName || l2.name,
                     items: l3s.map((l3) => ({
                       id: l3.id,
-                      name: l3.name,
-                      types: [l3.name, l2.name, 'Authentic', 'Standard'],
+                      name: l3.rawName || l3.name,
+                      types: l3.suggestedTypes?.length
+                        ? l3.suggestedTypes
+                        : [l3.rawName || l3.name, l2.rawName || l2.name, 'Authentic', 'Standard'],
                     })),
                   }
                 }),
               }
             })
-
-            const treeMap = new Map(TAXONOMY_TREE.map((t) => [t.id, { ...t }]))
-            builtTree.forEach((bl1) => {
-              if (treeMap.has(bl1.id)) {
-                const existing = treeMap.get(bl1.id)
-                treeMap.set(bl1.id, {
-                  ...existing,
-                  ...bl1,
-                  subcategories:
-                    bl1.subcategories && bl1.subcategories.length > 0
-                      ? bl1.subcategories
-                      : existing.subcategories,
-                })
-              } else {
-                treeMap.set(bl1.id, bl1)
-              }
-            })
-
-            const merged = getMergedTaxonomyTree(Array.from(treeMap.values()))
-            if (merged.length > 0) {
-              setTaxonomyTree(merged)
-            }
+            setTaxonomyTree(builtTree)
           }
         }
       })
       .catch((err) => {
-        console.debug('Using default taxonomy tree:', err?.message)
+        console.debug('Global taxonomy fetch notice:', err?.message)
       })
     return () => {
       isCancelled = true

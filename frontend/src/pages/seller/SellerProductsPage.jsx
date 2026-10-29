@@ -37,6 +37,7 @@ export function SellerProductsPage() {
   const [sortBy, setSortBy] = useState('NEWEST')
   const [selectedIds, setSelectedIds] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
+  const [storeCategoriesState, setStoreCategoriesState] = useState(() => getStoredSellerCategories?.() || [])
 
   // Live backend sync on mount & real-time updates
   useEffect(() => {
@@ -44,11 +45,10 @@ export function SellerProductsPage() {
 
     const loadLiveProducts = async () => {
       try {
-        if (typeof window !== 'undefined') {
-          // Clean stale legacy mock products from localStorage
-          window.localStorage.removeItem('seller_products')
+        const liveCats = await getSellerStoreCategories().catch(() => [])
+        if (!isCancelled && Array.isArray(liveCats)) {
+          setStoreCategoriesState(liveCats)
         }
-        await getSellerStoreCategories().catch(() => {})
         const live = await getSellerProducts()
         if (!isCancelled && Array.isArray(live)) {
           setProducts(live)
@@ -105,16 +105,11 @@ export function SellerProductsPage() {
   // Dynamic category options derived from live store categories & products
   const categoryOptions = useMemo(() => {
     const set = new Set()
-    try {
-      const storeCats = getStoredSellerCategories?.() || []
-      storeCats.forEach((c) => {
-        if (c.name && typeof c.name === 'string') {
-          set.add(translateViToEn(c.name))
-        }
-      })
-    } catch {
-      // ignore
-    }
+    storeCategoriesState.forEach((c) => {
+      if (c?.name && typeof c.name === 'string') {
+        set.add(translateViToEn(c.name))
+      }
+    })
     products.forEach((p) => {
       const cat = p.category?.name || p.category
       if (cat && typeof cat === 'string' && cat !== 'Store Category') {
@@ -122,7 +117,7 @@ export function SellerProductsPage() {
       }
     })
     return ['All Categories', ...Array.from(set)]
-  }, [products])
+  }, [products, storeCategoriesState])
 
   // Filter & sort products purely with useMemo
   const filteredProducts = useMemo(() => {

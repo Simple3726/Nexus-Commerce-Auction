@@ -88,7 +88,6 @@ export function SellerCategoriesPage() {
 
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
     window.addEventListener('focus', loadLiveCategories)
-    window.addEventListener('storage', loadLiveCategories)
 
     const pollInterval = setInterval(() => {
       if (!isCancelled) {
@@ -101,7 +100,6 @@ export function SellerCategoriesPage() {
       clearInterval(pollInterval)
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
       window.removeEventListener('focus', loadLiveCategories)
-      window.removeEventListener('storage', loadLiveCategories)
     }
   }, [])
 
@@ -123,13 +121,12 @@ export function SellerCategoriesPage() {
   }, [categories])
 
   const activeGlobalOptions = useMemo(() => {
-    const baseList = globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS
     const map = new Map()
-    baseList.forEach((g) => {
+    globalCategories.forEach((g) => {
       if (g.id && g.name) {
         map.set(g.id, {
           id: g.id,
-          name: TAG_TRANSLATION_MAP[g.name] || g.name,
+          name: TAG_TRANSLATION_MAP[g.name] || translateViToEn(g.name),
           level: g.level || 1,
           parentId: g.parentId || null,
         })
@@ -351,10 +348,18 @@ export function SellerCategoriesPage() {
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    const fresh = getStoredSellerCategories()
-                    setCategories(fresh)
-                    showToast('Store categories refreshed')
+                  onClick={async () => {
+                    try {
+                      const [liveCats, liveGlobals] = await Promise.all([
+                        getSellerStoreCategories(getActiveSellerId()),
+                        getGlobalMappingOptions(),
+                      ])
+                      if (Array.isArray(liveCats)) setCategories(liveCats)
+                      if (Array.isArray(liveGlobals)) setGlobalCategories(liveGlobals)
+                      showToast('Store categories refreshed from Supabase')
+                    } catch {
+                      showToast('Failed to refresh categories')
+                    }
                   }}
                   className="px-3.5 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 >
@@ -521,33 +526,11 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {(() => {
-                    const map = new Map()
-                    const existingNames = new Set()
-                    const norm = (s) => (s || '').replace(/›/g, '>').replace(/\s*>\s*/g, ' > ').trim().toLowerCase()
-
-                    activeGlobalOptions.forEach((g) => {
-                      if (g.id && g.name) {
-                        map.set(g.id, g.name)
-                        existingNames.add(norm(g.name))
-                      }
-                    })
-
-                    categories.forEach((c) => {
-                      const { displayGlobal } = resolveCategoryGlobalInfo(c)
-                      const normDisplay = norm(displayGlobal)
-                      if (displayGlobal && !existingNames.has(normDisplay)) {
-                        existingNames.add(normDisplay)
-                        map.set(`CUSTOM:${displayGlobal}`, displayGlobal)
-                      }
-                    })
-
-                    return Array.from(map.entries()).map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))
-                  })()}
+                  {activeGlobalOptions.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

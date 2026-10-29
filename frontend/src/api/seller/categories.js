@@ -406,8 +406,16 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
  * Fetch live 3-level GLOBAL categories tree directly from Backend catalog-service
  * (GET /api/v1/categories?scope=GLOBAL&parentId={id}&limit=100), merged with full 3-level taxonomy paths.
  */
+// In-memory state (no localStorage)
+let sellerCategoriesState = []
+let globalCategoriesState = []
+
+/**
+ * Fetch live 3-level GLOBAL categories tree strictly from Supabase via Backend catalog-service
+ * (GET /api/v1/categories?scope=GLOBAL&parentId={id}&limit=100).
+ * Only returns categories that exist in Supabase.
+ */
 export async function getGlobalMappingOptions() {
-  const defaultById = new Map(DEFAULT_GLOBAL_MAPPING_OPTIONS.map((opt) => [opt.id, opt]))
   try {
     const fetchChildren = async (parentId = null) => {
       const url = parentId
@@ -419,7 +427,7 @@ export async function getGlobalMappingOptions() {
 
     const level1Items = await fetchChildren(null)
     if (Array.isArray(level1Items) && level1Items.length > 0) {
-      const resultMap = new Map()
+      const resultList = []
 
       const level2Groups = await Promise.all(
         level1Items.map(async (l1) => {
@@ -433,15 +441,14 @@ export async function getGlobalMappingOptions() {
       )
 
       for (const { l1, children: l2Items } of level2Groups) {
-        const defL1 = defaultById.get(l1.id)
-        const l1Name = translateViToEn(l1.name || defL1?.name)
-        resultMap.set(l1.id, {
+        const l1Name = translateViToEn(l1.name)
+        resultList.push({
           id: l1.id,
           name: l1Name,
           rawName: l1Name,
           level: 1,
           parentId: null,
-          suggestedTypes: l1.suggestedTypes?.length ? l1.suggestedTypes : (defL1?.suggestedTypes || []),
+          suggestedTypes: Array.isArray(l1.suggestedTypes) ? l1.suggestedTypes : [],
         })
 
         const level3Groups = await Promise.all(
@@ -456,59 +463,39 @@ export async function getGlobalMappingOptions() {
         )
 
         for (const { l2, children: l3Items } of level3Groups) {
-          const defL2 = defaultById.get(l2.id)
           const l2Clean = translateViToEn(l2.name)
-          const l2Path = translateViToEn(defL2?.name || `${l1Name} > ${l2Clean}`)
-          resultMap.set(l2.id, {
+          const l2Path = `${l1Name} > ${l2Clean}`
+          resultList.push({
             id: l2.id,
             name: l2Path,
             rawName: l2Clean,
             level: 2,
             parentId: l1.id,
-            suggestedTypes: l2.suggestedTypes?.length ? l2.suggestedTypes : (defL2?.suggestedTypes || []),
+            suggestedTypes: Array.isArray(l2.suggestedTypes) ? l2.suggestedTypes : [],
           })
 
           for (const l3 of l3Items) {
-            const defL3 = defaultById.get(l3.id)
             const l3Clean = translateViToEn(l3.name)
-            const l3Path = translateViToEn(defL3?.name || `${l1Name} > ${l2Clean} > ${l3Clean}`)
-            resultMap.set(l3.id, {
+            const l3Path = `${l1Name} > ${l2Clean} > ${l3Clean}`
+            resultList.push({
               id: l3.id,
               name: l3Path,
               rawName: l3Clean,
               level: 3,
               parentId: l2.id,
-              suggestedTypes: l3.suggestedTypes?.length ? l3.suggestedTypes : (defL3?.suggestedTypes || []),
+              suggestedTypes: Array.isArray(l3.suggestedTypes) ? l3.suggestedTypes : [],
             })
           }
         }
-
-        // Also include any standard 3-level subcategories under this L1 if the DB only seeded L1
-        for (const opt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
-          if (opt.parentId === l1.id && !resultMap.has(opt.id)) {
-            resultMap.set(opt.id, opt)
-            for (const subOpt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
-              if (subOpt.parentId === opt.id && !resultMap.has(subOpt.id)) {
-                resultMap.set(subOpt.id, subOpt)
-              }
-            }
-          }
-        }
       }
 
-      // Include remaining standard taxonomy trees (e.g., Home & Living) so all 3-level mappings are available
-      for (const opt of DEFAULT_GLOBAL_MAPPING_OPTIONS) {
-        if (!resultMap.has(opt.id)) {
-          resultMap.set(opt.id, opt)
-        }
-      }
-
-      return Array.from(resultMap.values())
+      globalCategoriesState = resultList
+      return resultList
     }
   } catch (err) {
     console.info('Backend global categories API notice:', err?.message || err)
   }
-  return DEFAULT_GLOBAL_MAPPING_OPTIONS
+  return globalCategoriesState
 }
 
 export const DEFAULT_STORE_CATEGORIES = [
@@ -551,52 +538,38 @@ export const FALLBACK_THREE_LEVEL_OPTIONS = DEFAULT_STORE_CATEGORIES.map((sc) =>
 export async function fetchThreeLevelCategories() {
   try {
     const cats = await getSellerStoreCategories()
-    return Array.isArray(cats) && cats.length > 0 ? cats : DEFAULT_STORE_CATEGORIES
+    return Array.isArray(cats) && cats.length > 0 ? cats : []
   } catch {
-    return DEFAULT_STORE_CATEGORIES
+    return []
   }
 }
 
-
-const STORAGE_KEY = 'nexus_seller_categories'
-
 /**
- * Retrieve stored categories from local storage.
+ * Retrieve categories from in-memory state (no localStorage).
  */
 export function getStoredSellerCategories() {
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((c) => normalizeCategoryToEnglish(c))
-        }
-      }
-    } catch {
-      // continue
-    }
-  }
-  return []
+  return sellerCategoriesState.map((c) => normalizeCategoryToEnglish(c))
 }
 
 /**
- * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
- * Automatically merges backend categories with local pending categories so that newly created
- * categories are never lost on reload.
+ * Fetch seller store categories directly from Supabase via Backend catalog-service
+ * (GET /api/v1/seller/categories and GET /api/v1/categories?scope=STORE).
+ * Stores results in in-memory state (no localStorage).
  */
 export async function getSellerStoreCategories(sellerId) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
-  let backendItems = []
+  const combinedMap = new Map()
+
+  // 1. Fetch from /categories?scope=STORE&sellerId=...
   try {
     const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
       method: 'GET',
     })
     const items = res?.items || res?.data?.items || res?.data || []
     if (Array.isArray(items) && items.length > 0) {
-      backendItems = items
+      items
         .filter((cat) => {
           const catSeller = cat.sellerId || cat.seller_id
           return (
@@ -604,44 +577,32 @@ export async function getSellerStoreCategories(sellerId) {
             (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
           )
         })
-        .map((cat) => ({
-          id: cat.id,
-          storeCategoryId: cat.id,
-          name: cat.name,
-          slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
-          globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || '',
-          status: cat.status || 'APPROVED',
-          isBackendCategory: true,
-          sellerId: cat.sellerId || cat.seller_id || activeSellerId,
-          suggestedTypes: cat.suggestedTypes || [],
-        }))
+        .forEach((cat) => {
+          const gId = cat.globalCategoryId || cat.global_category_id
+          const matchedGlobal = globalCategoriesState.find((g) => g.id === gId)
+          combinedMap.set(String(cat.id), {
+            id: cat.id,
+            storeCategoryId: cat.id,
+            name: cat.name,
+            slug: cat.slug || toSlug(cat.name),
+            globalCategoryId: gId,
+            globalCategoryName:
+              cat.globalCategoryName ||
+              cat.global_category_name ||
+              matchedGlobal?.name ||
+              '',
+            status: cat.status || 'APPROVED',
+            isBackendCategory: true,
+            sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+            suggestedTypes: cat.suggestedTypes || [],
+          })
+        })
     }
   } catch (err) {
     console.info('Backend store categories API notice:', err?.message || err)
   }
 
-  // Load locally saved categories (includes newly created and PENDING categories)
-  const localItems = getStoredSellerCategories()
-
-  // Merge items: local items first, then server store on top (authoritative for review status)
-  const combinedMap = new Map()
-
-  backendItems.forEach((cat) => {
-    combinedMap.set(String(cat.id), cat)
-  })
-
-  // 1. Load local items into map
-  localItems.forEach((cat) => {
-    const key = String(cat.id || cat.storeCategoryId)
-    if (combinedMap.has(key)) {
-      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
-    } else {
-      combinedMap.set(key, cat)
-    }
-  })
-
-  // 2. Overlay shared mappings from server store (Admin review status takes priority)
+  // 2. Fetch from /seller/categories?status=ALL&limit=100 (authoritative Supabase mapping & status)
   try {
     const serverRes = await request('/seller/categories?status=ALL&limit=100', {
       method: 'GET',
@@ -667,138 +628,47 @@ export async function getSellerStoreCategories(sellerId) {
           }
         }
 
+        const gId = cat.globalCategoryId || cat.global_category_id || cat.globalCategory?.id
+        const matchedGlobal = globalCategoriesState.find((g) => g.id === gId)
+        const serverGlobalName =
+          matchedGlobal?.name ||
+          cat.globalCategory?.name ||
+          cat.globalCategoryName ||
+          cat.global_category_name ||
+          ''
+
+        const proposed =
+          cat.proposedCategoryPath ||
+          extractProposedPath(cat.requestReason) ||
+          null
+
         if (matchedKey) {
           const existing = combinedMap.get(matchedKey)
-          const nameLower = (existing.name || cat.name || '').toLowerCase()
-          const isCandle = isCandleText(existing.name || cat.name, existing.slug || cat.slug)
-          const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
-
-          const proposed =
-            existing.proposedCategoryPath ||
-            cat.proposedCategoryPath ||
-            extractProposedPath(existing.requestReason) ||
-            extractProposedPath(cat.requestReason) ||
-            (isCandle ? candleDefault : null)
-
-          const isStalePlaceholder = (n) =>
-            !n || n === 'Nexus Standard Taxonomy' || n === 'Global Category' || n === 'Global Catalog'
-          const serverGlobalName = !isStalePlaceholder(cat.globalCategoryName) ? cat.globalCategoryName : null
-          const existingGlobalName = !isStalePlaceholder(existing.globalCategoryName) ? existing.globalCategoryName : null
-
-          const resolvedGlobalName =
-            proposed ||
-            serverGlobalName ||
-            (existingGlobalName && existingGlobalName !== 'Bespoke Keyboards & Peripherals'
-              ? existingGlobalName
-              : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                  ? (serverGlobalName || existingGlobalName)
-                  : (isCandle ? candleDefault : (serverGlobalName || existingGlobalName || ''))))
-
           combinedMap.set(matchedKey, {
             ...existing,
             ...cat,
-            globalCategoryName: resolvedGlobalName,
-            proposedCategoryPath: proposed,
-            status: cat.status || existing.status,
+            globalCategoryId: gId || existing.globalCategoryId,
+            globalCategoryName: proposed || serverGlobalName || existing.globalCategoryName || '',
+            proposedCategoryPath: proposed || existing.proposedCategoryPath || null,
+            status: cat.status || cat.mappingStatus || existing.status,
             reviewReason: cat.reviewReason || existing.reviewReason,
             reviewedAt: cat.reviewedAt || existing.reviewedAt,
             reviewedBy: cat.reviewedBy || existing.reviewedBy,
           })
         } else {
           const key = String(cat.id || cat.storeCategoryId)
-          const nameLower = (cat.name || '').toLowerCase()
-          const isCandle = isCandleText(cat.name, cat.slug)
-          const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
-
-          const proposed =
-            cat.proposedCategoryPath ||
-            extractProposedPath(cat.requestReason) ||
-            (isCandle ? candleDefault : null)
-
-          const resolvedGlobalName =
-            proposed ||
-            (cat.globalCategoryName && cat.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
-              ? cat.globalCategoryName
-              : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                  ? cat.globalCategoryName
-                  : (isCandle ? candleDefault : cat.globalCategoryName || 'Global Category')))
-
           combinedMap.set(key, {
             ...cat,
-            globalCategoryName: resolvedGlobalName,
+            id: cat.id || cat.storeCategoryId,
+            storeCategoryId: cat.storeCategoryId || cat.id,
+            slug: cat.slug || toSlug(cat.name),
+            globalCategoryId: gId,
+            globalCategoryName: proposed || serverGlobalName,
             proposedCategoryPath: proposed,
+            status: cat.status || cat.mappingStatus || 'PENDING',
           })
         }
       })
-
-      // Also synchronize localStorage so local storage doesn't keep stale status
-      if (typeof window !== 'undefined') {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY)
-          if (raw) {
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) {
-              let changed = false
-              const updated = parsed.map((item) => {
-                const isCandleItem = isCandleText(item.name, item.slug)
-                if (isCandleItem) {
-                  item.suggestedTypes = ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor']
-                  changed = true
-                  return {
-                    ...item,
-                    globalCategoryName: 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
-                    proposedCategoryPath: 'Home & Living › Interior Decor › Scented Candles & Essential Oils',
-                  }
-                }
-                return item
-              })
-              if (changed) {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-              }
-            }
-          }
-        } catch {
-          /* ignore storage error */
-        }
-      }
-
-      if (typeof window !== 'undefined' && serverList.length > 0) {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY)
-          if (raw) {
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) {
-              let changed = false
-              const updated = parsed.map((item) => {
-                const serverMatch = serverList.find(
-                  (s) =>
-                    (s.id && String(s.id) === String(item.id)) ||
-                    (s.storeCategoryId && String(s.storeCategoryId) === String(item.id)) ||
-                    (s.id && String(s.id) === String(item.storeCategoryId)) ||
-                    (s.slug && item.slug && s.slug === item.slug) ||
-                    (s.name && item.name && s.name.trim().toLowerCase() === item.name.trim().toLowerCase())
-                )
-                if (serverMatch && serverMatch.status && serverMatch.status !== item.status) {
-                  changed = true
-                  return {
-                    ...item,
-                    status: serverMatch.status,
-                    reviewReason: serverMatch.reviewReason,
-                    reviewedAt: serverMatch.reviewedAt,
-                    reviewedBy: serverMatch.reviewedBy,
-                  }
-                }
-                return item
-              })
-              if (changed) {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-              }
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
     }
   } catch {
     // continue
@@ -820,44 +690,35 @@ export async function getSellerStoreCategories(sellerId) {
     return norm
   })
 
-  if (typeof window !== 'undefined' && merged.length > 0) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-    } catch {
-      // ignore
-    }
+  if (merged.length > 0) {
+    sellerCategoriesState = merged
   }
 
-  return merged.length > 0 ? merged : localItems
+  return sellerCategoriesState
 }
 
 /**
- * Save / Add a new store category for the seller
+ * Save / Add a new store category for the seller (persisted to Backend API & in-memory state)
  */
 export async function saveSellerCategory(categoryInput) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const sellerId = categoryInput.sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
-  // Generate unique ID & Slug
   const generatedId = generateUuid()
   const generatedSlug = toSlug(categoryInput.slug || categoryInput.name)
 
   const validGlobalCategoryId = isUuid(categoryInput.globalCategoryId)
     ? categoryInput.globalCategoryId
-    : DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
+    : (globalCategoriesState[0]?.id || DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id)
 
-  // Find mapped global category info
-  const mappedGlobal = DEFAULT_GLOBAL_MAPPING_OPTIONS.find(
-    (g) => g.id === validGlobalCategoryId
-  )
+  const mappedGlobal =
+    globalCategoriesState.find((g) => g.id === validGlobalCategoryId) ||
+    DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === validGlobalCategoryId)
 
-  const nameLower = (categoryInput.name || '').toLowerCase()
-  const isCandle = nameLower.includes('nến') || (categoryInput.slug || '').includes('nen-thom')
-  const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
   const proposedPath =
     categoryInput.proposedCategoryPath ||
     extractProposedPath(categoryInput.requestReason) ||
-    (isCandle ? candleDefault : null)
+    null
 
   const payload = {
     name: categoryInput.name.trim(),
@@ -870,7 +731,6 @@ export async function saveSellerCategory(categoryInput) {
 
   let backendCat = null
 
-  // Backend Catalog Service API call (scope=STORE)
   try {
     const res = await request('/categories', {
       method: 'POST',
@@ -885,61 +745,73 @@ export async function saveSellerCategory(categoryInput) {
       apiErr.message?.includes('ECONNREFUSED') ||
       apiErr.message?.includes('Failed to parse URL')
     if (isOffline) {
-      console.info('Backend category API offline, saving to fallback:', apiErr?.message || apiErr)
+      console.info('Backend category API offline, saving to in-memory state:', apiErr?.message || apiErr)
     } else {
       console.error('Backend category creation failed:', apiErr)
       throw apiErr
     }
   }
 
-  const newCategory = {
+  const newCategory = normalizeCategoryToEnglish({
     id: backendCat?.id || generatedId,
     storeCategoryId: backendCat?.id || generatedId,
     name: backendCat?.name || categoryInput.name.trim(),
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: validGlobalCategoryId,
-    globalCategoryName: proposedPath || categoryInput.globalCategoryName || (mappedGlobal ? mappedGlobal.name : 'Global Category'),
+    globalCategoryName:
+      proposedPath ||
+      categoryInput.globalCategoryName ||
+      mappedGlobal?.name ||
+      '',
     proposedCategoryPath: proposedPath,
-    requestReason: categoryInput.requestReason || (proposedPath ? `[PROPOSED_TREE: ${proposedPath}]` : 'New store category creation request'),
-    status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
+    requestReason:
+      categoryInput.requestReason ||
+      (proposedPath ? `[PROPOSED_TREE: ${proposedPath}]` : 'New store category creation request'),
+    status:
+      backendCat?.mapping?.status ||
+      (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
     productCount: 0,
     description: categoryInput.description?.trim() || '',
-    suggestedTypes: Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
-      ? categoryInput.suggestedTypes
-      : (mappedGlobal?.suggestedTypes || []),
+    suggestedTypes:
+      Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
+        ? categoryInput.suggestedTypes
+        : (mappedGlobal?.suggestedTypes || []),
     createdAt: backendCat?.createdAt || new Date().toISOString(),
     sellerId,
     sellerName: authUser?.name || 'Verified Seller',
-  }
+  })
+
+  sellerCategoriesState = [
+    newCategory,
+    ...sellerCategoriesState.filter(
+      (c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id
+    ),
+  ]
 
   if (typeof window !== 'undefined') {
-    try {
-      const existingRaw = localStorage.getItem(STORAGE_KEY)
-      const existing = existingRaw ? JSON.parse(existingRaw) : []
-      const updated = [newCategory, ...existing.filter((c) => c.id !== newCategory.id && c.storeCategoryId !== newCategory.id)]
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    } catch {
-      // ignore
-    }
-    window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [newCategory] }))
+    window.dispatchEvent(
+      new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
+    )
   }
 
   return newCategory
 }
 
 /**
- * Update an existing store category via Backend API (PATCH /api/v1/categories/{id})
+ * Update an existing store category via Backend API (PATCH /api/v1/seller/categories/{id})
  */
 export async function updateSellerCategory(id, updates) {
   let backendCat = null
   if (isUuid(id)) {
     try {
-      const res = await request(`/categories/${id}`, {
+      const res = await request(`/seller/categories/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           name: updates.name,
           globalCategoryId: updates.globalCategoryId,
+          description: updates.description,
+          requestReason: updates.requestReason,
         }),
       })
       backendCat = res?.data || res
@@ -948,22 +820,29 @@ export async function updateSellerCategory(id, updates) {
     }
   }
 
+  sellerCategoriesState = sellerCategoriesState.map((c) =>
+    String(c.id || c.storeCategoryId) === String(id)
+      ? normalizeCategoryToEnglish({ ...c, ...updates, ...backendCat })
+      : c
+  )
+
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated'))
+    window.dispatchEvent(
+      new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
+    )
   }
 
   return { id, ...updates, ...backendCat }
 }
 
 /**
- * Delete a seller category via Backend API & Shared Mappings Store
+ * Delete a seller category via Backend API & update in-memory state
  */
 export async function deleteSellerCategory(id, extra = {}) {
   if (!id && !extra.slug && !extra.name) return true
   const targetId = id || extra.id || extra.storeCategoryId
   const targetSlug = extra.slug || (typeof id === 'string' && !isUuid(id) ? id : null)
 
-  // 1. Delete from shared server store (Vite dev server middleware & Admin category mappings)
   if (targetId) {
     try {
       await request(`/seller/categories/${encodeURIComponent(targetId)}`, {
@@ -974,7 +853,6 @@ export async function deleteSellerCategory(id, extra = {}) {
     }
   }
 
-  // 2. Also attempt backend category delete if supported
   if (targetId && isUuid(targetId)) {
     try {
       await request(`/categories/${encodeURIComponent(targetId)}`, {
@@ -985,45 +863,35 @@ export async function deleteSellerCategory(id, extra = {}) {
     }
   }
 
-  // 3. Remove from local storage
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((c) => {
-            if (targetId && (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))) {
-              return false
-            }
-            if (targetSlug && c.slug === targetSlug) {
-              return false
-            }
-            if (extra.name && c.name === extra.name) {
-              return false
-            }
-            return true
-          })
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered))
-        }
-      }
-    } catch {
-      // continue
+  sellerCategoriesState = sellerCategoriesState.filter((c) => {
+    if (targetId && (String(c.id) === String(targetId) || String(c.storeCategoryId) === String(targetId))) {
+      return false
     }
-    window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated'))
+    if (targetSlug && c.slug === targetSlug) {
+      return false
+    }
+    if (extra.name && c.name === extra.name) {
+      return false
+    }
+    return true
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
+    )
   }
 
   return true
 }
 
 /**
- * Reset seller categories (clean cache)
+ * Reset seller categories in-memory state
  */
 export function resetSellerCategories() {
+  sellerCategoriesState = []
   if (typeof window !== 'undefined') {
-    localStorage.removeItem(STORAGE_KEY)
     window.dispatchEvent(new CustomEvent('nexus_seller_categories_updated', { detail: [] }))
   }
   return []
 }
-

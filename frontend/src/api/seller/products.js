@@ -9,31 +9,21 @@ export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
  * Local cache for seller product pricing & extra metadata
  * Ensures optional seller fields (compare_at_price, cost_per_item) are preserved.
  */
+const productPricingState = new Map()
+
 export function saveProductPricingCache(productId, pricingData) {
-  if (!productId || typeof window === 'undefined') return
-  try {
-    const key = `nexus_product_pricing_${productId}`
-    const existing = JSON.parse(window.localStorage?.getItem(key) || '{}')
-    const updated = {
-      ...existing,
-      ...pricingData,
-      updatedAt: Date.now(),
-    }
-    window.localStorage?.setItem(key, JSON.stringify(updated))
-  } catch {
-    // ignore
-  }
+  if (!productId) return
+  const existing = productPricingState.get(String(productId)) || {}
+  productPricingState.set(String(productId), {
+    ...existing,
+    ...pricingData,
+    updatedAt: Date.now(),
+  })
 }
 
 export function getProductPricingCache(productId) {
-  if (!productId || typeof window === 'undefined') return null
-  try {
-    const key = `nexus_product_pricing_${productId}`
-    const raw = window.localStorage?.getItem(key)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
+  if (!productId) return null
+  return productPricingState.get(String(productId)) || null
 }
 
 
