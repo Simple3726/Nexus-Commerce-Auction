@@ -339,6 +339,15 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/notifications': {
+        target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: process.env.VITE_NOTIFICATION_WS_URL || 'http://localhost:8085',
+        ws: true,
+        changeOrigin: true,
+      },
       '/api': {
         target: process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081',
         changeOrigin: true,

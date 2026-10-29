@@ -4,6 +4,7 @@ import { navigate } from '../../utils/navigation'
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
@@ -253,14 +254,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
             {/* Notification Bell */}
-            <button
-              className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
-              title="Notifications"
-              type="button"
-            >
-              <Icon name="notifications" className="size-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E46E2E] rounded-full ring-2 ring-[#FAF9F5]"></span>
-            </button>
+            <NotificationBell />
 
             {/* Chat / Messages */}
             <button
