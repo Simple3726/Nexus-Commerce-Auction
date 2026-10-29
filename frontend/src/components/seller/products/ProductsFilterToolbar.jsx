@@ -44,6 +44,12 @@ export function ProductsFilterToolbar({
       count: stats.draft,
       badgeColor: 'bg-gray-100 text-gray-700',
     },
+    {
+      id: 'INACTIVE',
+      label: 'Inactive',
+      count: stats.inactive || 0,
+      badgeColor: 'bg-stone-100 text-stone-700',
+    },
   ]
 
   return (

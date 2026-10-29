@@ -96,6 +96,13 @@ export function ProductsTable({
             </button>
             <button
               type="button"
+              onClick={() => onBulkUpdateStatus(selectedIds, 'INACTIVE')}
+              className="px-3 py-1 bg-stone-600 hover:bg-stone-500 text-white rounded-lg font-medium transition cursor-pointer"
+            >
+              Set to Inactive
+            </button>
+            <button
+              type="button"
               onClick={() => onBulkDelete(selectedIds)}
               className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition cursor-pointer"
             >
@@ -282,6 +289,16 @@ export function ProductsTable({
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                           Active
+                        </button>
+                      ) : product.status === 'INACTIVE' ? (
+                        <button
+                          type="button"
+                          onClick={() => onToggleStatus(product.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 transition cursor-pointer"
+                          title="Click to set to Active"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                          Inactive
                         </button>
                       ) : (
                         <button

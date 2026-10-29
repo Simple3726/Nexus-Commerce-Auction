@@ -71,13 +71,14 @@ export function SellerProductsPage() {
     const total = products.length
     const active = products.filter((p) => p.status === 'ACTIVE').length
     const draft = products.filter((p) => p.status === 'DRAFT').length
+    const inactive = products.filter((p) => p.status === 'INACTIVE').length
     const inAuction = products.filter((p) => p.isAuctionEnabled).length
     const lowStock = products.filter(
       (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
     ).length
     const outOfStock = products.filter((p) => p.stock === 0).length
 
-    return { total, active, draft, inAuction, lowStock, outOfStock }
+    return { total, active, draft, inactive, inAuction, lowStock, outOfStock }
   }, [products])
 
   // Dynamic category options derived from live products
@@ -99,6 +100,7 @@ export function SellerProductsPage() {
         // Tab filter
         if (activeTab === 'ACTIVE' && product.status !== 'ACTIVE') return false
         if (activeTab === 'DRAFT' && product.status !== 'DRAFT') return false
+        if (activeTab === 'INACTIVE' && product.status !== 'INACTIVE') return false
         if (activeTab === 'AUCTION' && !product.isAuctionEnabled) return false
         if (
           activeTab === 'LOW_STOCK' &&
@@ -230,7 +232,7 @@ export function SellerProductsPage() {
     setSelectedIds([])
     showToast(
       `Updated ${ids.length} products to ${
-        targetStatus === 'ACTIVE' ? 'Active' : 'Draft'
+        targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
       }!`
     )
 

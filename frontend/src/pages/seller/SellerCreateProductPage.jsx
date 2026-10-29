@@ -13,6 +13,7 @@ import {
   saveSellerProduct,
   updateStoredSellerProduct,
   getStoredSellerProducts,
+  getSellerProducts,
   getActiveSellerId,
   isUuid,
 } from '../../api/seller/products'
@@ -147,6 +148,18 @@ function SellerCreateProductPage() {
         try {
           const detail = await getProductById(editId)
           if (detail && !isCancelled) found = detail
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!found) {
+        try {
+          const sellerList = await getSellerProducts()
+          if (Array.isArray(sellerList)) {
+            const matched = sellerList.find((p) => p.id === editId)
+            if (matched && !isCancelled) found = matched
+          }
         } catch {
           // ignore
         }
@@ -352,7 +365,7 @@ function SellerCreateProductPage() {
           display_price: price,
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
-          status: 'ACTIVE',
+          status: formData.status || 'ACTIVE',
           categoryId: formData.category_id,
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
@@ -376,7 +389,7 @@ function SellerCreateProductPage() {
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
           lowStockThreshold: 5,
-          status: 'ACTIVE',
+          status: formData.status || 'ACTIVE',
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           currentBid: formData.is_auction_enabled ? price : null,
           bidCount: 0,
@@ -388,7 +401,11 @@ function SellerCreateProductPage() {
         })
       }
 
-      showToast('Product saved and published successfully! Redirecting...')
+      showToast(
+        isEditMode
+          ? 'Product changes saved successfully! Redirecting...'
+          : 'Product saved and published successfully! Redirecting...'
+      )
       setTimeout(() => {
         navigate('/seller/products')
       }, 1000)
@@ -480,7 +497,7 @@ function SellerCreateProductPage() {
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Status: {formData.status === 'ACTIVE' ? 'Active' : 'Draft'}
+                Status: {formData.status === 'ACTIVE' ? 'Active' : formData.status === 'INACTIVE' ? 'Inactive' : 'Draft'}
               </div>
               <div className="flex items-center gap-1 text-xs text-[#434343] font-medium bg-white px-3 py-1.5 rounded border border-[#E5E2DA] shadow-xs">
                 <Icon name="cloud_done" className="size-4 text-emerald-600" />

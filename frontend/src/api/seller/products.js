@@ -327,13 +327,13 @@ export async function createSellerProduct(product) {
   }
 
   // Task FE-5: If requested status is ACTIVE, transition DRAFT -> ACTIVE
-  if (backendResponse?.id && product.status === 'ACTIVE') {
+  if (backendResponse?.id && product.status && product.status !== 'DRAFT') {
     try {
       await request(`/products/${backendResponse.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'ACTIVE' }),
+        body: JSON.stringify({ status: product.status }),
       })
-      backendResponse.status = 'ACTIVE'
+      backendResponse.status = product.status
     } catch (patchErr) {
       console.error('Failed to activate newly created product:', patchErr)
       const err = new Error(
