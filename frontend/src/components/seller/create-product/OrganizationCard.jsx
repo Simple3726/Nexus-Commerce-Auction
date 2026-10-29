@@ -3,8 +3,11 @@ import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
 import {
   fetchThreeLevelCategories,
+  getSellerStoreCategories,
+  DEFAULT_STORE_CATEGORIES,
   FALLBACK_THREE_LEVEL_OPTIONS,
 } from '../../../api/seller/categories'
+import { getActiveSellerId } from '../../../api/seller/products'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -69,14 +72,21 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
       return FALLBACK_THREE_LEVEL_OPTIONS
     }
-    return []
+    return DEFAULT_STORE_CATEGORIES.map((sc) => ({
+      id: sc.id,
+      label: sc.name,
+      name: sc.name,
+      icon: 'store',
+      isStoreCategory: true,
+      suggestedTypes: sc.suggestedTypes || [],
+    }))
   })
   const [isLoadingCategories, setIsLoadingCategories] = useState(false)
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live 3-level categories strictly from Backend API on mount
+  // Fetch live store categories strictly from Backend API on mount
   useEffect(() => {
     const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
     if (isTestEnv) {
@@ -85,11 +95,27 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
     let isCancelled = false
     setIsLoadingCategories(true)
+    const activeSellerId = getActiveSellerId()
 
-    fetchThreeLevelCategories()
+    getSellerStoreCategories(activeSellerId)
       .then((cats) => {
-        if (!isCancelled && Array.isArray(cats)) {
-          setCategoryOptions(cats)
+        if (isCancelled) return
+        if (Array.isArray(cats) && cats.length > 0) {
+          const mapped = cats.map((sc) => ({
+            id: sc.id || sc.storeCategoryId,
+            label: sc.name,
+            name: sc.name,
+            icon: 'store',
+            isStoreCategory: true,
+            suggestedTypes: sc.suggestedTypes || [],
+          }))
+          setCategoryOptions(mapped)
+        } else {
+          fetchThreeLevelCategories().then((threeCats) => {
+            if (!isCancelled && Array.isArray(threeCats) && threeCats.length > 0) {
+              setCategoryOptions(threeCats)
+            }
+          })
         }
       })
       .catch((err) => {
@@ -101,6 +127,31 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
     return () => {
       isCancelled = true
+    }
+  }, [])
+
+  // Listen for categories updates across components or tabs
+  useEffect(() => {
+    const handleUpdated = (e) => {
+      const newItems = Array.isArray(e?.detail) ? e.detail : []
+      if (newItems.length > 0) {
+        setCategoryOptions((prev) => {
+          const formattedNew = newItems.map((c) => ({
+            id: c.id,
+            label: c.name || c.label,
+            name: c.name || c.label,
+            icon: 'store',
+            isStoreCategory: true,
+            suggestedTypes: c.suggestedTypes || [],
+          }))
+          const ids = new Set(formattedNew.map((x) => x.id))
+          return [...formattedNew, ...prev.filter((x) => !ids.has(x.id))]
+        })
+      }
+    }
+    window.addEventListener('nexus_seller_categories_updated', handleUpdated)
+    return () => {
+      window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
     }
   }, [])
 
@@ -268,7 +319,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
-                <span>+ Thêm Danh mục Cửa hàng mới</span>
+                <span>Thêm Danh mục Cửa hàng mới</span>
               </button>
             </div>
           ) : (
@@ -566,9 +617,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSaved={(newCat) => {
           if (newCat && newCat.id) {
-            const label = newCat.globalCategoryName
-              ? `${newCat.globalCategoryName} > ${newCat.name}`
-              : newCat.name
+            const label = newCat.name || newCat.globalCategoryName || 'Store Category'
             const newOption = {
               id: newCat.id,
               label,
