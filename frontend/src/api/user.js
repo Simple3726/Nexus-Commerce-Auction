@@ -191,14 +191,14 @@ export async function getUserProfile() {
   }
 
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
-  const alias = localSavedProfile.alias !== undefined ? localSavedProfile.alias : (data?.alias || fullName || '');
-  const phone = localSavedProfile.phone || data?.phone || '';
-  const residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || 'Hanoi, Vietnam';
-  const bio = localSavedProfile.bio !== undefined ? localSavedProfile.bio : (data?.bio || 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
+  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias !== undefined ? localSavedProfile.alias : (fullName || ''));
+  const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
+  const residences = data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || 'Hanoi, Vietnam';
+  const bio = (data?.bio !== undefined && data?.bio !== null && data?.bio !== '') ? data.bio : (localSavedProfile.bio !== undefined ? localSavedProfile.bio : 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
   const email = data?.email || localSavedProfile.email || '';
-  const avatar = data?.avatar || localSavedProfile.avatar || savedLocalAvatar || DEFAULT_USER_AVATAR;
+  const avatar = data?.avatar_url || data?.avatarUrl || data?.avatar || localSavedProfile.avatar || savedLocalAvatar || DEFAULT_USER_AVATAR;
 
   let savedLocalUser = null;
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -405,13 +405,20 @@ export async function updateUserProfile(updateData) {
     }
   }
 
+  const cleanPhone = (mergedProfile.phone !== undefined && mergedProfile.phone !== null)
+    ? String(mergedProfile.phone).trim()
+    : null;
+
   const backendPayload = {
     full_name: mergedProfile.fullName,
+    alias: mergedProfile.alias,
     gender: mergedProfile.gender,
     address: residences,
     dob: mergedProfile.dob,
     email: mergedProfile.email,
-    phone: mergedProfile.phone,
+    phone: cleanPhone,
+    avatar_url: mergedProfile.avatar,
+    bio: mergedProfile.bio,
   };
 
   try {
@@ -420,7 +427,8 @@ export async function updateUserProfile(updateData) {
       body: JSON.stringify(backendPayload),
     });
   } catch (err) {
-    console.warn('Backend profile update failed or offline, saved in local storage:', err);
+    console.error('Backend profile update failed:', err);
+    throw err;
   }
 
   return {
