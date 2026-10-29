@@ -123,6 +123,9 @@ const INITIAL_FORM = {
       variant_name: 'Standard Black',
       price: 348.0,
       stock: 15,
+      quantity: 15,
+      color: 'Black',
+      size: 'None',
       status: 'ACTIVE',
       image_url:
         'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',

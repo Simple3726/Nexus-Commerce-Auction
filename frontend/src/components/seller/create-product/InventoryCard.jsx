@@ -28,6 +28,10 @@ const EMPTY_VARIANT = {
   sku: '',
   variant_name: '',
   price: '',
+  quantity: 1,
+  stock: 1,
+  color: '',
+  size: '',
   status: 'ACTIVE',
   image_url: '',
   images: [],
@@ -181,17 +185,40 @@ function VariantRow({
     updateImages(nextImages)
   }
 
+  const currentColor = variant.color !== undefined ? variant.color : (variant.attributes?.[0]?.value || '')
+  const currentSize = variant.size !== undefined ? variant.size : ''
+  const currentQuantity = variant.quantity !== undefined ? variant.quantity : (variant.stock !== undefined ? variant.stock : '')
+
   return (
     <div className="bg-[#FAF9F5]/80 border border-[#E5E2DA] rounded-xl p-4 transition-all">
       {/* Top Bar: Title & Status */}
       <div className="flex items-center justify-between mb-3.5">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span className="text-xs font-bold text-[#222222]">Variant {index + 1}</span>
           {variant.variant_name && (
-            <span className="text-[11px] text-[#737373] font-medium truncate max-w-[200px]">
+            <span className="text-[11px] text-[#737373] font-medium truncate max-w-[150px]">
               — {variant.variant_name}
             </span>
           )}
+          {/* Quick info badges */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {currentQuantity !== '' && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-stone-100 text-[#555555] rounded border border-stone-200">
+                Qty: {currentQuantity}
+              </span>
+            )}
+            {currentColor && currentColor.toLowerCase() !== 'none' && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-orange-50 text-[#E46E2E] rounded border border-orange-200 flex items-center gap-1">
+                <span className="size-1.5 rounded-full bg-[#E46E2E]" />
+                {currentColor}
+              </span>
+            )}
+            {currentSize && currentSize.toLowerCase() !== 'none' && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">
+                Size: {currentSize}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -281,8 +308,8 @@ function VariantRow({
         </div>
       </div>
 
-      {/* Form Inputs Grid (2x2) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3.5">
+      {/* Form Inputs Grid (3 cols on lg, 2 cols on sm) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3.5">
         {/* SKU */}
         <div>
           <div className="flex items-center justify-between mb-1">
@@ -354,21 +381,115 @@ function VariantRow({
           </div>
         </div>
 
-        {/* Attributes (e.g., Color / Option) */}
-        {variant.attributes.map((attr, attrIdx) => (
-          <div key={attr.attribute_id}>
-            <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-              Color / Option
+        {/* Quantity (Stock) */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-semibold text-[#222222]">
+              Quantity <span className="text-red-500">*</span>
             </label>
+            <span className="text-[10px] text-[#737373]">Số lượng tồn kho</span>
+          </div>
+          <div className="relative">
             <input
               className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
-              type="text"
-              placeholder="e.g., Black, Silver, Midnight Blue..."
-              value={attr.value}
-              onChange={(e) => handleAttrChange(attrIdx, e.target.value)}
+              type="number"
+              min="0"
+              placeholder="e.g., 50"
+              value={currentQuantity}
+              onChange={(e) => {
+                const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
+                onChange(index, { quantity: val, stock: val })
+              }}
             />
           </div>
-        ))}
+        </div>
+
+        {/* Color (Có thể None) */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-semibold text-[#222222]">
+              Color
+            </label>
+            <span className="text-[10px] text-[#737373] font-medium bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
+              Có thể None
+            </span>
+          </div>
+          <div className="relative flex items-center">
+            <input
+              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-2.5 pr-14 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
+              type="text"
+              placeholder="None hoặc nhập màu (e.g., Black...)"
+              value={currentColor}
+              onChange={(e) => {
+                const val = e.target.value
+                const updatedAttrs = (variant.attributes || []).map((a, i) =>
+                  i === 0 ? { ...a, value: val } : a
+                )
+                onChange(index, {
+                  color: val,
+                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: val }],
+                })
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const nextVal = currentColor.toLowerCase() === 'none' ? '' : 'None'
+                const updatedAttrs = (variant.attributes || []).map((a, i) =>
+                  i === 0 ? { ...a, value: nextVal } : a
+                )
+                onChange(index, {
+                  color: nextVal,
+                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: nextVal }],
+                })
+              }}
+              className={`absolute right-1 px-1.5 py-0.5 text-[10px] font-medium rounded border transition-colors cursor-pointer ${
+                currentColor.toLowerCase() === 'none'
+                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E]'
+                  : 'bg-[#FAF9F5] border-[#DDD8CE] text-[#737373] hover:text-[#E46E2E] hover:border-[#E46E2E]'
+              }`}
+              title="Đặt giá trị None"
+            >
+              None
+            </button>
+          </div>
+        </div>
+
+        {/* Size (Có thể None) */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-semibold text-[#222222]">
+              Size
+            </label>
+            <span className="text-[10px] text-[#737373] font-medium bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
+              Có thể None
+            </span>
+          </div>
+          <div className="relative flex items-center">
+            <input
+              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-2.5 pr-14 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
+              type="text"
+              placeholder="None hoặc nhập size (e.g., S, M, L...)"
+              value={currentSize}
+              onChange={(e) => onChange(index, 'size', e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const nextVal = currentSize.toLowerCase() === 'none' ? '' : 'None'
+                onChange(index, 'size', nextVal)
+              }}
+              className={`absolute right-1 px-1.5 py-0.5 text-[10px] font-medium rounded border transition-colors cursor-pointer ${
+                currentSize.toLowerCase() === 'none'
+                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E]'
+                  : 'bg-[#FAF9F5] border-[#DDD8CE] text-[#737373] hover:text-[#E46E2E] hover:border-[#E46E2E]'
+              }`}
+              title="Đặt giá trị None"
+            >
+              None
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Variant Images Section: Multi-Image gallery */}

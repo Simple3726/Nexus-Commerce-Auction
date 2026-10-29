@@ -144,5 +144,25 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Product Media')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
   })
+
+  it('renders quantity, color (optional/none), and size (optional/none) in the variant section', () => {
+    render(<SellerCreateProductPage />)
+
+    expect(screen.getByText('Variants')).toBeInTheDocument()
+    expect(screen.getByText(/Quantity/i)).toBeInTheDocument()
+    expect(screen.getByText('Color')).toBeInTheDocument()
+    expect(screen.getByText('Size')).toBeInTheDocument()
+    expect(screen.getAllByText(/Có thể None/i)).toHaveLength(2)
+
+    // Check initial values
+    expect(screen.getByDisplayValue('15')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Black')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('None')).toBeInTheDocument()
+
+    // Test changing quantity
+    const qtyInput = screen.getByDisplayValue('15')
+    fireEvent.change(qtyInput, { target: { value: '25' } })
+    expect(screen.getByDisplayValue('25')).toBeInTheDocument()
+  })
 })
 
