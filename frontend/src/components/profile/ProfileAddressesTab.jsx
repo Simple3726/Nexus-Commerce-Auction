@@ -444,39 +444,12 @@ export const ProfileAddressesTab = ({
                 </div>
               </div>
 
-              {/* Street Address */}
-              <div className="space-y-1">
-                <label className="block font-medium text-slate-700">
-                  Street Address <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="House / building number, street name..."
-                  value={newAddr.addressLine}
-                  onChange={(e) => handleFieldChange('addressLine', e.target.value)}
-                  onBlur={() => handleBlur('addressLine')}
-                  aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
-                  className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
-                    touched.addressLine && errors.addressLine
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
-                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
-                  }`}
-                  required
-                />
-                {touched.addressLine && errors.addressLine && (
-                  <p className="text-xs text-rose-600 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px]">error</span>
-                    <span>{errors.addressLine}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Administrative Divisions (Vietnam Provinces Open API v2) */}
-              <div className="pt-1 border-t border-slate-100 space-y-2">
+              {/* 1 & 2. Chọn Tỉnh/Thành phố rồi chọn Phường/Xã (Vietnam Provinces Open API v2) */}
+              <div className="pt-2 border-t border-slate-100 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-slate-600 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px] text-primary">pin_drop</span>
-                    <span>Administrative Division (Tỉnh/Thành & Phường/Xã)</span>
+                  <span className="text-[11px] font-semibold text-slate-800 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
+                    <span>1. Chọn Tỉnh / Thành phố & 2. Chọn Phường / Xã</span>
                   </span>
                   <button
                     type="button"
@@ -494,16 +467,16 @@ export const ProfileAddressesTab = ({
                     }}
                     className="text-[11px] text-primary hover:underline font-normal cursor-pointer"
                   >
-                    {isManualLocation ? 'Use Vietnam API dropdown' : 'Enter manually'}
+                    {isManualLocation ? 'Chọn từ danh mục API' : 'Nhập tay (Enter manually)'}
                   </button>
                 </div>
 
                 {!isManualLocation ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Province / City Select */}
+                    {/* Step 1: Province / City Select */}
                     <div className="space-y-1">
                       <label htmlFor="city-select" className="block font-medium text-slate-700">
-                        City / Province <span className="text-rose-500">*</span>
+                        1. Tỉnh / Thành phố (City / Province) <span className="text-rose-500">*</span>
                       </label>
                       <select
                         id="city-select"
@@ -520,7 +493,7 @@ export const ProfileAddressesTab = ({
                         }`}
                       >
                         <option value="">
-                          {isLoadingProvinces ? 'Loading provinces...' : '-- Select City / Province --'}
+                          {isLoadingProvinces ? 'Đang tải danh sách tỉnh/thành...' : '-- Chọn Tỉnh / Thành phố --'}
                         </option>
                         {provinces.map((p) => (
                           <option key={p.code} value={p.code}>
@@ -536,16 +509,16 @@ export const ProfileAddressesTab = ({
                       )}
                     </div>
 
-                    {/* Ward / Commune Select */}
+                    {/* Step 2: Ward / Commune Select */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <label htmlFor="ward-select" className="block font-medium text-slate-700">
-                          Phường / Xã (Ward / Commune)
+                          2. Phường / Xã (Ward / Commune)
                         </label>
                         {isLoadingWards && (
                           <span className="text-[11px] text-slate-400 flex items-center gap-1">
                             <span className="w-3 h-3 border border-slate-300 border-t-primary rounded-full animate-spin"></span>
-                            <span>Loading...</span>
+                            <span>Đang tải...</span>
                           </span>
                         )}
                       </div>
@@ -580,7 +553,7 @@ export const ProfileAddressesTab = ({
                     {/* Manual City input */}
                     <div className="space-y-1">
                       <label className="block font-medium text-slate-700">
-                        City / Province <span className="text-rose-500">*</span>
+                        1. Tỉnh / Thành phố (City / Province) <span className="text-rose-500">*</span>
                       </label>
                       <input
                         type="text"
@@ -606,7 +579,7 @@ export const ProfileAddressesTab = ({
 
                     {/* Manual Ward input */}
                     <div className="space-y-1">
-                      <label className="block font-medium text-slate-700">Phường / Xã (Ward / District)</label>
+                      <label className="block font-medium text-slate-700">2. Phường / Xã (Ward / District)</label>
                       <input
                         type="text"
                         placeholder="Phường / Xã (Ward / District)"
@@ -617,39 +590,86 @@ export const ProfileAddressesTab = ({
                     </div>
                   </div>
                 )}
+              </div>
 
-                {/* Country */}
-                <div className="space-y-1">
+              {/* 3. Địa chỉ cụ thể do người dùng tự nhập (Số nhà, tên ngõ/ngách, tên đường...) */}
+              <div className="pt-2 border-t border-slate-100 space-y-1">
+                <div className="flex items-center justify-between">
                   <label className="block font-medium text-slate-700">
-                    Country <span className="text-rose-500">*</span>
+                    3. Địa chỉ cụ thể (Street Address) <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Country"
-                    value={newAddr.country}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      handleFieldChange('country', val);
-                      if (val && val.toLowerCase() !== 'vietnam' && val.toLowerCase() !== 'việt nam') {
-                        setIsManualLocation(true);
-                      }
-                    }}
-                    onBlur={() => handleBlur('country')}
-                    aria-invalid={Boolean(touched.country && errors.country)}
-                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
-                      touched.country && errors.country
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
-                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
-                    }`}
-                    required
-                  />
-                  {touched.country && errors.country && (
-                    <p className="text-xs text-rose-600 flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">error</span>
-                      <span>{errors.country}</span>
-                    </p>
-                  )}
+                  <span className="text-[11px] text-slate-500 font-normal">Tự nhập số nhà, ngõ/ngách, tên đường...</span>
                 </div>
+                <input
+                  type="text"
+                  placeholder="House / building number, street name..."
+                  value={newAddr.addressLine}
+                  onChange={(e) => handleFieldChange('addressLine', e.target.value)}
+                  onBlur={() => handleBlur('addressLine')}
+                  aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
+                  className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.addressLine && errors.addressLine
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
+                  required
+                />
+                {touched.addressLine && errors.addressLine && (
+                  <p className="text-xs text-rose-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    <span>{errors.addressLine}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Address Full Summary / Preview Box */}
+              {(newAddr.addressLine || newAddr.ward || newAddr.city) && (
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md flex items-start gap-2 text-xs text-slate-700">
+                  <span className="material-symbols-outlined text-[16px] text-primary shrink-0 mt-0.5">home_pin</span>
+                  <div className="space-y-0.5">
+                    <span className="font-semibold text-slate-800 block text-[11px] uppercase tracking-wider text-slate-500">
+                      Xem trước địa chỉ đầy đủ:
+                    </span>
+                    <span className="text-slate-900 font-medium leading-snug">
+                      {[newAddr.addressLine, newAddr.ward, newAddr.city, newAddr.country && newAddr.country !== 'Vietnam' ? newAddr.country : null]
+                        .filter(Boolean)
+                        .join(', ') || 'Chưa có thông tin'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Country */}
+              <div className="space-y-1">
+                <label className="block font-medium text-slate-700">
+                  Quốc gia (Country) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Country"
+                  value={newAddr.country}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    handleFieldChange('country', val);
+                    if (val && val.toLowerCase() !== 'vietnam' && val.toLowerCase() !== 'việt nam') {
+                      setIsManualLocation(true);
+                    }
+                  }}
+                  onBlur={() => handleBlur('country')}
+                  aria-invalid={Boolean(touched.country && errors.country)}
+                  className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.country && errors.country
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
+                  required
+                />
+                {touched.country && errors.country && (
+                  <p className="text-xs text-rose-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    <span>{errors.country}</span>
+                  </p>
+                )}
               </div>
 
               {/* Delivery Instructions */}
