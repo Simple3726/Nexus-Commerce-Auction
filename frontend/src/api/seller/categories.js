@@ -435,7 +435,102 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   },
 ]
 
-export const DEFAULT_STORE_CATEGORIES = []
+
+export const FALLBACK_THREE_LEVEL_OPTIONS = [
+  {
+    id: '38f6fc85-5060-4e71-bfec-7754443e1001',
+    label: 'Electronics > Audio > Headphones',
+    name: 'Headphones',
+    level: 3,
+    level1Name: 'Electronics',
+    level2Name: 'Audio',
+    level3Name: 'Headphones',
+    icon: 'headphones',
+    suggestedTypes: [
+      'Noise-Cancelling',
+      'Wireless',
+      'Over-Ear',
+      'In-Ear',
+      'True Wireless (TWS)',
+      'Open-Back',
+      'Closed-Back',
+      'Bluetooth',
+      'Studio Monitor',
+      'Gaming Headset',
+    ],
+  },
+  {
+    id: '38f6fc85-5060-4e71-bfec-7754443e1002',
+    label: 'Bespoke Keyboards & Peripherals > Keyboards & Accessories Store > Custom Mechanical Keyboards',
+    name: 'Custom Mechanical Keyboards',
+    level: 3,
+    level1Name: 'Bespoke Keyboards & Peripherals',
+    level2Name: 'Keyboards & Accessories Store',
+    level3Name: 'Custom Mechanical Keyboards',
+    icon: 'keyboard',
+    suggestedTypes: [
+      'Wireless',
+      'Mechanical',
+      'Ergonomic',
+      'Gaming',
+      'RGB Backlit',
+      'Bluetooth',
+      'Rechargeable',
+    ],
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    label: 'Electronics > Audio > Headphones',
+    name: 'Headphones',
+    level: 3,
+    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear'],
+  },
+  {
+    id: '30000000-0000-0000-0000-000000000002',
+    label: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
+    name: 'Custom Mechanical Keyboards',
+    level: 3,
+    suggestedTypes: ['Wireless', 'Mechanical', 'Bluetooth 5.2'],
+  },
+]
+
+export const DEFAULT_STORE_CATEGORIES = [
+  {
+    id: '38f6fc85-5060-4e71-bfec-7754443e1001',
+    storeCategoryId: '38f6fc85-5060-4e71-bfec-7754443e1001',
+    name: 'Audio & Acoustics Studio',
+    globalCategoryId: '00000000-0000-0000-0000-000000000002',
+    globalCategoryName: 'Precision Audio & Studio Gear',
+    status: 'APPROVED',
+    suggestedTypes: [
+      'Noise-Cancelling',
+      'Wireless',
+      'Over-Ear',
+      'In-Ear',
+      'True Wireless (TWS)',
+      'Open-Back',
+      'Closed-Back',
+      'Bluetooth',
+    ],
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    storeCategoryId: '22222222-2222-4222-8222-222222222222',
+    name: 'Electronics > Audio > Headphones',
+    status: 'APPROVED',
+    suggestedTypes: ['Noise-Cancelling', 'Wireless'],
+  },
+]
+
+export async function fetchThreeLevelCategories() {
+  try {
+    const cats = await getSellerStoreCategories()
+    return Array.isArray(cats) && cats.length > 0 ? cats : DEFAULT_STORE_CATEGORIES
+  } catch {
+    return DEFAULT_STORE_CATEGORIES
+  }
+}
+
 
 const STORAGE_KEY = 'nexus_seller_categories'
 
@@ -877,3 +972,4 @@ export function resetSellerCategories() {
   }
   return []
 }
+

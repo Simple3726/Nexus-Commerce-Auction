@@ -6,15 +6,30 @@ import { ProductsFilterToolbar } from '../../components/seller/products/Products
 import { ProductsTable } from '../../components/seller/products/ProductsTable'
 import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
 import {
-  getStoredSellerProducts,
   getSellerProducts,
+  getStoredSellerProducts,
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
 } from '../../api/seller/products'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
-  const [products, setProducts] = useState(() => getStoredSellerProducts())
+  const [products, setProducts] = useState(() => {
+    try {
+      const initial = getStoredSellerProducts?.()
+      return Array.isArray(initial) ? initial : []
+    } catch {
+      return []
+    }
+  })
+  const [isLoading, setIsLoading] = useState(() => {
+    try {
+      const initial = getStoredSellerProducts?.()
+      return !(Array.isArray(initial) && initial.length > 0)
+    } catch {
+      return true
+    }
+  })
   const [activeTab, setActiveTab] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All Categories')
@@ -38,6 +53,10 @@ export function SellerProductsPage() {
         }
       } catch (err) {
         console.warn('Failed to load seller products:', err)
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -253,6 +272,7 @@ export function SellerProductsPage() {
   }
 
   const handleRefresh = async () => {
+    setIsLoading(true)
     try {
       const refreshed = await getSellerProducts()
       setProducts(Array.isArray(refreshed) ? refreshed : [])
@@ -260,6 +280,8 @@ export function SellerProductsPage() {
       showToast('Product list refreshed!')
     } catch {
       showToast('Failed to refresh product list')
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -297,6 +319,7 @@ export function SellerProductsPage() {
           stats={stats}
           onRefresh={handleRefresh}
           onExport={handleExport}
+          isLoading={isLoading}
         />
 
         {/* Filter and Search Bar */}
@@ -334,6 +357,7 @@ export function SellerProductsPage() {
           onBulkDelete={handleOpenBulkDelete}
           onBulkUpdateStatus={handleBulkUpdateStatus}
           onClearFilters={handleClearFilters}
+          isLoading={isLoading}
         />
       </main>
 

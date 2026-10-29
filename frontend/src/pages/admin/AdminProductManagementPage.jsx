@@ -271,6 +271,9 @@ export default function AdminProductManagementPage() {
       if (isEdit) {
         return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
       }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      }
       return [savedProduct, ...prev]
     })
     showToast(
@@ -288,7 +291,13 @@ export default function AdminProductManagementPage() {
   }
 
   const handleConfirmDelete = (productId) => {
-    setProducts((prev) => prev.filter((p) => p.id !== productId))
+    setProducts((prev) => {
+      const updated = prev.filter((p) => p.id !== productId)
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      }
+      return updated
+    })
     setSelectedIds((prev) => prev.filter((id) => id !== productId))
     showToast(`Purged product ${productToDelete?.title || productId} from catalog`, 'delete')
   }

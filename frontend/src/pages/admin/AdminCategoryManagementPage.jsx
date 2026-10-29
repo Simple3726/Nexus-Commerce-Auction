@@ -465,6 +465,9 @@ export default function AdminCategoryManagementPage() {
   const handleSaveAdminProduct = (newProduct) => {
     // Cascade SKU counts to the category node and all its ancestors via React state
     setProducts((prev) => [newProduct, ...prev])
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('nexus_admin_products_updated'))
+    }
 
     showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)

@@ -208,7 +208,14 @@ export function ProductsTable({
                           'https://placehold.co/400x400?text=Nexus+Product'
                         }
                           alt={product.name}
-                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100 transition-opacity duration-300"
+                          onError={(e) => {
+                            e.target.onerror = null
+                            e.target.src =
+                              'https://placehold.co/400x400?text=Nexus+Product'
+                          }}
                         />
                         <div className="flex flex-col min-w-0">
                           <span

@@ -139,6 +139,12 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     setCurrentTab(tabId)
     if (onTabChange) {
       onTabChange(tabId)
+    } else {
+      if (tabId === 'dashboard') {
+        navigate('/seller')
+      } else if (tabId === 'products') {
+        navigate('/seller/products')
+      }
     }
     const targetRoute = SELLER_TAB_ROUTES[tabId]
     if (targetRoute) {
@@ -252,6 +258,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
+
+
             {/* Notification Bell */}
             <button
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"

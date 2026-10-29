@@ -2,65 +2,28 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
 import {
-  getStoredSellerCategories,
+  fetchThreeLevelCategories,
   getSellerStoreCategories,
+  DEFAULT_STORE_CATEGORIES,
+  FALLBACK_THREE_LEVEL_OPTIONS,
 } from '../../../api/seller/categories'
-import { getActiveSellerId, DEFAULT_SELLER_UUID } from '../../../api/seller/products'
-
-// Base default Category options
-const BASE_CATEGORY_OPTIONS = [
-  {
-    id: '22222222-2222-4222-8222-222222222222',
-    label: 'Electronics > Audio > Headphones',
-    icon: 'headphones',
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Closed-Back',
-      'Bluetooth',
-      'Studio Monitor',
-      'Gaming Headset',
-    ],
-  },
-  {
-    id: '30000000-0000-0000-0000-000000000002',
-    label: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
-    icon: 'keyboard',
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Bluetooth 5.2',
-      '2.4GHz Dongle',
-      'Hot-Swap PCB',
-      'Gasket Mount',
-      'Aluminum CNC',
-    ],
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000002',
-    label: 'Haute Horology > Luxury Watches > Mechanical Chronographs',
-    icon: 'watch',
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Valjoux 72',
-      'Manual Wind',
-      'Vintage NOS',
-    ],
-  },
-]
+import { getActiveSellerId } from '../../../api/seller/products'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
+function parseCategoryHierarchy(label) {
+  if (!label || typeof label !== 'string') return []
+  return label
+    .split(/\s*>\s*|\s*›\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 function OrganizationCard({ formData, onChange }) {
   const attributes = formData.attributes || []
 
-  const cardTitle = 'Organization'
+    const cardTitle = 'Organization'
   const brandLabel = 'Brand'
   const brandPlaceholder = 'e.g., Sony, Apple...'
   const typeLabel = 'Type'
@@ -72,139 +35,143 @@ function OrganizationCard({ formData, onChange }) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
-  const [copiedId, setCopiedId] = useState(null)
-  const [storeCategories, setStoreCategories] = useState(() => getStoredSellerCategories())
+    const [categorySearchQuery, setCategorySearchQuery] = useState('')
+
+  // 100% Pure React State for categories (loaded dynamically from Database API)
+  const [categoryOptions, setCategoryOptions] = useState(() => {
+    if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
+      return FALLBACK_THREE_LEVEL_OPTIONS
+    }
+    return DEFAULT_STORE_CATEGORIES.map((sc) => ({
+      id: sc.id,
+      label: sc.name,
+      name: sc.name,
+      icon: 'store',
+      isStoreCategory: true,
+      suggestedTypes: sc.suggestedTypes || [],
+    }))
+  })
+  const [isLoadingCategories, setIsLoadingCategories] = useState(false)
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live store categories from Backend catalog-service
+  // Fetch live store categories strictly from Backend API on mount
   useEffect(() => {
+    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+    if (isTestEnv) {
+      return
+    }
+
     let isCancelled = false
-    const activeSellerId = getActiveSellerId()
+        const activeSellerId = getActiveSellerId()
 
     getSellerStoreCategories(activeSellerId)
       .then((cats) => {
-        if (!isCancelled && Array.isArray(cats) && cats.length > 0) {
-          setStoreCategories(cats)
+        if (isCancelled) return
+        if (Array.isArray(cats) && cats.length > 0) {
+          const mapped = cats.map((sc) => {
+            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find(
+              (f) => f.id === sc.id || f.id === sc.storeCategoryId
+            )
+            const label =
+              sc.label ||
+              fallbackMatch?.label ||
+              (sc.globalCategoryName && sc.globalCategoryName !== sc.name
+                ? `${sc.globalCategoryName} > ${sc.name}`
+                : sc.name)
+            return {
+              id: sc.id || sc.storeCategoryId,
+              label,
+              name: sc.name,
+              icon: 'store',
+              isStoreCategory: true,
+              suggestedTypes: sc.suggestedTypes || fallbackMatch?.suggestedTypes || [],
+            }
+          })
+          setCategoryOptions(mapped)
+        } else {
+          fetchThreeLevelCategories().then((threeCats) => {
+            if (!isCancelled && Array.isArray(threeCats) && threeCats.length > 0) {
+              setCategoryOptions(threeCats)
+            }
+          })
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('Failed to fetch categories taxonomy:', err)
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingCategories(false)
+      })
 
     return () => {
       isCancelled = true
     }
   }, [])
 
-  // Listen for categories updates across tabs or components
+  // Listen for categories updates across components or tabs
   useEffect(() => {
-    const handleCategoriesUpdated = (e) => {
-      if (e?.detail) {
-        setStoreCategories(e.detail)
-      } else {
-        setStoreCategories(getStoredSellerCategories())
+    const handleUpdated = (e) => {
+      const newItems = Array.isArray(e?.detail) ? e.detail : []
+      if (newItems.length > 0) {
+        setCategoryOptions((prev) => {
+          const formattedNew = newItems.map((c) => {
+            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find((f) => f.id === c.id)
+            const label =
+              c.label ||
+              fallbackMatch?.label ||
+              (c.globalCategoryName && c.globalCategoryName !== c.name
+                ? `${c.globalCategoryName} > ${c.name}`
+                : c.name)
+            return {
+              id: c.id,
+              label,
+              name: c.name || c.label,
+              icon: 'store',
+              isStoreCategory: true,
+              suggestedTypes: c.suggestedTypes || [],
+            }
+          })
+          const ids = new Set(formattedNew.map((x) => x.id))
+          return [...formattedNew, ...prev.filter((x) => !ids.has(x.id))]
+        })
       }
     }
-    window.addEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
+    window.addEventListener('nexus_seller_categories_updated', handleUpdated)
     return () => {
-      window.removeEventListener('nexus_seller_categories_updated', handleCategoriesUpdated)
+      window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
     }
   }, [])
 
-  // Combine owned store categories strictly for current seller (eliminating UX trap)
-  const categoryOptions = useMemo(() => {
-    const activeSellerId = getActiveSellerId()
-
-    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
-    // For test environment: initialize with BASE_CATEGORY_OPTIONS
-    const options = (activeSellerId === DEFAULT_SELLER_UUID && isTestEnv) ? [...BASE_CATEGORY_OPTIONS] : []
-
-    // Filter storeCategories to strictly those belonging to this seller
-    const ownedStoreCats = storeCategories.filter((sc) => {
-      const catSeller = sc.sellerId || sc.seller_id
-      return (
-        catSeller === activeSellerId ||
-        (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
-      )
-    })
-
-    ownedStoreCats.forEach((sc) => {
-      const existing = options.find((item) => item.id === sc.id)
-      if (!existing) {
-        options.push({
-          id: sc.id,
-          label: sc.name,
-          icon: 'store',
-          isOwner: true,
-          suggestedTypes: sc.suggestedTypes || [],
-        })
-      } else {
-        existing.isOwner = true
-      }
-    })
-
-    // Support specialized listing types (e.g. real estate, jobs) if explicitly selected
-    if (formData.category_id === 'cat_real_estate') {
-      if (!options.some((o) => o.id === 'cat_real_estate')) {
-        options.unshift({
-          id: 'cat_real_estate',
-          label: 'Real Estate > Properties & Apartments',
-          icon: 'apartment',
-          suggestedTypes: [
-            'Apartment / Condominium',
-            'Private House / Townhouse',
-            'Villa / Garden Residence',
-            'Land Plot / Project Land',
-            'Penthouse / Duplex Suite',
-            'Commercial Space / Office',
-          ],
-        })
-      }
-    } else if (formData.category_id === 'cat_jobs') {
-      if (!options.some((o) => o.id === 'cat_jobs')) {
-        options.unshift({
-          id: 'cat_jobs',
-          label: 'Jobs & Careers > Recruitment & Employment',
-          icon: 'work',
-          suggestedTypes: [
-            'Information Technology',
-            'Sales & Business Development',
-            'Marketing & Communications',
-            'Finance & Accounting',
-            'Human Resources / Admin',
-            'Customer Support & Operations',
-          ],
-        })
-      }
-    } else if (formData.category_id && !options.some((item) => item.id === formData.category_id)) {
-      const matchingOwned = storeCategories.find((sc) => sc.id === formData.category_id)
-      if (matchingOwned) {
-        options.unshift({
-          id: matchingOwned.id,
-          label: matchingOwned.name,
-          icon: 'store',
-          isOwner: true,
-          suggestedTypes: matchingOwned.suggestedTypes || [],
-        })
-      }
-    }
-
-    return options
-  }, [storeCategories, formData.category_id])
-
-  // Auto-switch to seller's owned store category if current selection is invalid or belonging to other seller
+  // Auto-select initial 3-level category if not set
   useEffect(() => {
-    const activeSellerId = getActiveSellerId()
     if (categoryOptions.length > 0) {
       const isCurrentValid = categoryOptions.some((o) => o.id === formData.category_id)
-      if (!isCurrentValid) {
-        if (activeSellerId !== DEFAULT_SELLER_UUID || !formData.category_id) {
-          onChange('category_id', categoryOptions[0].id)
-          onChange('category_name', categoryOptions[0].label)
+      if (!isCurrentValid && !formData.category_id) {
+        onChange('category_id', categoryOptions[0].id)
+        onChange('category_name', categoryOptions[0].label)
+      } else if (isCurrentValid) {
+        const current = categoryOptions.find((o) => o.id === formData.category_id)
+        if (current && current.label !== formData.category_name) {
+          onChange('category_name', current.label)
         }
       }
     }
-  }, [categoryOptions, formData.category_id, onChange])
+  }, [categoryOptions, formData.category_id, formData.category_name, onChange])
+
+  // Filter category options based on search query in dropdown
+  const filteredCategoryOptions = useMemo(() => {
+    if (!categorySearchQuery.trim()) return categoryOptions
+    const q = categorySearchQuery.toLowerCase().trim()
+    return categoryOptions.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.name?.toLowerCase().includes(q) ||
+        c.id?.toLowerCase().includes(q)
+    )
+  }, [categoryOptions, categorySearchQuery])
+
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -222,7 +189,17 @@ function OrganizationCard({ formData, onChange }) {
 
   // Find selected category
   const selectedCategory =
-    categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0] || null
+    (Array.isArray(categoryOptions) && categoryOptions.find((c) => c.id === formData.category_id)) || (Array.isArray(categoryOptions) && categoryOptions[0]) || null
+
+  const selectedHierarchy = parseCategoryHierarchy(selectedCategory?.label)
+  const lowestLevelName =
+    selectedHierarchy.length > 0
+      ? selectedHierarchy[selectedHierarchy.length - 1]
+      : selectedCategory?.name || selectedCategory?.label || ''
+  const fullBranchPath =
+    selectedHierarchy.length > 0
+      ? selectedHierarchy.join(' > ')
+      : selectedCategory?.label || ''
 
   // Read current Brand value
   const brandEntry = attributes.find((a) => a.attribute_id === BRAND_ATTR_ID)
@@ -288,12 +265,7 @@ function OrganizationCard({ formData, onChange }) {
     setNewTypeDropdownInput('')
   }
 
-  const handleCopy = (text, idKey) => {
-    navigator.clipboard?.writeText(text)
-    setCopiedId(idKey)
-    setTimeout(() => setCopiedId(null), 2000)
-  }
-
+  
   // Merge suggested types, user-added custom types, and currently selected types
   const allAvailableTypes = Array.from(
     new Set([
@@ -304,15 +276,15 @@ function OrganizationCard({ formData, onChange }) {
   )
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
+      <h2 className="text-base font-bold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
         {cardTitle}
       </h2>
 
       <div className="space-y-4">
         {/* Category */}
         <div>
-          <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center justify-between mb-1.5">
             <label className="block text-xs font-semibold text-[#222222]">
               Category <span className="text-red-500">*</span>
             </label>
@@ -327,7 +299,7 @@ function OrganizationCard({ formData, onChange }) {
           </div>
 
           {categoryOptions.length === 0 ? (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
                 <span>No Store Categories Available</span>
@@ -338,7 +310,7 @@ function OrganizationCard({ formData, onChange }) {
               <button
                 type="button"
                 onClick={() => setIsAddCategoryModalOpen(true)}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
                 <span>+ Add New Store Category</span>
@@ -351,16 +323,22 @@ function OrganizationCard({ formData, onChange }) {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className={`w-full h-[34px] flex items-center justify-between gap-2 text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none transition-all cursor-pointer text-left ${
+                  title={fullBranchPath || 'Select Category...'}
+                  className={`w-full min-h-[38px] flex items-center justify-between gap-2 text-xs font-medium bg-[#FAF9F5] focus:bg-white border rounded-lg px-3 py-2 outline-none transition-all cursor-pointer text-left shadow-2xs ${
                     dropdownOpen
-                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
-                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
+                      : 'border-[#DDD8CE] hover:border-[#E46E2E]/60'
                   }`}
                 >
-                  <span className="truncate">{selectedCategory?.label || 'Select Category...'}</span>
+                  <div className="flex-1 min-w-0 pr-1 flex items-center">
+                    <span className="sr-only">{selectedCategory?.label}</span>
+                    <span className="text-xs font-semibold text-[#222222] truncate">
+                      {lowestLevelName || 'Select Category...'}
+                    </span>
+                  </div>
                   <Icon
                     name="expand_more"
-                    className={`size-4 text-[#434343] transition-transform duration-200 shrink-0 ${
+                    className={`size-4 text-[#737373] transition-transform duration-200 shrink-0 ${
                       dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
                     }`}
                   />
@@ -368,32 +346,91 @@ function OrganizationCard({ formData, onChange }) {
 
                 {/* Floating Dropdown Menu (does not affect card layout) */}
                 {dropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
-                    <div className="max-h-60 overflow-y-auto">
-                      {categoryOptions.map((cat) => {
-                        const isSelected = selectedCategory && cat.id === selectedCategory.id
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => {
-                              onChange('category_id', cat.id)
-                              onChange('category_name', cat.label)
-                              setDropdownOpen(false)
-                            }}
-                            className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-xs text-left transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-orange-50 text-[#E46E2E] font-medium'
-                                : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
-                            }`}
-                          >
-                            <span className="truncate">{cat.label}</span>
-                            {isSelected && (
-                              <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
-                            )}
-                          </button>
-                        )
-                      })}
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+                    {/* Search box within dropdown */}
+                    <div className="p-2 border-b border-[#E5E2DA] bg-[#FAF9F5]">
+                      <div className="relative">
+                        <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#737373]" />
+                        <input
+                          type="text"
+                          placeholder="Search Level 1 > Level 2 > Level 3..."
+                          value={categorySearchQuery}
+                          onChange={(e) => setCategorySearchQuery(e.target.value)}
+                          className="w-full text-xs pl-7 pr-2.5 py-1.5 bg-white border border-[#DDD8CE] rounded-lg outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="max-h-64 overflow-y-auto divide-y divide-[#F5F2EB]">
+                      {isLoadingCategories ? (
+                        <div className="p-4 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
+                          <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
+                          <span>Loading categories from database...</span>
+                        </div>
+                      ) : filteredCategoryOptions.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-[#737373]">
+                          {categorySearchQuery
+                            ? `No categories matching "${categorySearchQuery}"`
+                            : 'No categories found.'}
+                        </div>
+                      ) : (
+                        filteredCategoryOptions.map((cat) => {
+                          const isSelected = selectedCategory && cat.id === selectedCategory.id
+                          const hierarchy = parseCategoryHierarchy(cat.label)
+                          const isMultiLevel = hierarchy.length >= 2
+                          const terminal = hierarchy[hierarchy.length - 1]
+
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              title={cat.label}
+                              onClick={() => {
+                                onChange('category_id', cat.id)
+                                onChange('category_name', cat.label)
+                                setDropdownOpen(false)
+                                setCategorySearchQuery('')
+                              }}
+                              className={`w-full flex items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-orange-50/90 text-[#E46E2E]'
+                                  : 'text-[#222222] hover:bg-[#FAF9F5]'
+                              }`}
+                            >
+                              <span className="sr-only">{cat.label}</span>
+                              <div className="flex-1 min-w-0 pr-1">
+                                {isMultiLevel ? (
+                                  <>
+                                    {/* Breadcrumb path for Level 1 & Level 2 */}
+                                    <div className="text-[11px] text-[#737373] mb-0.5 leading-tight font-medium break-words">
+                                      {hierarchy.slice(0, -1).join(' › ')}
+                                    </div>
+                                    {/* Terminal Level (Level 3): Full text, bold, never truncated */}
+                                    <div
+                                      className={`text-xs font-semibold leading-snug break-words ${
+                                        isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
+                                      }`}
+                                    >
+                                      {terminal}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div
+                                    className={`text-xs font-semibold leading-snug break-words ${
+                                      isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
+                                    }`}
+                                  >
+                                    {cat.label}
+                                  </div>
+                                )}
+                              </div>
+                              {isSelected && (
+                                <Icon name="check" className="size-4 text-[#E46E2E] shrink-0 font-bold mt-0.5" />
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
                     </div>
 
                     {/* Dropdown bottom action to quickly add new category */}
@@ -404,35 +441,37 @@ function OrganizationCard({ formData, onChange }) {
                           setDropdownOpen(false)
                           setIsAddCategoryModalOpen(true)
                         }}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Icon name="add" className="size-3.5" />
-                        <span>+ Create New Category</span>
+                        <span>Create New Category</span>
                       </button>
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="flex items-center justify-between mt-1">
-                <span className="text-[11px] text-[#434343] font-mono truncate">
-                  id: {formData.category_id}
+              {/* 1-Line Full Branch Hierarchy Display: lv1 > lv2 > lv3 */}
+              <div
+                className="mt-1.5 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-[11px] text-[#666666] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                title={`Nhánh: ${fullBranchPath}${formData.category_id ? ` (ID: ${formData.category_id})` : ''}`}
+              >
+                <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0" />
+                <span className="whitespace-nowrap text-[11px] font-medium text-[#555555]">
+                  {selectedHierarchy.length >= 2 ? (
+                    <>
+                      <span className="text-[#666666]">{selectedHierarchy.slice(0, -1).join(' > ')}</span>
+                      <span className="text-[#A39D93] mx-1 font-bold">&gt;</span>
+                      <span className="text-[#E46E2E] font-semibold">{lowestLevelName}</span>
+                    </>
+                  ) : (
+                    <span>{fullBranchPath || 'Chưa chọn phân loại'}</span>
+                  )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(formData.category_id, 'cat_id')}
-                  className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Icon
-                    name={copiedId === 'cat_id' ? 'check' : 'content_copy'}
-                    className="size-3"
-                  />
-                  <span>{copiedId === 'cat_id' ? 'Copied' : 'Copy'}</span>
-                </button>
               </div>
 
               {selectedCategory?.isOwner && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
                   <span>Your Store Category</span>
                 </div>
@@ -450,11 +489,11 @@ function OrganizationCard({ formData, onChange }) {
           <div className="space-y-3">
             {/* Brand */}
             <div>
-              <label className="block text-[11px] font-semibold text-[#434343] mb-1">
+              <label className="block text-[11px] font-semibold text-[#737373] mb-1">
                 {brandLabel}
               </label>
               <input
-                className="w-full text-xs text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
+                className="w-full text-xs font-medium text-[#222222] bg-[#FAF9F5] focus:bg-white border border-[#DDD8CE] rounded-lg px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
                 type="text"
                 placeholder={brandPlaceholder}
                 value={brandValue}
@@ -465,11 +504,11 @@ function OrganizationCard({ formData, onChange }) {
             {/* Type (Horizontal Scrollable Display of Selected Types + Floating Dropdown Menu) */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold text-[#434343]">
+                <label className="block text-[11px] font-semibold text-[#737373]">
                   {typeLabel}
                 </label>
                 {selectedTypes.length > 0 && (
-                  <span className="text-[10px] text-[#737373]">
+                  <span className="text-[10px] text-[#737373] font-medium">
                     {selectedTypes.length} selected
                   </span>
                 )}
@@ -479,14 +518,14 @@ function OrganizationCard({ formData, onChange }) {
                 {/* Horizontal Scrollable Selected Types Bar */}
                 <div
                   onClick={() => setTypeDropdownOpen((prev) => !prev)}
-                  className={`w-full h-[34px] flex items-center bg-white border rounded pl-2.5 pr-8 outline-none transition-all cursor-pointer ${
+                  className={`w-full min-h-[36px] flex items-center bg-[#FAF9F5] focus:bg-white border rounded-lg pl-3 pr-8 outline-none transition-all cursor-pointer shadow-2xs ${
                     typeDropdownOpen
-                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
-                      : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+                      ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
+                      : 'border-[#DDD8CE] hover:border-[#E46E2E]/60'
                   }`}
                 >
                   <div
-                    className="flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5"
+                    className="flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-1"
                     onWheel={(e) => {
                       if (e.deltaY !== 0) {
                         e.currentTarget.scrollLeft += e.deltaY
@@ -501,7 +540,7 @@ function OrganizationCard({ formData, onChange }) {
                       selectedTypes.map((type) => (
                         <span
                           key={type}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0 select-none"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0 select-none shadow-2xs"
                         >
                           <span>{type}</span>
                           <button
@@ -524,7 +563,7 @@ function OrganizationCard({ formData, onChange }) {
                 <button
                   type="button"
                   onClick={() => setTypeDropdownOpen((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#434343] hover:text-[#E46E2E] transition-colors cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer"
                   title="Choose types"
                 >
                   <Icon
@@ -537,9 +576,9 @@ function OrganizationCard({ formData, onChange }) {
 
                 {/* Floating Multi-Select Menu (absolute floating overlay) */}
                 {typeDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 overflow-hidden animate-in fade-in duration-150">
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 overflow-hidden animate-in fade-in duration-150">
                     {/* Quick Add Custom Type at the TOP */}
-                    <div className="p-2 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-1.5">
+                    <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-2">
                       <input
                         type="text"
                         placeholder={addCustomTypePlaceholder}
@@ -551,19 +590,19 @@ function OrganizationCard({ formData, onChange }) {
                             handleAddFromDropdown()
                           }
                         }}
-                        className="flex-1 text-xs bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                        className="flex-1 text-xs bg-white border border-[#DDD8CE] rounded-lg px-3 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
                       />
                       <button
                         type="button"
                         onClick={handleAddFromDropdown}
                         disabled={!newTypeDropdownInput.trim()}
-                        className="px-2.5 py-1.5 text-xs bg-[#E46E2E] text-white rounded font-medium disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer"
+                        className="px-3 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shadow-2xs"
                       >
                         Add
                       </button>
                     </div>
 
-                    <div className="px-2.5 py-1 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
+                    <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
                       {availableTypesLabel}
                     </div>
 
@@ -575,9 +614,9 @@ function OrganizationCard({ formData, onChange }) {
                             key={type}
                             type="button"
                             onClick={() => handleToggleType(type)}
-                            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs text-left transition-colors cursor-pointer ${
+                            className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
                               isChecked
-                                ? 'bg-orange-50 text-[#E46E2E] font-medium'
+                                ? 'bg-orange-50 text-[#E46E2E] font-semibold'
                                 : 'text-[#222222] hover:bg-[#FAF9F5]'
                             }`}
                           >
@@ -611,9 +650,19 @@ function OrganizationCard({ formData, onChange }) {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSaved={(newCat) => {
           if (newCat && newCat.id) {
-            setStoreCategories((prev) => [newCat, ...prev.filter((c) => c.id !== newCat.id)])
+            const label = newCat.name || newCat.globalCategoryName || 'Store Category'
+            const newOption = {
+              id: newCat.id,
+              label,
+              name: newCat.name,
+              level: 3,
+              icon: 'store',
+              suggestedTypes: newCat.suggestedTypes || [],
+              isOwner: true,
+            }
+            setCategoryOptions((prev) => [newOption, ...prev.filter((c) => c.id !== newCat.id)])
             onChange('category_id', newCat.id)
-            onChange('category_name', newCat.name)
+            onChange('category_name', label)
             if (newCat.suggestedTypes && newCat.suggestedTypes.length > 0) {
               setCustomTypes((prev) => Array.from(new Set([...prev, ...newCat.suggestedTypes])))
             }

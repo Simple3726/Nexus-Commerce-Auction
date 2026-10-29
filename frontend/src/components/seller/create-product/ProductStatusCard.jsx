@@ -28,12 +28,12 @@ function ProductStatusCard({ formData, onChange }) {
   ]
 
   return (
-    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
+    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
+      <h2 className="text-base font-bold text-[#222222] border-b border-[#E5E2DA] pb-3 mb-4">
         {cardTitle}
       </h2>
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {statusOptions.map((opt) => {
           const isSelected = formData.status === opt.value
           return (
@@ -41,18 +41,18 @@ function ProductStatusCard({ formData, onChange }) {
               key={opt.value}
               type="button"
               onClick={() => onChange('status', opt.value)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+              className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left transition-all cursor-pointer shadow-2xs ${
                 isSelected
                   ? `${opt.color} ring-1 ring-inset ring-current`
-                  : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/40 hover:bg-[#FAF9F5]'
+                  : 'bg-[#FAF9F5]/70 border-[#DDD8CE] text-[#434343] hover:border-[#E46E2E]/50 hover:bg-[#FAF9F5]'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? opt.dot : 'bg-[#D1D5DB]'}`} />
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? opt.dot : 'bg-[#D1D5DB]'}`} />
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold leading-tight">{opt.label}</div>
-                <div className="text-[10px] opacity-75 mt-0.5">{opt.hint}</div>
+                <div className="text-xs font-semibold leading-tight text-[#222222]">{opt.label}</div>
+                <div className="text-[10px] text-[#737373] mt-0.5">{opt.hint}</div>
               </div>
-              {isSelected && <Icon name="check_circle" className="size-4 shrink-0" />}
+              {isSelected && <Icon name="check_circle" className="size-4 shrink-0 text-current" />}
             </button>
           )
         })}
