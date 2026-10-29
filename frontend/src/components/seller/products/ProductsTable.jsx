@@ -90,7 +90,7 @@ export function ProductsTable({
             <button
               type="button"
               onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
-              className="px-3 py-1 bg-[#444444] hover:bg-[#555555] text-white rounded-lg font-medium transition cursor-pointer"
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-medium transition cursor-pointer"
             >
               Set to Draft
             </button>
@@ -304,10 +304,10 @@ export function ProductsTable({
                         <button
                           type="button"
                           onClick={() => onToggleStatus(product.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer"
                           title="Click to set to Active"
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                           Draft
                         </button>
                       )}
