@@ -190,7 +190,7 @@ export async function getSellerStoreCategories(sellerId) {
           name: cat.name,
           slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
           globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Standard Taxonomy',
+          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || '',
           status: cat.status || 'APPROVED',
           isBackendCategory: true,
           sellerId: cat.sellerId || cat.seller_id || activeSellerId,
@@ -260,13 +260,19 @@ export async function getSellerStoreCategories(sellerId) {
             extractProposedPath(cat.requestReason) ||
             (isCandle ? candleDefault : null)
 
+          const isStalePlaceholder = (n) =>
+            !n || n === 'Nexus Standard Taxonomy' || n === 'Global Category' || n === 'Global Catalog'
+          const serverGlobalName = !isStalePlaceholder(cat.globalCategoryName) ? cat.globalCategoryName : null
+          const existingGlobalName = !isStalePlaceholder(existing.globalCategoryName) ? existing.globalCategoryName : null
+
           const resolvedGlobalName =
             proposed ||
-            (existing.globalCategoryName && existing.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
-              ? existing.globalCategoryName
+            serverGlobalName ||
+            (existingGlobalName && existingGlobalName !== 'Bespoke Keyboards & Peripherals'
+              ? existingGlobalName
               : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                  ? (cat.globalCategoryName || existing.globalCategoryName)
-                  : (isCandle ? candleDefault : (cat.globalCategoryName || existing.globalCategoryName))))
+                  ? (serverGlobalName || existingGlobalName)
+                  : (isCandle ? candleDefault : (serverGlobalName || existingGlobalName || ''))))
 
           combinedMap.set(matchedKey, {
             ...existing,

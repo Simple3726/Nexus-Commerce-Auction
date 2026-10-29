@@ -423,11 +423,25 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {(globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS).map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
+                  {(() => {
+                    const map = new Map()
+                    const baseList = globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS
+                    baseList.forEach((g) => {
+                      if (g.id && g.name) map.set(g.id, g.name)
+                    })
+                    categories.forEach((c) => {
+                      const gId = c.globalCategoryId
+                      const gName = c.proposedCategoryPath || c.globalCategoryName
+                      if (gId && gName && gName !== 'Nexus Standard Taxonomy' && gName !== 'Global Catalog' && !map.has(gId)) {
+                        map.set(gId, gName)
+                      }
+                    })
+                    return Array.from(map.entries()).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))
+                  })()}
                 </select>
               </div>
             </div>
@@ -496,15 +510,27 @@ export function SellerCategoriesPage() {
                           {(() => {
                             const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
                             const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+                            const matchedGlobal =
+                              globalCategories.find((g) => g.id === cat.globalCategoryId)?.name ||
+                              DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name
+
+                            const validCatGlobalName =
+                              cat.globalCategoryName &&
+                              cat.globalCategoryName !== 'Nexus Standard Taxonomy' &&
+                              cat.globalCategoryName !== 'Global Category' &&
+                              cat.globalCategoryName !== 'Global Catalog'
+                                ? cat.globalCategoryName
+                                : null
+
                             const displayGlobal =
                               cat.proposedCategoryPath ||
                               (isCandle
                                 ? 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
-                                : (cat.globalCategoryName && cat.globalCategoryName !== 'Bespoke Keyboards & Peripherals'
-                                    ? cat.globalCategoryName
+                                : (validCatGlobalName && validCatGlobalName !== 'Bespoke Keyboards & Peripherals'
+                                    ? validCatGlobalName
                                     : (nameLower.includes('keyboard') || nameLower.includes('phím')
-                                        ? cat.globalCategoryName
-                                        : (DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name || 'Nexus Standard Taxonomy'))))
+                                        ? (validCatGlobalName || matchedGlobal || 'Keyboards & Peripherals')
+                                        : (matchedGlobal || validCatGlobalName || 'Precision Audio & Studio Gear'))))
                             const isApproved = cat.status === 'APPROVED'
                             const isRejected = cat.status === 'REJECTED'
                             const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
