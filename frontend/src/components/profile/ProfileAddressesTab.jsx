@@ -467,7 +467,7 @@ export const ProfileAddressesTab = ({
                     }}
                     className="text-[11px] text-primary hover:underline font-normal cursor-pointer"
                   >
-                    {isManualLocation ? 'Chọn từ danh mục API' : 'Nhập tay (Enter manually)'}
+                    {isManualLocation ? 'Chọn từ danh sách' : 'Nhập tay (Enter manually)'}
                   </button>
                 </div>
 

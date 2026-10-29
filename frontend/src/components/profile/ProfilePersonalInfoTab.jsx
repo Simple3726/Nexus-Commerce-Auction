@@ -622,18 +622,12 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
 
         {/* Primary Location / Residence - Chọn Tỉnh -> Chọn Phường/Xã -> Tự nhập số nhà tên đường */}
         <div className="md:col-span-2 space-y-2.5 p-4 bg-slate-50/80 border border-slate-200 rounded-lg">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1.5 border-b border-slate-200">
-            <div>
-              <label className="block text-xs font-semibold text-slate-900">
-                Primary Location / Residence (Nơi cư trú)
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Chọn Tỉnh/Thành phố $\rightarrow$ Chọn Phường/Xã $\rightarrow$ Tự nhập địa chỉ chi tiết cụ thể
-              </span>
-            </div>
-            <span className="text-[11px] text-primary font-medium flex items-center gap-1 self-start sm:self-auto">
-              <span className="material-symbols-outlined text-[15px]">pin_drop</span>
-              <span>Vietnam Open API v2</span>
+          <div className="pb-1.5 border-b border-slate-200">
+            <label className="block text-xs font-semibold text-slate-900">
+              Primary Location / Residence (Nơi cư trú)
+            </label>
+            <span className="text-[11px] text-slate-500">
+              Chọn Tỉnh/Thành phố → Chọn Phường/Xã → Tự nhập địa chỉ chi tiết cụ thể
             </span>
           </div>
 
