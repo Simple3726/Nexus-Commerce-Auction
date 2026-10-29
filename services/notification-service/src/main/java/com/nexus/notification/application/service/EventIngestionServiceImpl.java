@@ -23,6 +23,7 @@ import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntit
 import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationDeliveryAttemptJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -125,6 +126,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         switch (eventType) {
             case "auction.bid.placed.v1", "auction.bid.placed" -> handleBidPlaced(request, payload);
+            case "user.registration-otp-requested.v1" -> handleRegistrationOtpRequested(request, payload);
             case "user.registered.v1" -> handleUserRegistered(request, payload);
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
@@ -135,6 +137,56 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
         }
+    }
+
+    private void handleRegistrationOtpRequested(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        UUID userId = userObj != null ? parseUuid(userObj.toString()) : null;
+        String email = payload.get("email") != null ? payload.get("email").toString().trim() : null;
+        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
+        Object codeObj = payload.get("otpCode") != null ? payload.get("otpCode") : payload.get("code");
+        String otpCode = codeObj != null ? codeObj.toString() : "";
+
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        if (userId == null) {
+            userId = UUID.nameUUIDFromBytes(email.getBytes(StandardCharsets.UTF_8));
+        }
+
+        UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName(fullName)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        );
+        contact.setEmail(email);
+        if (!fullName.isBlank()) {
+            contact.setFullName(fullName);
+        }
+        contact.setUpdatedAt(Instant.now());
+        userContactRepository.save(contact);
+
+        Notification otpNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.REGISTRATION_OTP)
+                .title("Nexus Account Registration Verification Code")
+                .content("Your 6-digit OTP verification code to complete registration is: " + otpCode + ". Valid for 10 minutes.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(otpNotif);
+
+        dispatchEmail(saved.getId(), userId, "registration-otp", Map.of(
+                "fullName", fullName,
+                "otpCode", otpCode
+        ));
     }
 
     private void handleAuctionWon(InternalEventRequest request, Map<String, Object> payload) {
