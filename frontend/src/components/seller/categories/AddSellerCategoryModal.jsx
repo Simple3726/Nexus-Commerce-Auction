@@ -7,7 +7,7 @@ import {
 } from '../../../api/seller/categories'
 import { fetchAdminCategories } from '../../../api/adminCategories'
 
-export function buildTaxonomyTreeFromFlat(flatList) {
+function buildTaxonomyTreeFromFlat(flatList) {
   if (!Array.isArray(flatList) || flatList.length === 0) return []
 
   const l1List = []
@@ -53,7 +53,7 @@ export function buildTaxonomyTreeFromFlat(flatList) {
   })
 }
 
-export const TEST_TAXONOMY_TREE = [
+const TEST_TAXONOMY_TREE = [
   {
     id: '00000000-0000-0000-0000-000000000003',
     name: 'Bespoke Keyboards & Peripherals',
@@ -74,7 +74,7 @@ export const TEST_TAXONOMY_TREE = [
   },
 ]
 
-export const TAXONOMY_TREE = TEST_TAXONOMY_TREE
+const TAXONOMY_TREE = TEST_TAXONOMY_TREE
 
 function resolveInitialSelection(categoryToEdit) {
   const targetId = categoryToEdit?.globalCategoryId
@@ -130,7 +130,7 @@ function AddSellerCategoryModalDialog({
     () =>
       categoryToEdit?.suggestedTypes ||
       TAXONOMY_TREE[0].subcategories[0]?.items[0]?.types ||
-      DEFAULT_GLOBAL_MAPPING_OPTIONS[0].suggestedTypes.slice(0, 4)
+      []
   )
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)

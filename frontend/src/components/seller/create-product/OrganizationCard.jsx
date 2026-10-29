@@ -12,7 +12,7 @@ import { getActiveSellerId } from '../../../api/seller/products'
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
-export function parseCategoryHierarchy(label) {
+function parseCategoryHierarchy(label) {
   if (!label || typeof label !== 'string') return []
   return label
     .split(/\s*>\s*|\s*›\s*/)
@@ -72,7 +72,6 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
-  const [copiedId, setCopiedId] = useState(null)
   const [categorySearchQuery, setCategorySearchQuery] = useState('')
 
   // 100% Pure React State for categories (loaded dynamically from Database API)
@@ -102,7 +101,6 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     }
 
     let isCancelled = false
-    setIsLoadingCategories(true)
     const activeSellerId = getActiveSellerId()
 
     getSellerStoreCategories(activeSellerId)
@@ -302,12 +300,6 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       handleToggleType(trimmed)
     }
     setNewTypeDropdownInput('')
-  }
-
-  const handleCopy = (text, idKey) => {
-    navigator.clipboard?.writeText(text)
-    setCopiedId(idKey)
-    setTimeout(() => setCopiedId(null), 2000)
   }
 
   // Merge suggested types, user-added custom types, and currently selected types

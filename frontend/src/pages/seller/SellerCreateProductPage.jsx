@@ -15,10 +15,8 @@ import {
   saveSellerProduct,
   updateStoredSellerProduct,
   getActiveSellerId,
-  DEFAULT_SELLER_UUID,
-  isUuid,
-} from '../../api/seller/products'
-import { generateSku } from '../../components/seller/create-product/InventoryCard'
+    } from '../../api/seller/products'
+import { generateSku } from '../../utils/sku'
 import { getProductById } from '../../api/catalog'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
@@ -49,42 +47,6 @@ const PRODUCT_IMAGES = [
   {
     image_url:
       'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=400&q=80',
-    is_primary: false,
-    sort_order: 1,
-  },
-]
-
-const REAL_ESTATE_IMAGES = [
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-    is_primary: true,
-    sort_order: 0,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
-    is_primary: false,
-    sort_order: 1,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-    is_primary: false,
-    sort_order: 2,
-  },
-]
-
-const JOB_IMAGES = [
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-    is_primary: true,
-    sort_order: 0,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
     is_primary: false,
     sort_order: 1,
   },
@@ -121,9 +83,11 @@ const INITIAL_FORM = {
     {
       sku: 'NX-WHXM5-BLK',
       variant_name: 'Standard Black',
+      variantName: 'Standard Black',
       price: 348.0,
       stock: 15,
       quantity: 15,
+      initialStock: 15,
       color: 'Black',
       size: 'None',
       status: 'ACTIVE',
@@ -133,7 +97,11 @@ const INITIAL_FORM = {
         'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
       ],
       attributes: [
-        { attribute_id: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
+        {
+          attributeId: 'a3333333-4444-5555-6666-777777777777',
+          attribute_id: 'a3333333-4444-5555-6666-777777777777',
+          value: 'Black',
+        },
       ],
     },
   ],

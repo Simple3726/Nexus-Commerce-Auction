@@ -153,6 +153,7 @@ function ProductMediaCard({ formData, onChange, isRealEstate, isJob }) {
           onKeyDown={(e) => !isUploading && e.key === 'Enter' && inputRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); if (!isUploading) setIsDragging(true) }}
           onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
           className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer group mb-4 transition-all shadow-2xs ${
             isUploading ? 'opacity-60 pointer-events-none' : ''
           } ${

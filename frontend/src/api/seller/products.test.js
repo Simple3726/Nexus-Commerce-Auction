@@ -3,6 +3,11 @@ import {
   getActiveSellerId,
   resolveCategoryId,
   createSellerProduct,
+  createProductVariant,
+  getProductVariants,
+  updateProductVariant,
+  deleteProductVariant,
+  formatVariantPayload,
   DEFAULT_CATEGORY_UUID,
   DEFAULT_SELLER_UUID,
 } from './products'
@@ -10,6 +15,32 @@ import * as authUtils from '../../utils/auth'
 import * as clientModule from '../client'
 
 describe('seller/products API security and payload resolution', () => {
+  describe('formatVariantPayload', () => {
+    it('normalizes variant fields, calculates numbers, and filters empty attributes', () => {
+      const payload = formatVariantPayload({
+        sku: ' NX-TEST-001 ',
+        variantName: ' Black 128GB ',
+        price: '7500000',
+        initialStock: '20',
+        status: 'ACTIVE',
+        attributes: [
+          { attributeId: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
+          { attributeId: 'a4444444-4444-5555-6666-777777777777', value: 'None' },
+        ],
+      })
+      expect(payload).toEqual({
+        sku: 'NX-TEST-001',
+        variantName: 'Black 128GB',
+        price: 7500000,
+        status: 'ACTIVE',
+        initialStock: 20,
+        attributes: [
+          { attributeId: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
+        ],
+      })
+    })
+  })
+
   beforeEach(() => {
     vi.restoreAllMocks()
     window.localStorage.clear()
@@ -197,4 +228,260 @@ describe('seller/products API security and payload resolution', () => {
       expect(product.id).toMatch(/^prod-/)
     })
   })
+
+    it('sends correctly formatted variants with initialStock and attributes in batch creation', async () => {
+      const mockSellerId = '44444444-5555-6666-7777-888888888888'
+      const mockCategoryId = '11112222-3333-4444-5555-666677778888'
+      vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+        id: mockSellerId,
+        role: 'SELLER',
+      })
+
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+        status: 'DRAFT',
+      })
+
+      await createSellerProduct({
+        name: 'Tai nghe Sony WH-1000XM5',
+        category_id: mockCategoryId,
+        displayPrice: 7500000,
+        variants: [
+          {
+            sku: 'NX-SONY-BLK-001',
+            variantName: 'Màu Đen (Black)',
+            price: 7500000,
+            status: 'ACTIVE',
+            initialStock: 20,
+            attributes: [
+              {
+                attributeId: 'a3333333-4444-5555-6666-777777777777',
+                value: 'Black',
+              },
+            ],
+          },
+          {
+            sku: 'NX-SONY-SLV-002',
+            variant_name: 'Màu Bạc (Silver)',
+            price: 7800000,
+            status: 'ACTIVE',
+            quantity: 15,
+            attributes: [
+              {
+                attribute_id: 'a3333333-4444-5555-6666-777777777777',
+                value: 'Silver',
+              },
+            ],
+          },
+        ],
+      })
+
+      const sentPayload = JSON.parse(requestSpy.mock.calls[0][1].body)
+      expect(sentPayload.variants).toEqual([
+        {
+          sku: 'NX-SONY-BLK-001',
+          variantName: 'Màu Đen (Black)',
+          price: 7500000,
+          status: 'ACTIVE',
+          initialStock: 20,
+          attributes: [
+            {
+              attributeId: 'a3333333-4444-5555-6666-777777777777',
+              value: 'Black',
+            },
+          ],
+        },
+        {
+          sku: 'NX-SONY-SLV-002',
+          variantName: 'Màu Bạc (Silver)',
+          price: 7800000,
+          status: 'ACTIVE',
+          initialStock: 15,
+          attributes: [
+            {
+              attributeId: 'a3333333-4444-5555-6666-777777777777',
+              value: 'Silver',
+            },
+          ],
+        },
+      ])
+    })
+
+    it('auto-assigns displayPrice to min(variants[].price) if displayPrice is not provided', async () => {
+      const mockSellerId = '44444444-5555-6666-7777-888888888888'
+      vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+        id: mockSellerId,
+        role: 'SELLER',
+      })
+
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      })
+
+      await createSellerProduct({
+        name: 'Tai nghe Sony WH-1000XM5',
+        variants: [
+          { sku: 'NX-V1', variantName: 'Var 1', price: 8000000 },
+          { sku: 'NX-V2', variantName: 'Var 2', price: 7200000 },
+        ],
+      })
+
+      const sentPayload = JSON.parse(requestSpy.mock.calls[0][1].body)
+      expect(sentPayload.displayPrice).toBe(7200000)
+    })
+
+    it('throws custom error when backend responds with CAT_VARIANT_SKU_DUPLICATE', async () => {
+      vi.spyOn(clientModule, 'request').mockRejectedValue({
+        status: 409,
+        code: 'CAT_VARIANT_SKU_DUPLICATE',
+        message: "SKU 'NX-SONY-BLK-001' already exists in the system",
+      })
+
+      await expect(
+        createSellerProduct({
+          name: 'Duplicate SKU Product',
+          variants: [{ sku: 'NX-SONY-BLK-001', variantName: 'Black', price: 100 }],
+        })
+      ).rejects.toEqual(
+        expect.objectContaining({
+          status: 409,
+          code: 'CAT_VARIANT_SKU_DUPLICATE',
+        })
+      )
+    })
+
+    it('throws custom error when backend responds with CAT_VARIANT_COMBINATION_DUPLICATE', async () => {
+      vi.spyOn(clientModule, 'request').mockRejectedValue({
+        status: 409,
+        code: 'CAT_VARIANT_COMBINATION_DUPLICATE',
+        message: 'Tổ hợp thuộc tính đã tồn tại',
+      })
+
+      await expect(
+        createSellerProduct({
+          name: 'Duplicate Combo Product',
+          variants: [{ sku: 'NX-01', variantName: 'Black', price: 100 }],
+        })
+      ).rejects.toEqual(
+        expect.objectContaining({
+          status: 409,
+          code: 'CAT_VARIANT_COMBINATION_DUPLICATE',
+        })
+      )
+    })
+  })
+
+  describe('Product Variant CRUD APIs (API 2, 3, 4, 5)', () => {
+    const mockProductId = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d'
+    const mockVariantId = 'f8e7d6c5-b4a3-4210-9f8e-7d6c5b4a3210'
+
+    it('createProductVariant (API 2) sends POST /products/{productId}/variants with correct schema', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        data: {
+          id: mockVariantId,
+          sku: 'NX-SONY-BLU-003',
+          variantName: 'Màu Xanh Midnight',
+          price: 8200000,
+          status: 'ACTIVE',
+          initialStock: 10,
+        },
+      })
+
+      const res = await createProductVariant(mockProductId, {
+        sku: 'NX-SONY-BLU-003',
+        variantName: 'Màu Xanh Midnight',
+        price: 8200000,
+        status: 'ACTIVE',
+        initialStock: 10,
+        attributes: [
+          {
+            attributeId: 'a3333333-4444-5555-6666-777777777777',
+            value: 'Midnight Blue',
+          },
+        ],
+      })
+
+      expect(requestSpy).toHaveBeenCalledWith(`/products/${mockProductId}/variants`, {
+        method: 'POST',
+        body: JSON.stringify({
+          sku: 'NX-SONY-BLU-003',
+          variantName: 'Màu Xanh Midnight',
+          price: 8200000,
+          status: 'ACTIVE',
+          initialStock: 10,
+          attributes: [
+            {
+              attributeId: 'a3333333-4444-5555-6666-777777777777',
+              value: 'Midnight Blue',
+            },
+          ],
+        }),
+      })
+      expect(res.id).toBe(mockVariantId)
+    })
+
+    it('getProductVariants (API 3) sends GET /products/{productId}/variants', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        data: [
+          {
+            id: mockVariantId,
+            sku: 'NX-SONY-BLK-001',
+            variantName: 'Màu Đen (Black)',
+            price: 7500000,
+            status: 'ACTIVE',
+          },
+        ],
+      })
+
+      const res = await getProductVariants(mockProductId, 'ACTIVE')
+      expect(requestSpy).toHaveBeenCalledWith(`/products/${mockProductId}/variants?status=ACTIVE`, {
+        method: 'GET',
+      })
+      expect(res).toHaveLength(1)
+    })
+
+    it('updateProductVariant (API 4) sends PATCH /products/{productId}/variants/{variantId} without stock', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        data: {
+          id: mockVariantId,
+          variantName: 'Màu Đen Nhám (Matte Black)',
+          price: 7600000,
+          status: 'ACTIVE',
+        },
+      })
+
+      await updateProductVariant(mockProductId, mockVariantId, {
+        variantName: 'Màu Đen Nhám (Matte Black)',
+        price: 7600000,
+        status: 'ACTIVE',
+        stock: 50, // Should be omitted per specification!
+        attributes: [
+          {
+            attributeId: 'a3333333-4444-5555-6666-777777777777',
+            value: 'Matte Black',
+          },
+        ],
+      })
+
+      const patchCall = requestSpy.mock.calls[0]
+      expect(patchCall[0]).toBe(`/products/${mockProductId}/variants/${mockVariantId}`)
+      const sentPayload = JSON.parse(patchCall[1].body)
+      expect(sentPayload.variantName).toBe('Màu Đen Nhám (Matte Black)')
+      expect(sentPayload.price).toBe(7600000)
+      expect(sentPayload.status).toBe('ACTIVE')
+      expect(sentPayload.stock).toBeUndefined()
+      expect(sentPayload.initialStock).toBeUndefined()
+    })
+
+    it('deleteProductVariant (API 5) sends DELETE /products/{productId}/variants/{variantId}', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        success: true,
+      })
+
+      await deleteProductVariant(mockProductId, mockVariantId)
+      expect(requestSpy).toHaveBeenCalledWith(`/products/${mockProductId}/variants/${mockVariantId}`, {
+        method: 'DELETE',
+      })
+    })
+
 })
