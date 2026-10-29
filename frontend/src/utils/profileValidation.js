@@ -6,8 +6,8 @@
 // Unicode regex for letters, spaces, hyphens, and apostrophes (supports Vietnamese and international names)
 const NAME_REGEX = /^[\p{L}\s'.-]+$/u;
 
-// Vietnamese mobile numbers (03x, 05x, 07x, 08x, 09x) or international E.164 formats (+84..., 9-15 digits)
-const PHONE_REGEX = /^(?:(?:\+?84|0)(?:3|5|7|8|9)\d{8}|(?:\+?[1-9]\d{8,14}))$/;
+// Vietnamese phone numbers (mobile 03x, 05x, 07x, 08x, 09x, fixed 02x, 10-11 digits) or international E.164 (+84..., 9-15 digits)
+const PHONE_REGEX = /^(?:(?:\+?84|84|0)\d{9,10}|\+?[1-9]\d{8,14})$/;
 
 // Standard email pattern
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -87,8 +87,8 @@ export function validatePhone(phone, required = true) {
     }
     return null;
   }
-  // Remove spaces, hyphens, and parentheses for format checking
-  const cleaned = String(phone).trim().replace(/[\s\-()]/g, '');
+  // Remove spaces, hyphens, dots, parentheses, and slashes for format checking
+  const cleaned = String(phone).trim().replace(/[\s\-()./]/g, '');
   if (!PHONE_REGEX.test(cleaned)) {
     return 'Please enter a valid phone number (e.g. 0912345678 or +84912345678).';
   }
@@ -352,3 +352,4 @@ export function validateShippingAddressForm(addr) {
     errors,
   };
 }
+

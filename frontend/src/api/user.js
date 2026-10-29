@@ -192,7 +192,7 @@ export async function getUserProfile() {
 
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
   const alias = localSavedProfile.alias !== undefined ? localSavedProfile.alias : (data?.alias || fullName || '');
-  const phone = localSavedProfile.phone !== undefined ? localSavedProfile.phone : (data?.phone || '');
+  const phone = localSavedProfile.phone || data?.phone || '';
   const residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || 'Hanoi, Vietnam';
   const bio = localSavedProfile.bio !== undefined ? localSavedProfile.bio : (data?.bio || 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
   const dob = data?.dob || localSavedProfile.dob || '';
@@ -391,6 +391,7 @@ export async function updateUserProfile(updateData) {
         ...saved,
         name: mergedProfile.fullName || mergedProfile.alias || saved.name,
         avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+        phone: mergedProfile.phone,
       };
       if (window.sessionStorage) {
         window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
@@ -410,6 +411,7 @@ export async function updateUserProfile(updateData) {
     address: residences,
     dob: mergedProfile.dob,
     email: mergedProfile.email,
+    phone: mergedProfile.phone,
   };
 
   try {

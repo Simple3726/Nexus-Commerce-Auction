@@ -70,6 +70,13 @@ public class UserServiceImpl implements UserService {
         if (request.dob() != null) {
             user.setDob(request.dob());
         }
+        if (request.phone() != null && !request.phone().isBlank() && !request.phone().trim().equals(user.getPhone())) {
+            String cleanPhone = request.phone().trim();
+            if (userRepository.existsByPhone(cleanPhone)) {
+                throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+            }
+            user.setPhone(cleanPhone);
+        }
 
         userRepository.save(user);
 

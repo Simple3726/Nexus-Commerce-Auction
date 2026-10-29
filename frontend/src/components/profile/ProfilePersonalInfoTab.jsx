@@ -465,7 +465,9 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
                   : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
               }`}
             />
-            <span className="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-emerald-600">
+            <span className={`absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none ${
+              touched.phone && errors.phone ? 'text-rose-600' : 'text-emerald-600'
+            }`}>
               <span className="material-symbols-outlined text-[18px]">
                 {touched.phone && errors.phone ? 'error' : 'check_circle'}
               </span>
@@ -509,7 +511,9 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
                   : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
               }`}
             />
-            <span className="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-emerald-600">
+            <span className={`absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none ${
+              touched.email && errors.email ? 'text-rose-600' : 'text-emerald-600'
+            }`}>
               <span className="material-symbols-outlined text-[18px]">
                 {touched.email && errors.email ? 'error' : 'check_circle'}
               </span>

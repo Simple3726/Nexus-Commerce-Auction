@@ -88,8 +88,13 @@ describe('profileValidation Utility', () => {
       expect(validatePhone('0351234567')).toBeNull();
       expect(validatePhone('0701234567')).toBeNull();
       expect(validatePhone('0881234567')).toBeNull();
+      expect(validatePhone('0948993473')).toBeNull();
       expect(validatePhone('+84987654321')).toBeNull();
+      expect(validatePhone('84987654321')).toBeNull();
       expect(validatePhone('098 765 4321')).toBeNull();
+      expect(validatePhone('0908.123.892')).toBeNull();
+      expect(validatePhone('0908-123-892')).toBeNull();
+      expect(validatePhone('02438251234')).toBeNull();
     });
 
     it('rejects invalid phone numbers', () => {
