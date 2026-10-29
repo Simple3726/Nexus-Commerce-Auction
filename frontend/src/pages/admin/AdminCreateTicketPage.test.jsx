@@ -2,10 +2,26 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect } from 'vitest'
 import AdminCreateTicketPage from './AdminCreateTicketPage'
+import {
+  MOCK_CREATE_TICKET_FORM,
+  MOCK_ROUTING_INFO,
+  MOCK_DISPUTE_POLICIES,
+  MOCK_USER_TICKETS,
+} from '../../data/mockAdminTickets'
+
+const renderComponent = () =>
+  render(
+    <AdminCreateTicketPage
+      initialData={MOCK_CREATE_TICKET_FORM}
+      routingInfo={MOCK_ROUTING_INFO}
+      policies={MOCK_DISPUTE_POLICIES}
+      tickets={MOCK_USER_TICKETS}
+    />
+  )
 
 describe('AdminCreateTicketPage', () => {
   it('renders the header, title, badges, and primary form sections', () => {
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     // Title and Breadcrumbs
     expect(
@@ -38,7 +54,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('updates target SLA display when priority is changed', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const prioritySelect = screen.getByLabelText(/Priority Level/i)
     expect(prioritySelect).toHaveValue('high')
@@ -57,7 +73,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('toggles escrow protection checkbox', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const escrowCheckbox = screen.getByLabelText(
       /Apply Escrow Hold Protection immediately/i
@@ -70,7 +86,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('allows removing an attachment and saving draft', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const attachmentName = screen.getByText(
       'JPM_Wire_Disbursement_Receipt_Lot409.pdf'
@@ -97,7 +113,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('submits the form and displays creation confirmation toast', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const submitBtn = screen.getByRole('button', {
       name: /Create & Assign Ticket/i,
