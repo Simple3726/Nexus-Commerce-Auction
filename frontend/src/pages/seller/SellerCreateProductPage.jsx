@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
@@ -82,6 +82,8 @@ function SellerCreateProductPage() {
       ? window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
       : null)
   const isEditMode = Boolean(editId)
+  const initialCategoryId = useRef(null)
+  const [isLoadingProduct, setIsLoadingProduct] = useState(isEditMode)
 
   const [formData, setFormData] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -140,68 +142,76 @@ function SellerCreateProductPage() {
     let isCancelled = false
 
     async function loadEditProduct() {
+      setIsLoadingProduct(true)
       let found = null
-      const stored = getStoredSellerProducts()
-      found = stored.find((p) => p.id === editId)
+      try {
+        const stored = getStoredSellerProducts()
+        found = stored.find((p) => p.id === editId)
 
-      if (!found && isUuid(editId)) {
-        try {
-          const detail = await getProductById(editId)
-          if (detail && !isCancelled) found = detail
-        } catch {
-          // ignore
-        }
-      }
-
-      if (!found) {
-        try {
-          const sellerList = await getSellerProducts()
-          if (Array.isArray(sellerList)) {
-            const matched = sellerList.find((p) => p.id === editId)
-            if (matched && !isCancelled) found = matched
+        if (!found && isUuid(editId)) {
+          try {
+            const detail = await getProductById(editId)
+            if (detail && !isCancelled) found = detail
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
         }
-      }
 
-      if (found && !isCancelled) {
-        setFormData((prev) => ({
-          ...prev,
-          name: found.name || prev.name,
-          description: found.description || found.long_description || prev.description,
-          condition: found.condition || prev.condition,
-          display_price: found.displayPrice ?? found.display_price ?? prev.display_price,
-          compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? prev.compare_at_price,
-          status: found.status || prev.status,
-          currency: found.currency || prev.currency,
-          is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-          category_id: found.categoryId || found.category_id || prev.category_id,
-          category_name: found.category?.name || found.category || prev.category_name,
-          images: Array.isArray(found.images) && found.images.length > 0
-            ? found.images.map((img, idx) => ({
-                id: img.id || ('img-' + idx),
-                media_id: img.mediaId || img.media_id,
-                mediaId: img.mediaId || img.media_id,
-                image_url: img.imageUrl || img.image_url || img.url || '',
-                imageUrl: img.imageUrl || img.image_url || img.url || '',
-                url: img.imageUrl || img.image_url || img.url || '',
-                is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
-                sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
-              }))
-            : (found.thumbnail || found.primary_image_url || found.primaryImageUrl)
-            ? [
-                {
-                  id: 'primary-img',
-                  image_url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                  imageUrl: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                  url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                  is_primary: true,
-                  sort_order: 0,
-                },
-              ]
-            : prev.images,
-        }))
+        if (!found) {
+          try {
+            const sellerList = await getSellerProducts()
+            if (Array.isArray(sellerList)) {
+              const matched = sellerList.find((p) => p.id === editId)
+              if (matched && !isCancelled) found = matched
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        if (found && !isCancelled) {
+          initialCategoryId.current = found.categoryId || found.category_id || null
+          setFormData((prev) => ({
+            ...prev,
+            name: found.name || prev.name,
+            description: found.description || found.long_description || prev.description,
+            condition: found.condition || prev.condition,
+            display_price: found.displayPrice ?? found.display_price ?? prev.display_price,
+            compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? prev.compare_at_price,
+            status: found.status || prev.status,
+            currency: found.currency || prev.currency,
+            is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
+            category_id: found.categoryId || found.category_id || prev.category_id,
+            category_name: found.category?.name || found.category || prev.category_name,
+            images: Array.isArray(found.images) && found.images.length > 0
+              ? found.images.map((img, idx) => ({
+                  id: img.id || ('img-' + idx),
+                  media_id: img.mediaId || img.media_id,
+                  mediaId: img.mediaId || img.media_id,
+                  image_url: img.imageUrl || img.image_url || img.url || '',
+                  imageUrl: img.imageUrl || img.image_url || img.url || '',
+                  url: img.imageUrl || img.image_url || img.url || '',
+                  is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+                  sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
+                }))
+              : (found.thumbnail || found.primary_image_url || found.primaryImageUrl)
+              ? [
+                  {
+                    id: 'primary-img',
+                    image_url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                    imageUrl: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                    url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
+                    is_primary: true,
+                    sort_order: 0,
+                  },
+                ]
+              : prev.images,
+          }))
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingProduct(false)
+        }
       }
     }
 
@@ -288,7 +298,7 @@ function SellerCreateProductPage() {
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
           stock: Number(formData.variants?.[0]?.stock || 0),
           status: 'DRAFT',
-          categoryId: formData.category_id,
+          ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
@@ -366,7 +376,7 @@ function SellerCreateProductPage() {
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
           status: formData.status || 'ACTIVE',
-          categoryId: formData.category_id,
+          ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
@@ -428,6 +438,28 @@ function SellerCreateProductPage() {
   const breadcrumbCurrent = isEditMode ? 'Edit Product' : 'Create Product'
   const publishButtonLabel = isEditMode ? 'Save Changes' : 'Save & Publish Product'
   const draftButtonLabel = 'Save as Draft'
+
+  if (isLoadingProduct) {
+    return (
+      <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+        <SellerHeader
+          activeTab={activeTab}
+          onTabChange={(tabId) => {
+            setActiveTab(tabId)
+            if (tabId === 'auctions') navigate('/seller/auctions')
+            if (tabId === 'categories') navigate('/seller/categories')
+            if (tabId === 'products') navigate('/seller/products')
+            if (tabId === 'inventory') navigate('/seller/inventory')
+          }}
+        />
+        <div className="flex-1 flex flex-col items-center justify-center p-12">
+          <div className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-semibold text-[#444444]">Loading product details...</p>
+        </div>
+        <SellerFooter />
+      </div>
+    )
+  }
 
   return (
     <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">

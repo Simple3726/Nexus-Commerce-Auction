@@ -164,7 +164,7 @@ export async function getSellerProducts(params = {}) {
   if (params.sort) queryParams.append('sort', params.sort)
   if (params.status && params.status !== 'ALL') queryParams.append('status', params.status)
 
-  let res = null
+  let res
 
   // Try endpoint 1: /seller/products (Task BE-1)
   try {
@@ -390,10 +390,25 @@ export async function updateSellerProduct(id, updates) {
       }))
   }
 
-  const res = await request(`/products/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  })
+  let res
+  try {
+    res = await request(`/products/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    if (payload.categoryId && (err?.status === 500 || err?.status === 409 || err?.status === 400)) {
+      console.warn('PATCH /products with categoryId failed, retrying without categoryId:', err?.message || err)
+      const fallbackPayload = { ...payload }
+      delete fallbackPayload.categoryId
+      res = await request(`/products/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(fallbackPayload),
+      })
+    } else {
+      throw err
+    }
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
