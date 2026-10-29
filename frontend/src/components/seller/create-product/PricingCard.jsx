@@ -204,11 +204,11 @@ function PricingCard({ formData, onChange }) {
 
       {/* Pricing Row: 2 cols for Real Estate, 3 cols for standard physical product */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
-        {/* 1. Selling Price */}
+        {/* 1. Fixed Price */}
         <div>
           <div className="h-7 flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-[#222222]">
-              'Selling Price' <span className="text-red-500">*</span>
+              Fixed Price <span className="text-red-500">*</span>
             </label>
           </div>
 
@@ -231,7 +231,7 @@ function PricingCard({ formData, onChange }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            'The actual price buyers pay'
+            The actual price buyers pay
           </span>
         </div>
 
@@ -239,7 +239,7 @@ function PricingCard({ formData, onChange }) {
         <div>
           <div className="h-7 flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-[#222222]">
-              'Original Price (Optional)'
+              Original Price (Optional)
             </label>
             {discountPercent ? (
               <span className="text-[10px] bg-[#EBF5FF] text-[#1D4ED8] border border-blue-200 px-1.5 py-0.5 rounded font-semibold leading-none">
@@ -247,7 +247,7 @@ function PricingCard({ formData, onChange }) {
               </span>
             ) : isInvalidCompare ? (
               <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-medium leading-none">
-                Must be higher than selling price
+                Must be higher than fixed price
               </span>
             ) : null}
           </div>
@@ -275,7 +275,7 @@ function PricingCard({ formData, onChange }) {
             />
           </div>
           <span className="block text-[11px] text-[#737373] mt-1.5 min-h-[16px]">
-            'Shown crossed-out to highlight a discount'
+            Shown crossed-out to highlight a discount
           </span>
         </div>
 
