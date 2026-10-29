@@ -11,7 +11,7 @@ import {
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
 } from '../../api/seller/products'
-import { getStoredSellerCategories, getSellerStoreCategories } from '../../api/seller/categories'
+import { getStoredSellerCategories, getSellerStoreCategories, translateViToEn } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
@@ -109,7 +109,7 @@ export function SellerProductsPage() {
       const storeCats = getStoredSellerCategories?.() || []
       storeCats.forEach((c) => {
         if (c.name && typeof c.name === 'string') {
-          set.add(c.name)
+          set.add(translateViToEn(c.name))
         }
       })
     } catch {
@@ -118,7 +118,7 @@ export function SellerProductsPage() {
     products.forEach((p) => {
       const cat = p.category?.name || p.category
       if (cat && typeof cat === 'string' && cat !== 'Store Category') {
-        set.add(cat)
+        set.add(translateViToEn(cat))
       }
     })
     return ['All Categories', ...Array.from(set)]
@@ -142,8 +142,8 @@ export function SellerProductsPage() {
 
         // Category filter
         if (selectedCategory !== 'All Categories') {
-          const prodCat = String(product.category?.name || product.category || '').trim()
-          if (prodCat.toLowerCase() !== selectedCategory.trim().toLowerCase()) return false
+          const prodCat = translateViToEn(String(product.category?.name || product.category || '')).trim()
+          if (prodCat.toLowerCase() !== translateViToEn(selectedCategory).trim().toLowerCase()) return false
         }
 
         // Search query filter

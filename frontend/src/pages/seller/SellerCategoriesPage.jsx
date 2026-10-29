@@ -8,6 +8,8 @@ import {
   deleteSellerCategory,
   getGlobalMappingOptions,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
+  translateViToEn,
+  isCandleText,
 } from '../../api/seller/categories'
 import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
@@ -139,7 +141,7 @@ export function SellerCategoriesPage() {
   const resolveCategoryGlobalInfo = useMemo(() => {
     return (cat) => {
       const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
-      const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+      const isCandle = isCandleText(cat.name || cat.storeCategoryName, cat.slug)
       const matchedGlobal =
         activeGlobalOptions.find((g) => g.id === cat.globalCategoryId)?.name ||
         DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name
@@ -594,7 +596,7 @@ export function SellerCategoriesPage() {
                           </div>
                           <div>
                             <div className="font-bold text-[#222222] text-sm group-hover:text-[#E46E2E] transition-colors">
-                              {cat.name}
+                              {translateViToEn(cat.name)}
                             </div>
                             <div className="text-[11px] font-mono text-[#737373] mt-0.5">
                               /store/categories/{cat.slug}
@@ -671,7 +673,7 @@ export function SellerCategoriesPage() {
                         {(() => {
                           const nameLower = (cat.name || cat.storeCategoryName || '').toLowerCase()
                           const slugLower = (cat.slug || '').toLowerCase()
-                          const isCandle = nameLower.includes('nến') || nameLower.includes('decor') || slugLower.includes('nen-thom')
+                          const isCandle = isCandleText(cat.name || cat.storeCategoryName, cat.slug) || nameLower.includes('decor')
                           const isCamera = nameLower.includes('máy ảnh') || nameLower.includes('sony') || slugLower.includes('may-anh')
                           const isFashion = nameLower.includes('thời trang') || nameLower.includes('quần áo') || slugLower.includes('fashion')
 

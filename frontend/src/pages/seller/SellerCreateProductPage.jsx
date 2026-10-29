@@ -21,7 +21,7 @@ import {
   saveProductPricingCache,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
-import { getStoredSellerCategories } from '../../api/seller/categories'
+import { getStoredSellerCategories, translateViToEn } from '../../api/seller/categories'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -149,7 +149,7 @@ function SellerCreateProductPage() {
           if (found || cachedPricing) {
             return {
               ...INITIAL_FORM,
-              name: found?.name || '',
+              name: translateViToEn(found?.name || ''),
               description: found?.description || '',
               condition: normalizeCondition(found?.condition || 'NEW'),
               display_price: displayPrice,
@@ -159,7 +159,7 @@ function SellerCreateProductPage() {
               currency: found?.currency || 'VND',
               is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled),
               category_id: categoryId,
-              category_name: categoryName,
+              category_name: translateViToEn(categoryName),
               images: Array.isArray(found?.images) && found.images.length > 0 ? found.images : [],
               variants: Array.isArray(found?.variants) && found.variants.length > 0
                 ? found.variants
@@ -262,7 +262,7 @@ function SellerCreateProductPage() {
 
           setFormData((prev) => ({
             ...prev,
-            name: found?.name || prev.name,
+            name: translateViToEn(found?.name || prev.name),
             description: found?.description || found?.long_description || prev.description,
             condition: normalizeCondition(found?.condition || prev.condition),
             display_price: displayPrice !== '' ? displayPrice : prev.display_price,
@@ -272,7 +272,7 @@ function SellerCreateProductPage() {
             currency: found?.currency || prev.currency,
             is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
             category_id: resolvedCategoryId || prev.category_id,
-            category_name: found?.category?.name || (typeof found?.category === 'string' ? found.category : '') || prev.category_name,
+            category_name: translateViToEn(found?.category?.name || (typeof found?.category === 'string' ? found.category : '') || prev.category_name),
             images: Array.isArray(found?.images) && found.images.length > 0
               ? found.images.map((img, idx) => ({
                   id: img.id || ('img-' + idx),

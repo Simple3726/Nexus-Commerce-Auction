@@ -1,6 +1,6 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
-import { getStoredSellerCategories } from './categories'
+import { getStoredSellerCategories, translateViToEn } from './categories'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
@@ -277,28 +277,33 @@ export async function getSellerProducts(params = {}) {
       (n) => !isPlaceholderCat(n)
     )
 
-    if (!matchedStoreCat && validCachedCatName && storeCats.length > 0) {
+    const translatedValidCachedCatName = validCachedCatName ? translateViToEn(validCachedCatName) : null
+
+    if (!matchedStoreCat && translatedValidCachedCatName && storeCats.length > 0) {
       matchedStoreCat = storeCats.find(
-        (c) => c.name?.trim().toLowerCase() === validCachedCatName.trim().toLowerCase()
+        (c) => translateViToEn(c.name)?.trim().toLowerCase() === translatedValidCachedCatName.trim().toLowerCase()
       )
     }
 
+    const translatedProdName = translateViToEn(p.name)
+
     // Match by product name keywords against seller's store categories when backend returned global root
-    if (!matchedStoreCat && p.name && storeCats.length > 0) {
-      const prodNameLower = p.name.toLowerCase()
+    if (!matchedStoreCat && translatedProdName && storeCats.length > 0) {
+      const prodNameLower = `${(p.name || '').toLowerCase()} ${translatedProdName.toLowerCase()}`
       let bestCat = null
       let bestScore = 0
       for (const sc of storeCats) {
         if (!sc.name) continue
-        const scNameLower = sc.name.toLowerCase()
-        if (prodNameLower.includes(scNameLower) || scNameLower.includes(prodNameLower)) {
+        const scNameLower = translateViToEn(sc.name).toLowerCase()
+        if (prodNameLower.includes(scNameLower) || scNameLower.includes(translatedProdName.toLowerCase())) {
           bestCat = sc
           break
         }
         const words = scNameLower.split(/\s+/).filter((w) => w.length >= 2)
         let score = 0
         for (const w of words) {
-          if (prodNameLower.includes(w)) score += 1
+          const stem = w.endsWith('s') && w.length > 3 ? w.slice(0, -1) : w
+          if (prodNameLower.includes(w) || prodNameLower.includes(stem)) score += 1
         }
         if (score >= 2 && score > bestScore) {
           bestScore = score
@@ -328,9 +333,9 @@ export async function getSellerProducts(params = {}) {
       p.category?.id ||
       null
 
-    const catName =
+    const rawCatName =
       matchedStoreCat?.name ||
-      validCachedCatName ||
+      translatedValidCachedCatName ||
       (!isPlaceholderCat(p.category?.name) ? p.category.name : null) ||
       (!isPlaceholderCat(p.categoryName) ? p.categoryName : null) ||
       (typeof p.category === 'string' && !isPlaceholderCat(p.category) ? p.category : null) ||
@@ -338,22 +343,24 @@ export async function getSellerProducts(params = {}) {
       p.categoryName ||
       'Uncategorized'
 
+    const catName = translateViToEn(rawCatName)
+
     if (
       matchedStoreCat &&
       typeof window !== 'undefined' &&
-      (!cached?.category || isPlaceholderCat(cached.category) || !cached?.categoryId)
+      (!cached?.category || isPlaceholderCat(cached.category) || !cached?.categoryId || cached.category !== catName)
     ) {
       saveProductPricingCache(p.id, {
         categoryId: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
         category_id: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
-        category: matchedStoreCat.name,
-        categoryName: matchedStoreCat.name,
+        category: catName,
+        categoryName: catName,
       })
     }
 
     return {
       id: p.id,
-      name: p.name,
+      name: translatedProdName,
       description: p.description || '',
       sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
       category: catName,

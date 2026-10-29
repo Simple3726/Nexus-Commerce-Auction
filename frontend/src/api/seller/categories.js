@@ -34,6 +34,78 @@ export function toSlug(str) {
     .replace(/^-+|-+$/g, '')
 }
 
+const VI_TO_EN_EXACT_MAP = {
+  'nến thơm nghệ thuật handmade': 'Handmade Artisan Scented Candles',
+  'tiệm nến thơm & decor': 'Scented Candles & Decor Studio',
+  'đồng hồ chronograph cổ điển': 'Vintage Chronograph Watches',
+  'bàn phím cơ custom': 'Custom Mechanical Keyboards',
+  'nến thơm organic tinh dầu bưởi': 'Organic Pomelo Essential Oil Scented Candle',
+  'nến thơm & tinh dầu': 'Scented Candles & Essential Oils',
+  'nến thơm': 'Scented Candles',
+  'tinh dầu': 'Essential Oils',
+  'máy ảnh mirrorless sony': 'Sony Mirrorless Cameras',
+  'thời trang nam cao cấp': "Luxury Men's Fashion",
+  'tai nghe audiophile': 'Audiophile Headphones',
+  'fashion & luxury apparel (thời trang & may mặc)': 'Fashion & Luxury Apparel',
+  'đồ gia dụng & đời sống › trang trí nội thất › nến thơm & tinh dầu':
+    'Home & Living › Interior Decor › Scented Candles & Essential Oils',
+  'đồ gia dụng & đời sống > trang trí nội thất > nến thơm & tinh dầu':
+    'Home & Living > Interior Decor > Scented Candles & Essential Oils',
+  'sáp đậu nành': 'Soy Wax',
+  'hương gỗ & hoa': 'Woody & Floral',
+  'bấc gỗ tự nhiên': 'Natural Wood Wick',
+  'decor': 'Home Decor',
+}
+
+export function translateViToEn(str) {
+  if (!str || typeof str !== 'string') return str
+  const trimmed = str.trim()
+  const lower = trimmed.toLowerCase()
+  if (VI_TO_EN_EXACT_MAP[lower]) {
+    return VI_TO_EN_EXACT_MAP[lower]
+  }
+  let cleaned = trimmed.replace(/\s*\(Thời Trang & May Mặc\)/gi, '')
+  cleaned = cleaned.replace(/\s*\([^)]*[\u00C0-\u024F\u1E00-\u1EFF]+[^)]*\)/g, '').trim()
+  if (VI_TO_EN_EXACT_MAP[cleaned.toLowerCase()]) {
+    return VI_TO_EN_EXACT_MAP[cleaned.toLowerCase()]
+  }
+  return cleaned || trimmed
+}
+
+export function isCandleText(name, slug = '') {
+  const n = (name || '').toLowerCase()
+  const s = (slug || '').toLowerCase()
+  return (
+    n.includes('nến') ||
+    n.includes('scented candle') ||
+    n.includes('candles & decor') ||
+    s.includes('nen-thom') ||
+    s.includes('scented-candle')
+  )
+}
+
+export function normalizeCategoryToEnglish(cat) {
+  if (!cat || typeof cat !== 'object') return cat
+  const translatedName = translateViToEn(cat.name || cat.storeCategoryName || '')
+  const translatedGlobal = translateViToEn(cat.globalCategoryName || '')
+  const translatedProposed = cat.proposedCategoryPath ? translateViToEn(cat.proposedCategoryPath) : null
+  const nameChanged = Boolean(cat.name && translatedName && cat.name !== translatedName)
+  const slug = nameChanged || !cat.slug ? toSlug(translatedName) : cat.slug
+  const suggestedTypes = Array.isArray(cat.suggestedTypes)
+    ? cat.suggestedTypes.map((t) => translateViToEn(t))
+    : []
+
+  return {
+    ...cat,
+    name: translatedName || cat.name,
+    storeCategoryName: translatedName || cat.storeCategoryName || cat.name,
+    slug,
+    globalCategoryName: translatedGlobal || cat.globalCategoryName,
+    ...(translatedProposed ? { proposedCategoryPath: translatedProposed } : {}),
+    suggestedTypes,
+  }
+}
+
 function extractProposedPath(reason) {
   if (!reason || typeof reason !== 'string') return null
   const match = reason.match(/\[(?:CÂY ĐỀ XUẤT|PROPOSED_TREE):\s*([^\]]+)\]/i)
@@ -246,7 +318,7 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   },
   {
     id: '50000000-0000-0000-0000-000000000001',
-    name: 'Fashion & Luxury Apparel (Thời Trang & May Mặc)',
+    name: 'Fashion & Luxury Apparel',
     level: 1,
     parentId: null,
     suggestedTypes: ['Men', 'Women', 'Apparel', 'Clothing', 'Authentic'],
@@ -362,10 +434,11 @@ export async function getGlobalMappingOptions() {
 
       for (const { l1, children: l2Items } of level2Groups) {
         const defL1 = defaultById.get(l1.id)
+        const l1Name = translateViToEn(l1.name || defL1?.name)
         resultMap.set(l1.id, {
           id: l1.id,
-          name: l1.name || defL1?.name,
-          rawName: l1.name,
+          name: l1Name,
+          rawName: l1Name,
           level: 1,
           parentId: null,
           suggestedTypes: l1.suggestedTypes?.length ? l1.suggestedTypes : (defL1?.suggestedTypes || []),
@@ -384,11 +457,12 @@ export async function getGlobalMappingOptions() {
 
         for (const { l2, children: l3Items } of level3Groups) {
           const defL2 = defaultById.get(l2.id)
-          const l2Path = defL2?.name || `${l1.name} > ${l2.name}`
+          const l2Clean = translateViToEn(l2.name)
+          const l2Path = translateViToEn(defL2?.name || `${l1Name} > ${l2Clean}`)
           resultMap.set(l2.id, {
             id: l2.id,
             name: l2Path,
-            rawName: l2.name,
+            rawName: l2Clean,
             level: 2,
             parentId: l1.id,
             suggestedTypes: l2.suggestedTypes?.length ? l2.suggestedTypes : (defL2?.suggestedTypes || []),
@@ -396,11 +470,12 @@ export async function getGlobalMappingOptions() {
 
           for (const l3 of l3Items) {
             const defL3 = defaultById.get(l3.id)
-            const l3Path = defL3?.name || `${l1.name} > ${l2.name} > ${l3.name}`
+            const l3Clean = translateViToEn(l3.name)
+            const l3Path = translateViToEn(defL3?.name || `${l1Name} > ${l2Clean} > ${l3Clean}`)
             resultMap.set(l3.id, {
               id: l3.id,
               name: l3Path,
-              rawName: l3.name,
+              rawName: l3Clean,
               level: 3,
               parentId: l2.id,
               suggestedTypes: l3.suggestedTypes?.length ? l3.suggestedTypes : (defL3?.suggestedTypes || []),
@@ -495,7 +570,7 @@ export function getStoredSellerCategories() {
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed
+          return parsed.map((c) => normalizeCategoryToEnglish(c))
         }
       }
     } catch {
@@ -585,7 +660,7 @@ export async function getSellerStoreCategories(sellerId) {
             (existing.storeCategoryId && cat.id && String(existing.storeCategoryId) === String(cat.id)) ||
             (existing.id && cat.storeCategoryId && String(existing.id) === String(cat.storeCategoryId)) ||
             (existing.slug && cat.slug && existing.slug === cat.slug) ||
-            (existing.name && cat.name && existing.name.trim().toLowerCase() === cat.name.trim().toLowerCase())
+            (existing.name && cat.name && translateViToEn(existing.name).toLowerCase() === translateViToEn(cat.name).toLowerCase())
           ) {
             matchedKey = key
             break
@@ -595,7 +670,7 @@ export async function getSellerStoreCategories(sellerId) {
         if (matchedKey) {
           const existing = combinedMap.get(matchedKey)
           const nameLower = (existing.name || cat.name || '').toLowerCase()
-          const isCandle = nameLower.includes('nến') || (existing.slug || cat.slug || '').includes('nen-thom')
+          const isCandle = isCandleText(existing.name || cat.name, existing.slug || cat.slug)
           const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
 
           const proposed =
@@ -632,7 +707,7 @@ export async function getSellerStoreCategories(sellerId) {
         } else {
           const key = String(cat.id || cat.storeCategoryId)
           const nameLower = (cat.name || '').toLowerCase()
-          const isCandle = nameLower.includes('nến') || (cat.slug || '').includes('nen-thom')
+          const isCandle = isCandleText(cat.name, cat.slug)
           const candleDefault = 'Home & Living › Interior Decor › Scented Candles & Essential Oils'
 
           const proposed =
@@ -665,8 +740,7 @@ export async function getSellerStoreCategories(sellerId) {
             if (Array.isArray(parsed)) {
               let changed = false
               const updated = parsed.map((item) => {
-                const itemLower = (item.name || '').toLowerCase()
-                const isCandleItem = itemLower.includes('nến') || (item.slug || '').includes('nen-thom')
+                const isCandleItem = isCandleText(item.name, item.slug)
                 if (isCandleItem) {
                   item.suggestedTypes = ['Soy Wax', 'Woody & Floral', 'Natural Wood Wick', 'Handmade Decor']
                   changed = true
@@ -730,7 +804,30 @@ export async function getSellerStoreCategories(sellerId) {
     // continue
   }
 
-  const merged = Array.from(combinedMap.values())
+  const merged = Array.from(combinedMap.values()).map((c) => {
+    const rawName = c.name
+    const norm = normalizeCategoryToEnglish(c)
+    if (rawName && norm.name && rawName !== norm.name && isUuid(norm.id)) {
+      request(`/seller/categories/${norm.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: norm.name,
+          globalCategoryId: norm.globalCategoryId,
+          description: norm.description || '',
+        }),
+      }).catch(() => {})
+    }
+    return norm
+  })
+
+  if (typeof window !== 'undefined' && merged.length > 0) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+    } catch {
+      // ignore
+    }
+  }
+
   return merged.length > 0 ? merged : localItems
 }
 
