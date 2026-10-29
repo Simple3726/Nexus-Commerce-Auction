@@ -152,6 +152,30 @@ public enum UserErrorCode implements ErrorCode {
             "USR_OAUTH2_EMAIL_NOT_VERIFIED",
             HttpStatus.BAD_REQUEST,
             "Social account email is not verified by provider"
+    ),
+
+    USR_REGISTRATION_OTP_INVALID(
+            "USR_REGISTRATION_OTP_INVALID",
+            HttpStatus.BAD_REQUEST,
+            "Invalid registration verification code"
+    ),
+
+    USR_REGISTRATION_OTP_EXPIRED(
+            "USR_REGISTRATION_OTP_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Registration verification code has expired or does not exist. Please register again."
+    ),
+
+    USR_REGISTRATION_OTP_MAX_ATTEMPTS(
+            "USR_REGISTRATION_OTP_MAX_ATTEMPTS",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Too many failed OTP attempts. Please register again to receive a new code."
+    ),
+
+    USR_REGISTRATION_OTP_COOLDOWN(
+            "USR_REGISTRATION_OTP_COOLDOWN",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Please wait 60 seconds before requesting a new verification code."
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

@@ -6,14 +6,39 @@ import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
 import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
 import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
-import {
-  MOCK_ADMIN_ORDERS,
-  MOCK_ADMIN_ORDER_METRICS,
-} from '../../data/mockAdminOrders'
-
 export default function AdminOrderManagementPage() {
-  const [orders, setOrders] = useState(MOCK_ADMIN_ORDERS)
-  const [metrics] = useState(MOCK_ADMIN_ORDER_METRICS)
+  const [orders, setOrders] = useState([])
+
+  const metrics = useMemo(() => {
+    const totalCount = orders.length
+    const gmv = orders.reduce((sum, o) => sum + (o.totalAmount || o.price || 0), 0)
+    const formattedGmv = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(gmv)
+    const inTransit = orders.filter((o) => o.status === 'in_transit' || o.status === 'shipping').length
+    const escrowOrders = orders.filter((o) => o.type === 'auction' || o.status === 'escrow_hold').length
+
+    return {
+      totalOrders: {
+        count: totalCount.toLocaleString(),
+        growth: '+0.0%',
+        subText: 'Total orders recorded',
+      },
+      totalGmv: {
+        value: formattedGmv,
+        growth: '+0.0%',
+        subText: 'Volume gross merchandise',
+      },
+      escrowSecured: {
+        badge: 'Escrow Bonded',
+        value: formattedGmv,
+        lockedCount: `${escrowOrders} transactions in vault custody`,
+      },
+      pendingSettlement: {
+        count: inTransit.toString(),
+        slaWarning: inTransit > 0 ? 'Active delivery' : 'All Clear',
+        subText: 'Awaiting courier signoff',
+      },
+    }
+  }, [orders])
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('')

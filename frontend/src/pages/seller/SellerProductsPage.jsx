@@ -11,6 +11,7 @@ import {
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
 } from '../../api/seller/products'
+import { getStoredSellerCategories, getSellerStoreCategories, translateViToEn } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
@@ -36,6 +37,7 @@ export function SellerProductsPage() {
   const [sortBy, setSortBy] = useState('NEWEST')
   const [selectedIds, setSelectedIds] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
+  const [storeCategoriesState, setStoreCategoriesState] = useState(() => getStoredSellerCategories?.() || [])
 
   // Live backend sync on mount & real-time updates
   useEffect(() => {
@@ -43,10 +45,14 @@ export function SellerProductsPage() {
 
     const loadLiveProducts = async () => {
       try {
-        if (typeof window !== 'undefined') {
-          // Clean stale legacy mock products from localStorage
-          window.localStorage.removeItem('seller_products')
-        }
+        getSellerStoreCategories()
+          .then((liveCats) => {
+            if (!isCancelled && Array.isArray(liveCats)) {
+              setStoreCategoriesState(liveCats)
+            }
+          })
+          .catch(() => {})
+
         const live = await getSellerProducts()
         if (!isCancelled && Array.isArray(live)) {
           setProducts(live)
@@ -90,26 +96,32 @@ export function SellerProductsPage() {
     const total = products.length
     const active = products.filter((p) => p.status === 'ACTIVE').length
     const draft = products.filter((p) => p.status === 'DRAFT').length
+    const inactive = products.filter((p) => p.status === 'INACTIVE').length
     const inAuction = products.filter((p) => p.isAuctionEnabled).length
     const lowStock = products.filter(
       (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
     ).length
     const outOfStock = products.filter((p) => p.stock === 0).length
 
-    return { total, active, draft, inAuction, lowStock, outOfStock }
+    return { total, active, draft, inactive, inAuction, lowStock, outOfStock }
   }, [products])
 
-  // Dynamic category options derived from live products
+  // Dynamic category options derived from live store categories & products
   const categoryOptions = useMemo(() => {
     const set = new Set()
+    storeCategoriesState.forEach((c) => {
+      if (c?.name && typeof c.name === 'string') {
+        set.add(translateViToEn(c.name))
+      }
+    })
     products.forEach((p) => {
       const cat = p.category?.name || p.category
-      if (cat && typeof cat === 'string') {
-        set.add(cat)
+      if (cat && typeof cat === 'string' && cat !== 'Store Category') {
+        set.add(translateViToEn(cat))
       }
     })
     return ['All Categories', ...Array.from(set)]
-  }, [products])
+  }, [products, storeCategoriesState])
 
   // Filter & sort products purely with useMemo
   const filteredProducts = useMemo(() => {
@@ -118,6 +130,7 @@ export function SellerProductsPage() {
         // Tab filter
         if (activeTab === 'ACTIVE' && product.status !== 'ACTIVE') return false
         if (activeTab === 'DRAFT' && product.status !== 'DRAFT') return false
+        if (activeTab === 'INACTIVE' && product.status !== 'INACTIVE') return false
         if (activeTab === 'AUCTION' && !product.isAuctionEnabled) return false
         if (
           activeTab === 'LOW_STOCK' &&
@@ -128,8 +141,8 @@ export function SellerProductsPage() {
 
         // Category filter
         if (selectedCategory !== 'All Categories') {
-          const prodCat = product.category?.name || product.category || ''
-          if (prodCat !== selectedCategory) return false
+          const prodCat = translateViToEn(String(product.category?.name || product.category || '')).trim()
+          if (prodCat.toLowerCase() !== translateViToEn(selectedCategory).trim().toLowerCase()) return false
         }
 
         // Search query filter
@@ -249,7 +262,7 @@ export function SellerProductsPage() {
     setSelectedIds([])
     showToast(
       `Updated ${ids.length} products to ${
-        targetStatus === 'ACTIVE' ? 'Active' : 'Draft'
+        targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
       }!`
     )
 
@@ -341,7 +354,16 @@ export function SellerProductsPage() {
           onToggleSelect={handleToggleSelect}
           onSelectAll={setSelectedIds}
           onToggleStatus={handleToggleStatus}
-          onEditProduct={(product) => navigate(`/seller/product/create?id=${product.id}&mode=edit`)}
+          onEditProduct={(product) => {
+            if (typeof window !== 'undefined') {
+              try {
+                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+              } catch {
+                // ignore
+              }
+            }
+            navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+          }}
           onDeleteProduct={handleOpenDelete}
           onBulkDelete={handleOpenBulkDelete}
           onBulkUpdateStatus={handleBulkUpdateStatus}

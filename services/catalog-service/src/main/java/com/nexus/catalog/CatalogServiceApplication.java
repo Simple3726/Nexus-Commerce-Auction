@@ -9,13 +9,18 @@ import java.util.TimeZone;
 @SpringBootApplication(scanBasePackages = {"com.nexus.catalog", "com.nexus.common"})
 public class CatalogServiceApplication {
 
+    static {
+        // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    }
+
     @PostConstruct
     public void init() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 
     public static void main(String[] args) {
-        System.setProperty("user.timezone", "UTC");
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         SpringApplication.run(CatalogServiceApplication.class, args);
     }
 }

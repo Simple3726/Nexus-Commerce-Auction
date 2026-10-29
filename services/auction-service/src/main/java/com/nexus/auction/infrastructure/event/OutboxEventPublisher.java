@@ -18,10 +18,16 @@ public class OutboxEventPublisher implements DomainEventPublisher {
     @Override
     public void publish(String aggregateType, String aggregateId, String eventType, Object payload) {
         try {
+            UUID aggUuid;
+            try {
+                aggUuid = UUID.fromString(aggregateId);
+            } catch (Exception e) {
+                aggUuid = UUID.randomUUID();
+            }
             jdbc.update("""
-                INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, payload, status)
-                VALUES (?, ?, ?, ?, ?::jsonb, 'PENDING')""",
-                    UUID.randomUUID(), aggregateType, aggregateId, eventType, mapper.writeValueAsString(payload));
+                INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, payload)
+                VALUES (?, ?, ?, ?, ?::jsonb)""",
+                    UUID.randomUUID(), aggregateType, aggUuid, eventType, mapper.writeValueAsString(payload));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot serialize event " + eventType, e);
         }

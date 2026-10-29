@@ -120,30 +120,32 @@ public class ProductServiceImpl implements ProductService {
 
         List<ProductJpaEntity> products = productPage.getContent();
         List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
-        Map<UUID, CategoryBriefResponse> categoryByProductId = new HashMap<>(
-                productRepository.findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
-                        .stream()
-                        .collect(Collectors.toMap(
-                                ProductPublicCategoryRow::productId,
-                                category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
-                        ))
-        );
+        Map<UUID, CategoryBriefResponse> categoryByProductId = new HashMap<>();
 
-        Set<UUID> missingCategoryIds = products.stream()
-                .filter(p -> !categoryByProductId.containsKey(p.getId()) && p.getCategoryId() != null)
+        Set<UUID> directCategoryIds = products.stream()
                 .map(ProductJpaEntity::getCategoryId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        if (!missingCategoryIds.isEmpty()) {
-            Map<UUID, String> categoryNames = categoryRepository.findAllById(missingCategoryIds).stream()
+        if (!directCategoryIds.isEmpty()) {
+            Map<UUID, String> categoryNames = categoryRepository.findAllById(directCategoryIds).stream()
                     .collect(Collectors.toMap(CategoryJpaEntity::getId, CategoryJpaEntity::getName));
             for (ProductJpaEntity p : products) {
-                if (!categoryByProductId.containsKey(p.getId()) && p.getCategoryId() != null) {
-                    String name = categoryNames.get(p.getCategoryId());
-                    if (name != null) {
-                        categoryByProductId.put(p.getId(), new CategoryBriefResponse(p.getCategoryId(), name));
-                    }
+                if (p.getCategoryId() != null && categoryNames.containsKey(p.getCategoryId())) {
+                    categoryByProductId.put(p.getId(), new CategoryBriefResponse(p.getCategoryId(), categoryNames.get(p.getCategoryId())));
                 }
             }
+        }
+
+        List<UUID> missingProductIds = products.stream()
+                .filter(p -> !categoryByProductId.containsKey(p.getId()))
+                .map(ProductJpaEntity::getId)
+                .toList();
+        if (!missingProductIds.isEmpty()) {
+            productRepository.findPublicCategoriesForProducts(missingProductIds, CategoryHierarchyPolicy.maxDepth())
+                    .forEach(category -> categoryByProductId.putIfAbsent(
+                            category.productId(),
+                            new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                    ));
         }
 
         Map<UUID, List<ProductVariantJpaEntity>> variantMap = variantRepository

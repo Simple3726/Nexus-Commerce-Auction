@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi } from 'vitest'
 import AdminTicketDetailPage from './AdminTicketDetailPage'
+import { MOCK_TICKET_DETAIL } from '../../data/mockTicketDetail'
 
 describe('AdminTicketDetailPage', () => {
   it('renders ticket header, SLA widget, conversation timeline, and context cards', () => {
-    render(<AdminTicketDetailPage />)
+    render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
     // Header & Title
     expect(screen.getAllByText(/#TCK-9428/i).length).toBeGreaterThan(0)
@@ -42,7 +43,7 @@ describe('AdminTicketDetailPage', () => {
 
   it('switches between Public Reply and Internal Note mode', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketDetailPage />)
+    render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
     const internalNoteTab = screen.getByRole('button', { name: /Internal Note/i })
     await user.click(internalNoteTab)
@@ -61,7 +62,7 @@ describe('AdminTicketDetailPage', () => {
 
   it('assigns ticket to current admin', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketDetailPage />)
+    render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
     const assignBtn = screen.getByRole('button', { name: /Assign to Me/i })
     await user.click(assignBtn)
@@ -72,7 +73,7 @@ describe('AdminTicketDetailPage', () => {
 
   it('resolves the ticket and updates status badge', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketDetailPage />)
+    render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
     const resolveBtn = screen.getByRole('button', { name: /Mark as Resolved/i })
     await user.click(resolveBtn)
@@ -85,7 +86,7 @@ describe('AdminTicketDetailPage', () => {
     const navigateMock = vi.fn()
     window.nexusNavigate = navigateMock
 
-    render(<AdminTicketDetailPage />)
+    render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
     const backBtn = screen.getByRole('button', { name: /Back to Tickets/i })
     await user.click(backBtn)

@@ -1,21 +1,33 @@
 import { useState, useRef, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { generateSku } from '../../../utils/sku'
 import {
   CURRENCY_SYMBOLS,
   formatPriceInput,
   parsePriceTyping,
 } from '../../../utils/currency'
 
-const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE']
+const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE', 'DRAFT']
 
+/**
+ * Auto-generate clean, unique SKU string for variants.
+ * Format: NX-<PROD_PREFIX>-<VAR_PREFIX>-<RANDOM_CODE>
+ */
+function generateSku(productTitle = '', variantName = '', index = 0) {
+  const clean = (str) =>
+    (str || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+  const titlePart = clean(productTitle).slice(0, 6) || 'PROD'
+  const varPart = clean(variantName).slice(0, 4) || `V${index + 1}`
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  return `NX-${titlePart}-${varPart}-${rand}`
+}
 
 const EMPTY_VARIANT = {
   sku: '',
   variant_name: '',
-  variantName: '',
   price: '',
-  initialStock: 1,
   quantity: 1,
   stock: 1,
   color: '',
@@ -23,7 +35,7 @@ const EMPTY_VARIANT = {
   status: 'ACTIVE',
   image_url: '',
   images: [],
-  attributes: [],
+  attributes: [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: '' }],
 }
 
 function VariantRow({
@@ -169,14 +181,7 @@ function VariantRow({
 
   const currentColor = variant.color !== undefined ? variant.color : (variant.attributes?.[0]?.value || '')
   const currentSize = variant.size !== undefined ? variant.size : ''
-  const currentQuantity =
-    variant.initialStock !== undefined && variant.initialStock !== ''
-      ? variant.initialStock
-      : variant.quantity !== undefined && variant.quantity !== ''
-      ? variant.quantity
-      : variant.stock !== undefined
-      ? variant.stock
-      : ''
+  const currentQuantity = variant.quantity !== undefined ? variant.quantity : (variant.stock !== undefined ? variant.stock : '')
 
   return (
     <div className="bg-[#FAF9F5]/80 border border-[#E5E2DA] rounded-xl p-4 transition-all">
@@ -221,7 +226,8 @@ function VariantRow({
                   ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white text-[#E46E2E]'
                   : variant.status === 'ACTIVE'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  
+                  : variant.status === 'DRAFT'
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
                   : 'border-[#DDD8CE] bg-white text-[#434343] hover:border-[#E46E2E]/60'
               }`}
             >
@@ -229,7 +235,8 @@ function VariantRow({
                 className={`w-1.5 h-1.5 rounded-full ${
                   variant.status === 'ACTIVE'
                     ? 'bg-emerald-500'
-                    
+                    : variant.status === 'DRAFT'
+                    ? 'bg-amber-500'
                     : 'bg-stone-400'
                 }`}
               />
@@ -265,7 +272,8 @@ function VariantRow({
                           className={`w-1.5 h-1.5 rounded-full ${
                             s === 'ACTIVE'
                               ? 'bg-emerald-500'
-                              
+                              : s === 'DRAFT'
+                              ? 'bg-amber-500'
                               : 'bg-stone-400'
                           }`}
                         />
@@ -341,8 +349,8 @@ function VariantRow({
             className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
             type="text"
             placeholder="e.g., Standard Black"
-            value={variant.variantName ?? variant.variant_name ?? ''}
-            onChange={(e) => onChange(index, { variant_name: e.target.value, variantName: e.target.value })}
+            value={variant.variant_name}
+            onChange={(e) => onChange(index, 'variant_name', e.target.value)}
           />
         </div>
 
@@ -384,7 +392,7 @@ function VariantRow({
               value={currentQuantity}
               onChange={(e) => {
                 const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
-                onChange(index, { quantity: val, stock: val, initialStock: val })
+                onChange(index, { quantity: val, stock: val })
               }}
             />
           </div>
@@ -413,7 +421,7 @@ function VariantRow({
                 )
                 onChange(index, {
                   color: val,
-                  attributes: updatedAttrs,
+                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: val }],
                 })
               }}
             />
@@ -426,7 +434,7 @@ function VariantRow({
                 )
                 onChange(index, {
                   color: nextVal,
-                  attributes: updatedAttrs,
+                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: nextVal }],
                 })
               }}
               className={`absolute right-1 px-1.5 py-0.5 text-[10px] font-medium rounded border transition-colors cursor-pointer ${
@@ -658,8 +666,6 @@ function InventoryCard({ formData, onChange }) {
         ...EMPTY_VARIANT,
         sku: autoSku,
         variant_name: nextName,
-        variantName: nextName,
-        initialStock: 1,
       },
     ])
   }

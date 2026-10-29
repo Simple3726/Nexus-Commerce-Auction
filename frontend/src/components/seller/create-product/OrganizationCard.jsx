@@ -20,59 +20,22 @@ function parseCategoryHierarchy(label) {
     .filter(Boolean)
 }
 
-function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
+function OrganizationCard({ formData, onChange }) {
   const attributes = formData.attributes || []
 
-  const isRE = isRealEstate ?? (formData.category_id === 'cat_real_estate')
-  const isJB = isJob ?? (formData.category_id === 'cat_jobs')
-
-  const cardTitle = isRE
-    ? 'Developer & Classification'
-    : isJB
-    ? 'Company & Industry Classification'
-    : 'Organization'
-
-  const brandLabel = isRE
-    ? 'Project Developer / Investor'
-    : isJB
-    ? 'Company / Employer Name'
-    : 'Brand'
-
-  const brandPlaceholder = isRE
-    ? 'e.g., Masterise Homes, Vinhomes, Direct Owner...'
-    : isJB
-    ? 'e.g., NEXUS Enterprise, FPT Software, Google...'
-    : 'e.g., Sony, Apple...'
-
-  const typeLabel = isRE
-    ? 'Property Classification'
-    : isJB
-    ? 'Industry / Career Sector'
-    : 'Type'
-
-  const typePlaceholder = isRE
-    ? 'Select property classification...'
-    : isJB
-    ? 'Select career sector...'
-    : 'Select types from dropdown...'
-
-  const addCustomTypePlaceholder = isRE
-    ? 'Add new classification...'
-    : isJB
-    ? 'Add new sector...'
-    : 'Add new type...'
-
-  const availableTypesLabel = isRE
-    ? 'Available property types:'
-    : isJB
-    ? 'Available career sectors:'
-    : 'Available types:'
+    const cardTitle = 'Organization'
+  const brandLabel = 'Brand'
+  const brandPlaceholder = 'e.g., Sony, Apple...'
+  const typeLabel = 'Type'
+  const typePlaceholder = 'Select types from dropdown...'
+  const addCustomTypePlaceholder = 'Add new type...'
+  const availableTypesLabel = 'Available types:'
 
   // Category dropdown & add modal state
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
-  const [categorySearchQuery, setCategorySearchQuery] = useState('')
+    const [categorySearchQuery, setCategorySearchQuery] = useState('')
 
   // 100% Pure React State for categories (loaded dynamically from Database API)
   const [categoryOptions, setCategoryOptions] = useState(() => {
@@ -101,7 +64,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     }
 
     let isCancelled = false
-    const activeSellerId = getActiveSellerId()
+        const activeSellerId = getActiveSellerId()
 
     getSellerStoreCategories(activeSellerId)
       .then((cats) => {
@@ -226,7 +189,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
 
   // Find selected category
   const selectedCategory =
-    categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0] || null
+    (Array.isArray(categoryOptions) && categoryOptions.find((c) => c.id === formData.category_id)) || (Array.isArray(categoryOptions) && categoryOptions[0]) || null
 
   const selectedHierarchy = parseCategoryHierarchy(selectedCategory?.label)
   const lowestLevelName =
@@ -302,6 +265,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
     setNewTypeDropdownInput('')
   }
 
+  
   // Merge suggested types, user-added custom types, and currently selected types
   const allAvailableTypes = Array.from(
     new Set([
@@ -334,14 +298,14 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
             </button>
           </div>
 
-          {categoryOptions.length === 0 ? (
+          {(Array.isArray(categoryOptions) ? categoryOptions : []).length === 0 ? (
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
-                <span>Chưa có Danh mục Cửa hàng</span>
+                <span>No Store Categories Available</span>
               </div>
               <p className="text-[11px] text-amber-700 leading-relaxed">
-                Gian hàng của bạn chưa có danh mục nào. Vui lòng tạo danh mục để gán sản phẩm đăng bán.
+                Your store has no categories yet. Please create a category to organize your products.
               </p>
               <button
                 type="button"
@@ -349,7 +313,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
-                <span>Thêm Danh mục Cửa hàng mới</span>
+                <span>+ Add New Store Category</span>
               </button>
             </div>
           ) : (
@@ -401,13 +365,13 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                       {isLoadingCategories ? (
                         <div className="p-4 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
                           <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
-                          <span>Đang tải danh mục từ cơ sở dữ liệu...</span>
+                          <span>Loading categories from database...</span>
                         </div>
                       ) : filteredCategoryOptions.length === 0 ? (
                         <div className="p-3 text-center text-xs text-[#737373]">
                           {categorySearchQuery
-                            ? `Không tìm thấy danh mục khớp "${categorySearchQuery}"`
-                            : 'Chưa có danh mục nào.'}
+                            ? `No categories matching "${categorySearchQuery}"`
+                            : 'No categories found.'}
                         </div>
                       ) : (
                         filteredCategoryOptions.map((cat) => {
@@ -509,7 +473,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
               {selectedCategory?.isOwner && (
                 <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Gian hàng của bạn (Store Category)</span>
+                  <span>Your Store Category</span>
                 </div>
               )}
             </>

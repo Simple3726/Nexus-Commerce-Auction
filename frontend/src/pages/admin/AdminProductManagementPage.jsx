@@ -47,7 +47,6 @@ function normalizeAdminProduct(p) {
 }
 
 export default function AdminProductManagementPage() {
-  // In-memory React state for catalog products loaded dynamically from database API
   const [products, setProducts] = useState([])
 
   // Dynamic live catalog metrics
@@ -269,14 +268,13 @@ export default function AdminProductManagementPage() {
 
   const handleSaveProduct = (savedProduct, isEdit) => {
     setProducts((prev) => {
-      let updated
       if (isEdit) {
-        updated = prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
-      } else {
-        updated = [savedProduct, ...prev]
+        return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
       }
-      window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      return updated
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      }
+      return [savedProduct, ...prev]
     })
     showToast(
       isEdit
@@ -295,7 +293,9 @@ export default function AdminProductManagementPage() {
   const handleConfirmDelete = (productId) => {
     setProducts((prev) => {
       const updated = prev.filter((p) => p.id !== productId)
-      window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+      }
       return updated
     })
     setSelectedIds((prev) => prev.filter((id) => id !== productId))

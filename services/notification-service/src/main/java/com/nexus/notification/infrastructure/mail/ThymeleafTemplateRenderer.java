@@ -21,10 +21,12 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
     private static final Map<String, String> DEFAULT_SUBJECTS = Map.of(
             "outbid", "[Nexus] You have been outbid!",
             "welcome", "[Nexus] Welcome to Nexus Auction & E-Commerce!",
+            "registration-otp", "[Nexus] Your Account Registration OTP Code",
             "order-paid", "[Nexus] Order Payment Confirmation",
             "password-reset", "[Nexus] Your Password Reset OTP Code",
             "password-changed", "[Nexus] Security Alert: Your password has been changed",
-            "auction-won", "[Nexus] Congratulations, You Won the Auction!"
+            "auction-won", "[Nexus] Congratulations, You Won the Auction!",
+            "category-mapping-reviewed", "[Nexus Partner Console] Kết quả duyệt liên kết danh mục cửa hàng"
     );
 
     public ThymeleafTemplateRenderer(TemplateEngine templateEngine, NotificationTemplateRepository templateRepository) {

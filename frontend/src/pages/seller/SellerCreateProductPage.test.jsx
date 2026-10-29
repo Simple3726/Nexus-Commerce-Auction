@@ -11,6 +11,7 @@ describe('SellerCreateProductPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
   })
 
   it('renders create product header, form sections and action buttons', () => {
@@ -20,6 +21,8 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Basic Information')).toBeInTheDocument()
     expect(screen.getByText('Variants')).toBeInTheDocument()
     expect(screen.getByText('Pricing')).toBeInTheDocument()
+    expect(screen.getByText('Organization')).toBeInTheDocument()
+    expect(screen.getByText('Product Media')).toBeInTheDocument()
     expect(screen.getByText('Cancel')).toBeInTheDocument()
     expect(screen.getByText('Save as Draft')).toBeInTheDocument()
     expect(screen.getByText('Save & Publish Product')).toBeInTheDocument()
@@ -28,121 +31,80 @@ describe('SellerCreateProductPage', () => {
   it('shows validation error toast when required product name is empty', () => {
     render(<SellerCreateProductPage />)
 
-    const nameInput = screen.getByPlaceholderText(
-      /e\.g\., Sony WH-1000XM5 Wireless Noise Cancelling Headphones/i
-    )
-
-    // Clear product name
-    fireEvent.change(nameInput, { target: { value: '' } })
-
     const publishButton = screen.getByText('Save & Publish Product')
     fireEvent.click(publishButton)
 
     expect(screen.getByText('Please enter product name!')).toBeInTheDocument()
   })
 
-  it('saves product as draft when clicking Save as Draft button', () => {
+  it('shows validation error toast when price is missing or 0', () => {
     render(<SellerCreateProductPage />)
+
+    const nameInput = screen.getByPlaceholderText(
+      /e\.g\., Sony WH-1000XM5 Wireless Noise Cancelling Headphones/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Mechanical Keyboard Test' } })
+
+    const publishButton = screen.getByText('Save & Publish Product')
+    fireEvent.click(publishButton)
+
+    expect(screen.getByText('Please enter a valid price greater than 0!')).toBeInTheDocument()
+  })
+
+  it('saves product as draft when clicking Save as Draft button with product title', async () => {
+    render(<SellerCreateProductPage />)
+
+    const nameInput = screen.getByPlaceholderText(
+      /e\.g\., Sony WH-1000XM5 Wireless Noise Cancelling Headphones/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Draft Mechanical Keyboard' } })
 
     const draftButton = screen.getByText('Save as Draft')
     fireEvent.click(draftButton)
 
     expect(
-      screen.getByText(
-        'Draft saved successfully! Redirecting to products list...'
-      )
+      await screen.findByText('Draft saved successfully! Redirecting to products list...')
     ).toBeInTheDocument()
   })
 
-  it('successfully publishes product and displays success notification', () => {
+  it('successfully publishes product when valid name and price are entered', async () => {
     render(<SellerCreateProductPage />)
+
+    const nameInput = screen.getByPlaceholderText(
+      /e\.g\., Sony WH-1000XM5 Wireless Noise Cancelling Headphones/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Keychron Q1 Pro Wireless' } })
+
+    const priceInputs = screen.getAllByPlaceholderText('350.000')
+    fireEvent.change(priceInputs[priceInputs.length - 1], { target: { value: '4500000' } })
 
     const publishButton = screen.getByText('Save & Publish Product')
     fireEvent.click(publishButton)
 
     expect(
-      screen.getByText(
-        'Product saved and published successfully! Redirecting...'
-      )
+      await screen.findByText('Product saved and published successfully! Redirecting...')
     ).toBeInTheDocument()
   })
 
-  it('renders specialized Real Estate card and hides variants when Real Estate category is selected', () => {
+  it('renders standard product variants card and allow selecting condition', () => {
     render(<SellerCreateProductPage />)
 
-    // Open category dropdown
-    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
-    fireEvent.click(categoryBtn)
+    expect(screen.getByText('Variants')).toBeInTheDocument()
+    expect(screen.getByText(/Define SKUs, images, pricing, and options for each product variant/i)).toBeInTheDocument()
 
-    // Select Real Estate category
-    const realEstateOption = screen.getByText(/Real Estate > Properties & Apartments/i)
-    fireEvent.click(realEstateOption)
-
-    // Expect Real Estate specs card to appear
-    expect(
-      screen.getByText('Property Specifications & Details')
-    ).toBeInTheDocument()
-    expect(screen.getByText('Real Estate')).toBeInTheDocument()
-    expect(screen.getByText(/Usable Area \(m²\)/i)).toBeInTheDocument()
-
-    // Variants section should be hidden for real estate
-    expect(screen.queryByText('Variants')).not.toBeInTheDocument()
+    // Condition options
+    expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Used' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refurbished' })).toBeInTheDocument()
   })
 
-  it('renders specialized Job card when Jobs category is selected', () => {
+  it('renders standard Organization card with Category and Brand fields', () => {
     render(<SellerCreateProductPage />)
 
-    // Open category dropdown
-    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
-    fireEvent.click(categoryBtn)
-
-    // Select Job category
-    const jobOption = screen.getByText(/Jobs & Careers > Recruitment & Employment/i)
-    fireEvent.click(jobOption)
-
-    // Expect Job specs card to appear
-    expect(
-      screen.getByText('Job & Compensation Details')
-    ).toBeInTheDocument()
-    expect(screen.getByText('Careers & Recruitment')).toBeInTheDocument()
-    expect(screen.getByText(/Salary Range \/ Compensation/i)).toBeInTheDocument()
-  })
-
-  it('dynamically adapts right sidebar cards (status, organization, media) for Real Estate and Jobs', () => {
-    render(<SellerCreateProductPage />)
-
-    // Initially standard product
-    expect(screen.getByText('Product Status')).toBeInTheDocument()
     expect(screen.getByText('Organization')).toBeInTheDocument()
-    expect(screen.getByText('Product Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
-
-    // Switch to Real Estate via listing type pill
-    const realEstateTab = screen.getByRole('button', { name: /Real Estate & Properties/i })
-    fireEvent.click(realEstateTab)
-
-    expect(screen.getByText('Listing Status')).toBeInTheDocument()
-    expect(screen.getByText('Developer & Classification')).toBeInTheDocument()
-    expect(screen.getByText('Property & Floorplan Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Masterise Homes')).toBeInTheDocument()
-
-    // Switch to Jobs via listing type pill
-    const jobTab = screen.getByRole('button', { name: /Jobs & Careers/i })
-    fireEvent.click(jobTab)
-
-    expect(screen.getByText('Job Posting Status')).toBeInTheDocument()
-    expect(screen.getByText('Company & Industry Classification')).toBeInTheDocument()
-    expect(screen.getByText('Company & Workplace Media')).toBeInTheDocument()
-    expect(screen.getAllByDisplayValue('NEXUS ENTERPRISE GROUP INC.')).toHaveLength(2)
-
-    // Switch back to Products
-    const productTab = screen.getByRole('button', { name: /Products & Auctions/i })
-    fireEvent.click(productTab)
-
-    expect(screen.getByText('Product Status')).toBeInTheDocument()
-    expect(screen.getByText('Organization')).toBeInTheDocument()
-    expect(screen.getByText('Product Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
+    expect(screen.getAllByText(/Category/i).length).toBeGreaterThan(0)
+    expect(screen.getByText('Brand')).toBeInTheDocument()
+    expect(screen.getByText('Type')).toBeInTheDocument()
   })
 
   it('renders quantity, color (optional/none), and size (optional/none) in the variant section', () => {
@@ -165,4 +127,3 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByDisplayValue('25')).toBeInTheDocument()
   })
 })
-

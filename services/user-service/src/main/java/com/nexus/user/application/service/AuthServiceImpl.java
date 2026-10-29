@@ -1,5 +1,7 @@
 package com.nexus.user.application.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
@@ -9,6 +11,7 @@ import com.nexus.user.application.port.OAuth2UserVerifier;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.application.port.UserSocialAccountRepository;
 import com.nexus.user.domain.event.PasswordResetRequested;
+import com.nexus.user.domain.event.RegistrationOtpRequested;
 import com.nexus.user.domain.event.UserPasswordReset;
 import com.nexus.user.domain.event.UserRegistered;
 import com.nexus.user.domain.model.User;
@@ -44,7 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  *  (persistence)  (JWT/Redis)  (Outbox/DB)         (BCrypt)
  *
  * Nguyên tắc của class này:
- *   - KHÔNG import bất cứ gì từ infrastructure (JPA, Redis, JdbcTemplate...) trực tiếp.
+ *   - KHÔNG import bất cứ gì từ infrastructure (JPA, JdbcTemplate...) trực tiếp.
  *   - Giao tiếp với infra hoàn toàn qua PORTS (interface).
  *   - Mọi exception nghiệp vụ đều là BusinessException(UserErrorCode) để GlobalExceptionHandler xử lý.
  */
@@ -52,7 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthServiceImpl implements AuthService {
 
-    // ─── Hằng số cho Brute-force Protection ──────────────────────────────
+    // ─── Hằng số cho Brute-force Protection (Login) ───────────────────────
     /** Số lần sai tối đa trước khi khoá tài khoản (SRS BR-2). */
     private static final int MAX_LOGIN_ATTEMPTS = 5;
 
@@ -62,11 +65,44 @@ public class AuthServiceImpl implements AuthService {
     /** Prefix Redis key cho fail counter: "login:fail:{identifier}" */
     private static final String LOGIN_FAIL_PREFIX = "login:fail:";
 
+    // ─── Hằng số cho Đặt lại Mật khẩu (Forgot/Reset Password) ─────────────
     /** Prefix Redis key cho mã đặt lại mật khẩu: "pwd:reset:{email}" */
     private static final String PASSWORD_RESET_PREFIX = "pwd:reset:";
 
     /** Thời hạn tồn tại của mã OTP đặt lại mật khẩu (15 phút). */
     private static final Duration PASSWORD_RESET_TTL = Duration.ofMinutes(15);
+
+    // ─── Hằng số cho Đăng ký 2 bước xác thực OTP (Registration OTP) ───────
+    /** Prefix Redis key lưu thông tin đăng ký tạm thời chờ xác thực OTP: "reg:pending:{email}" */
+    private static final String REGISTRATION_PENDING_PREFIX = "reg:pending:";
+
+    /** Prefix Redis key đếm số lần nhập sai OTP đăng ký: "reg:attempts:{email}" */
+    private static final String REGISTRATION_ATTEMPTS_PREFIX = "reg:attempts:";
+
+    /** Prefix Redis key kiểm soát thời gian chờ gửi lại OTP: "reg:cooldown:{email}" */
+    private static final String REGISTRATION_COOLDOWN_PREFIX = "reg:cooldown:";
+
+    /** Thời hạn tồn tại của mã OTP đăng ký và dữ liệu tạm trong Redis (10 phút). */
+    private static final Duration REGISTRATION_OTP_TTL = Duration.ofMinutes(10);
+
+    /** Thời gian chờ tối thiểu giữa 2 lần gửi lại mã OTP (60 giây). */
+    private static final Duration RESEND_OTP_COOLDOWN = Duration.ofSeconds(60);
+
+    /** Số lần nhập sai OTP tối đa trước khi hủy phiên đăng ký tạm. */
+    private static final int MAX_OTP_ATTEMPTS = 5;
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    /** Cấu trúc dữ liệu đăng ký tạm thời lưu trong Redis trước khi người dùng xác thực OTP. */
+    public record PendingRegistration(
+            UUID pendingUserId,
+            String fullName,
+            String email,
+            String phone,
+            String passwordHash,
+            String role,
+            String otpCode
+    ) {}
 
     // ─── Dependencies (inject qua constructor – không dùng @Autowired trực tiếp) ──
     private final UserRepository     userRepository;
@@ -95,88 +131,237 @@ public class AuthServiceImpl implements AuthService {
     }
 
     // =========================================================================
-    // 1. REGISTER – UC-US-02, USR-WF-01
+    // 1. REGISTER (BƯỚC 1: KHỞI TẠO ĐĂNG KÝ & GỬI OTP) – UC-US-02, USR-WF-01
     // =========================================================================
     /**
-     * Đăng ký tài khoản mới.
-     *
-     * @Transactional đảm bảo 2 thao tác xảy ra trong CÙNG 1 database transaction:
-     *   1. INSERT INTO users (...)
-     *   2. INSERT INTO outbox_event (...)
-     *
-     * Nếu một trong hai thất bại → cả 2 bị rollback → KHÔNG có trạng thái bất nhất.
-     * Đây là cốt lõi của Transactional Outbox Pattern (ADR-0001, SRS 2.8).
+     * Khởi tạo đăng ký tài khoản thường (Bước 1):
+     *   1. Kiểm tra trùng lặp email và phone trong bảng users.
+     *   2. Mã hóa mật khẩu bằng BCrypt và sinh mã OTP 6 chữ số an toàn.
+     *   3. Lưu thông tin đăng ký tạm thời vào Redis với TTL 10 phút (chưa ghi vào bảng users).
+     *   4. Ghi Domain Event RegistrationOtpRequested vào Outbox để notification-service gửi email OTP.
      */
     @Override
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
+        String email = request.email().toLowerCase().trim();
+        String fullName = request.fullName().trim();
+        String phone = (request.phone() != null && !request.phone().isBlank())
+                ? request.phone().trim()
+                : null;
 
-        // ── Bước 1: Kiểm tra trùng lặp EMAIL ────────────────────────────────
-        // Tại sao kiểm tra riêng email/phone thay vì để DB báo lỗi constraint?
-        //   → DB chỉ báo lỗi dạng DataIntegrityViolationException mơ hồ.
-        //   → Kiểm tra trước cho phép trả về mã lỗi USR_EMAIL_ALREADY_EXISTS
-        //     thay vì COMMON_INTERNAL (500) không thân thiện với API consumer.
-        if (userRepository.existsByEmail(request.email().toLowerCase().trim())) {
+        // ── Bước 1: Kiểm tra trùng lặp EMAIL trong DB chính ──────────────────
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
         }
 
-        // ── Bước 2: Kiểm tra trùng lặp PHONE ────────────────────────────────
-        // Phone là optional (có thể null), chỉ kiểm tra khi được cung cấp.
-        if (request.phone() != null && !request.phone().isBlank()
-                && userRepository.existsByPhone(request.phone())) {
+        // ── Bước 2: Kiểm tra trùng lặp PHONE trong DB chính ──────────────────
+        if (phone != null && userRepository.existsByPhone(phone)) {
             throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
         }
 
         // ── Bước 3: Xác định ROLE ────────────────────────────────────────────
-        // sellerType != null nghĩa là người dùng muốn đăng ký làm SELLER.
-        // Mặc định là BUYER nếu không cung cấp.
         String role = (request.sellerType() != null && !request.sellerType().isBlank())
                 ? UserRole.SELLER.name()
                 : UserRole.BUYER.name();
 
-        // ── Bước 4: Build domain model User ──────────────────────────────────
-        // User là POJO thuần (domain model) – không phụ thuộc JPA.
-        // passwordEncoder.encode() gọi BCrypt với 10 rounds → an toàn chống brute-force offline.
-        // Email được normalize (lowercase + trim) để tránh tài khoản trùng do khác chữ hoa.
+        // ── Bước 4: Mã hóa mật khẩu & Sinh mã OTP 6 chữ số ──────────────────
+        String passwordHash = passwordEncoder.encode(request.password());
+        String otpCode = generateSixDigitOtp();
+        UUID pendingUserId = UUID.randomUUID();
+
+        // ── Bước 5: Lưu tạm thông tin đăng ký vào Redis (TTL 10 phút) ────────
+        PendingRegistration pending = new PendingRegistration(
+                pendingUserId,
+                fullName,
+                email,
+                phone,
+                passwordHash,
+                role,
+                otpCode
+        );
+
+        String pendingKey = REGISTRATION_PENDING_PREFIX + email;
+        String attemptsKey = REGISTRATION_ATTEMPTS_PREFIX + email;
+        String cooldownKey = REGISTRATION_COOLDOWN_PREFIX + email;
+
+        redisTemplate.opsForValue().set(pendingKey, serializePending(pending), REGISTRATION_OTP_TTL);
+        redisTemplate.delete(attemptsKey);
+        redisTemplate.opsForValue().set(cooldownKey, "1", RESEND_OTP_COOLDOWN);
+
+        // ── Bước 6: Ghi Domain Event vào Outbox để gửi Email OTP ─────────────
+        var otpEvent = new RegistrationOtpRequested(
+                UUID.randomUUID().toString(),
+                "user.registration-otp-requested.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                pendingUserId,
+                email,
+                fullName,
+                otpCode
+        );
+        eventPublisher.publish("USER", pendingUserId.toString(), "user.registration-otp-requested.v1", otpEvent);
+
+        log.info("[LOCAL DEV] Generated registration OTP code for {}: {}", email, otpCode);
+
+        return new RegisterResponse(
+                pendingUserId.toString(),
+                email,
+                role
+        );
+    }
+
+    // =========================================================================
+    // 1B. VERIFY REGISTRATION OTP (BƯỚC 2: XÁC THỰC OTP & LƯU DB)
+    // =========================================================================
+    /**
+     * Xác thực mã OTP đăng ký (Bước 2):
+     *   1. Đọc thông tin đăng ký tạm thời từ Redis ("reg:pending:{email}").
+     *   2. Kiểm tra mã OTP (nếu sai >= 5 lần -> hủy phiên tạm, bắt đăng ký lại).
+     *   3. Kiểm tra lại tính duy nhất của email/phone trong DB (chống race condition).
+     *   4. Chính thức INSERT user vào bảng users trong PostgreSQL.
+     *   5. Xóa dữ liệu tạm trên Redis.
+     *   6. Phát Domain Event UserRegistered ("user.registered.v1") qua Outbox để gửi Email Chào mừng.
+     */
+    @Override
+    @Transactional
+    public RegisterResponse verifyRegistration(VerifyRegistrationRequest request) {
+        String email = request.email().toLowerCase().trim();
+        String pendingKey = REGISTRATION_PENDING_PREFIX + email;
+        String attemptsKey = REGISTRATION_ATTEMPTS_PREFIX + email;
+        String cooldownKey = REGISTRATION_COOLDOWN_PREFIX + email;
+
+        // ── Bước 1: Lấy phiên đăng ký tạm từ Redis ───────────────────────────
+        String pendingJson = redisTemplate.opsForValue().get(pendingKey);
+        if (pendingJson == null) {
+            throw new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_EXPIRED);
+        }
+
+        PendingRegistration pending = deserializePending(pendingJson);
+
+        // ── Bước 2: Đối chiếu mã OTP & Chống Brute-force ─────────────────────
+        if (!pending.otpCode().equals(request.otpCode().trim())) {
+            Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+            redisTemplate.expire(attemptsKey, REGISTRATION_OTP_TTL);
+            if (attempts != null && attempts >= MAX_OTP_ATTEMPTS) {
+                redisTemplate.delete(pendingKey);
+                redisTemplate.delete(attemptsKey);
+                redisTemplate.delete(cooldownKey);
+                throw new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_MAX_ATTEMPTS);
+            }
+            throw new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_INVALID);
+        }
+
+        // ── Bước 3: Kiểm tra lại trùng lặp Email/Phone (Concurrency Guard) ───
+        if (userRepository.existsByEmail(pending.email())) {
+            redisTemplate.delete(pendingKey);
+            throw new BusinessException(UserErrorCode.USR_EMAIL_ALREADY_EXISTS);
+        }
+        if (pending.phone() != null && !pending.phone().isBlank()
+                && userRepository.existsByPhone(pending.phone())) {
+            redisTemplate.delete(pendingKey);
+            throw new BusinessException(UserErrorCode.USR_PHONE_ALREADY_EXISTS);
+        }
+
+        // ── Bước 4: Chính thức tạo và lưu User vào PostgreSQL ────────────────
         User user = User.builder()
-                .fullName(request.fullName().trim())
-                .email(request.email().toLowerCase().trim())
-                .phone(request.phone())
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .role(role)
-                .reputationScore(100)   // default theo SRS (điểm uy tín khởi đầu)
+                .fullName(pending.fullName())
+                .email(pending.email())
+                .phone(pending.phone())
+                .passwordHash(pending.passwordHash())
+                .role(pending.role())
+                .reputationScore(100)
                 .auctionsWon(0)
                 .totalTx(0)
+                .status("ACTIVE")
                 .active(true)
                 .build();
 
-        // ── Bước 5: Lưu xuống DB ─────────────────────────────────────────────
-        // UserRepositoryAdapter.save() gọi JPA → INSERT INTO users.
-        // Trả về user đã có ID (UUID do DB sinh qua gen_random_uuid()).
         User saved = userRepository.save(user);
 
-        // ── Bước 6: Ghi Domain Event vào Outbox ──────────────────────────────
-        // CÙNG TRANSACTION với bước 5 → ACID đảm bảo:
-        //   - Nếu INSERT users thành công nhưng INSERT outbox_event thất bại → rollback cả 2.
-        //   - Không bao giờ có user trong DB mà không có event trong outbox.
+        // ── Bước 5: Xóa dữ liệu đăng ký tạm trên Redis ───────────────────────
+        redisTemplate.delete(pendingKey);
+        redisTemplate.delete(attemptsKey);
+        redisTemplate.delete(cooldownKey);
+
+        // ── Bước 6: Ghi Domain Event UserRegistered vào Outbox (Welcome Email) ─
         var event = new UserRegistered(
-                UUID.randomUUID().toString(),       // eventId: unique id của event row
-                "user.registered.v1",               // eventType: tên event theo convention
-                Instant.now(),                      // occurredAt: thời điểm xảy ra
-                MDC.get(TraceIdFilter.MDC_KEY),     // traceId: lấy từ X-Trace-Id header
-                saved.getId(),                      // userId
-                saved.getEmail(),                   // email
-                saved.getRole(),                    // role
-                saved.getFullName()                 // fullName
+                UUID.randomUUID().toString(),
+                "user.registered.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                saved.getId(),
+                saved.getEmail(),
+                saved.getRole(),
+                saved.getFullName()
         );
         eventPublisher.publish("USER", saved.getId().toString(), "user.registered.v1", event);
 
-        // ── Bước 7: Trả về response ──────────────────────────────────────────
+        log.info("Registration OTP verified and user officially created: {}", saved.getEmail());
+
         return new RegisterResponse(
                 saved.getId().toString(),
                 saved.getEmail(),
                 saved.getRole()
         );
+    }
+
+    // =========================================================================
+    // 1C. RESEND REGISTRATION OTP (GỬI LẠI MÃ OTP ĐĂNG KÝ)
+    // =========================================================================
+    /**
+     * Gửi lại mã OTP mới cho phiên đăng ký đang chờ xác thực (có Cooldown 60 giây).
+     */
+    @Override
+    @Transactional
+    public void resendRegistrationOtp(ResendRegistrationOtpRequest request) {
+        String email = request.email().toLowerCase().trim();
+        String pendingKey = REGISTRATION_PENDING_PREFIX + email;
+        String attemptsKey = REGISTRATION_ATTEMPTS_PREFIX + email;
+        String cooldownKey = REGISTRATION_COOLDOWN_PREFIX + email;
+
+        // ── Bước 1: Kiểm tra phiên đăng ký tạm còn tồn tại không ─────────────
+        String pendingJson = redisTemplate.opsForValue().get(pendingKey);
+        if (pendingJson == null) {
+            throw new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_EXPIRED);
+        }
+
+        // ── Bước 2: Kiểm tra Cooldown 60 giây chống spam SMTP ────────────────
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(cooldownKey))) {
+            throw new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_COOLDOWN);
+        }
+
+        PendingRegistration oldPending = deserializePending(pendingJson);
+        String newOtpCode = generateSixDigitOtp();
+
+        PendingRegistration updatedPending = new PendingRegistration(
+                oldPending.pendingUserId(),
+                oldPending.fullName(),
+                oldPending.email(),
+                oldPending.phone(),
+                oldPending.passwordHash(),
+                oldPending.role(),
+                newOtpCode
+        );
+
+        // ── Bước 3: Cập nhật OTP mới, làm mới TTL 10 phút & đặt Cooldown 60s ─
+        redisTemplate.opsForValue().set(pendingKey, serializePending(updatedPending), REGISTRATION_OTP_TTL);
+        redisTemplate.delete(attemptsKey);
+        redisTemplate.opsForValue().set(cooldownKey, "1", RESEND_OTP_COOLDOWN);
+
+        // ── Bước 4: Ghi Domain Event vào Outbox để gửi lại Email OTP ─────────
+        var otpEvent = new RegistrationOtpRequested(
+                UUID.randomUUID().toString(),
+                "user.registration-otp-requested.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                updatedPending.pendingUserId(),
+                updatedPending.email(),
+                updatedPending.fullName(),
+                newOtpCode
+        );
+        eventPublisher.publish("USER", updatedPending.pendingUserId().toString(), "user.registration-otp-requested.v1", otpEvent);
+
+        log.info("[LOCAL DEV] Resent registration OTP code for {}: {}", email, newOtpCode);
     }
 
     // =========================================================================
@@ -307,8 +492,7 @@ public class AuthServiceImpl implements AuthService {
         User user = userOpt.get();
 
         // Sinh mã OTP 6 chữ số an toàn
-        int randomPin = new SecureRandom().nextInt(1_000_000);
-        String code = String.format("%06d", randomPin);
+        String code = generateSixDigitOtp();
 
         // Lưu vào Redis với TTL 15 phút
         String resetKey = PASSWORD_RESET_PREFIX + email;
@@ -446,7 +630,7 @@ public class AuthServiceImpl implements AuthService {
                 userSocialAccountRepository.save(newSocial);
                 log.info("Linked social provider {} to existing user email: {}", providerName, email);
             } else {
-                // Nhánh 3: Người dùng hoàn toàn mới -> Tự động đăng ký (Auto-Registration)
+                // Nhánh 3: Người dùng hoàn toàn mới -> Tự động đăng ký (Auto-Registration, không qua OTP)
                 User newUser = User.builder()
                         .fullName(userInfo.name() != null ? userInfo.name().trim() : email.split("@")[0])
                         .email(email)
@@ -492,15 +676,29 @@ public class AuthServiceImpl implements AuthService {
     // =========================================================================
     // Private helpers
     // =========================================================================
+    private String generateSixDigitOtp() {
+        int randomPin = new SecureRandom().nextInt(1_000_000);
+        return String.format("%06d", randomPin);
+    }
+
+    private String serializePending(PendingRegistration pending) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(pending);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize pending registration", e);
+        }
+    }
+
+    private PendingRegistration deserializePending(String json) {
+        try {
+            return OBJECT_MAPPER.readValue(json, PendingRegistration.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to deserialize pending registration", e);
+        }
+    }
+
     /**
      * Tăng fail counter trong Redis và đặt/gia hạn TTL 15 phút.
-     *
-     * Tại sao reset TTL mỗi lần thất bại?
-     *   → Nếu attacker cố gắng liên tục, cửa sổ 15 phút luôn bị đẩy xa hơn.
-     *   → Chỉ khi dừng thử 15 phút liên tục thì counter mới tự xoá.
-     *   → Đây là "sliding window" rate limiting đơn giản bằng Redis.
-     *
-     * increment() là atomic trong Redis → không bị race condition dù nhiều request đồng thời.
      */
     private void incrementFailCount(String failKey) {
         try {
@@ -516,4 +714,3 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 }
-

@@ -1,5 +1,6 @@
 package com.nexus.user.application.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
@@ -43,6 +44,7 @@ class AuthServiceTest {
     @Mock private com.nexus.user.application.port.OAuth2UserVerifier googleVerifier;
 
     private AuthServiceImpl authService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
     void setUp() {
@@ -58,10 +60,10 @@ class AuthServiceTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 1. REGISTER FLOW TESTS
+    // 1. REGISTER & OTP VERIFICATION FLOW TESTS (2-STEP REGISTRATION)
     // ─────────────────────────────────────────────────────────────────────────
     @Nested
-    @DisplayName("Register Flow Tests")
+    @DisplayName("Register & OTP Verification Flow Tests")
     class RegisterTests {
 
         private RegisterRequest validRequest;
@@ -78,45 +80,47 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Register success: encode password, assign BUYER, save to DB and publish Outbox event")
-        void register_Success() {
+        @DisplayName("Step 1 - Register success: encode password, cache in Redis (10m TTL), do NOT save to DB yet, and publish OTP Outbox event")
+        void register_Success_CachesPendingAndPublishesOtpEvent() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(false);
             when(passwordEncoder.encode("Password@123")).thenReturn("hashedPassword123");
-
-            UUID userId = UUID.randomUUID();
-            User savedUser = User.builder()
-                    .id(userId)
-                    .fullName("John Doe")
-                    .email("vana@example.com")
-                    .phone("0901234567")
-                    .passwordHash("hashedPassword123")
-                    .role("BUYER")
-                    .active(true)
-                    .createdAt(Instant.now())
-                    .updatedAt(Instant.now())
-                    .build();
-
-            when(userRepository.save(any(User.class))).thenReturn(savedUser);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             RegisterResponse response = authService.register(validRequest);
 
             assertNotNull(response);
-            assertEquals(userId.toString(), response.userId());
+            assertNotNull(response.userId());
             assertEquals("vana@example.com", response.email());
             assertEquals("BUYER", response.role());
 
-            // Verify Outbox Event đã được bắn đúng convention
+            // Chưa lưu xuống bảng users khi chưa xác thực OTP
+            verify(userRepository, never()).save(any());
+
+            // Lưu thông tin tạm vào Redis kèm TTL 10 phút và Cooldown 60 giây
+            verify(valueOperations).set(
+                    eq("reg:pending:vana@example.com"),
+                    anyString(),
+                    eq(Duration.ofMinutes(10))
+            );
+            verify(redisTemplate).delete("reg:attempts:vana@example.com");
+            verify(valueOperations).set(
+                    eq("reg:cooldown:vana@example.com"),
+                    eq("1"),
+                    eq(Duration.ofSeconds(60))
+            );
+
+            // Verify Outbox Event gửi mã OTP đã được bắn
             verify(eventPublisher, times(1)).publish(
                     eq("USER"),
-                    eq(userId.toString()),
-                    eq("user.registered.v1"),
+                    eq(response.userId()),
+                    eq("user.registration-otp-requested.v1"),
                     any()
             );
         }
 
         @Test
-        @DisplayName("Register fails when email already exists: throws USR_EMAIL_ALREADY_EXISTS")
+        @DisplayName("Step 1 - Register fails when email already exists: throws USR_EMAIL_ALREADY_EXISTS")
         void register_DuplicateEmail_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(true);
 
@@ -129,7 +133,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("Register fails when phone already exists: throws USR_PHONE_ALREADY_EXISTS")
+        @DisplayName("Step 1 - Register fails when phone already exists: throws USR_PHONE_ALREADY_EXISTS")
         void register_DuplicatePhone_ThrowsConflict() {
             when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
             when(userRepository.existsByPhone("0901234567")).thenReturn(true);
@@ -139,6 +143,209 @@ class AuthServiceTest {
 
             assertEquals(UserErrorCode.USR_PHONE_ALREADY_EXISTS.code(), ex.getErrorCode().code());
             verify(userRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Step 2 - Verify OTP success: officially saves user to DB, deletes Redis keys, and publishes Welcome event (user.registered.v1)")
+        void verifyRegistration_Success() throws Exception {
+            UUID pendingId = UUID.randomUUID();
+            AuthServiceImpl.PendingRegistration pending = new AuthServiceImpl.PendingRegistration(
+                    pendingId,
+                    "John Doe",
+                    "vana@example.com",
+                    "0901234567",
+                    "hashedPassword123",
+                    "BUYER",
+                    "654321"
+            );
+            String pendingJson = objectMapper.writeValueAsString(pending);
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(pendingJson);
+            when(userRepository.existsByEmail("vana@example.com")).thenReturn(false);
+            when(userRepository.existsByPhone("0901234567")).thenReturn(false);
+
+            UUID officialUserId = UUID.randomUUID();
+            User savedUser = User.builder()
+                    .id(officialUserId)
+                    .fullName("John Doe")
+                    .email("vana@example.com")
+                    .phone("0901234567")
+                    .passwordHash("hashedPassword123")
+                    .role("BUYER")
+                    .status("ACTIVE")
+                    .active(true)
+                    .createdAt(Instant.now())
+                    .updatedAt(Instant.now())
+                    .build();
+
+            when(userRepository.save(any(User.class))).thenReturn(savedUser);
+
+            VerifyRegistrationRequest verifyReq = new VerifyRegistrationRequest("vana@example.com", "654321");
+            RegisterResponse response = authService.verifyRegistration(verifyReq);
+
+            assertNotNull(response);
+            assertEquals(officialUserId.toString(), response.userId());
+            assertEquals("vana@example.com", response.email());
+            assertEquals("BUYER", response.role());
+
+            verify(userRepository).save(argThat(u ->
+                    u.getEmail().equals("vana@example.com") &&
+                    u.getFullName().equals("John Doe") &&
+                    u.getPasswordHash().equals("hashedPassword123") &&
+                    u.getRole().equals("BUYER")
+            ));
+
+            // Xóa dữ liệu tạm trên Redis
+            verify(redisTemplate).delete("reg:pending:vana@example.com");
+            verify(redisTemplate).delete("reg:attempts:vana@example.com");
+            verify(redisTemplate).delete("reg:cooldown:vana@example.com");
+
+            // Phát sự kiện user.registered.v1 để gửi mail Welcome
+            verify(eventPublisher).publish(
+                    eq("USER"),
+                    eq(officialUserId.toString()),
+                    eq("user.registered.v1"),
+                    any()
+            );
+        }
+
+        @Test
+        @DisplayName("Step 2 - Verify OTP fails when pending registration expired: throws USR_REGISTRATION_OTP_EXPIRED")
+        void verifyRegistration_Expired_ThrowsException() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(null);
+
+            VerifyRegistrationRequest verifyReq = new VerifyRegistrationRequest("vana@example.com", "654321");
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.verifyRegistration(verifyReq));
+
+            assertEquals(UserErrorCode.USR_REGISTRATION_OTP_EXPIRED, ex.getErrorCode());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Step 2 - Verify OTP fails on wrong code (attempt < 5): increments counter and throws USR_REGISTRATION_OTP_INVALID")
+        void verifyRegistration_InvalidCode_IncrementsAttempts() throws Exception {
+            AuthServiceImpl.PendingRegistration pending = new AuthServiceImpl.PendingRegistration(
+                    UUID.randomUUID(),
+                    "John Doe",
+                    "vana@example.com",
+                    "0901234567",
+                    "hashedPassword123",
+                    "BUYER",
+                    "654321"
+            );
+            String pendingJson = objectMapper.writeValueAsString(pending);
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(pendingJson);
+            when(valueOperations.increment("reg:attempts:vana@example.com")).thenReturn(1L);
+
+            VerifyRegistrationRequest verifyReq = new VerifyRegistrationRequest("vana@example.com", "000000");
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.verifyRegistration(verifyReq));
+
+            assertEquals(UserErrorCode.USR_REGISTRATION_OTP_INVALID, ex.getErrorCode());
+            verify(valueOperations).increment("reg:attempts:vana@example.com");
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Step 2 - Verify OTP fails on 5th wrong attempt: deletes pending session and throws USR_REGISTRATION_OTP_MAX_ATTEMPTS")
+        void verifyRegistration_MaxAttempts_DeletesSessionAndThrowsException() throws Exception {
+            AuthServiceImpl.PendingRegistration pending = new AuthServiceImpl.PendingRegistration(
+                    UUID.randomUUID(),
+                    "John Doe",
+                    "vana@example.com",
+                    "0901234567",
+                    "hashedPassword123",
+                    "BUYER",
+                    "654321"
+            );
+            String pendingJson = objectMapper.writeValueAsString(pending);
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(pendingJson);
+            when(valueOperations.increment("reg:attempts:vana@example.com")).thenReturn(5L);
+
+            VerifyRegistrationRequest verifyReq = new VerifyRegistrationRequest("vana@example.com", "000000");
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.verifyRegistration(verifyReq));
+
+            assertEquals(UserErrorCode.USR_REGISTRATION_OTP_MAX_ATTEMPTS, ex.getErrorCode());
+            verify(redisTemplate).delete("reg:pending:vana@example.com");
+            verify(redisTemplate).delete("reg:attempts:vana@example.com");
+            verify(redisTemplate).delete("reg:cooldown:vana@example.com");
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Resend OTP success: updates OTP in Redis, resets attempts, sets cooldown, and publishes event")
+        void resendRegistrationOtp_Success() throws Exception {
+            UUID pendingId = UUID.randomUUID();
+            AuthServiceImpl.PendingRegistration pending = new AuthServiceImpl.PendingRegistration(
+                    pendingId,
+                    "John Doe",
+                    "vana@example.com",
+                    "0901234567",
+                    "hashedPassword123",
+                    "BUYER",
+                    "654321"
+            );
+            String pendingJson = objectMapper.writeValueAsString(pending);
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(pendingJson);
+            when(redisTemplate.hasKey("reg:cooldown:vana@example.com")).thenReturn(false);
+
+            authService.resendRegistrationOtp(new ResendRegistrationOtpRequest("vana@example.com"));
+
+            verify(valueOperations).set(
+                    eq("reg:pending:vana@example.com"),
+                    anyString(),
+                    eq(Duration.ofMinutes(10))
+            );
+            verify(redisTemplate).delete("reg:attempts:vana@example.com");
+            verify(valueOperations).set(
+                    eq("reg:cooldown:vana@example.com"),
+                    eq("1"),
+                    eq(Duration.ofSeconds(60))
+            );
+            verify(eventPublisher).publish(
+                    eq("USER"),
+                    eq(pendingId.toString()),
+                    eq("user.registration-otp-requested.v1"),
+                    any()
+            );
+        }
+
+        @Test
+        @DisplayName("Resend OTP fails within 60s cooldown: throws USR_REGISTRATION_OTP_COOLDOWN")
+        void resendRegistrationOtp_CooldownActive_ThrowsException() throws Exception {
+            AuthServiceImpl.PendingRegistration pending = new AuthServiceImpl.PendingRegistration(
+                    UUID.randomUUID(),
+                    "John Doe",
+                    "vana@example.com",
+                    "0901234567",
+                    "hashedPassword123",
+                    "BUYER",
+                    "654321"
+            );
+            String pendingJson = objectMapper.writeValueAsString(pending);
+
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("reg:pending:vana@example.com")).thenReturn(pendingJson);
+            when(redisTemplate.hasKey("reg:cooldown:vana@example.com")).thenReturn(true);
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.resendRegistrationOtp(new ResendRegistrationOtpRequest("vana@example.com")));
+
+            assertEquals(UserErrorCode.USR_REGISTRATION_OTP_COOLDOWN, ex.getErrorCode());
             verify(eventPublisher, never()).publish(any(), any(), any(), any());
         }
     }
@@ -508,7 +715,7 @@ class AuthServiceTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 5. SOCIAL LOGIN TESTS (OAuth2 - Google)
+    // 6. SOCIAL LOGIN TESTS (OAuth2 - Google)
     // ─────────────────────────────────────────────────────────────────────────
     @Nested
     @DisplayName("Social Login Tests")

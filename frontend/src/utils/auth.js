@@ -77,12 +77,6 @@ export function getAuthUser() {
 
     // Token expiration check (exp is in seconds)
     if (payload.exp && Date.now() >= payload.exp * 1000) {
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        sessionStorage.removeItem('nexus_access_token')
-        sessionStorage.removeItem('nexus_refresh_token')
-      }
-      document.cookie = 'access_token=; path=/; max-age=0'
-      document.cookie = 'refresh_token=; path=/; max-age=0'
       if (!savedUser?.id && !savedUser?.email) return null
     }
 

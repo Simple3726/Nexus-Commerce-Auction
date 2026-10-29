@@ -1,0 +1,87 @@
+<div style="margin-bottom: 24px;">
+    <p style="margin: 0 0 16px 0; font-size: 16px;">
+        Xin chào <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Quý Đối Tác'}">Quý Đối Tác</span>,
+    </p>
+
+    <!-- Case APPROVED -->
+    <div th:if="${status == 'APPROVED' || isApproved == true}">
+        <div style="margin-bottom: 12px;">
+            <span class="badge-verified">&#10003; Đã phê duyệt (Approved)</span>
+        </div>
+        <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+            Yêu cầu liên kết danh mục đã được chấp thuận!
+        </h2>
+        <p style="margin: 0 0 16px 0; color: #475569; font-size: 14px;">
+            Danh mục cửa hàng của bạn đã được kiểm duyệt thành công và liên kết trực tiếp vào cây danh mục sàn Nexus. Bạn có thể bắt đầu đăng bán sản phẩm và mở phiên đấu giá ngay bây giờ.
+        </p>
+
+        <div class="info-card">
+            <table cellpadding="6" cellspacing="0" border="0" width="100%" style="font-size: 14px;">
+                <tr>
+                    <td style="color: #64748b; width: 40%; font-weight: 500;">Danh mục cửa hàng:</td>
+                    <td style="color: #111827; font-weight: 700;" th:text="${storeCategoryName != null ? storeCategoryName : ('Store Category #' + #strings.substring(storeCategoryId, 0, 8))}">Tên danh mục</td>
+                </tr>
+                <tr>
+                    <td style="color: #64748b; font-weight: 500;">Danh mục sàn liên kết:</td>
+                    <td style="color: #111827; font-weight: 600;" th:text="${globalCategoryName != null ? globalCategoryName : ('Global Category #' + #strings.substring(globalCategoryId, 0, 8))}">Global Category</td>
+                </tr>
+                <tr>
+                    <td style="color: #64748b; font-weight: 500;">Trạng thái:</td>
+                    <td>
+                        <span style="color: #15803d; font-weight: 700;">&#10003; HOẠT ĐỘNG (ACTIVE)</span>
+                    </td>
+                </tr>
+                <tr th:if="${reviewReason != null && !#strings.isEmpty(reviewReason)}">
+                    <td style="color: #64748b; font-weight: 500;">Ghi chú từ Admin:</td>
+                    <td style="color: #334155;" th:text="${reviewReason}">Đạt chuẩn phân loại.</td>
+                </tr>
+            </table>
+        </div>
+
+        <p style="text-align: center; margin-top: 24px;">
+            <a href="http://localhost:5173/seller/products/new" class="button">+ Đăng sản phẩm mới ngay</a>
+        </p>
+    </div>
+
+    <!-- Case REJECTED -->
+    <div th:unless="${status == 'APPROVED' || isApproved == true}">
+        <div style="margin-bottom: 12px;">
+            <span class="badge-rejected">&#10005; Chưa được chấp thuận (Rejected)</span>
+        </div>
+        <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+            Yêu cầu liên kết danh mục chưa được chấp thuận
+        </h2>
+        <p style="margin: 0 0 16px 0; color: #475569; font-size: 14px;">
+            Quản trị viên đã xem xét yêu cầu liên kết danh mục cửa hàng của bạn. Do chưa phù hợp với quy chuẩn phân loại của sàn, yêu cầu này đã bị từ chối.
+        </p>
+
+        <div class="info-card">
+            <table cellpadding="6" cellspacing="0" border="0" width="100%" style="font-size: 14px;">
+                <tr>
+                    <td style="color: #64748b; width: 40%; font-weight: 500;">Danh mục cửa hàng:</td>
+                    <td style="color: #111827; font-weight: 700;" th:text="${storeCategoryName != null ? storeCategoryName : ('Store Category #' + #strings.substring(storeCategoryId, 0, 8))}">Tên danh mục</td>
+                </tr>
+                <tr>
+                    <td style="color: #64748b; font-weight: 500;">Danh mục sàn yêu cầu:</td>
+                    <td style="color: #111827; font-weight: 600;" th:text="${globalCategoryName != null ? globalCategoryName : ('Global Category #' + #strings.substring(globalCategoryId, 0, 8))}">Global Category</td>
+                </tr>
+                <tr>
+                    <td colspan="2" style="padding-top: 10px;">
+                        <span style="color: #991b1b; font-weight: 700; font-size: 13px; text-transform: uppercase;">Lý do từ chối từ Quản trị viên:</span>
+                        <div style="background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; margin-top: 6px; color: #991b1b; font-weight: 500;" th:text="${reviewReason != null && !#strings.isEmpty(reviewReason) ? reviewReason : 'Danh mục cửa hàng chưa tương thích với danh mục sàn đã chọn. Vui lòng kiểm tra lại phân cấp.'}">
+                            Danh mục cửa hàng chưa tương thích.
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <p style="margin: 16px 0 0 0; color: #64748b; font-size: 13px; line-height: 1.5;">
+            &bull; Bạn có thể kiểm tra lại cấu trúc danh mục và bấm <b>Gửi lại yêu cầu (Resubmit)</b> trên trang quản lý.
+        </p>
+
+        <p style="text-align: center; margin-top: 24px;">
+            <a href="http://localhost:5173/seller/categories" class="button">Vào Chỉnh sửa &amp; Gửi lại</a>
+        </p>
+    </div>
+</div>

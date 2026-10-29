@@ -11,6 +11,7 @@ export default function RoleTable({
   onPageChange,
   rowsPerPage = 10,
   onRowsPerPageChange,
+  isLoading = false,
 }) {
   const allSelectableRoles = roles.filter((r) => r.canDelete)
   const isAllSelected =
@@ -80,10 +81,11 @@ export default function RoleTable({
               <th scope="col" className="py-3.5 px-6 w-12 text-center">
                 <input
                   type="checkbox"
+                  disabled={isLoading}
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
                   aria-label="Select all roles"
-                  className="rounded border-border-subtle text-brand focus:ring-brand focus:ring-offset-0 cursor-pointer"
+                  className="rounded border-border-subtle text-brand focus:ring-brand focus:ring-offset-0 cursor-pointer disabled:opacity-40"
                 />
               </th>
               <th scope="col" className="py-3.5 px-4 font-semibold">Role Name</th>
@@ -95,7 +97,44 @@ export default function RoleTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle text-sm">
-            {roles.length === 0 ? (
+            {isLoading ? (
+              [...Array(rowsPerPage > 5 ? 5 : rowsPerPage)].map((_, idx) => (
+                <tr key={idx} className="animate-pulse">
+                  <td className="py-4 px-6 text-center">
+                    <div className="w-4 h-4 bg-surface-tinted rounded mx-auto" />
+                  </td>
+                  <td className="py-4 px-4 min-w-[220px]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-surface-tinted shrink-0" />
+                      <div className="space-y-1.5 flex-1">
+                        <div className="h-4 bg-surface-tinted rounded w-28" />
+                        <div className="h-3 bg-surface-tinted rounded w-36" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="h-6 bg-surface-tinted rounded w-20" />
+                  </td>
+                  <td className="py-4 px-6 max-w-xs">
+                    <div className="h-3.5 bg-surface-tinted rounded w-full mb-1" />
+                    <div className="h-3 bg-surface-tinted rounded w-2/3" />
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="h-3.5 bg-surface-tinted rounded w-16 mb-1" />
+                    <div className="h-1.5 bg-surface-tinted rounded w-24" />
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="h-4 bg-surface-tinted rounded w-20" />
+                  </td>
+                  <td className="py-4 px-6 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <div className="w-7 h-7 bg-surface-tinted rounded" />
+                      <div className="w-7 h-7 bg-surface-tinted rounded" />
+                    </div>
+                  </td>
+                </tr>
+              ))
+            ) : roles.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-muted-text">
                   <div className="flex flex-col items-center justify-center gap-2">

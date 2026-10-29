@@ -1,14 +1,24 @@
-import {
-  MOCK_ROUTING_INFO,
-  MOCK_DISPUTE_POLICIES,
-  MOCK_USER_TICKETS,
-} from '../../../data/mockAdminTickets'
+const DEFAULT_ROUTING_INFO = {
+  lead: {
+    initials: 'SO',
+    name: 'Support Operations',
+    role: 'Duty Officer',
+    status: 'Online',
+  },
+  escalationTeam: 'Escrow & Treasury Operations',
+}
+
+const DEFAULT_POLICIES = [
+  'Dispute locks freeze escrow disbursement pending arbitration review.',
+  'All parties receive cryptographically stamped notifications via email and portal push.',
+  'SLA target guarantees first response within designated timeframe.',
+]
 
 export default function TicketSidebar({
-  userName = 'Jonathan Vance',
-  routingInfo = MOCK_ROUTING_INFO,
-  policies = MOCK_DISPUTE_POLICIES,
-  tickets = MOCK_USER_TICKETS,
+  userName = '',
+  routingInfo = DEFAULT_ROUTING_INFO,
+  policies = DEFAULT_POLICIES,
+  tickets = [],
   onTicketClick,
 }) {
   return (
@@ -86,30 +96,34 @@ export default function TicketSidebar({
       <div className="bg-[#FFFFFF] border border-[#E5E5E0] rounded-xl p-5 shadow-xs flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#222222]">User Ticket History</h3>
-          <span className="text-[11px] text-[#434343]">{userName}</span>
+          <span className="text-[11px] text-[#434343]">{userName || 'No user selected'}</span>
         </div>
 
         <div className="flex flex-col gap-2">
-          {tickets.map((t) => (
-            <div
-              key={t.id}
-              onClick={() => onTicketClick && onTicketClick(t)}
-              className="p-2.5 rounded-lg bg-[#efeeea]/60 hover:bg-[#efeeea] border border-[#E5E5E0] transition-colors flex flex-col gap-1 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono font-bold text-[#222222]">
-                  {t.id}
+          {tickets.length === 0 ? (
+            <p className="text-xs text-[#737373] italic py-2">No prior ticket history recorded.</p>
+          ) : (
+            tickets.map((t) => (
+              <div
+                key={t.id}
+                onClick={() => onTicketClick && onTicketClick(t)}
+                className="p-2.5 rounded-lg bg-[#efeeea]/60 hover:bg-[#efeeea] border border-[#E5E5E0] transition-colors flex flex-col gap-1 cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono font-bold text-[#222222]">
+                    {t.id}
+                  </span>
+                  <span className="text-[10px] text-emerald-700 font-medium">
+                    {t.status}
+                  </span>
+                </div>
+                <span className="text-xs text-[#434343] line-clamp-1 font-medium">
+                  {t.title}
                 </span>
-                <span className="text-[10px] text-emerald-700 font-medium">
-                  {t.status}
-                </span>
+                <span className="text-[10px] text-[#434343]/80">{t.meta}</span>
               </div>
-              <span className="text-xs text-[#434343] line-clamp-1 font-medium">
-                {t.title}
-              </span>
-              <span className="text-[10px] text-[#434343]/80">{t.meta}</span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </aside>

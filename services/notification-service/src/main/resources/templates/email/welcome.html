@@ -1,15 +1,26 @@
-<p>Hello <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Member'}">Member</span>,</p>
+<div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 12px;">
+        <span class="badge-verified">&#10003; Verified Merchant &bull; Account Active</span>
+    </div>
+    
+    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+        Xin chào <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Thành Viên'}">Thành Viên</span>,
+    </h2>
 
-<p>Welcome to <b>NEXUS – E-Commerce &amp; Online Auction Platform</b>.</p>
+    <p style="margin: 0 0 18px 0; color: #475569; font-size: 15px;">
+        Chào mừng bạn đã gia nhập hệ sinh thái <b>NEXUS – E-Commerce &amp; Online Auction Platform</b>. Tài khoản của bạn đã được kích hoạt thành công với đầy đủ quyền lợi đối tác.
+    </p>
 
-<p>Your account has been successfully activated. You can now:</p>
+    <div class="info-card">
+        <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 700; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px;">Các tiện ích nổi bật dành cho bạn:</p>
+        <ul style="color: #334155; padding-left: 20px; margin: 0; font-size: 14px; line-height: 1.8;">
+            <li><b>Đấu giá thời gian thực:</b> Tham gia trả giá các phiên đấu giá độc quyền với độ trễ dưới 1 giây.</li>
+            <li><b>Kênh bán hàng đối tác (Partner Console):</b> Mở gian hàng, tạo danh mục cửa hàng và niêm yết sản phẩm.</li>
+            <li><b>Bảo vệ giao dịch an toàn (Safe Escrow):</b> Toàn bộ giao dịch đặt cọc và thanh toán được bảo chứng minh bạch.</li>
+        </ul>
+    </div>
 
-<ul style="color: #334155; padding-left: 20px;">
-    <li>Participate in exciting live auctions with competitive starting bids.</li>
-    <li>Shop thousands of authentic products with verified transaction protection.</li>
-    <li>Open a seller store and start selling professionally on Nexus.</li>
-</ul>
-
-<p style="text-align: center;">
-    <a href="http://localhost:5173" class="button">Explore Nexus Now</a>
-</p>
+    <p style="text-align: center; margin-top: 26px;">
+        <a href="http://localhost:5173" class="button">Explore Nexus Now</a>
+    </p>
+</div>
