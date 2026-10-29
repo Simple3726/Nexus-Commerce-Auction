@@ -194,7 +194,7 @@ export async function getUserProfile() {
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
   const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias !== undefined ? localSavedProfile.alias : (fullName || ''));
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
-  const residences = data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || 'Hanoi, Vietnam';
+  const residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || 'Hanoi, Vietnam';
   const bio = (data?.bio !== undefined && data?.bio !== null && data?.bio !== '') ? data.bio : (localSavedProfile.bio !== undefined ? localSavedProfile.bio : 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
