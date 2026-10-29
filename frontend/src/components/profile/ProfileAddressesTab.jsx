@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import {
+  validateShippingAddressForm,
+} from '../../utils/profileValidation';
 
 export const ProfileAddressesTab = ({
   profile,
@@ -6,7 +9,7 @@ export const ProfileAddressesTab = ({
   onDeleteAddress,
   onSetDefaultAddress,
 }) => {
-  const [addresses, setAddresses] = useState(profile.addresses || []);
+  const [addresses, setAddresses] = useState(profile?.addresses || []);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -22,9 +25,67 @@ export const ProfileAddressesTab = ({
     isDefault: false,
   });
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+
+  const showToast = (msg, isError = false) => {
+    setToastMessage({ text: msg, isError });
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleOpenModal = () => {
+    setNewAddr({
+      label: '',
+      recipientName: '',
+      phone: '',
+      addressLine: '',
+      ward: '',
+      city: '',
+      country: 'Vietnam',
+      deliveryNotes: '',
+      isDefault: false,
+    });
+    setErrors({});
+    setTouched({});
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setErrors({});
+    setTouched({});
+  };
+
+  const handleFieldChange = (field, value) => {
+    const updated = { ...newAddr, [field]: value };
+    setNewAddr(updated);
+
+    if (touched[field]) {
+      const result = validateShippingAddressForm(updated);
+      setErrors((prev) => {
+        const next = { ...prev };
+        if (result.errors[field]) {
+          next[field] = result.errors[field];
+        } else {
+          delete next[field];
+        }
+        return next;
+      });
+    }
+  };
+
+  const handleBlur = (field) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    const result = validateShippingAddressForm(newAddr);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (result.errors[field]) {
+        next[field] = result.errors[field];
+      } else {
+        delete next[field];
+      }
+      return next;
+    });
   };
 
   const handleSetDefault = async (id) => {
@@ -37,28 +98,40 @@ export const ProfileAddressesTab = ({
       );
       showToast('Default delivery address updated.');
     } catch {
-      showToast('Could not update default address.');
+      showToast('Could not update default address.', true);
     }
   };
 
   const handleDelete = async (id) => {
-    if (confirm('Are you sure you want to remove this delivery address?')) {
-      try {
-        if (onDeleteAddress) {
-          await onDeleteAddress(id);
-        }
-        setAddresses((prev) => prev.filter((a) => a.id !== id));
-        showToast('Address removed successfully.');
-      } catch {
-        showToast('Could not remove address.');
+    if (typeof window !== 'undefined' && window.confirm && !window.confirm('Are you sure you want to remove this delivery address?')) {
+      return;
+    }
+    try {
+      if (onDeleteAddress) {
+        await onDeleteAddress(id);
       }
+      setAddresses((prev) => prev.filter((a) => a.id !== id));
+      showToast('Address removed successfully.');
+    } catch {
+      showToast('Could not remove address.', true);
     }
   };
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
-    if (!newAddr.label || !newAddr.recipientName || !newAddr.addressLine) {
-      alert('Please fill in required fields.');
+
+    setTouched({
+      label: true,
+      recipientName: true,
+      phone: true,
+      addressLine: true,
+      city: true,
+      country: true,
+    });
+
+    const validation = validateShippingAddressForm(newAddr);
+    if (!validation.isValid) {
+      setErrors(validation.errors);
       return;
     }
 
@@ -81,21 +154,10 @@ export const ProfileAddressesTab = ({
         setAddresses((prev) => [...prev, created]);
       }
 
-      setIsModalOpen(false);
-      setNewAddr({
-        label: '',
-        recipientName: '',
-        phone: '',
-        addressLine: '',
-        ward: '',
-        city: '',
-        country: 'Vietnam',
-        deliveryNotes: '',
-        isDefault: false,
-      });
+      handleCloseModal();
       showToast('New shipping address added successfully.');
     } catch {
-      showToast('Could not add new address.');
+      showToast('Could not add new address.', true);
     }
   };
 
@@ -103,9 +165,17 @@ export const ProfileAddressesTab = ({
     <div className="space-y-6">
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md text-xs font-medium flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-emerald-600">check_circle</span>
-          <span>{toastMessage}</span>
+        <div
+          className={`p-3 rounded-md text-xs font-medium flex items-center gap-2 ${
+            toastMessage.isError
+              ? 'bg-rose-50 border border-rose-200 text-rose-800'
+              : 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">
+            {toastMessage.isError ? 'error' : 'check_circle'}
+          </span>
+          <span>{toastMessage.text}</span>
         </div>
       )}
 
@@ -127,7 +197,7 @@ export const ProfileAddressesTab = ({
 
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onClick={handleOpenModal}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-primary hover:bg-primary-hover text-white rounded-md transition-colors duration-150 cursor-pointer shadow-xs self-start sm:self-auto focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:outline-none"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
@@ -215,103 +285,200 @@ export const ProfileAddressesTab = ({
               <h3 className="text-base font-semibold text-slate-900">Add New Shipping Address</h3>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
+                onClick={handleCloseModal}
                 className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors duration-150 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
             </div>
 
-            <form onSubmit={handleAddSubmit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleAddSubmit} noValidate className="space-y-3.5 text-xs">
+              {/* Address Label */}
               <div className="space-y-1">
-                <label className="block font-medium text-slate-700">Address Label</label>
+                <label className="block font-medium text-slate-700">
+                  Address Label <span className="text-rose-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. Home (Hanoi), Office (District 1)"
                   value={newAddr.label}
-                  onChange={(e) => setNewAddr({ ...newAddr, label: e.target.value })}
-                  className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                  onChange={(e) => handleFieldChange('label', e.target.value)}
+                  onBlur={() => handleBlur('label')}
+                  aria-invalid={Boolean(touched.label && errors.label)}
+                  className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.label && errors.label
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
                   required
                 />
+                {touched.label && errors.label && (
+                  <p className="text-xs text-rose-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    <span>{errors.label}</span>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
+                {/* Recipient Name */}
                 <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">Recipient Name</label>
+                  <label className="block font-medium text-slate-700">
+                    Recipient Name <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     value={newAddr.recipientName}
-                    onChange={(e) => setNewAddr({ ...newAddr, recipientName: e.target.value })}
-                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                    onChange={(e) => handleFieldChange('recipientName', e.target.value)}
+                    onBlur={() => handleBlur('recipientName')}
+                    aria-invalid={Boolean(touched.recipientName && errors.recipientName)}
+                    placeholder="Full name"
+                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                      touched.recipientName && errors.recipientName
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                    }`}
                     required
                   />
+                  {touched.recipientName && errors.recipientName && (
+                    <p className="text-xs text-rose-600 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">error</span>
+                      <span>{errors.recipientName}</span>
+                    </p>
+                  )}
                 </div>
 
+                {/* Phone Number */}
                 <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">Phone Number</label>
+                  <label className="block font-medium text-slate-700">
+                    Phone Number <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     value={newAddr.phone}
-                    onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })}
-                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                    onChange={(e) => handleFieldChange('phone', e.target.value)}
+                    onBlur={() => handleBlur('phone')}
+                    aria-invalid={Boolean(touched.phone && errors.phone)}
+                    placeholder="0987654321"
+                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                      touched.phone && errors.phone
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                    }`}
                     required
                   />
+                  {touched.phone && errors.phone && (
+                    <p className="text-xs text-rose-600 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">error</span>
+                      <span>{errors.phone}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
+              {/* Street Address */}
               <div className="space-y-1">
-                <label className="block font-medium text-slate-700">Street Address</label>
+                <label className="block font-medium text-slate-700">
+                  Street Address <span className="text-rose-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="House / building number, street name..."
                   value={newAddr.addressLine}
-                  onChange={(e) => setNewAddr({ ...newAddr, addressLine: e.target.value })}
-                  className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                  onChange={(e) => handleFieldChange('addressLine', e.target.value)}
+                  onBlur={() => handleBlur('addressLine')}
+                  aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
+                  className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                    touched.addressLine && errors.addressLine
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                      : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                  }`}
                   required
                 />
+                {touched.addressLine && errors.addressLine && (
+                  <p className="text-xs text-rose-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    <span>{errors.addressLine}</span>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
+                {/* Ward */}
                 <div className="space-y-1">
                   <label className="block font-medium text-slate-700">Ward / District</label>
                   <input
                     type="text"
+                    placeholder="Ward / District"
                     value={newAddr.ward}
-                    onChange={(e) => setNewAddr({ ...newAddr, ward: e.target.value })}
+                    onChange={(e) => handleFieldChange('ward', e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
                   />
                 </div>
 
+                {/* City */}
                 <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">City / Province</label>
+                  <label className="block font-medium text-slate-700">
+                    City / Province <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
+                    placeholder="City / Province"
                     value={newAddr.city}
-                    onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })}
-                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                    onChange={(e) => handleFieldChange('city', e.target.value)}
+                    onBlur={() => handleBlur('city')}
+                    aria-invalid={Boolean(touched.city && errors.city)}
+                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                      touched.city && errors.city
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                    }`}
                     required
                   />
+                  {touched.city && errors.city && (
+                    <p className="text-xs text-rose-600 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">error</span>
+                      <span>{errors.city}</span>
+                    </p>
+                  )}
                 </div>
 
+                {/* Country */}
                 <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">Country</label>
+                  <label className="block font-medium text-slate-700">
+                    Country <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
+                    placeholder="Country"
                     value={newAddr.country}
-                    onChange={(e) => setNewAddr({ ...newAddr, country: e.target.value })}
-                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                    onChange={(e) => handleFieldChange('country', e.target.value)}
+                    onBlur={() => handleBlur('country')}
+                    aria-invalid={Boolean(touched.country && errors.country)}
+                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                      touched.country && errors.country
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                    }`}
                     required
                   />
+                  {touched.country && errors.country && (
+                    <p className="text-xs text-rose-600 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">error</span>
+                      <span>{errors.country}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
+              {/* Delivery Instructions */}
               <div className="space-y-1">
                 <label className="block font-medium text-slate-700">Delivery Instructions (Optional)</label>
                 <input
                   type="text"
                   placeholder="Gate code, reception drop-off instructions..."
                   value={newAddr.deliveryNotes}
-                  onChange={(e) => setNewAddr({ ...newAddr, deliveryNotes: e.target.value })}
+                  onChange={(e) => handleFieldChange('deliveryNotes', e.target.value)}
                   className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
                 />
               </div>
@@ -322,9 +489,9 @@ export const ProfileAddressesTab = ({
                   id="setAsDefault"
                   checked={newAddr.isDefault}
                   onChange={(e) => setNewAddr({ ...newAddr, isDefault: e.target.checked })}
-                  className="rounded border-slate-300 text-primary focus:ring-primary"
+                  className="rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
                 />
-                <label htmlFor="setAsDefault" className="text-slate-700 font-normal cursor-pointer">
+                <label htmlFor="setAsDefault" className="text-slate-700 font-normal cursor-pointer select-none">
                   Set as default shipping address
                 </label>
               </div>
@@ -332,7 +499,7 @@ export const ProfileAddressesTab = ({
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={handleCloseModal}
                   className="px-3.5 py-1.5 border border-slate-200 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors duration-150 cursor-pointer"
                 >
                   Cancel

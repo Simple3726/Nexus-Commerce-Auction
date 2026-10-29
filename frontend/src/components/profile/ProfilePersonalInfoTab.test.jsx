@@ -91,4 +91,49 @@ describe('ProfilePersonalInfoTab Component', () => {
       })
     );
   });
+
+  it('prevents submission and displays inline validation error when full name is empty', () => {
+    const handleSave = vi.fn();
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+
+    const fullNameInput = screen.getByDisplayValue('Alexander Vance');
+    fireEvent.change(fullNameInput, { target: { value: '' } });
+    fireEvent.blur(fullNameInput);
+
+    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    fireEvent.click(saveButton);
+
+    expect(screen.getByText(/Full legal name is required/i)).toBeInTheDocument();
+    expect(handleSave).not.toHaveBeenCalled();
+  });
+
+  it('prevents submission when phone number is invalid format', () => {
+    const handleSave = vi.fn();
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+
+    const phoneInput = screen.getByDisplayValue('0987654321');
+    fireEvent.change(phoneInput, { target: { value: '123' } });
+    fireEvent.blur(phoneInput);
+
+    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    fireEvent.click(saveButton);
+
+    expect(screen.getByText(/Please enter a valid phone number/i)).toBeInTheDocument();
+    expect(handleSave).not.toHaveBeenCalled();
+  });
+
+  it('prevents submission when email is invalid', () => {
+    const handleSave = vi.fn();
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+
+    const emailInput = screen.getByDisplayValue('alex@example.com');
+    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
+    fireEvent.blur(emailInput);
+
+    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    fireEvent.click(saveButton);
+
+    expect(screen.getByText(/Please enter a valid email address/i)).toBeInTheDocument();
+    expect(handleSave).not.toHaveBeenCalled();
+  });
 });
