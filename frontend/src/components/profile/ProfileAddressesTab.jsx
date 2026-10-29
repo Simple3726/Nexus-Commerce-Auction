@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   validateShippingAddressForm,
 } from '../../utils/profileValidation';
+import * as vietnamProvincesApi from '../../api/vietnamProvinces';
 
 export const ProfileAddressesTab = ({
   profile,
@@ -12,6 +13,14 @@ export const ProfileAddressesTab = ({
   const [addresses, setAddresses] = useState(profile?.addresses || []);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+
+  // Vietnam Administrative Divisions state (Open API v2)
+  const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
+  const [wards, setWards] = useState([]);
+  const [isLoadingProvinces, setIsLoadingProvinces] = useState(false);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
+  const [isManualLocation, setIsManualLocation] = useState(false);
 
   const [newAddr, setNewAddr] = useState({
     label: '',
@@ -27,6 +36,29 @@ export const ProfileAddressesTab = ({
 
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadProvinces = async () => {
+      setIsLoadingProvinces(true);
+      try {
+        const data = await vietnamProvincesApi.fetchProvinces();
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setProvinces(data);
+        }
+      } catch {
+        // Fallback already pre-initialized
+      } finally {
+        if (isMounted) {
+          setIsLoadingProvinces(false);
+        }
+      }
+    };
+    loadProvinces();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const showToast = (msg, isError = false) => {
     setToastMessage({ text: msg, isError });
@@ -45,6 +77,9 @@ export const ProfileAddressesTab = ({
       deliveryNotes: '',
       isDefault: false,
     });
+    setSelectedProvinceCode('');
+    setWards([]);
+    setIsManualLocation(false);
     setErrors({});
     setTouched({});
     setIsModalOpen(true);
@@ -52,26 +87,29 @@ export const ProfileAddressesTab = ({
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
+    setSelectedProvinceCode('');
+    setWards([]);
     setErrors({});
     setTouched({});
   };
 
   const handleFieldChange = (field, value) => {
-    const updated = { ...newAddr, [field]: value };
-    setNewAddr(updated);
-
-    if (touched[field]) {
-      const result = validateShippingAddressForm(updated);
-      setErrors((prev) => {
-        const next = { ...prev };
-        if (result.errors[field]) {
-          next[field] = result.errors[field];
-        } else {
-          delete next[field];
-        }
-        return next;
-      });
-    }
+    setNewAddr((prev) => {
+      const updated = { ...prev, [field]: value };
+      if (touched[field]) {
+        const result = validateShippingAddressForm(updated);
+        setErrors((prevErrs) => {
+          const next = { ...prevErrs };
+          if (result.errors[field]) {
+            next[field] = result.errors[field];
+          } else {
+            delete next[field];
+          }
+          return next;
+        });
+      }
+      return updated;
+    });
   };
 
   const handleBlur = (field) => {
@@ -86,6 +124,36 @@ export const ProfileAddressesTab = ({
       }
       return next;
     });
+  };
+
+  const handleProvinceChange = async (e) => {
+    const code = e.target.value;
+    setSelectedProvinceCode(code);
+
+    if (!code) {
+      setNewAddr((prev) => ({ ...prev, city: '', ward: '' }));
+      setWards([]);
+      return;
+    }
+
+    const found = provinces.find((p) => String(p.code) === String(code));
+    const cityName = found ? found.name : '';
+    setNewAddr((prev) => ({ ...prev, city: cityName, ward: '' }));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.city;
+      return next;
+    });
+
+    setIsLoadingWards(true);
+    try {
+      const wardsList = await vietnamProvincesApi.fetchWardsByProvince(code);
+      setWards(wardsList || []);
+    } catch {
+      setWards([]);
+    } finally {
+      setIsLoadingWards(false);
+    }
   };
 
   const handleSetDefault = async (id) => {
@@ -280,7 +348,7 @@ export const ProfileAddressesTab = ({
       {/* Add Address Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
-          <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-5 sm:p-6 shadow-lg space-y-4">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-base font-semibold text-slate-900">Add New Shipping Address</h3>
               <button
@@ -403,45 +471,152 @@ export const ProfileAddressesTab = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                {/* Ward */}
-                <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">Ward / District</label>
-                  <input
-                    type="text"
-                    placeholder="Ward / District"
-                    value={newAddr.ward}
-                    onChange={(e) => handleFieldChange('ward', e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
-                  />
+              {/* Administrative Divisions (Vietnam Provinces Open API v2) */}
+              <div className="pt-1 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-slate-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px] text-primary">pin_drop</span>
+                    <span>Administrative Division (Vietnam API v2)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsManualLocation(!isManualLocation);
+                      if (isManualLocation && newAddr.city) {
+                        const match = provinces.find(
+                          (p) => p.name?.toLowerCase() === newAddr.city.toLowerCase()
+                        );
+                        if (match) {
+                          setSelectedProvinceCode(String(match.code));
+                          vietnamProvincesApi.fetchWardsByProvince(match.code).then((w) => setWards(w || []));
+                        }
+                      }
+                    }}
+                    className="text-[11px] text-primary hover:underline font-normal cursor-pointer"
+                  >
+                    {isManualLocation ? 'Use Vietnam API dropdown' : 'Enter manually'}
+                  </button>
                 </div>
 
-                {/* City */}
-                <div className="space-y-1">
-                  <label className="block font-medium text-slate-700">
-                    City / Province <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="City / Province"
-                    value={newAddr.city}
-                    onChange={(e) => handleFieldChange('city', e.target.value)}
-                    onBlur={() => handleBlur('city')}
-                    aria-invalid={Boolean(touched.city && errors.city)}
-                    className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
-                      touched.city && errors.city
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
-                        : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
-                    }`}
-                    required
-                  />
-                  {touched.city && errors.city && (
-                    <p className="text-xs text-rose-600 flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">error</span>
-                      <span>{errors.city}</span>
-                    </p>
-                  )}
-                </div>
+                {!isManualLocation ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Province / City Select */}
+                    <div className="space-y-1">
+                      <label htmlFor="city-select" className="block font-medium text-slate-700">
+                        City / Province <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        id="city-select"
+                        name="city"
+                        aria-label="City / Province"
+                        value={selectedProvinceCode}
+                        onChange={handleProvinceChange}
+                        onBlur={() => handleBlur('city')}
+                        aria-invalid={Boolean(touched.city && errors.city)}
+                        className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none transition-colors duration-150 cursor-pointer ${
+                          touched.city && errors.city
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                            : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                        }`}
+                      >
+                        <option value="">
+                          {isLoadingProvinces ? 'Loading provinces...' : '-- Select City / Province --'}
+                        </option>
+                        {provinces.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      {touched.city && errors.city && (
+                        <p className="text-xs text-rose-600 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">error</span>
+                          <span>{errors.city}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Ward / Commune Select */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="ward-select" className="block font-medium text-slate-700">
+                          Ward / Commune
+                        </label>
+                        {isLoadingWards && (
+                          <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                            <span className="w-3 h-3 border border-slate-300 border-t-primary rounded-full animate-spin"></span>
+                            <span>Loading...</span>
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        id="ward-select"
+                        name="ward"
+                        aria-label="Ward / District"
+                        value={newAddr.ward || ''}
+                        onChange={(e) => handleFieldChange('ward', e.target.value)}
+                        disabled={!selectedProvinceCode || isLoadingWards}
+                        className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+                      >
+                        <option value="">
+                          {!selectedProvinceCode
+                            ? '-- Select province first --'
+                            : isLoadingWards
+                              ? 'Loading wards...'
+                              : wards.length === 0
+                                ? 'No wards found (optional)'
+                                : '-- Select Ward / Commune --'}
+                        </option>
+                        {wards.map((w) => (
+                          <option key={w.code} value={w.name}>
+                            {w.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Manual City input */}
+                    <div className="space-y-1">
+                      <label className="block font-medium text-slate-700">
+                        City / Province <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="City / Province"
+                        value={newAddr.city}
+                        onChange={(e) => handleFieldChange('city', e.target.value)}
+                        onBlur={() => handleBlur('city')}
+                        aria-invalid={Boolean(touched.city && errors.city)}
+                        className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${
+                          touched.city && errors.city
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                            : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+                        }`}
+                        required
+                      />
+                      {touched.city && errors.city && (
+                        <p className="text-xs text-rose-600 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">error</span>
+                          <span>{errors.city}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Manual Ward input */}
+                    <div className="space-y-1">
+                      <label className="block font-medium text-slate-700">Ward / District</label>
+                      <input
+                        type="text"
+                        placeholder="Ward / District"
+                        value={newAddr.ward}
+                        onChange={(e) => handleFieldChange('ward', e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Country */}
                 <div className="space-y-1">
@@ -452,7 +627,13 @@ export const ProfileAddressesTab = ({
                     type="text"
                     placeholder="Country"
                     value={newAddr.country}
-                    onChange={(e) => handleFieldChange('country', e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      handleFieldChange('country', val);
+                      if (val && val.toLowerCase() !== 'vietnam' && val.toLowerCase() !== 'việt nam') {
+                        setIsManualLocation(true);
+                      }
+                    }}
                     onBlur={() => handleBlur('country')}
                     aria-invalid={Boolean(touched.country && errors.country)}
                     className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors duration-150 ${

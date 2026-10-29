@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { fetchProvinces } from '../../api/vietnamProvinces';
 import {
   validateFullName,
   validateAlias,
@@ -66,6 +67,19 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
   });
 
   const [errors, setErrors] = useState({});
+  const [provinces, setProvinces] = useState([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchProvinces().then((data) => {
+      if (isMounted && data) {
+        setProvinces(data);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState(null);
@@ -562,6 +576,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
             onChange={handleChange}
             onBlur={() => handleBlur('residences')}
             aria-invalid={Boolean(touched.residences && errors.residences)}
+            list="residence-provinces-list"
             placeholder="e.g. Hanoi, Vietnam"
             className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none transition-colors duration-150 ${
               touched.residences && errors.residences
@@ -569,6 +584,11 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
                 : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
             }`}
           />
+                    <datalist id="residence-provinces-list">
+            {provinces.map((p) => (
+              <option key={p.code} value={`${p.name}, Vietnam`} />
+            ))}
+          </datalist>
           {touched.residences && errors.residences ? (
             <p className="text-xs text-rose-600 flex items-center gap-1">
               <span className="material-symbols-outlined text-[14px]">error</span>

@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProfileAddressesTab } from './ProfileAddressesTab';
+import * as vietnamProvincesApi from '../../api/vietnamProvinces';
 
 describe('ProfileAddressesTab Component', () => {
   const sampleProfile = {
@@ -18,6 +19,10 @@ describe('ProfileAddressesTab Component', () => {
       },
     ],
   };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('renders existing addresses list', () => {
     render(<ProfileAddressesTab profile={sampleProfile} />);
@@ -49,7 +54,7 @@ describe('ProfileAddressesTab Component', () => {
     expect(handleAddAddress).not.toHaveBeenCalled();
   });
 
-  it('submits valid shipping address successfully', async () => {
+  it('submits valid shipping address successfully using Vietnam Provinces dropdown', async () => {
     const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
@@ -60,19 +65,84 @@ describe('ProfileAddressesTab Component', () => {
     fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Alex Vance' } });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
     fireEvent.change(screen.getByPlaceholderText(/House \/ building number/i), { target: { value: '456 Le Duan St' } });
-    fireEvent.change(screen.getByPlaceholderText(/City \/ Province/i), { target: { value: 'Danang' } });
+
+    // Select province from dropdown (code 48 is Da Nang)
+    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    fireEvent.change(provinceSelect, { target: { value: '48' } });
 
     const saveBtn = screen.getByRole('button', { name: /Save Address/i });
     fireEvent.click(saveBtn);
 
-    expect(handleAddAddress).toHaveBeenCalledWith(
-      expect.objectContaining({
-        label: 'Office',
-        recipientName: 'Alex Vance',
-        phone: '0912345678',
-        addressLine: '456 Le Duan St',
-        city: 'Danang',
-      })
-    );
+    await waitFor(() => {
+      expect(handleAddAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: 'Office',
+          recipientName: 'Alex Vance',
+          phone: '0912345678',
+          addressLine: '456 Le Duan St',
+          city: 'Thành phố Đà Nẵng',
+        })
+      );
+    });
+  });
+
+  it('submits valid shipping address via manual entry mode', async () => {
+    const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
+    render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
+
+    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    fireEvent.click(addBtn);
+
+    // Switch to manual mode
+    const manualBtn = screen.getByRole('button', { name: /Enter manually/i });
+    fireEvent.click(manualBtn);
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), { target: { value: 'Branch' } });
+    fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Alex Vance' } });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
+    fireEvent.change(screen.getByPlaceholderText(/House \/ building number/i), { target: { value: '789 Nguyen Hue' } });
+    fireEvent.change(screen.getByPlaceholderText(/City \/ Province/i), { target: { value: 'Ho Chi Minh' } });
+    fireEvent.change(screen.getByPlaceholderText(/Ward \/ District/i), { target: { value: 'Ben Nghe' } });
+
+    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(handleAddAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: 'Branch',
+          recipientName: 'Alex Vance',
+          phone: '0912345678',
+          addressLine: '789 Nguyen Hue',
+          city: 'Ho Chi Minh',
+          ward: 'Ben Nghe',
+        })
+      );
+    });
+  });
+
+  it('loads wards dynamically when a province is chosen', async () => {
+    const mockWards = [
+      { code: 101, name: 'Phường Hải Châu 1', province_code: 48 },
+      { code: 102, name: 'Phường Thạch Thang', province_code: 48 },
+    ];
+    vi.spyOn(vietnamProvincesApi, 'fetchWardsByProvince').mockResolvedValue(mockWards);
+
+    render(<ProfileAddressesTab profile={sampleProfile} />);
+
+    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    fireEvent.click(addBtn);
+
+    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    fireEvent.change(provinceSelect, { target: { value: '48' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Phường Hải Châu 1' })).toBeInTheDocument();
+    });
+
+    const wardSelect = screen.getByLabelText(/Ward \/ District/i);
+    fireEvent.change(wardSelect, { target: { value: 'Phường Hải Châu 1' } });
+
+    expect(wardSelect.value).toBe('Phường Hải Châu 1');
   });
 });
