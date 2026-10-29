@@ -132,7 +132,7 @@ export const ProductConfigPanel = ({
               ? 'Brand New'
               : product?.condition === 'USED'
               ? 'Pre-Owned'
-              : product?.condition === 'REFURBISHED'
+              : product?.condition === 'REFURBISHED' || product?.condition === 'LIKE_NEW'
               ? 'Refurbished'
               : 'Verified Authentic'}
           </span>

@@ -20,7 +20,7 @@ const MAX_WORDS = 10000
 const CONDITION_OPTIONS = [
   { value: 'NEW', label: 'New' },
   { value: 'USED', label: 'Used' },
-  { value: 'REFURBISHED', label: 'Refurbished' },
+  { value: 'LIKE_NEW', label: 'Refurbished' },
 ]
 
 function countWords(htmlOrText) {
@@ -175,20 +175,26 @@ function BasicInfoCard({ formData, onChange }) {
             Condition <span className="text-red-500">*</span>
           </label>
           <div className="flex items-center gap-2">
-            {CONDITION_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onChange('condition', opt.value)}
-                className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
-                  formData.condition === opt.value
-                    ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E]'
-                    : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            {CONDITION_OPTIONS.map((opt) => {
+              const isSelected =
+                formData.condition === opt.value ||
+                (opt.value === 'LIKE_NEW' &&
+                  (formData.condition === 'REFURBISHED' || formData.condition === 'LIKE_NEW'))
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onChange('condition', opt.value)}
+                  className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
+                    isSelected
+                      ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E] ring-1 ring-[#E46E2E]'
+                      : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
           </div>
         </div>
 

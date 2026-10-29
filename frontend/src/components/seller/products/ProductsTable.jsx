@@ -225,9 +225,35 @@ export function ProductsTable({
                             <span>•</span>
                             <span>{product.category}</span>
                             <span>•</span>
-                            <span className="font-medium text-[#444444]">
-                              {product.condition}
-                            </span>
+                            {(() => {
+                              const cond = String(product.condition || 'NEW').toUpperCase().trim()
+                              if (cond === 'NEW') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs tracking-wider">
+                                    NEW
+                                  </span>
+                                )
+                              }
+                              if (cond === 'LIKE_NEW' || cond === 'REFURBISHED') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-300 shadow-2xs tracking-wider">
+                                    REFURBISHED
+                                  </span>
+                                )
+                              }
+                              if (cond === 'USED') {
+                                return (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs tracking-wider">
+                                    USED
+                                  </span>
+                                )
+                              }
+                              return (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-300">
+                                  {product.condition}
+                                </span>
+                              )
+                            })()}
                           </div>
                         </div>
                       </div>

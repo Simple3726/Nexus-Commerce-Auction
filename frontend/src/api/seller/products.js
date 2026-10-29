@@ -329,7 +329,7 @@ export async function createSellerProduct(product) {
   const payload = {
     name: (product.name || '').trim(),
     description: product.description || '',
-    condition: product.condition || 'NEW',
+    condition: normalizeCondition(product.condition),
     displayPrice: price,
     currency: product.currency || 'VND',
     categoryId,
@@ -448,7 +448,7 @@ export async function updateSellerProduct(id, updates) {
   const payload = {}
   if (updates.name !== undefined) payload.name = updates.name.trim()
   if (updates.description !== undefined) payload.description = updates.description
-  if (updates.condition !== undefined) payload.condition = updates.condition
+  if (updates.condition !== undefined) payload.condition = normalizeCondition(updates.condition)
   if (updates.displayPrice !== undefined || updates.display_price !== undefined) {
     payload.displayPrice = parseFloat(updates.displayPrice ?? updates.display_price)
   }
@@ -537,4 +537,12 @@ export const updateStoredSellerProduct = updateSellerProduct
 export const deleteStoredSellerProduct = deleteSellerProduct
 export function resetStoredSellerProducts() {
   return []
+}
+
+export function normalizeCondition(condition) {
+  if (!condition) return 'NEW'
+  const c = String(condition).toUpperCase().trim()
+  if (c === 'REFURBISHED' || c === 'LIKE_NEW') return 'LIKE_NEW'
+  if (c === 'USED') return 'USED'
+  return 'NEW'
 }
