@@ -39,13 +39,17 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomScale, setZoomScale] = useState(2);
 
+  // Default to the primary image if available in images array
+  const primaryImageIdx = images.findIndex((img) => img.isPrimary);
+  const defaultIdx = primaryImageIdx >= 0 ? primaryImageIdx : 0;
+
   // Determine active image index
   const matchingIdx = activeImageUrl
     ? images.findIndex((img) => img.url === activeImageUrl)
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : internalActiveIdx;
+  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx || defaultIdx);
   const currentHeroUrl =
-    activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
+    images[activeIdx]?.url || activeImageUrl || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
   const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
 
   const handleThumbnailClick = (img, index) => {
@@ -199,9 +203,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       {images.length > 1 && (
         <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
           {images.map((img, index) => {
-            const isActive =
-              (activeImageUrl && img.url === activeImageUrl) ||
-              (!activeImageUrl && index === activeIdx);
+            const isActive = index === activeIdx;
             return (
               <button
                 key={index}

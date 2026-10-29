@@ -12,15 +12,30 @@ const ProductDetailContent = ({ product }) => {
   const primaryOptions = product?.variant_types?.primary?.options || [];
   const secondaryOptions = product?.variant_types?.secondary?.options || [];
 
+  const primaryProductImage =
+    product?.images?.find((img) => img.isPrimary || img.is_primary)?.url ||
+    product?.images?.find((img) => img.isPrimary || img.is_primary)?.imageUrl ||
+    product?.thumbnail ||
+    product?.primary_image_url ||
+    product?.primaryImageUrl ||
+    product?.images?.[0]?.url ||
+    product?.images?.[0]?.imageUrl ||
+    primaryOptions[0]?.image ||
+    null;
+
   const [selectedFinishId, setSelectedFinishId] = useState(
     primaryOptions[0]?.id || product?.default_variant_id || null
   );
   const [selectedSecondaryId, setSelectedSecondaryId] = useState(
     secondaryOptions[0]?.id || null
   );
-  const [activeImageUrl, setActiveImageUrl] = useState(
-    primaryOptions[0]?.image || product?.thumbnail
-  );
+  const [activeImageUrl, setActiveImageUrl] = useState(primaryProductImage);
+
+  useEffect(() => {
+    if (primaryProductImage) {
+      setActiveImageUrl(primaryProductImage);
+    }
+  }, [product?.id, primaryProductImage]);
 
   const handleSelectFinish = (finish) => {
     setSelectedFinishId(finish.id);

@@ -1912,8 +1912,11 @@ export const getProductById = async (id) => {
               id: img.id,
               url: img.url || img.imageUrl || img.image_url,
               imageUrl: img.imageUrl || img.url || img.image_url,
+              image_url: img.image_url || img.imageUrl || img.url,
               isPrimary: Boolean(img.isPrimary ?? img.is_primary),
+              is_primary: Boolean(img.isPrimary ?? img.is_primary),
               sortOrder: img.sortOrder ?? img.sort_order ?? 0,
+              sort_order: img.sortOrder ?? img.sort_order ?? 0,
             }))
           : [],
         category: productData.category || {
