@@ -5,6 +5,38 @@ import { getStoredSellerCategories } from './categories'
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
 
+/**
+ * Local cache for seller product pricing & extra metadata
+ * Ensures optional seller fields (compare_at_price, cost_per_item) are preserved.
+ */
+export function saveProductPricingCache(productId, pricingData) {
+  if (!productId || typeof window === 'undefined') return
+  try {
+    const key = `nexus_product_pricing_${productId}`
+    const existing = JSON.parse(window.localStorage?.getItem(key) || '{}')
+    const updated = {
+      ...existing,
+      ...pricingData,
+      updatedAt: Date.now(),
+    }
+    window.localStorage?.setItem(key, JSON.stringify(updated))
+  } catch {
+    // ignore
+  }
+}
+
+export function getProductPricingCache(productId) {
+  if (!productId || typeof window === 'undefined') return null
+  try {
+    const key = `nexus_product_pricing_${productId}`
+    const raw = window.localStorage?.getItem(key)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(val) {
@@ -195,38 +227,71 @@ export async function getSellerProducts(params = {}) {
     return []
   }
 
-  return items.map((p) => ({
-    id: p.id,
-    name: p.name,
-    sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
-    category: p.category?.name || p.category || 'Store Category',
-    condition: p.condition || 'NEW',
-    displayPrice: p.display_price ?? p.displayPrice ?? 0,
-    compareAtPrice: p.original_price ?? p.compareAtPrice ?? null,
-    stock: p.stock ?? 10,
-    lowStockThreshold: p.lowStockThreshold ?? 5,
-    status: p.status || 'DRAFT',
-    isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
-    currentBid: p.current_bid ?? p.currentBid ?? null,
-    bidCount: p.bid_count ?? p.bidCount ?? 0,
-    thumbnail:
-      p.thumbnail ||
-      p.primary_image_url ||
-      p.primaryImageUrl ||
-      (Array.isArray(p.images) && p.images.length > 0
-        ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
-          p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
-          p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
-          p.images[0]?.imageUrl ||
-          p.images[0]?.image_url ||
-          p.images[0]?.url
-        : null) ||
-      'https://placehold.co/400x400?text=Nexus+Product',
-    images: p.images || [],
-    salesCount: p.sales_count ?? p.salesCount ?? 0,
-    createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
-    rating: p.rating ?? 5.0,
-  }))
+  return items.map((p) => {
+    const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
+    const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
+    const comparePrice =
+      cached?.compare_at_price ??
+      cached?.compareAtPrice ??
+      p.original_price ??
+      p.compareAtPrice ??
+      p.compare_at_price ??
+      null
+    const costPrice =
+      cached?.cost_per_item ??
+      cached?.costPerItem ??
+      p.cost_per_item ??
+      p.costPerItem ??
+      null
+    const catId = p.categoryId || p.category_id || p.category?.id || null
+    const catName =
+      p.category?.name ||
+      p.categoryName ||
+      (typeof p.category === 'string' ? p.category : 'Store Category')
+
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description || '',
+      sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
+      category: catName,
+      categoryId: catId,
+      category_id: catId,
+      condition: p.condition || 'NEW',
+      displayPrice: displayPriceNum,
+      display_price: displayPriceNum,
+      price: displayPriceNum,
+      compareAtPrice: comparePrice,
+      compare_at_price: comparePrice,
+      original_price: comparePrice,
+      costPerItem: costPrice,
+      cost_per_item: costPrice,
+      stock: p.stock ?? cached?.stock ?? 10,
+      lowStockThreshold: p.lowStockThreshold ?? 5,
+      status: p.status || 'DRAFT',
+      isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+      is_auction_enabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+      currentBid: p.current_bid ?? p.currentBid ?? null,
+      bidCount: p.bid_count ?? p.bidCount ?? 0,
+      thumbnail:
+        p.thumbnail ||
+        p.primary_image_url ||
+        p.primaryImageUrl ||
+        (Array.isArray(p.images) && p.images.length > 0
+          ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+            p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+            p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+            p.images[0]?.imageUrl ||
+            p.images[0]?.image_url ||
+            p.images[0]?.url
+          : null) ||
+        'https://placehold.co/400x400?text=Nexus+Product',
+      images: p.images || [],
+      salesCount: p.sales_count ?? p.salesCount ?? 0,
+      createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
+      rating: p.rating ?? 5.0,
+    }
+  })
 }
 
 /**
@@ -346,6 +411,20 @@ export async function createSellerProduct(product) {
     }
   }
 
+  if (backendResponse?.id) {
+    saveProductPricingCache(backendResponse.id, {
+      display_price: price,
+      displayPrice: price,
+      compare_at_price: product.compareAtPrice ?? product.compare_at_price ?? null,
+      compareAtPrice: product.compareAtPrice ?? product.compare_at_price ?? null,
+      cost_per_item: product.costPerItem ?? product.cost_per_item ?? null,
+      costPerItem: product.costPerItem ?? product.cost_per_item ?? null,
+      stock: product.stock,
+      categoryId,
+      category_id: categoryId,
+    })
+  }
+
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
   }
@@ -409,6 +488,18 @@ export async function updateSellerProduct(id, updates) {
       throw err
     }
   }
+
+  saveProductPricingCache(id, {
+    display_price: updates.displayPrice ?? updates.display_price,
+    displayPrice: updates.displayPrice ?? updates.display_price,
+    compare_at_price: updates.compareAtPrice ?? updates.compare_at_price ?? null,
+    compareAtPrice: updates.compareAtPrice ?? updates.compare_at_price ?? null,
+    cost_per_item: updates.costPerItem ?? updates.cost_per_item ?? null,
+    costPerItem: updates.costPerItem ?? updates.cost_per_item ?? null,
+    stock: updates.stock,
+    categoryId: updates.categoryId || updates.category_id,
+    category_id: updates.categoryId || updates.category_id,
+  })
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))

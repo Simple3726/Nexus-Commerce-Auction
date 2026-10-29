@@ -320,7 +320,16 @@ export function SellerProductsPage() {
           onToggleSelect={handleToggleSelect}
           onSelectAll={setSelectedIds}
           onToggleStatus={handleToggleStatus}
-          onEditProduct={(product) => navigate(`/seller/product/create?id=${product.id}&mode=edit`)}
+          onEditProduct={(product) => {
+            if (typeof window !== 'undefined') {
+              try {
+                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+              } catch {
+                // ignore
+              }
+            }
+            navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+          }}
           onDeleteProduct={handleOpenDelete}
           onBulkDelete={handleOpenBulkDelete}
           onBulkUpdateStatus={handleBulkUpdateStatus}

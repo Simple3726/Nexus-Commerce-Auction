@@ -1883,17 +1883,52 @@ export const getProductById = async (id) => {
     const res = await request(`/products/${id}`, { method: 'GET' });
     const productData = res?.data || res;
     if (productData && (productData.id || productData.name)) {
+      const displayPriceNum = Number(
+        productData.displayPrice ?? productData.display_price ?? productData.price ?? 0
+      );
+      const comparePrice =
+        productData.compareAtPrice ??
+        productData.compare_at_price ??
+        productData.originalPrice ??
+        productData.original_price ??
+        null;
+      const costPrice =
+        productData.costPerItem ??
+        productData.cost_per_item ??
+        null;
+      const categoryId =
+        productData.categoryId ||
+        productData.category_id ||
+        productData.category?.id ||
+        null;
+      const categoryName =
+        productData.category?.name ||
+        productData.categoryName ||
+        productData.category_name ||
+        (typeof productData.category === 'string' ? productData.category : 'Store Category');
+
       return {
+        ...productData,
         id: productData.id,
         name: productData.name,
         description: productData.description,
         long_description:
           productData.longDescription || productData.long_description || productData.description,
-        display_price: Number(productData.displayPrice ?? productData.display_price ?? 0),
+        display_price: displayPriceNum,
+        displayPrice: displayPriceNum,
+        price: displayPriceNum,
+        compare_at_price: comparePrice,
+        compareAtPrice: comparePrice,
+        original_price: comparePrice,
+        cost_per_item: costPrice,
+        costPerItem: costPrice,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
         is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        isAuctionEnabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        categoryId,
+        category_id: categoryId,
         thumbnail:
           productData.thumbnail ||
           productData.primary_image_url ||
@@ -1920,8 +1955,8 @@ export const getProductById = async (id) => {
             }))
           : [],
         category: productData.category || {
-          id: 'cat_general',
-          name: 'Curated General',
+          id: categoryId || 'cat_general',
+          name: categoryName,
         },
         seller_id: productData.sellerId || productData.seller_id,
         rating: productData.rating || null,

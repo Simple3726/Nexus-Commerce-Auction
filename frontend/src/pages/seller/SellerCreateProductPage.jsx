@@ -16,6 +16,8 @@ import {
   getSellerProducts,
   getActiveSellerId,
   isUuid,
+  getProductPricingCache,
+  saveProductPricingCache,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
 
@@ -95,32 +97,75 @@ function SellerCreateProductPage() {
           window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
 
         if (targetId) {
+          const sessionProductRaw = window.sessionStorage?.getItem(`nexus_edit_product_${targetId}`)
+          const sessionProduct = sessionProductRaw ? JSON.parse(sessionProductRaw) : null
+          const cachedPricing = getProductPricingCache(targetId)
           const stored = getStoredSellerProducts()
-          const found = stored.find((p) => p.id === targetId)
-          if (found) {
+          const found = stored.find((p) => p.id === targetId) || sessionProduct
+
+          const displayPrice =
+            cachedPricing?.display_price ??
+            cachedPricing?.displayPrice ??
+            found?.display_price ??
+            found?.displayPrice ??
+            found?.price ??
+            ''
+
+          const comparePrice =
+            cachedPricing?.compare_at_price ??
+            cachedPricing?.compareAtPrice ??
+            found?.compare_at_price ??
+            found?.compareAtPrice ??
+            found?.original_price ??
+            found?.originalPrice ??
+            ''
+
+          const costPrice =
+            cachedPricing?.cost_per_item ??
+            cachedPricing?.costPerItem ??
+            found?.cost_per_item ??
+            found?.costPerItem ??
+            ''
+
+          const categoryId =
+            found?.categoryId ||
+            found?.category_id ||
+            found?.category?.id ||
+            cachedPricing?.category_id ||
+            ''
+
+          const categoryName =
+            found?.category?.name ||
+            found?.categoryName ||
+            (typeof found?.category === 'string' ? found.category : '') ||
+            cachedPricing?.category_name ||
+            ''
+
+          if (found || cachedPricing) {
             return {
               ...INITIAL_FORM,
-              name: found.name || '',
-              description: found.description || '',
-              condition: found.condition || 'NEW',
-              display_price: found.displayPrice ?? found.display_price ?? '',
-              compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? '',
-              status: found.status || 'ACTIVE',
-              currency: found.currency || 'VND',
-              is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-              category_id: found.categoryId || found.category_id || '',
-              category_name: found.category?.name || found.category || '',
-              images: Array.isArray(found.images) ? found.images : [],
-              variants: Array.isArray(found.variants) && found.variants.length > 0
+              name: found?.name || '',
+              description: found?.description || '',
+              condition: found?.condition || 'NEW',
+              display_price: displayPrice,
+              compare_at_price: comparePrice,
+              cost_per_item: costPrice,
+              status: found?.status || 'ACTIVE',
+              currency: found?.currency || 'VND',
+              is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled),
+              category_id: categoryId,
+              category_name: categoryName,
+              images: Array.isArray(found?.images) && found.images.length > 0 ? found.images : [],
+              variants: Array.isArray(found?.variants) && found.variants.length > 0
                 ? found.variants
                 : [
                     {
-                      sku: found.sku || '',
+                      sku: found?.sku || '',
                       variant_name: 'Standard',
-                      price: found.displayPrice ?? found.display_price ?? '',
-                      stock: found.stock ?? 10,
+                      price: displayPrice,
+                      stock: cachedPricing?.stock ?? found?.stock ?? 10,
                       status: 'ACTIVE',
-                      image_url: found.thumbnail || '',
+                      image_url: found?.thumbnail || '',
                       images: [],
                       attributes: [],
                     },
@@ -157,33 +202,73 @@ function SellerCreateProductPage() {
           }
         }
 
-        if (!found) {
+        if (!found || found.status === 'DRAFT' || found.status === 'INACTIVE') {
           try {
-            const sellerList = await getSellerProducts()
+            const sellerList = await getSellerProducts({ status: 'ALL' })
             if (Array.isArray(sellerList)) {
               const matched = sellerList.find((p) => p.id === editId)
-              if (matched && !isCancelled) found = matched
+              if (matched && !isCancelled) {
+                found = found ? { ...matched, ...found } : matched
+              }
             }
           } catch {
             // ignore
           }
         }
 
-        if (found && !isCancelled) {
-          initialCategoryId.current = found.categoryId || found.category_id || null
+        const cachedPricing = getProductPricingCache(editId)
+
+        if ((found || cachedPricing) && !isCancelled) {
+          const displayPrice =
+            cachedPricing?.display_price ??
+            cachedPricing?.displayPrice ??
+            found?.display_price ??
+            found?.displayPrice ??
+            found?.price ??
+            found?.variants?.[0]?.price ??
+            ''
+
+          const comparePrice =
+            cachedPricing?.compare_at_price ??
+            cachedPricing?.compareAtPrice ??
+            found?.compare_at_price ??
+            found?.compareAtPrice ??
+            found?.original_price ??
+            found?.originalPrice ??
+            ''
+
+          const costPrice =
+            cachedPricing?.cost_per_item ??
+            cachedPricing?.costPerItem ??
+            found?.cost_per_item ??
+            found?.costPerItem ??
+            ''
+
+          const resolvedCategoryId =
+            found?.categoryId ||
+            found?.category_id ||
+            found?.category?.id ||
+            cachedPricing?.category_id ||
+            null
+
+          if (resolvedCategoryId) {
+            initialCategoryId.current = resolvedCategoryId
+          }
+
           setFormData((prev) => ({
             ...prev,
-            name: found.name || prev.name,
-            description: found.description || found.long_description || prev.description,
-            condition: found.condition || prev.condition,
-            display_price: found.displayPrice ?? found.display_price ?? prev.display_price,
-            compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? prev.compare_at_price,
-            status: found.status || prev.status,
-            currency: found.currency || prev.currency,
-            is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-            category_id: found.categoryId || found.category_id || prev.category_id,
-            category_name: found.category?.name || found.category || prev.category_name,
-            images: Array.isArray(found.images) && found.images.length > 0
+            name: found?.name || prev.name,
+            description: found?.description || found?.long_description || prev.description,
+            condition: found?.condition || prev.condition,
+            display_price: displayPrice !== '' ? displayPrice : prev.display_price,
+            compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
+            cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
+            status: found?.status || prev.status,
+            currency: found?.currency || prev.currency,
+            is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
+            category_id: resolvedCategoryId || prev.category_id,
+            category_name: found?.category?.name || (typeof found?.category === 'string' ? found.category : '') || prev.category_name,
+            images: Array.isArray(found?.images) && found.images.length > 0
               ? found.images.map((img, idx) => ({
                   id: img.id || ('img-' + idx),
                   media_id: img.mediaId || img.media_id,
@@ -194,7 +279,7 @@ function SellerCreateProductPage() {
                   is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
                   sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
                 }))
-              : (found.thumbnail || found.primary_image_url || found.primaryImageUrl)
+              : (found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl)
               ? [
                   {
                     id: 'primary-img',
@@ -206,6 +291,20 @@ function SellerCreateProductPage() {
                   },
                 ]
               : prev.images,
+            variants: Array.isArray(found?.variants) && found.variants.length > 0
+              ? found.variants
+              : [
+                  {
+                    sku: found?.sku || prev.variants?.[0]?.sku || '',
+                    variant_name: 'Standard',
+                    price: displayPrice !== '' ? displayPrice : prev.variants?.[0]?.price || '',
+                    stock: cachedPricing?.stock ?? found?.stock ?? prev.variants?.[0]?.stock ?? 10,
+                    status: 'ACTIVE',
+                    image_url: found?.thumbnail || prev.variants?.[0]?.image_url || '',
+                    images: [],
+                    attributes: [],
+                  },
+                ],
           }))
         }
       } finally {
@@ -296,6 +395,9 @@ function SellerCreateProductPage() {
           displayPrice: price,
           display_price: price,
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 0),
           status: 'DRAFT',
           ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
@@ -303,6 +405,15 @@ function SellerCreateProductPage() {
           thumbnail: primaryImg,
           images: formData.images || [],
           category: categoryName,
+        }
+
+        saveProductPricingCache(editId, updates)
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+          } catch {
+            // ignore
+          }
         }
 
         await updateStoredSellerProduct(editId, updates)
@@ -374,6 +485,9 @@ function SellerCreateProductPage() {
           displayPrice: price,
           display_price: price,
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
           status: formData.status || 'ACTIVE',
           ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
@@ -381,6 +495,15 @@ function SellerCreateProductPage() {
           thumbnail: primaryImg,
           images: formData.images || [],
           category: categoryName,
+        }
+
+        saveProductPricingCache(editId, updates)
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+          } catch {
+            // ignore
+          }
         }
 
         await updateStoredSellerProduct(editId, updates)

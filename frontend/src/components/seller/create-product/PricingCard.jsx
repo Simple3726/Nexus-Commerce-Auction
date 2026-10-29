@@ -29,17 +29,17 @@ function PricingCard({ formData, onChange }) {
   }, [])
 
   // Input string states for smooth typing & formatting
-  const [displayPriceStr, setDisplayPriceStr] = useState(
+  const [displayPriceStr, setDisplayPriceStr] = useState(() =>
     formData.display_price !== undefined && formData.display_price !== ''
       ? formatPriceInput(formData.display_price, currency)
       : ''
   )
-  const [compareAtPriceStr, setCompareAtPriceStr] = useState(
+  const [compareAtPriceStr, setCompareAtPriceStr] = useState(() =>
     formData.compare_at_price !== undefined && formData.compare_at_price !== ''
       ? formatPriceInput(formData.compare_at_price, currency)
       : ''
   )
-  const [costPerItemStr, setCostPerItemStr] = useState(
+  const [costPerItemStr, setCostPerItemStr] = useState(() =>
     formData.cost_per_item !== undefined && formData.cost_per_item !== ''
       ? formatPriceInput(formData.cost_per_item, currency)
       : ''
@@ -60,21 +60,21 @@ function PricingCard({ formData, onChange }) {
     if (formData.display_price !== prevDisplayPrice) {
       setPrevDisplayPrice(formData.display_price)
       const parsed = parsePriceTyping(displayPriceStr, currency).numericValue
-      if (parsed !== formData.display_price) {
+      if (String(parsed) !== String(formData.display_price)) {
         setDisplayPriceStr(formatPriceInput(formData.display_price, currency))
       }
     }
     if (formData.compare_at_price !== prevCompareAtPrice) {
       setPrevCompareAtPrice(formData.compare_at_price)
       const parsed = parsePriceTyping(compareAtPriceStr, currency).numericValue
-      if (parsed !== formData.compare_at_price) {
+      if (String(parsed) !== String(formData.compare_at_price)) {
         setCompareAtPriceStr(formatPriceInput(formData.compare_at_price, currency))
       }
     }
     if (formData.cost_per_item !== prevCostPerItem) {
       setPrevCostPerItem(formData.cost_per_item)
       const parsed = parsePriceTyping(costPerItemStr, currency).numericValue
-      if (parsed !== formData.cost_per_item) {
+      if (String(parsed) !== String(formData.cost_per_item)) {
         setCostPerItemStr(formatPriceInput(formData.cost_per_item, currency))
       }
     }

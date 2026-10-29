@@ -330,6 +330,13 @@ export function ProductsTable({
                         <button
                           type="button"
                           onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              try {
+                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+                              } catch {
+                                // ignore
+                              }
+                            }
                             if (onEditProduct) {
                               onEditProduct(product)
                             } else {
