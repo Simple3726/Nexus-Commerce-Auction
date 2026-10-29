@@ -143,6 +143,48 @@ class EventIngestionServiceTest {
     }
 
     @Test
+    void ingest_registrationOtpRequested_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "newuser@nexus.vn";
+        String otpCode = "123456";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.registration-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Nguyen Van A",
+                        "otpCode", otpCode
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName("Nguyen Van A")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("registration-otp"), any(), any())).thenReturn("<p>OTP: 123456</p>");
+        when(templateRendererPort.renderSubject(eq("registration-otp"), any(), any())).thenReturn("Mã xác thực đăng ký tài khoản Nexus");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(userContactRepository).save(any(UserContact.class));
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Mã xác thực đăng ký tài khoản Nexus"), eq("<p>OTP: 123456</p>"));
+        verify(channelRepository).recordAttempt(any());
+        verify(webSocketPushPort, never()).pushToUser(any(), any());
+    }
+
+    @Test
     void ingest_bidPlaced_withUserContact_shouldSendOutbidEmail() {
         UUID eventId = UUID.randomUUID();
         UUID previousBidderId = UUID.randomUUID();
