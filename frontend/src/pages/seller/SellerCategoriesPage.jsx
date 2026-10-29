@@ -96,13 +96,35 @@ export function SellerCategoriesPage() {
     }
   }, [])
 
+  const activeGlobalOptions = useMemo(() => {
+    const map = new Map()
+    globalCategories.forEach((g) => {
+      if (g.id && g.name) {
+        map.set(g.id, {
+          id: g.id,
+          name: TAG_TRANSLATION_MAP[g.name] || translateViToEn(g.name),
+          rawName: translateViToEn(g.rawName || g.name),
+          level: g.level || 1,
+          parentId: g.parentId || null,
+        })
+      }
+    })
+    return Array.from(map.values())
+  }, [globalCategories])
+
+  // Compact root-level Global Categories for the toolbar filter dropdown
+  const rootGlobalOptions = useMemo(() => {
+    const roots = activeGlobalOptions.filter((g) => !g.parentId && (!g.level || g.level === 1))
+    return roots.length > 0 ? roots : activeGlobalOptions
+  }, [activeGlobalOptions])
+
   // Metrics calculation
   const metrics = useMemo(() => {
     const total = categories.length
     const approved = categories.filter((c) => c.status === 'APPROVED').length
     const pending = categories.filter((c) => c.status === 'PENDING').length
     const totalProducts = categories.reduce((sum, c) => sum + (c.productCount || 0), 0)
-    const uniqueGlobals = new Set(categories.map((c) => c.globalCategoryId)).size
+    const uniqueGlobals = rootGlobalOptions.length || new Set(categories.map((c) => c.globalCategoryId)).size
 
     return {
       total,
@@ -111,22 +133,7 @@ export function SellerCategoriesPage() {
       totalProducts,
       uniqueGlobals,
     }
-  }, [categories])
-
-  const activeGlobalOptions = useMemo(() => {
-    const map = new Map()
-    globalCategories.forEach((g) => {
-      if (g.id && g.name) {
-        map.set(g.id, {
-          id: g.id,
-          name: TAG_TRANSLATION_MAP[g.name] || translateViToEn(g.name),
-          level: g.level || 1,
-          parentId: g.parentId || null,
-        })
-      }
-    })
-    return Array.from(map.values())
-  }, [globalCategories])
+  }, [categories, rootGlobalOptions])
 
   const resolveCategoryGlobalInfo = useMemo(() => {
     return (cat) => {
@@ -166,9 +173,14 @@ export function SellerCategoriesPage() {
                     ? validCatGlobalName
                     : inferredFallbackGlobal))))
 
-      const displayGlobal = TAG_TRANSLATION_MAP[rawDisplay] || rawDisplay
+      const fullGlobalPath = TAG_TRANSLATION_MAP[rawDisplay] || translateViToEn(rawDisplay)
+      const parts = fullGlobalPath.split(/\s*[>›]\s*/).filter(Boolean)
+      const displayGlobal =
+        parts.length >= 3 && fullGlobalPath.length > 42
+          ? `${parts[0]} › ${parts[parts.length - 1]}`
+          : parts.join(' › ')
       const isCustomProposed = Boolean(cat.proposedCategoryPath || isCandle)
-      return { displayGlobal, isCustomProposed }
+      return { displayGlobal, fullGlobalPath, isCustomProposed }
     }
   }, [activeGlobalOptions])
 
@@ -182,8 +194,8 @@ export function SellerCategoriesPage() {
 
       // Global mapping filter
       if (globalFilter !== 'ALL') {
-        const { displayGlobal, isCustomProposed } = resolveCategoryGlobalInfo(cat)
-        const catNormPath = normalizePath(displayGlobal)
+        const { displayGlobal, fullGlobalPath, isCustomProposed } = resolveCategoryGlobalInfo(cat)
+        const catNormPath = normalizePath(fullGlobalPath || displayGlobal)
 
         if (globalFilter.startsWith('CUSTOM:')) {
           const targetCustom = normalizePath(globalFilter.slice('CUSTOM:'.length))
@@ -226,10 +238,12 @@ export function SellerCategoriesPage() {
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim()
-        const { displayGlobal } = resolveCategoryGlobalInfo(cat)
+        const { displayGlobal, fullGlobalPath } = resolveCategoryGlobalInfo(cat)
         const matchName = cat.name.toLowerCase().includes(q)
         const matchSlug = cat.slug.toLowerCase().includes(q)
-        const matchGlobal = displayGlobal.toLowerCase().includes(q)
+        const matchGlobal =
+          displayGlobal.toLowerCase().includes(q) ||
+          (fullGlobalPath && fullGlobalPath.toLowerCase().includes(q))
         const matchDesc = cat.description?.toLowerCase().includes(q)
         return matchName || matchSlug || matchGlobal || matchDesc
       }
@@ -526,9 +540,9 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {activeGlobalOptions.map((g) => (
+                  {rootGlobalOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name}
+                      {g.rawName || g.name}
                     </option>
                   ))}
                 </select>
