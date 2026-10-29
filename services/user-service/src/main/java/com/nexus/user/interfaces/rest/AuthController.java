@@ -21,11 +21,25 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Register new account", description = "Register a new buyer or seller account")
+    @Operation(summary = "Register new account (Step 1: Send OTP)", description = "Validate registration info, cache pending registration in Redis, and send 6-digit OTP verification code to email")
     public ApiResponse<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
         RegisterResponse response = authService.register(request);
-        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+        return ApiResponse.ok("Verification OTP code has been sent to your email. Please verify within 10 minutes.", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/register/verify")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Verify registration OTP (Step 2: Complete Registration)", description = "Verify 6-digit OTP code from email, officially persist user into database, and send welcome email")
+    public ApiResponse<RegisterResponse> verifyRegistration(@Valid @RequestBody VerifyRegistrationRequest request) {
+        RegisterResponse response = authService.verifyRegistration(request);
+        return ApiResponse.ok("Registration verified and account created successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/register/resend-otp")
+    @Operation(summary = "Resend registration OTP", description = "Resend a new 6-digit OTP verification code for a pending registration (60s cooldown)")
+    public ApiResponse<Void> resendRegistrationOtp(@Valid @RequestBody ResendRegistrationOtpRequest request) {
+        authService.resendRegistrationOtp(request);
+        return ApiResponse.okMsg("A new 6-digit verification code has been sent to your email", MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PostMapping("/login")

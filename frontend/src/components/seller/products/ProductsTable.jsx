@@ -188,6 +188,8 @@ export function ProductsTable({
                         <img
                           src={product.thumbnail}
                           alt={product.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-neutral-100"
                         />
                         <div className="flex flex-col min-w-0">

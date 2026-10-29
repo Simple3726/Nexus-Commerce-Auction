@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi } from 'vitest'
 import AdminTicketListPage from './AdminTicketListPage'
+import { MOCK_SUPPORT_TICKETS } from '../../data/mockSupportTicketList'
 
 describe('AdminTicketListPage', () => {
   it('renders header, title, queue summary pills, and metrics cards', () => {
-    render(<AdminTicketListPage />)
+    render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     // Title and breadcrumb
     expect(
@@ -16,9 +17,8 @@ describe('AdminTicketListPage', () => {
 
     // Header queue stats
     expect(screen.getByText(/Active Queue:/i)).toBeInTheDocument()
-    expect(screen.getByText('142 Tickets')).toBeInTheDocument()
-    expect(screen.getByText('98.6% On-Time')).toBeInTheDocument()
-    expect(screen.getByText('8 Cases')).toBeInTheDocument()
+    expect(screen.getByText(`${MOCK_SUPPORT_TICKETS.length} Tickets`)).toBeInTheDocument()
+    expect(screen.getByText('100% On-Time')).toBeInTheDocument()
 
     // Metric Cards
     expect(screen.getByText('All Tickets')).toBeInTheDocument()
@@ -40,7 +40,7 @@ describe('AdminTicketListPage', () => {
 
   it('filters tickets when searching by subject or ticket id', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketListPage />)
+    render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     const searchInput = screen.getByPlaceholderText(
       /Search tickets by ticket ID, subject, or customer email\.\.\./i
@@ -53,7 +53,7 @@ describe('AdminTicketListPage', () => {
 
   it('handles row selection and select all checkboxes', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketListPage />)
+    render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     expect(screen.getByText(/0 items/i)).toBeInTheDocument()
 
@@ -71,7 +71,7 @@ describe('AdminTicketListPage', () => {
 
   it('opens and closes the ticket detail modal', async () => {
     const user = userEvent.setup()
-    render(<AdminTicketListPage />)
+    render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     const viewButtons = screen.getAllByTitle('View Ticket')
     expect(viewButtons.length).toBeGreaterThan(0)

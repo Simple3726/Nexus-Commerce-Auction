@@ -1,4 +1,4 @@
-import { MOCK_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
+import { SYSTEM_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
 
 export default function RolePermissionDrawer({
   isOpen,
@@ -82,7 +82,7 @@ export default function RolePermissionDrawer({
                 <span className="text-2xl font-bold font-display text-charcoal">
                   {role.privilegeCount}
                 </span>
-                <span className="text-xs text-muted-text">/ 84 nodes</span>
+                <span className="text-xs text-muted-text">/ {role.totalPrivileges || 13} privileges</span>
               </div>
               {role.isWildcard && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded mt-1">
@@ -98,9 +98,9 @@ export default function RolePermissionDrawer({
               </span>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-bold font-display text-charcoal">
-                  {role.assignedUsersCount.toLocaleString()}
+                  {(role.assignedUsersCount || 0).toLocaleString()}
                 </span>
-                <span className="text-xs text-muted-text">{role.assignedUsersUnit}</span>
+                <span className="text-xs text-muted-text">{role.assignedUsersUnit || 'users'}</span>
               </div>
               <span className="text-[11px] text-muted-text block mt-1 truncate">
                 {role.securityNote}
@@ -128,7 +128,7 @@ export default function RolePermissionDrawer({
             </div>
 
             <div className="space-y-4">
-              {MOCK_PERMISSION_MODULES.map((module) => {
+              {SYSTEM_PERMISSION_MODULES.map((module) => {
                 const grantedInModule = module.permissions.filter(
                   (p) => role.isWildcard || rolePermissions.includes(p.code)
                 )
