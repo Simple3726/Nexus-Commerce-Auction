@@ -164,13 +164,16 @@ public class ProductController {
 
     private UUID resolveTargetSeller(Jwt jwt, UUID actorId, UUID requestedSellerId) {
         if (!isAdmin(jwt)) {
-            if (!actorId.equals(requestedSellerId)) {
+            if (requestedSellerId != null && !actorId.equals(requestedSellerId)) {
                 throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS,
                         "SELLER can create Products only for the JWT subject");
             }
             return actorId;
         }
-
+        if (requestedSellerId == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "sellerId is required when an administrator creates a product");
+        }
         sellerVerificationService.requireActiveSeller(requestedSellerId, jwt.getTokenValue());
         return requestedSellerId;
     }
