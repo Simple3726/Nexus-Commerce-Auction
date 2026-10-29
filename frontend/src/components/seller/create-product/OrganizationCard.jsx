@@ -12,6 +12,14 @@ import { getActiveSellerId } from '../../../api/seller/products'
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
+export function parseCategoryHierarchy(label) {
+  if (!label || typeof label !== 'string') return []
+  return label
+    .split(/\s*>\s*|\s*›\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   const attributes = formData.attributes || []
 
@@ -101,14 +109,25 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       .then((cats) => {
         if (isCancelled) return
         if (Array.isArray(cats) && cats.length > 0) {
-          const mapped = cats.map((sc) => ({
-            id: sc.id || sc.storeCategoryId,
-            label: sc.name,
-            name: sc.name,
-            icon: 'store',
-            isStoreCategory: true,
-            suggestedTypes: sc.suggestedTypes || [],
-          }))
+          const mapped = cats.map((sc) => {
+            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find(
+              (f) => f.id === sc.id || f.id === sc.storeCategoryId
+            )
+            const label =
+              sc.label ||
+              fallbackMatch?.label ||
+              (sc.globalCategoryName && sc.globalCategoryName !== sc.name
+                ? `${sc.globalCategoryName} > ${sc.name}`
+                : sc.name)
+            return {
+              id: sc.id || sc.storeCategoryId,
+              label,
+              name: sc.name,
+              icon: 'store',
+              isStoreCategory: true,
+              suggestedTypes: sc.suggestedTypes || fallbackMatch?.suggestedTypes || [],
+            }
+          })
           setCategoryOptions(mapped)
         } else {
           fetchThreeLevelCategories().then((threeCats) => {
@@ -136,14 +155,23 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
       const newItems = Array.isArray(e?.detail) ? e.detail : []
       if (newItems.length > 0) {
         setCategoryOptions((prev) => {
-          const formattedNew = newItems.map((c) => ({
-            id: c.id,
-            label: c.name || c.label,
-            name: c.name || c.label,
-            icon: 'store',
-            isStoreCategory: true,
-            suggestedTypes: c.suggestedTypes || [],
-          }))
+          const formattedNew = newItems.map((c) => {
+            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find((f) => f.id === c.id)
+            const label =
+              c.label ||
+              fallbackMatch?.label ||
+              (c.globalCategoryName && c.globalCategoryName !== c.name
+                ? `${c.globalCategoryName} > ${c.name}`
+                : c.name)
+            return {
+              id: c.id,
+              label,
+              name: c.name || c.label,
+              icon: 'store',
+              isStoreCategory: true,
+              suggestedTypes: c.suggestedTypes || [],
+            }
+          })
           const ids = new Set(formattedNew.map((x) => x.id))
           return [...formattedNew, ...prev.filter((x) => !ids.has(x.id))]
         })
@@ -201,6 +229,16 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
   // Find selected category
   const selectedCategory =
     categoryOptions.find((c) => c.id === formData.category_id) || categoryOptions[0] || null
+
+  const selectedHierarchy = parseCategoryHierarchy(selectedCategory?.label)
+  const lowestLevelName =
+    selectedHierarchy.length > 0
+      ? selectedHierarchy[selectedHierarchy.length - 1]
+      : selectedCategory?.name || selectedCategory?.label || ''
+  const fullBranchPath =
+    selectedHierarchy.length > 0
+      ? selectedHierarchy.join(' > ')
+      : selectedCategory?.label || ''
 
   // Read current Brand value
   const brandEntry = attributes.find((a) => a.attribute_id === BRAND_ATTR_ID)
@@ -329,13 +367,19 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className={`w-full h-9 flex items-center justify-between gap-2 text-xs font-medium text-[#222222] bg-[#FAF9F5] focus:bg-white border rounded-lg px-3 py-2 outline-none transition-all cursor-pointer text-left shadow-2xs ${
+                  title={fullBranchPath || 'Select Category...'}
+                  className={`w-full min-h-[38px] flex items-center justify-between gap-2 text-xs font-medium bg-[#FAF9F5] focus:bg-white border rounded-lg px-3 py-2 outline-none transition-all cursor-pointer text-left shadow-2xs ${
                     dropdownOpen
                       ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
                       : 'border-[#DDD8CE] hover:border-[#E46E2E]/60'
                   }`}
                 >
-                  <span className="truncate">{selectedCategory?.label || 'Select Category...'}</span>
+                  <div className="flex-1 min-w-0 pr-1 flex items-center">
+                    <span className="sr-only">{selectedCategory?.label}</span>
+                    <span className="text-xs font-semibold text-[#222222] truncate">
+                      {lowestLevelName || 'Select Category...'}
+                    </span>
+                  </div>
                   <Icon
                     name="expand_more"
                     className={`size-4 text-[#737373] transition-transform duration-200 shrink-0 ${
@@ -361,7 +405,7 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                       </div>
                     </div>
 
-                    <div className="max-h-60 overflow-y-auto">
+                    <div className="max-h-64 overflow-y-auto divide-y divide-[#F5F2EB]">
                       {isLoadingCategories ? (
                         <div className="p-4 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
                           <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
@@ -371,30 +415,61 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                         <div className="p-3 text-center text-xs text-[#737373]">
                           {categorySearchQuery
                             ? `Không tìm thấy danh mục khớp "${categorySearchQuery}"`
-                            : 'Chưa có danh mục 3 cấp nào trong cơ sở dữ liệu.'}
+                            : 'Chưa có danh mục nào.'}
                         </div>
                       ) : (
                         filteredCategoryOptions.map((cat) => {
                           const isSelected = selectedCategory && cat.id === selectedCategory.id
+                          const hierarchy = parseCategoryHierarchy(cat.label)
+                          const isMultiLevel = hierarchy.length >= 2
+                          const terminal = hierarchy[hierarchy.length - 1]
+
                           return (
                             <button
                               key={cat.id}
                               type="button"
+                              title={cat.label}
                               onClick={() => {
                                 onChange('category_id', cat.id)
                                 onChange('category_name', cat.label)
                                 setDropdownOpen(false)
                                 setCategorySearchQuery('')
                               }}
-                              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                              className={`w-full flex items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                                 isSelected
-                                  ? 'bg-orange-50 text-[#E46E2E] font-semibold'
-                                  : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
+                                  ? 'bg-orange-50/90 text-[#E46E2E]'
+                                  : 'text-[#222222] hover:bg-[#FAF9F5]'
                               }`}
                             >
-                              <span className="truncate">{cat.label}</span>
+                              <span className="sr-only">{cat.label}</span>
+                              <div className="flex-1 min-w-0 pr-1">
+                                {isMultiLevel ? (
+                                  <>
+                                    {/* Breadcrumb path for Level 1 & Level 2 */}
+                                    <div className="text-[11px] text-[#737373] mb-0.5 leading-tight font-medium break-words">
+                                      {hierarchy.slice(0, -1).join(' › ')}
+                                    </div>
+                                    {/* Terminal Level (Level 3): Full text, bold, never truncated */}
+                                    <div
+                                      className={`text-xs font-semibold leading-snug break-words ${
+                                        isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
+                                      }`}
+                                    >
+                                      {terminal}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div
+                                    className={`text-xs font-semibold leading-snug break-words ${
+                                      isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
+                                    }`}
+                                  >
+                                    {cat.label}
+                                  </div>
+                                )}
+                              </div>
                               {isSelected && (
-                                <Icon name="check" className="size-3.5 text-[#E46E2E] shrink-0 font-bold" />
+                                <Icon name="check" className="size-4 text-[#E46E2E] shrink-0 font-bold mt-0.5" />
                               )}
                             </button>
                           )
@@ -413,28 +488,30 @@ function OrganizationCard({ formData, onChange, isRealEstate, isJob }) {
                         className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Icon name="add" className="size-3.5" />
-                        <span>+ Create New Category</span>
+                        <span>Create New Category</span>
                       </button>
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="flex items-center justify-between mt-1.5 px-0.5">
-                <span className="text-[11px] text-[#737373] font-mono truncate">
-                  id: {formData.category_id}
+              {/* 1-Line Full Branch Hierarchy Display: lv1 > lv2 > lv3 */}
+              <div
+                className="mt-1.5 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-[11px] text-[#666666] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                title={`Nhánh: ${fullBranchPath}${formData.category_id ? ` (ID: ${formData.category_id})` : ''}`}
+              >
+                <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0" />
+                <span className="whitespace-nowrap text-[11px] font-medium text-[#555555]">
+                  {selectedHierarchy.length >= 2 ? (
+                    <>
+                      <span className="text-[#666666]">{selectedHierarchy.slice(0, -1).join(' > ')}</span>
+                      <span className="text-[#A39D93] mx-1 font-bold">&gt;</span>
+                      <span className="text-[#E46E2E] font-semibold">{lowestLevelName}</span>
+                    </>
+                  ) : (
+                    <span>{fullBranchPath || 'Chưa chọn phân loại'}</span>
+                  )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(formData.category_id, 'cat_id')}
-                  className="text-[10px] text-[#737373] hover:text-[#E46E2E] transition-colors inline-flex items-center gap-1 cursor-pointer font-medium"
-                >
-                  <Icon
-                    name={copiedId === 'cat_id' ? 'check' : 'content_copy'}
-                    className="size-3"
-                  />
-                  <span>{copiedId === 'cat_id' ? 'Copied' : 'Copy'}</span>
-                </button>
               </div>
 
               {selectedCategory?.isOwner && (
