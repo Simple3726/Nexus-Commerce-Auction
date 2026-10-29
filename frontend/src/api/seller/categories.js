@@ -42,457 +42,54 @@ function extractProposedPath(reason) {
 
 export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
   {
-    id: '00000000-0000-0000-0000-000000000003',
-    name: 'Bespoke Keyboards & Peripherals',
-    level: 1,
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Bluetooth 5.2',
-      '2.4GHz Dongle',
-      'Hot-Swap PCB',
-      'Gasket Mount',
-      'Aluminum CNC',
-    ],
-  },
-  {
-    id: '30000000-0000-0000-0000-000000000001',
-    name: 'Bespoke Keyboards & Peripherals > Custom Keyboards',
-    level: 2,
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Hot-Swap PCB',
-      'Gasket Mount',
-      'Aluminum CNC',
-      'Bluetooth',
-    ],
-  },
-  {
-    id: '30000000-0000-0000-0000-000000000002',
-    name: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
-    level: 3,
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Bluetooth 5.2',
-      '2.4GHz Dongle',
-      'Hot-Swap PCB',
-      'Gasket Mount',
-      'Aluminum CNC',
-    ],
-  },
-  {
-    id: '30000000-0000-0000-0000-000000000004',
-    name: 'Keyboards > Custom Keyboards > Hot-Swap DIY Kits',
-    level: 3,
-    suggestedTypes: [
-      'Hot-Swap PCB',
-      'Barebone Kit',
-      'Gasket Mount',
-      'Plate-Mount',
-      'South-Facing RGB',
-    ],
-  },
-  {
-    id: '30000000-0000-0000-0000-000000000003',
-    name: 'Keyboards > Custom Keyboards > Keycaps & Switches',
-    level: 3,
-    suggestedTypes: [
-      'Linear Switches',
-      'Tactile Switches',
-      'PBT Dye-Sub',
-      'Artisan Keycaps',
-      'Double-Shot ABS',
-    ],
-  },
-  {
-    id: '151dd1f5-ed4c-4043-9aac-95ca45084276',
-    name: 'Electronic',
-    level: 1,
-    suggestedTypes: [
-      'Smartphone',
-      'Android',
-      'Apple',
-      'Samsung',
-      '5G Flagship',
-    ],
-  },
-  {
-    id: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
-    name: 'Electronic > Phone',
-    level: 2,
-    suggestedTypes: [
-      '5G Flagship',
-      'Smartphone',
-      'Android',
-      'iOS',
-      'OLED 120Hz',
-    ],
-  },
-  {
-    id: '5f82b5cc-6d78-49a3-91ab-16bd63f85e0a',
-    name: 'Electronic > Phone > Android',
-    level: 3,
-    suggestedTypes: [
-      '5G Flagship',
-      'Snapdragon 8',
-      'OLED 120Hz',
-      'Fast Charging',
-      'Foldable',
-    ],
-  },
-  {
-    id: 'b4ab4f30-4089-413d-ba99-0a2aee4ec89f',
-    name: 'Electronic > Phone > Apple',
-    level: 3,
-    suggestedTypes: [
-      'iPhone Pro',
-      'iOS',
-      'A17 Pro',
-      'Super Retina XDR',
-      'Titanium Frame',
-    ],
-  },
-  {
-    id: '5e7709d8-2624-4fcc-9fe9-88b29fa510d1',
-    name: 'Electronic > Phone > Samsung',
-    level: 3,
-    suggestedTypes: [
-      'Galaxy Ultra',
-      'Dynamic AMOLED',
-      'S-Pen',
-      'Periscope Zoom',
-      'One UI',
-    ],
-  },
-  {
-    id: '40000000-0000-0000-0000-000000000001',
-    name: 'Electronic > Cameras & Optics',
-    level: 2,
-    suggestedTypes: [
-      'Mirrorless',
-      'Full-Frame',
-      'APS-C',
-      'Lenses',
-      '4K 120fps',
-      'Optical Zoom',
-    ],
-  },
-  {
-    id: '40000000-0000-0000-0000-000000000002',
-    name: 'Electronic > Cameras & Optics > Sony (Alpha / Mirrorless / Lenses)',
-    level: 3,
-    suggestedTypes: [
-      'Sony Alpha',
-      'Mirrorless Full-Frame',
-      'APS-C',
-      'E-Mount',
-      'G Master Lens',
-      'Cinema Line',
-    ],
-  },
-  {
-    id: '40000000-0000-0000-0000-000000000003',
-    name: 'Electronic > Cameras & Optics > Canon (EOS R / Cinema EOS)',
-    level: 3,
-    suggestedTypes: [
-      'Canon EOS R',
-      'RF Mount',
-      'Dual Pixel',
-      'Full-Frame',
-      'L-Series Lens',
-    ],
-  },
-  {
-    id: '40000000-0000-0000-0000-000000000004',
-    name: 'Electronic > Cameras & Optics > Fujifilm & Nikon',
-    level: 3,
-    suggestedTypes: [
-      'X-Mount',
-      'Z-Mount',
-      'Film Simulation',
-      'Medium Format',
-      'Weather-Sealed',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000001',
-    name: 'Haute Horology & Timepieces',
-    level: 1,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Tourbillon',
-      'Vintage NOS',
-      'Luxury Swiss',
-    ],
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000001',
-    name: 'Haute Horology & Timepieces > Luxury Watches',
-    level: 2,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Vintage NOS',
-      'COSC Certified',
-    ],
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000002',
-    name: 'Horology > Luxury Watches > Mechanical Chronographs',
-    level: 3,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Valjoux 72',
-      'Manual Wind',
-      'Vintage NOS',
-    ],
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000003',
-    name: 'Horology > Luxury Watches > Automatic Timepieces',
-    level: 3,
-    suggestedTypes: [
-      'Automatic',
-      'Swiss Made',
-      'COSC Certified',
-      'Sapphire Glass',
-      'Exhibition Caseback',
-    ],
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000004',
-    name: 'Horology > Luxury Watches > Diver 300m+',
-    level: 3,
-    suggestedTypes: [
-      'Diver 300m',
-      'Helium Valve',
-      'Rotating Bezel',
-      'Super-LumiNova',
-      'Screw-Down Crown',
-    ],
-  },
-  {
     id: '00000000-0000-0000-0000-000000000002',
     name: 'Precision Audio & Studio Gear',
     level: 1,
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Studio Monitor',
-      'Audiophile DAC',
-    ],
+    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Bluetooth', 'Over-Ear'],
   },
   {
-    id: '20000000-0000-0000-0000-000000000001',
-    name: 'Precision Audio & Studio Gear > Audio Equipment',
-    level: 2,
-    suggestedTypes: [
-      'Headphones',
-      'Studio Monitors',
-      'Audiophile DAC',
-      'Balanced XLR',
-      'Class D',
-    ],
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000002',
-    name: 'Audio > Audio Equipment > Headphones & Earphones',
-    level: 3,
-    suggestedTypes: [
-      'Planar Magnetic',
-      'Open-Back',
-      'Noise-Cancelling',
-      'In-Ear Monitors (IEM)',
-      'True Wireless',
-    ],
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000003',
-    name: 'Audio > Audio Equipment > Studio Monitors',
-    level: 3,
-    suggestedTypes: [
-      'Nearfield Monitor',
-      'Bi-Amped',
-      'Class D',
-      'Active Studio Speaker',
-      'Balanced XLR',
-    ],
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000004',
-    name: 'Audio > Audio Equipment > DACs & Amplifiers',
-    level: 3,
-    suggestedTypes: [
-      'Audiophile DAC',
-      'Vacuum Tube Amp',
-      'Balanced XLR',
-      'MQA / DSD512',
-      'ES9038Pro',
-    ],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000001',
-    name: 'Fashion & Luxury Apparel',
+    id: '00000000-0000-0000-0000-000000000003',
+    name: 'Keyboards & Peripherals',
     level: 1,
-    suggestedTypes: ['Men', 'Women', 'Apparel', 'Clothing', 'Authentic'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000002',
-    name: "Fashion & Luxury Apparel > Men's Fashion",
-    level: 2,
-    suggestedTypes: ['Shirts', 'Jackets', 'Jeans', 'Blazer'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000003',
-    name: "Fashion > Men's Fashion > Shirts & Polos",
-    level: 3,
-    suggestedTypes: ['Oxford Shirt', 'Polo Pique', 'Linen', 'Slim-Fit'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000004',
-    name: "Fashion > Men's Fashion > Jackets & Outerwear",
-    level: 3,
-    suggestedTypes: ['Blazer', 'Trench Coat', 'Bomber', 'Leather Jacket'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000005',
-    name: "Fashion > Men's Fashion > Pants & Denim",
-    level: 3,
-    suggestedTypes: ['Selvedge Denim', 'Trousers', 'Chino Pants', 'Raw Denim'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000006',
-    name: "Fashion & Luxury Apparel > Women's Fashion",
-    level: 2,
-    suggestedTypes: ['Dresses', 'Handbags', 'Blouses', 'Silk'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000007',
-    name: "Fashion > Women's Fashion > Designer Dresses & Gowns",
-    level: 3,
-    suggestedTypes: ['Evening Gown', 'Maxi Dress', 'Silk', 'Patterns'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000009',
-    name: 'Fashion & Luxury Apparel > Footwear & Sneakers',
-    level: 2,
-    suggestedTypes: ['Sneakers', 'Leather Shoes', 'Loafers', 'Boots'],
-  },
-  {
-    id: '50000000-0000-0000-0000-000000000010',
-    name: 'Fashion > Footwear & Sneakers > Limited Sneakers',
-    level: 3,
-    suggestedTypes: ['Retro High', 'Limited Edition', 'Deadstock', 'Authentic'],
-  },
-  {
-    id: '60000000-0000-0000-0000-000000000001',
-    name: 'Home & Living',
-    level: 1,
-    suggestedTypes: [
-      'Soy Wax',
-      'Woody & Floral',
-      'Natural Wood Wick',
-      'Handmade Decor',
-      'Aromatherapy',
-      'Interior Decor',
-    ],
-  },
-  {
-    id: '60000000-0000-0000-0000-000000000002',
-    name: 'Home & Living > Interior Decor',
-    level: 2,
-    suggestedTypes: [
-      'Soy Wax',
-      'Woody & Floral',
-      'Natural Wood Wick',
-      'Handmade Decor',
-      'Aromatherapy',
-      'Ambient Lighting',
-    ],
-  },
-  {
-    id: '60000000-0000-0000-0000-000000000003',
-    name: 'Home & Living > Interior Decor > Scented Candles & Essential Oils',
-    level: 3,
-    suggestedTypes: [
-      'Soy Wax',
-      'Woody & Floral',
-      'Natural Wood Wick',
-      'Handmade Decor',
-      'Aromatherapy',
-      'Essential Oils',
-    ],
-  },
-]
-
-
-export const FALLBACK_THREE_LEVEL_OPTIONS = [
-  {
-    id: '38f6fc85-5060-4e71-bfec-7754443e1001',
-    label: 'Electronics > Audio > Headphones',
-    name: 'Headphones',
-    level: 3,
-    level1Name: 'Electronics',
-    level2Name: 'Audio',
-    level3Name: 'Headphones',
-    icon: 'headphones',
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Closed-Back',
-      'Bluetooth',
-      'Studio Monitor',
-      'Gaming Headset',
-    ],
-  },
-  {
-    id: '38f6fc85-5060-4e71-bfec-7754443e1002',
-    label: 'Bespoke Keyboards & Peripherals > Keyboards & Accessories Store > Custom Mechanical Keyboards',
-    name: 'Custom Mechanical Keyboards',
-    level: 3,
-    level1Name: 'Bespoke Keyboards & Peripherals',
-    level2Name: 'Keyboards & Accessories Store',
-    level3Name: 'Custom Mechanical Keyboards',
-    icon: 'keyboard',
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Rechargeable',
-    ],
+    suggestedTypes: ['Wireless', 'Mechanical', 'Bluetooth 5.2', 'Hot-Swap PCB'],
   },
   {
     id: '22222222-2222-4222-8222-222222222222',
-    label: 'Electronics > Audio > Headphones',
-    name: 'Headphones',
-    level: 3,
-    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear'],
+    name: 'Planar Magnetic Headphones',
+    level: 1,
+    suggestedTypes: ['Audiophile', 'Open-Back', 'Studio Reference'],
   },
   {
-    id: '30000000-0000-0000-0000-000000000002',
-    label: 'Keyboards > Custom Keyboards > Custom Mechanical Keyboards',
-    name: 'Custom Mechanical Keyboards',
-    level: 3,
-    suggestedTypes: ['Wireless', 'Mechanical', 'Bluetooth 5.2'],
+    id: '00000000-0000-0000-0000-000000000001',
+    name: 'General Category',
+    level: 1,
+    suggestedTypes: ['Standard', 'Retail'],
   },
 ]
+
+/**
+ * Fetch live GLOBAL categories directly from Backend catalog-service (GET /api/v1/categories?scope=GLOBAL&limit=100).
+ */
+export async function getGlobalMappingOptions() {
+  try {
+    const res = await request('/categories?scope=GLOBAL&limit=100', {
+      method: 'GET',
+    })
+    const items = res?.items || res?.data?.items || res?.data || (Array.isArray(res) ? res : [])
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        level: cat.level || 1,
+        parentId: cat.parentId || cat.parent_id || null,
+        suggestedTypes: cat.suggestedTypes || [],
+      }))
+    }
+  } catch (err) {
+    console.info('Backend global categories API notice:', err?.message || err)
+  }
+  return DEFAULT_GLOBAL_MAPPING_OPTIONS
+}
 
 export const DEFAULT_STORE_CATEGORIES = [
   {
@@ -521,6 +118,15 @@ export const DEFAULT_STORE_CATEGORIES = [
     suggestedTypes: ['Noise-Cancelling', 'Wireless'],
   },
 ]
+
+export const FALLBACK_THREE_LEVEL_OPTIONS = DEFAULT_STORE_CATEGORIES.map((sc) => ({
+  id: sc.id,
+  label: sc.name,
+  name: sc.name,
+  icon: 'store',
+  isStoreCategory: true,
+  suggestedTypes: sc.suggestedTypes || [],
+}))
 
 export async function fetchThreeLevelCategories() {
   try {

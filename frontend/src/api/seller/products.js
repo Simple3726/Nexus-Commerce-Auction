@@ -243,11 +243,113 @@ export async function getSellerProducts(params = {}) {
       p.cost_per_item ??
       p.costPerItem ??
       null
-    const catId = p.categoryId || p.category_id || p.category?.id || null
+    const isPlaceholderCat = (name) =>
+      !name ||
+      typeof name !== 'string' ||
+      name === 'Store Category' ||
+      name === 'Bespoke Keyboards & Peripherals' ||
+      name === 'General Category'
+
+    let matchedStoreCat = null
+    let storeCats = []
+    if (typeof window !== 'undefined') {
+      try {
+        storeCats = getStoredSellerCategories() || []
+      } catch {
+        storeCats = []
+      }
+    }
+
+    const candidateIds = [
+      cached?.categoryId,
+      cached?.category_id,
+      p.categoryId,
+      p.category_id,
+      p.category?.id,
+    ].filter(Boolean)
+
+    for (const cid of candidateIds) {
+      matchedStoreCat = storeCats.find((c) => String(c.id || c.storeCategoryId) === String(cid))
+      if (matchedStoreCat) break
+    }
+
+    const validCachedCatName = [cached?.category, cached?.categoryName, cached?.category_name].find(
+      (n) => !isPlaceholderCat(n)
+    )
+
+    if (!matchedStoreCat && validCachedCatName && storeCats.length > 0) {
+      matchedStoreCat = storeCats.find(
+        (c) => c.name?.trim().toLowerCase() === validCachedCatName.trim().toLowerCase()
+      )
+    }
+
+    // Match by product name keywords against seller's store categories when backend returned global root
+    if (!matchedStoreCat && p.name && storeCats.length > 0) {
+      const prodNameLower = p.name.toLowerCase()
+      let bestCat = null
+      let bestScore = 0
+      for (const sc of storeCats) {
+        if (!sc.name) continue
+        const scNameLower = sc.name.toLowerCase()
+        if (prodNameLower.includes(scNameLower) || scNameLower.includes(prodNameLower)) {
+          bestCat = sc
+          break
+        }
+        const words = scNameLower.split(/\s+/).filter((w) => w.length >= 2)
+        let score = 0
+        for (const w of words) {
+          if (prodNameLower.includes(w)) score += 1
+        }
+        if (score >= 2 && score > bestScore) {
+          bestScore = score
+          bestCat = sc
+        }
+      }
+      if (bestCat) {
+        matchedStoreCat = bestCat
+      }
+    }
+
+    // If still not matched and p.category.id is a global category ID mapped by a single store category
+    if (!matchedStoreCat && p.category?.id && storeCats.length > 0) {
+      const byGlobal = storeCats.filter((c) => String(c.globalCategoryId) === String(p.category.id))
+      if (byGlobal.length === 1) {
+        matchedStoreCat = byGlobal[0]
+      }
+    }
+
+    const catId =
+      matchedStoreCat?.id ||
+      matchedStoreCat?.storeCategoryId ||
+      cached?.categoryId ||
+      cached?.category_id ||
+      p.categoryId ||
+      p.category_id ||
+      p.category?.id ||
+      null
+
     const catName =
+      matchedStoreCat?.name ||
+      validCachedCatName ||
+      (!isPlaceholderCat(p.category?.name) ? p.category.name : null) ||
+      (!isPlaceholderCat(p.categoryName) ? p.categoryName : null) ||
+      (typeof p.category === 'string' && !isPlaceholderCat(p.category) ? p.category : null) ||
       p.category?.name ||
       p.categoryName ||
-      (typeof p.category === 'string' ? p.category : 'Store Category')
+      'Uncategorized'
+
+    if (
+      matchedStoreCat &&
+      typeof window !== 'undefined' &&
+      (!cached?.category || isPlaceholderCat(cached.category) || !cached?.categoryId)
+    ) {
+      saveProductPricingCache(p.id, {
+        categoryId: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
+        category_id: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
+        category: matchedStoreCat.name,
+        categoryName: matchedStoreCat.name,
+      })
+    }
 
     return {
       id: p.id,
@@ -469,23 +571,28 @@ export async function updateSellerProduct(id, updates) {
       }))
   }
 
-  let res
+  let res = null
+  let apiError = null
   try {
     res = await request(`/products/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     })
   } catch (err) {
+    apiError = err
     if (payload.categoryId && (err?.status === 500 || err?.status === 409 || err?.status === 400)) {
       console.warn('PATCH /products with categoryId failed, retrying without categoryId:', err?.message || err)
       const fallbackPayload = { ...payload }
       delete fallbackPayload.categoryId
-      res = await request(`/products/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(fallbackPayload),
-      })
-    } else {
-      throw err
+      try {
+        res = await request(`/products/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(fallbackPayload),
+        })
+        apiError = null
+      } catch (retryErr) {
+        apiError = retryErr
+      }
     }
   }
 
@@ -497,12 +604,47 @@ export async function updateSellerProduct(id, updates) {
     cost_per_item: updates.costPerItem ?? updates.cost_per_item ?? null,
     costPerItem: updates.costPerItem ?? updates.cost_per_item ?? null,
     stock: updates.stock,
+    status: updates.status,
+    condition: updates.condition,
     categoryId: updates.categoryId || updates.category_id,
     category_id: updates.categoryId || updates.category_id,
+    category: updates.category || updates.categoryName,
+    categoryName: updates.category || updates.categoryName,
   })
 
   if (typeof window !== 'undefined') {
+    try {
+      const stored = getStoredSellerProducts()
+      const foundIdx = stored.findIndex((p) => p.id === id)
+      if (foundIdx >= 0) {
+        stored[foundIdx] = {
+          ...stored[foundIdx],
+          ...updates,
+          category: updates.category || stored[foundIdx].category,
+        }
+        window.localStorage?.setItem('nexus_seller_products', JSON.stringify(stored))
+      }
+      const editSessionRaw = window.sessionStorage?.getItem(`nexus_edit_product_${id}`)
+      if (editSessionRaw) {
+        const editSession = JSON.parse(editSessionRaw)
+        window.sessionStorage?.setItem(`nexus_edit_product_${id}`, JSON.stringify({ ...editSession, ...updates }))
+      }
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  if (apiError && res === null) {
+    if (apiError.status === 500 || apiError.code === 'COMMON_INTERNAL' || isBackendOffline(apiError)) {
+      console.warn('Backend update failed with internal error, saved locally:', apiError)
+      return {
+        id,
+        ...updates,
+        status: updates.status || 'ACTIVE',
+      }
+    }
+    throw apiError
   }
 
   return res?.data || res

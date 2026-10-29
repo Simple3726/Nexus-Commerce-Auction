@@ -6,6 +6,7 @@ import {
   getStoredSellerCategories,
   getSellerStoreCategories,
   deleteSellerCategory,
+  getGlobalMappingOptions,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
 } from '../../api/seller/categories'
 import { getActiveSellerId } from '../../api/seller/products'
@@ -29,6 +30,7 @@ export function SellerCategoriesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [globalFilter, setGlobalFilter] = useState('ALL')
+  const [globalCategories, setGlobalCategories] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
 
   // Modal states
@@ -61,6 +63,18 @@ export function SellerCategoriesPage() {
     }
 
     loadLiveCategories()
+
+    const loadLiveGlobalCategories = async () => {
+      try {
+        const liveGlobals = await getGlobalMappingOptions()
+        if (!isCancelled && Array.isArray(liveGlobals) && liveGlobals.length > 0) {
+          setGlobalCategories(liveGlobals)
+        }
+      } catch (err) {
+        console.warn('Failed to load global categories:', err)
+      }
+    }
+    loadLiveGlobalCategories()
 
     const handleUpdated = (e) => {
       if (!isCancelled && Array.isArray(e?.detail)) {
@@ -409,7 +423,7 @@ export function SellerCategoriesPage() {
                   className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
                 >
                   <option value="ALL">All Global Categories</option>
-                  {DEFAULT_GLOBAL_MAPPING_OPTIONS.map((g) => (
+                  {(globalCategories.length > 0 ? globalCategories : DEFAULT_GLOBAL_MAPPING_OPTIONS).map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
                     </option>

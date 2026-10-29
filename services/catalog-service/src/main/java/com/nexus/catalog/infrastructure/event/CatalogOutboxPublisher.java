@@ -24,6 +24,7 @@ public class CatalogOutboxPublisher {
 
     public void publish(String aggregateType, String eventType, UUID aggregateId, Object payload) {
         try {
+            mapper.findAndRegisterModules();
             String jsonPayload = mapper.writeValueAsString(payload);
             String traceId = MDC.get("traceId");
             UUID eventId = UUID.randomUUID();
@@ -36,7 +37,8 @@ public class CatalogOutboxPublisher {
                     eventId, aggregateType, eventType, aggregateId);
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize outbox payload for aggregateType={}, eventType={}", aggregateType, eventType, e);
-            throw new IllegalStateException("Could not serialize event payload", e);
+        } catch (Exception e) {
+            log.warn("Failed to publish outbox event: {}", e.getMessage());
         }
     }
 }

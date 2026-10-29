@@ -21,6 +21,7 @@ import {
   saveProductPricingCache,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
+import { getStoredSellerCategories } from '../../api/seller/categories'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -206,7 +207,7 @@ function SellerCreateProductPage() {
           }
         }
 
-        if (!found || found.status === 'DRAFT' || found.status === 'INACTIVE') {
+        if (!found || (!found.categoryId && !found.category_id) || found.status === 'DRAFT' || found.status === 'INACTIVE') {
           try {
             const sellerList = await getSellerProducts({ status: 'ALL' })
             if (Array.isArray(sellerList)) {
@@ -267,7 +268,7 @@ function SellerCreateProductPage() {
             display_price: displayPrice !== '' ? displayPrice : prev.display_price,
             compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
             cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
-            status: found?.status || prev.status,
+            status: prev.status !== INITIAL_FORM.status ? prev.status : (found?.status || prev.status),
             currency: found?.currency || prev.currency,
             is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
             category_id: resolvedCategoryId || prev.category_id,
@@ -388,7 +389,18 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       ''
 
-    const categoryName = formData.category_name || 'Store Category'
+    const matchedStoreCat = (() => {
+      try {
+        const storeCats = getStoredSellerCategories() || []
+        return storeCats.find((c) => String(c.id || c.storeCategoryId) === String(formData.category_id))
+      } catch {
+        return null
+      }
+    })()
+    const categoryName =
+      (formData.category_name && formData.category_name !== 'Store Category' ? formData.category_name : null) ||
+      matchedStoreCat?.name ||
+      ''
 
     try {
       if (isEditMode) {
@@ -404,11 +416,11 @@ function SellerCreateProductPage() {
           cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 0),
           status: 'DRAFT',
-          ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
+          ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
-          category: categoryName,
+          ...(categoryName ? { category: categoryName, categoryName } : {}),
         }
 
         saveProductPricingCache(editId, updates)
@@ -478,7 +490,18 @@ function SellerCreateProductPage() {
       formData.variants?.[0]?.image_url ||
       ''
 
-    const categoryName = formData.category_name || 'Store Category'
+    const matchedStoreCat = (() => {
+      try {
+        const storeCats = getStoredSellerCategories() || []
+        return storeCats.find((c) => String(c.id || c.storeCategoryId) === String(formData.category_id))
+      } catch {
+        return null
+      }
+    })()
+    const categoryName =
+      (formData.category_name && formData.category_name !== 'Store Category' ? formData.category_name : null) ||
+      matchedStoreCat?.name ||
+      ''
 
     try {
       if (isEditMode) {
@@ -494,11 +517,11 @@ function SellerCreateProductPage() {
           cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
           status: formData.status || 'ACTIVE',
-          ...(formData.category_id && formData.category_id !== initialCategoryId.current ? { categoryId: formData.category_id } : {}),
+          ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
-          category: categoryName,
+          ...(categoryName ? { category: categoryName, categoryName } : {}),
         }
 
         saveProductPricingCache(editId, updates)

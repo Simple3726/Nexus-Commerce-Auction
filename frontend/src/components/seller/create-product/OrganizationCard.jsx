@@ -298,7 +298,7 @@ function OrganizationCard({ formData, onChange }) {
             </button>
           </div>
 
-          {categoryOptions.length === 0 ? (
+          {(Array.isArray(categoryOptions) ? categoryOptions : []).length === 0 ? (
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />

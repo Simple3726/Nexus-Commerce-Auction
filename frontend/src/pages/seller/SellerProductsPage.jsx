@@ -11,6 +11,7 @@ import {
   updateStoredSellerProduct,
   deleteStoredSellerProduct,
 } from '../../api/seller/products'
+import { getStoredSellerCategories, getSellerStoreCategories } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
 
 export function SellerProductsPage() {
@@ -47,6 +48,7 @@ export function SellerProductsPage() {
           // Clean stale legacy mock products from localStorage
           window.localStorage.removeItem('seller_products')
         }
+        await getSellerStoreCategories().catch(() => {})
         const live = await getSellerProducts()
         if (!isCancelled && Array.isArray(live)) {
           setProducts(live)
@@ -100,12 +102,22 @@ export function SellerProductsPage() {
     return { total, active, draft, inactive, inAuction, lowStock, outOfStock }
   }, [products])
 
-  // Dynamic category options derived from live products
+  // Dynamic category options derived from live store categories & products
   const categoryOptions = useMemo(() => {
     const set = new Set()
+    try {
+      const storeCats = getStoredSellerCategories?.() || []
+      storeCats.forEach((c) => {
+        if (c.name && typeof c.name === 'string') {
+          set.add(c.name)
+        }
+      })
+    } catch {
+      // ignore
+    }
     products.forEach((p) => {
       const cat = p.category?.name || p.category
-      if (cat && typeof cat === 'string') {
+      if (cat && typeof cat === 'string' && cat !== 'Store Category') {
         set.add(cat)
       }
     })
@@ -130,8 +142,8 @@ export function SellerProductsPage() {
 
         // Category filter
         if (selectedCategory !== 'All Categories') {
-          const prodCat = product.category?.name || product.category || ''
-          if (prodCat !== selectedCategory) return false
+          const prodCat = String(product.category?.name || product.category || '').trim()
+          if (prodCat.toLowerCase() !== selectedCategory.trim().toLowerCase()) return false
         }
 
         // Search query filter
