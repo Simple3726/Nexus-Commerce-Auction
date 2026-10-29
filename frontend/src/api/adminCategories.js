@@ -311,9 +311,12 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
             reason: payload.reason,
           }),
         })
-      } catch {
-        // offline / local fallback
+      } catch (revErr) {
+        console.warn('Backend review endpoint failed:', revErr)
+        throw revErr
       }
+    } else {
+      throw err
     }
   }
 
@@ -409,9 +412,12 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
             reason: payload.reason,
           }),
         })
-      } catch {
-        // offline / local fallback
+      } catch (revErr) {
+        console.warn('Backend review endpoint failed:', revErr)
+        throw revErr
       }
+    } else {
+      throw err
     }
   }
 

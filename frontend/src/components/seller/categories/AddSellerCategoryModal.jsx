@@ -15,39 +15,23 @@ const TAXONOMY_TREE = [
     icon: 'keyboard',
     subcategories: [
       {
-        id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-        name: 'Custom Mechanical Keyboards',
+        id: '30000000-0000-0000-0000-000000000001',
+        name: 'Custom Keyboards',
         items: [
           {
-            id: 'kb_item_hotswap',
-            name: 'Hot-Swap PCB Kits & Builds',
-            types: ['Hot-Swap PCB', 'Mechanical', 'Gasket Mount', 'Aluminum CNC'],
+            id: '30000000-0000-0000-0000-000000000002',
+            name: 'Custom Mechanical Keyboards',
+            types: ['Mechanical', 'Hot-Swap PCB', 'Wireless', 'Gasket Mount'],
           },
           {
-            id: 'kb_item_wireless',
-            name: 'Wireless Bluetooth Keyboards',
-            types: ['Wireless', 'Bluetooth 5.2', '2.4GHz Dongle', 'Rechargeable'],
+            id: '30000000-0000-0000-0000-000000000003',
+            name: 'Keycaps & Switches',
+            types: ['Linear', 'Tactile', 'Clicky', 'PBT Dye-Sub'],
           },
           {
-            id: 'kb_item_ergo',
-            name: 'Ergonomic & Split Keyboards',
-            types: ['Ergonomic', 'Split Layout', 'Ortholinear', 'Tent Stand'],
-          },
-        ],
-      },
-      {
-        id: 'kb_sub_accessories',
-        name: 'Keycaps, Switches & Modding',
-        items: [
-          {
-            id: 'kb_item_switches',
-            name: 'Mechanical Switches & Lubes',
-            types: ['Linear', 'Tactile', 'Clicky', 'Factory Lubed'],
-          },
-          {
-            id: 'kb_item_artisan',
-            name: 'Artisan & PBT Keycaps',
-            types: ['PBT Dye-Sub', 'Double-Shot ABS', 'Artisan Resin', 'Cherry Profile'],
+            id: '30000000-0000-0000-0000-000000000004',
+            name: 'Hot-Swap DIY Kits',
+            types: ['Aluminum CNC', 'Hot-Swap PCB', 'Barebone'],
           },
         ],
       },
@@ -59,34 +43,23 @@ const TAXONOMY_TREE = [
     icon: 'watch',
     subcategories: [
       {
-        id: 'cat_fashion_watches',
-        name: 'Luxury Mechanical & Chronographs',
+        id: '10000000-0000-0000-0000-000000000001',
+        name: 'Luxury Watches',
         items: [
           {
-            id: 'watch_item_chrono',
-            name: 'Vintage & Racing Chronographs',
+            id: '10000000-0000-0000-0000-000000000002',
+            name: 'Mechanical Chronographs',
             types: ['Automatic Movement', 'Chronograph', 'Valjoux 72', 'Manual Wind'],
           },
           {
-            id: 'watch_item_diver',
-            name: 'Professional Diver 300m+',
+            id: '10000000-0000-0000-0000-000000000003',
+            name: 'Automatic Timepieces',
+            types: ['Automatic Movement', 'Luxury Swiss', 'COSC Certified'],
+          },
+          {
+            id: '10000000-0000-0000-0000-000000000004',
+            name: 'Diver 300m+',
             types: ['Diver 300m', 'Helium Valve', 'Rotating Bezel', 'Sapphire Glass'],
-          },
-          {
-            id: 'watch_item_tourbillon',
-            name: 'Master Tourbillon & Complications',
-            types: ['Tourbillon', 'Perpetual Calendar', 'Minute Repeater', 'Swiss Made'],
-          },
-        ],
-      },
-      {
-        id: 'watch_sub_independent',
-        name: 'Independent Master Atelier',
-        items: [
-          {
-            id: 'watch_item_atelier',
-            name: 'Handcrafted Atelier Prototypes',
-            types: ['Prototype', 'Titanium Case', 'Bespoke Dial', 'COSC Certified'],
           },
         ],
       },
@@ -98,147 +71,122 @@ const TAXONOMY_TREE = [
     icon: 'headphones',
     subcategories: [
       {
-        id: '22222222-2222-4222-8222-222222222222',
-        name: 'Audiophile Headphones & Monitors',
+        id: '20000000-0000-0000-0000-000000000001',
+        name: 'Audio Equipment',
         items: [
           {
-            id: 'audio_item_planar',
-            name: 'Planar Magnetic & Electrostatic',
-            types: ['Planar Magnetic', 'Open-Back', 'Studio Reference', 'Balanced 4.4mm'],
+            id: '20000000-0000-0000-0000-000000000002',
+            name: 'Headphones & Earphones',
+            types: ['Noise-Cancelling', 'Wireless', 'Over-Ear', 'In-Ear', 'Planar Magnetic'],
           },
           {
-            id: 'audio_item_anc',
-            name: 'Wireless ANC & Commuter Over-Ear',
-            types: ['Noise-Cancelling', 'Wireless', 'LDAC / aptX HD', 'Over-Ear'],
+            id: '20000000-0000-0000-0000-000000000003',
+            name: 'Studio Monitors',
+            types: ['Studio Monitor', 'Active Speaker', 'Nearfield'],
           },
           {
-            id: 'audio_item_iem',
-            name: 'In-Ear Monitors (IEM)',
-            types: ['In-Ear', 'Multi-Driver BA', 'Custom Mold', 'Silver Plated Cable'],
-          },
-        ],
-      },
-      {
-        id: 'audio_sub_electronics',
-        name: 'Amplifiers, DACs & Acoustic Systems',
-        items: [
-          {
-            id: 'audio_item_tube',
-            name: 'Vacuum Tube Headphone Amps',
-            types: ['Vacuum Tube', 'Class A', 'Analog Warmth', 'Pre-Amp'],
-          },
-          {
-            id: 'audio_item_dac',
-            name: 'High-Resolution Audio DACs',
-            types: ['Audiophile DAC', 'MQA / DSD512', 'ES9038Pro', 'Balanced XLR'],
+            id: '20000000-0000-0000-0000-000000000004',
+            name: 'DACs & Amplifiers',
+            types: ['Audiophile DAC', 'Headphone Amp', 'Balanced Output'],
           },
         ],
       },
     ],
   },
   {
-    id: '00000000-0000-0000-0000-000000000004',
-    name: 'Visual Engineering & Optics',
-    icon: 'photo_camera',
+    id: 'ba6bed23-474d-4006-8874-02e21792dae4',
+    name: 'Electronic',
+    icon: 'devices',
     subcategories: [
       {
-        id: 'optics_sub_cameras',
-        name: 'Rangefinder & Mirrorless Cameras',
+        id: '65892262-35d9-42d4-9077-413c280dd569',
+        name: 'Phone',
         items: [
           {
-            id: 'optics_item_rangefinder',
-            name: 'Classic Rangefinders (M Mount)',
-            types: ['Rangefinder', 'Full Frame', 'Manual Focus', 'Vintage Chrome'],
+            id: 'd87f4b99-0663-4411-8c98-c551ee5b0602',
+            name: 'Apple',
+            types: ['iPhone', 'iOS', 'Smartphone'],
           },
           {
-            id: 'optics_item_medium_format',
-            name: 'Medium Format & Studio Bodies',
-            types: ['Medium Format', '100MP Sensor', 'Modular Body', 'Leaf Shutter'],
+            id: 'aef0cc36-8a20-42f5-9e36-114620ef7d12',
+            name: 'Android',
+            types: ['Android', 'Smartphone', 'OLED'],
           },
         ],
       },
       {
-        id: 'optics_sub_glass',
-        name: 'Cine & High-Resolution Glass',
+        id: '40000000-0000-0000-0000-000000000001',
+        name: 'Cameras & Optics (Máy ảnh & Quang học)',
         items: [
           {
-            id: 'optics_item_prime',
-            name: 'Fast Prime Lenses (f/1.2 - f/1.4)',
-            types: ['Prime Lens', 'Wide Aperture', 'Bokeh Specialist', 'ED Glass'],
+            id: '40000000-0000-0000-0000-000000000002',
+            name: 'Sony (Alpha / Mirrorless / Lenses)',
+            types: ['Mirrorless', 'Full-Frame', 'E-Mount'],
           },
           {
-            id: 'optics_item_cine',
-            name: 'Anamorphic & Cine Optics',
-            types: ['Cine Lens', 'PL Mount', 'Anamorphic 2x', 'Geared Rings'],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000005',
-    name: 'Industrial Artifacts & EDC',
-    icon: 'build',
-    subcategories: [
-      {
-        id: 'edc_sub_tools',
-        name: 'Machined Gear & Pocket Tools',
-        items: [
-          {
-            id: 'edc_item_titanium',
-            name: 'Grade-5 Titanium Pocket Tools',
-            types: ['Titanium', 'Pry Bar', 'Bottle Opener', 'Stonewashed'],
+            id: '40000000-0000-0000-0000-000000000003',
+            name: 'Canon (EOS R / Cinema EOS)',
+            types: ['Cinema EOS', 'RF Mount', 'Mirrorless'],
           },
           {
-            id: 'edc_item_pens',
-            name: 'Bolt-Action Pens & Wallets',
-            types: ['Machined Pen', 'Bolt Action', 'Minimalist Wallet', 'RFID Shield'],
+            id: '40000000-0000-0000-0000-000000000004',
+            name: 'Fujifilm & Nikon',
+            types: ['Medium Format', 'APS-C', 'Z-Mount'],
           },
         ],
       },
     ],
   },
   {
-    id: 'cat_real_estate',
-    name: 'Luxury Real Estate',
-    icon: 'apartment',
+    id: '50000000-0000-0000-0000-000000000001',
+    name: 'Fashion & Luxury Apparel (Thời Trang & May Mặc)',
+    icon: 'checkroom',
     subcategories: [
       {
-        id: 're_sub_residential',
-        name: 'Prime Residential Estates',
+        id: '50000000-0000-0000-0000-000000000002',
+        name: 'Men\'s Fashion (Thời Trang Nam)',
         items: [
           {
-            id: 're_item_villas',
-            name: 'Riverfront Villas & Mansions',
-            types: ['Villa', 'Private Pool', 'River View', 'Smart Home', 'Freehold'],
+            id: '50000000-0000-0000-0000-000000000003',
+            name: 'Áo Sơ Mi & Polo (Shirts & Polos)',
+            types: ['Cotton', 'Silk', 'Polo', 'Oxford'],
           },
           {
-            id: 're_item_penthouses',
-            name: 'Sky Penthouses & Duplexes',
-            types: ['Penthouse', 'Panoramic City View', 'Private Elevator', 'High Floor'],
+            id: '50000000-0000-0000-0000-000000000004',
+            name: 'Áo Khoác & Blazer (Jackets & Outerwear)',
+            types: ['Wool Blazer', 'Trench Coat', 'Bomber'],
+          },
+          {
+            id: '50000000-0000-0000-0000-000000000005',
+            name: 'Quần Jeans & Quần Dài (Pants & Denim)',
+            types: ['Raw Denim', 'Trousers', 'Chino'],
           },
         ],
       },
-    ],
-  },
-  {
-    id: 'cat_jobs',
-    name: 'Executive Careers & Recruiting',
-    icon: 'work',
-    subcategories: [
       {
-        id: 'jobs_sub_tech',
-        name: 'Engineering & Leadership Roles',
+        id: '50000000-0000-0000-0000-000000000006',
+        name: 'Women\'s Fashion (Thời Trang Nữ)',
         items: [
           {
-            id: 'jobs_item_arch',
-            name: 'Fintech & Cloud Architects',
-            types: ['Information Technology', 'System Architecture', 'Golang / Java', 'Remote'],
+            id: '50000000-0000-0000-0000-000000000007',
+            name: 'Váy & Đầm Thiết Kế (Dresses & Gowns)',
+            types: ['Evening Gown', 'Cocktail Dress', 'Silk'],
           },
           {
-            id: 'jobs_item_horology',
-            name: 'Master Horologists & Appraisers',
-            types: ['Watchmaker', 'Authentication Specialist', 'Auction Director'],
+            id: '50000000-0000-0000-0000-000000000008',
+            name: 'Túi Xách & Phụ Kiện (Bags & Accessories)',
+            types: ['Leather Handbag', 'Clutch', 'Tote'],
+          },
+        ],
+      },
+      {
+        id: '50000000-0000-0000-0000-000000000009',
+        name: 'Footwear & Sneakers (Giày Dép & Sneakers)',
+        items: [
+          {
+            id: '50000000-0000-0000-0000-000000000010',
+            name: 'Limited Sneakers (Sneakers Giới Hạn)',
+            types: ['Collector Sneakers', 'Leather', 'Limited Edition'],
           },
         ],
       },
@@ -246,28 +194,137 @@ const TAXONOMY_TREE = [
   },
 ]
 
-function resolveInitialSelection(categoryToEdit) {
+function getCategoryIcon(name = '') {
+  const lower = name.toLowerCase()
+  if (lower.includes('keyboard') || lower.includes('phím')) return 'keyboard'
+  if (lower.includes('watch') || lower.includes('horology') || lower.includes('đồng hồ')) return 'watch'
+  if (lower.includes('audio') || lower.includes('headphone') || lower.includes('tai nghe') || lower.includes('sound')) return 'headphones'
+  if (lower.includes('phone') || lower.includes('điện thoại') || lower.includes('apple') || lower.includes('android')) return 'smartphone'
+  if (lower.includes('electronic') || lower.includes('điện tử')) return 'devices'
+  if (lower.includes('camera') || lower.includes('máy ảnh') || lower.includes('optics')) return 'photo_camera'
+  if (lower.includes('fashion') || lower.includes('thời trang') || lower.includes('apparel')) return 'checkroom'
+  return 'category'
+}
+
+export async function fetchGlobalTaxonomyTree() {
+  try {
+    const rootRes = await getCategories({ scope: 'GLOBAL', limit: 100 })
+    const roots = rootRes?.data || []
+    if (!Array.isArray(roots) || roots.length === 0) {
+      return null
+    }
+
+    const level1Items = roots.filter((r) => !r.parentId || r.level === 1)
+    if (level1Items.length === 0) return null
+
+    const tree = await Promise.all(
+      level1Items.map(async (l1) => {
+        let subcategories = []
+        try {
+          const l2Res = await getCategories({ scope: 'GLOBAL', parentId: l1.id, limit: 100 })
+          const l2Items = l2Res?.data || []
+
+          if (Array.isArray(l2Items) && l2Items.length > 0) {
+            subcategories = await Promise.all(
+              l2Items.map(async (l2) => {
+                let items = []
+                try {
+                  const l3Res = await getCategories({ scope: 'GLOBAL', parentId: l2.id, limit: 100 })
+                  const l3Items = l3Res?.data || []
+                  if (Array.isArray(l3Items) && l3Items.length > 0) {
+                    items = l3Items.map((l3) => ({
+                      id: l3.id,
+                      name: l3.name,
+                      parentId: l2.id,
+                      types: [l3.name, `${l2.name} - ${l3.name}`],
+                    }))
+                  }
+                } catch {
+                  // ignore
+                }
+
+                if (items.length === 0) {
+                  items = [
+                    {
+                      id: l2.id,
+                      name: l2.name,
+                      parentId: l1.id,
+                      types: [l2.name, l1.name],
+                    },
+                  ]
+                }
+
+                return {
+                  id: l2.id,
+                  name: l2.name,
+                  parentId: l1.id,
+                  items,
+                }
+              })
+            )
+          }
+        } catch {
+          // ignore
+        }
+
+        if (subcategories.length === 0) {
+          subcategories = [
+            {
+              id: l1.id,
+              name: l1.name,
+              items: [
+                {
+                  id: l1.id,
+                  name: l1.name,
+                  types: [l1.name],
+                },
+              ],
+            },
+          ]
+        }
+
+        return {
+          id: l1.id,
+          name: l1.name,
+          icon: getCategoryIcon(l1.name),
+          subcategories,
+        }
+      })
+    )
+
+    return tree.length > 0 ? tree : null
+  } catch (err) {
+    console.warn('Error fetching global taxonomy tree:', err)
+    return null
+  }
+}
+
+function resolveInitialSelection(tree, categoryToEdit) {
+  const currentTree = Array.isArray(tree) && tree.length > 0 ? tree : TAXONOMY_TREE
   const targetId = categoryToEdit?.globalCategoryId
   const targetName = (categoryToEdit?.globalCategoryName || '').toLowerCase()
 
   if (targetId || targetName) {
-    for (const l1 of TAXONOMY_TREE) {
+    for (const l1 of currentTree) {
       if (l1.id === targetId || l1.name.toLowerCase() === targetName) {
+        const sub = l1.subcategories?.[0]
+        const item = sub?.items?.[0]
         return {
           l1Id: l1.id,
-          l2Id: l1.subcategories[0]?.id || '',
-          l3Id: l1.subcategories[0]?.items[0]?.id || '',
+          l2Id: sub?.id || l1.id,
+          l3Id: item?.id || sub?.id || l1.id,
         }
       }
-      for (const l2 of l1.subcategories) {
+      for (const l2 of l1.subcategories || []) {
         if (l2.id === targetId || l2.name.toLowerCase() === targetName) {
+          const item = l2.items?.[0]
           return {
             l1Id: l1.id,
             l2Id: l2.id,
-            l3Id: l2.items[0]?.id || '',
+            l3Id: item?.id || l2.id,
           }
         }
-        for (const l3 of l2.items) {
+        for (const l3 of l2.items || []) {
           if (l3.id === targetId || l3.name.toLowerCase() === targetName) {
             return {
               l1Id: l1.id,
@@ -280,10 +337,14 @@ function resolveInitialSelection(categoryToEdit) {
     }
   }
 
+  const firstL1 = currentTree[0]
+  const firstL2 = firstL1?.subcategories?.[0]
+  const firstL3 = firstL2?.items?.[0]
+
   return {
-    l1Id: TAXONOMY_TREE[0].id,
-    l2Id: TAXONOMY_TREE[0].subcategories[0]?.id || '',
-    l3Id: TAXONOMY_TREE[0].subcategories[0]?.items[0]?.id || '',
+    l1Id: firstL1?.id || '',
+    l2Id: firstL2?.id || firstL1?.id || '',
+    l3Id: firstL3?.id || firstL2?.id || firstL1?.id || '',
   }
 }
 
@@ -305,10 +366,14 @@ function AddSellerCategoryModalDialog({
   const [error, setError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // Dynamic Taxonomy State from Backend
+  const [taxonomyTree, setTaxonomyTree] = useState(TAXONOMY_TREE)
+  const [isTreeLoading, setIsTreeLoading] = useState(true)
+
   // 3-Level State initialized via helper
-  const [level1Id, setLevel1Id] = useState(() => resolveInitialSelection(categoryToEdit).l1Id)
-  const [level2Id, setLevel2Id] = useState(() => resolveInitialSelection(categoryToEdit).l2Id)
-  const [level3Id, setLevel3Id] = useState(() => resolveInitialSelection(categoryToEdit).l3Id)
+  const [level1Id, setLevel1Id] = useState(() => resolveInitialSelection(TAXONOMY_TREE, categoryToEdit).l1Id)
+  const [level2Id, setLevel2Id] = useState(() => resolveInitialSelection(TAXONOMY_TREE, categoryToEdit).l2Id)
+  const [level3Id, setLevel3Id] = useState(() => resolveInitialSelection(TAXONOMY_TREE, categoryToEdit).l3Id)
 
   // Which dropdown is currently expanded: null | 'level1' | 'level2' | 'level3'
   const [openDropdown, setOpenDropdown] = useState(null)
@@ -342,8 +407,8 @@ function AddSellerCategoryModalDialog({
 
   // Current Level objects
   const currentLevel1 = useMemo(() => {
-    return TAXONOMY_TREE.find((l) => l.id === level1Id) || TAXONOMY_TREE[0]
-  }, [level1Id])
+    return taxonomyTree.find((l) => l.id === level1Id) || taxonomyTree[0]
+  }, [taxonomyTree, level1Id])
 
   const currentLevel2 = useMemo(() => {
     const subs = currentLevel1?.subcategories || []
@@ -358,17 +423,39 @@ function AddSellerCategoryModalDialog({
   // Fetch live global categories from Backend Catalog Service: GET /api/v1/categories?scope=GLOBAL
   useEffect(() => {
     let isCancelled = false
-    getCategories({ scope: 'GLOBAL' })
-      .then((res) => {
-        if (!isCancelled && Array.isArray(res?.data) && res.data.length > 0) {
-          // Sync with live categories if available
+
+    const loadLiveTree = async () => {
+      try {
+        setIsTreeLoading(true)
+        const liveTree = await fetchGlobalTaxonomyTree()
+        if (!isCancelled && liveTree && liveTree.length > 0) {
+          setTaxonomyTree(liveTree)
+          const sel = resolveInitialSelection(liveTree, categoryToEdit)
+          setLevel1Id(sel.l1Id)
+          setLevel2Id(sel.l2Id)
+          setLevel3Id(sel.l3Id)
+
+          if (!categoryToEdit) {
+            const l1 = liveTree.find((l) => l.id === sel.l1Id) || liveTree[0]
+            const l2 = l1?.subcategories?.find((s) => s.id === sel.l2Id) || l1?.subcategories?.[0]
+            const l3 = l2?.items?.find((i) => i.id === sel.l3Id) || l2?.items?.[0]
+            if (l3?.types?.length > 0) {
+              setTypes(l3.types)
+            }
+          }
         }
-      })
-      .catch(() => {})
+      } catch (err) {
+        console.warn('Failed to load live taxonomy tree from backend:', err)
+      } finally {
+        if (!isCancelled) setIsTreeLoading(false)
+      }
+    }
+
+    loadLiveTree()
     return () => {
       isCancelled = true
     }
-  }, [])
+  }, [categoryToEdit])
 
   // Auto-generate slug when name changes (if not in edit mode)
   const handleNameChange = (val) => {
@@ -386,23 +473,30 @@ function AddSellerCategoryModalDialog({
 
   const handleSelectLevel1 = (l1) => {
     setLevel1Id(l1.id)
-    const firstSub = l1.subcategories[0]
-    setLevel2Id(firstSub?.id || '')
-    const firstItem = firstSub?.items[0]
-    setLevel3Id(firstItem?.id || '')
+    const firstSub = l1.subcategories?.[0]
+    const subId = firstSub?.id || l1.id
+    setLevel2Id(subId)
+    const firstItem = firstSub?.items?.[0]
+    const itemId = firstItem?.id || subId
+    setLevel3Id(itemId)
     setOpenDropdown(null)
     if (firstItem?.types?.length > 0) {
       setTypes(firstItem.types)
+    } else if (l1.name) {
+      setTypes([l1.name])
     }
   }
 
   const handleSelectLevel2 = (l2) => {
     setLevel2Id(l2.id)
-    const firstItem = l2.items[0]
-    setLevel3Id(firstItem?.id || '')
+    const firstItem = l2.items?.[0]
+    const itemId = firstItem?.id || l2.id
+    setLevel3Id(itemId)
     setOpenDropdown(null)
     if (firstItem?.types?.length > 0) {
       setTypes(firstItem.types)
+    } else if (l2.name) {
+      setTypes([l2.name])
     }
   }
 
@@ -411,6 +505,8 @@ function AddSellerCategoryModalDialog({
     setOpenDropdown(null)
     if (l3.types?.length > 0) {
       setTypes(l3.types)
+    } else if (l3.name) {
+      setTypes([l3.name])
     }
   }
 
@@ -427,6 +523,14 @@ function AddSellerCategoryModalDialog({
     setTypes(types.filter((t) => t !== typeToRemove))
   }
 
+  const fullPathDisplay = useMemo(() => {
+    const parts = []
+    if (currentLevel1?.name) parts.push(currentLevel1.name)
+    if (currentLevel2?.name && currentLevel2.name !== currentLevel1?.name) parts.push(currentLevel2.name)
+    if (currentLevel3?.name && currentLevel3.name !== currentLevel2?.name && currentLevel3.name !== currentLevel1?.name) parts.push(currentLevel3.name)
+    return parts.join(' › ')
+  }, [currentLevel1, currentLevel2, currentLevel3])
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!name.trim()) {
@@ -442,18 +546,15 @@ function AddSellerCategoryModalDialog({
         (isUuid(currentLevel3?.id) && currentLevel3.id) ||
         (isUuid(currentLevel2?.id) && currentLevel2.id) ||
         (isUuid(currentLevel1?.id) && currentLevel1.id) ||
+        taxonomyTree[0]?.id ||
         DEFAULT_GLOBAL_MAPPING_OPTIONS[0].id
-
-      const fullPathName = [currentLevel1?.name, currentLevel2?.name, currentLevel3?.name]
-        .filter(Boolean)
-        .join(' › ')
 
       let result
       const categoryData = {
         name: name.trim(),
         slug: slug.trim(),
         globalCategoryId: resolvedGlobalId,
-        globalCategoryName: fullPathName,
+        globalCategoryName: fullPathDisplay || currentLevel1?.name || 'Nexus Taxonomy',
         description: description.trim(),
         suggestedTypes: types,
       }
@@ -557,8 +658,8 @@ function AddSellerCategoryModalDialog({
                 <span className="text-red-500">*</span>
               </label>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                <Icon name="check" className="size-3 text-emerald-600" />
-                Nexus Catalog Standard
+                <Icon name={isTreeLoading ? 'sync' : 'check'} className={`size-3 text-emerald-600 ${isTreeLoading ? 'animate-spin' : ''}`} />
+                {isTreeLoading ? 'Loading Nexus Taxonomy...' : 'Nexus Catalog Standard'}
               </span>
             </div>
 
@@ -600,7 +701,7 @@ function AddSellerCategoryModalDialog({
 
                 {openDropdown === 'level1' && (
                   <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-50 p-1.5 max-h-56 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                    {TAXONOMY_TREE.map((l1) => {
+                    {taxonomyTree.map((l1) => {
                       const isSel = l1.id === currentLevel1?.id
                       return (
                         <button
@@ -751,7 +852,7 @@ function AddSellerCategoryModalDialog({
                 <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0 mt-0.5" />
                 <span className="font-semibold text-[#222222] shrink-0">Nexus Path:</span>
                 <span className="text-[#E46E2E] font-medium break-words leading-relaxed flex-1">
-                  {currentLevel1?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel2?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel3?.name}
+                  {fullPathDisplay}
                 </span>
               </div>
             </div>

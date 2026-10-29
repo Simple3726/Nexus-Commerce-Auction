@@ -36,6 +36,18 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
+    id: '10000000-0000-0000-0000-000000000001',
+    name: 'Horology > Luxury Watches',
+    level: 2,
+    suggestedTypes: ['Automatic Movement', 'Chronograph', 'Diver 300m'],
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000002',
+    name: 'Horology > Luxury Watches > Mechanical Chronographs',
+    level: 3,
+    suggestedTypes: ['Chronograph', 'Valjoux 72', 'Manual Wind'],
+  },
+  {
     id: '00000000-0000-0000-0000-000000000002',
     name: 'Precision Audio & Studio Gear',
     level: 1,
@@ -49,6 +61,18 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
       'Studio Monitor',
       'Audiophile DAC',
     ],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000001',
+    name: 'Audio > Audio Equipment',
+    level: 2,
+    suggestedTypes: ['Headphones', 'Studio Monitor', 'DAC / Amp'],
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000002',
+    name: 'Audio > Headphones & Earphones',
+    level: 3,
+    suggestedTypes: ['Noise-Cancelling', 'Wireless', 'Over-Ear', 'In-Ear', 'Planar Magnetic'],
   },
   {
     id: '00000000-0000-0000-0000-000000000003',
@@ -65,109 +89,70 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
     ],
   },
   {
-    id: '00000000-0000-0000-0000-000000000004',
-    name: 'Visual Engineering & Optics',
-    level: 1,
-    suggestedTypes: [
-      'Mirrorless Camera',
-      'Prime Lens',
-      'Cine Lens',
-      'Medium Format',
-      'Optic Glass',
-    ],
-  },
-  {
-    id: '00000000-0000-0000-0000-000000000005',
-    name: 'Industrial Artifacts & EDC',
-    level: 1,
-    suggestedTypes: [
-      'Titanium',
-      'Pocket Tool',
-      'Minimalist Wallet',
-      'Machined Pen',
-    ],
-  },
-  {
-    id: '22222222-2222-4222-8222-222222222222',
-    name: 'Electronics > Audio > Headphones',
-    level: 3,
-    suggestedTypes: [
-      'Noise-Cancelling',
-      'Wireless',
-      'Over-Ear',
-      'In-Ear',
-      'True Wireless (TWS)',
-      'Open-Back',
-      'Closed-Back',
-      'Bluetooth',
-      'Studio Monitor',
-      'Gaming Headset',
-    ],
-  },
-  {
-    id: 'c2b3c4d5-e6f7-8a9b-0c1d-2e3f4a5b6c7d',
-    name: 'Electronics > Computers > Peripherals',
-    level: 3,
-    suggestedTypes: [
-      'Wireless',
-      'Mechanical',
-      'Ergonomic',
-      'Gaming',
-      'RGB Backlit',
-      'Bluetooth',
-      'Rechargeable',
-    ],
-  },
-  {
-    id: 'c3c4d5e6-f7a8-9b0c-1d2e-3f4a5b6c7d8e',
-    name: 'Home > Smart Tech > Audio',
-    level: 3,
-    suggestedTypes: [
-      'Smart Speaker',
-      'Soundbar',
-      'Multi-room',
-      'Voice Assistant',
-      'Waterproof',
-      'AirPlay / Cast',
-    ],
-  },
-  {
-    id: 'cat_real_estate',
-    name: 'Real Estate > Properties & Apartments',
+    id: '30000000-0000-0000-0000-000000000001',
+    name: 'Keyboards > Custom Keyboards',
     level: 2,
-    suggestedTypes: [
-      'Apartment / Condominium',
-      'Private House / Townhouse',
-      'Villa / Garden Residence',
-      'Land Plot / Project Land',
-      'Penthouse / Duplex Suite',
-      'Commercial Space / Office',
-    ],
+    suggestedTypes: ['Mechanical', 'Hot-Swap PCB', 'Wireless', 'Gasket Mount'],
   },
   {
-    id: 'cat_jobs',
-    name: 'Jobs & Careers > Recruitment & Employment',
-    level: 2,
-    suggestedTypes: [
-      'Information Technology',
-      'Sales & Business Development',
-      'Marketing & Communications',
-      'Finance & Accounting',
-      'Human Resources / Admin',
-      'Customer Support & Operations',
-    ],
-  },
-  {
-    id: 'cat_fashion_watches',
-    name: 'Luxury & Collectibles > Horology > Luxury Watches',
+    id: '30000000-0000-0000-0000-000000000002',
+    name: 'Keyboards > Custom Mechanical Keyboards',
     level: 3,
-    suggestedTypes: [
-      'Automatic Movement',
-      'Chronograph',
-      'Diver 300m',
-      'Tourbillon',
-      'Vintage NOS',
-    ],
+    suggestedTypes: ['Mechanical', 'Hot-Swap PCB', 'Wireless', 'Gasket Mount'],
+  },
+  {
+    id: '151dd1f5-ed4c-4043-9aac-95ca45084276',
+    name: 'Electronic',
+    level: 1,
+    suggestedTypes: ['Smartphone', 'Laptop', 'Tablet', 'Smartwatch'],
+  },
+  {
+    id: '07c88e52-02b6-4bcc-8fd4-97d097a699fe',
+    name: 'Electronic > Phone',
+    level: 2,
+    suggestedTypes: ['iOS', 'Android', 'Smartphone'],
+  },
+  {
+    id: 'b4ab4f30-4089-413d-ba99-0a2aee4ec89f',
+    name: 'Electronic > Phone > Apple',
+    level: 3,
+    suggestedTypes: ['iPhone', 'iOS', 'Smartphone'],
+  },
+  {
+    id: '5e7709d8-2624-4fcc-9fe9-88b29fa510d1',
+    name: 'Electronic > Phone > Samsung',
+    level: 3,
+    suggestedTypes: ['Galaxy', 'Android', 'Smartphone'],
+  },
+  {
+    id: '5f82b5cc-6d78-49a3-91ab-16bd63f85e0a',
+    name: 'Electronic > Phone > Android',
+    level: 3,
+    suggestedTypes: ['Android', 'Smartphone', 'OLED'],
+  },
+  {
+    id: '40000000-0000-0000-0000-000000000001',
+    name: 'Electronic > Cameras & Optics',
+    level: 2,
+    suggestedTypes: ['Mirrorless', 'Full-Frame', 'Cinema EOS', 'Prime Lens'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000001',
+    name: 'Fashion & Luxury Apparel',
+    level: 1,
+    suggestedTypes: ['Men', 'Women', 'Apparel', 'Accessories', 'Footwear'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000002',
+    name: 'Fashion > Men\'s Fashion',
+    level: 2,
+    suggestedTypes: ['Shirts', 'Polos', 'Jackets', 'Pants'],
+  },
+  {
+    id: '50000000-0000-0000-0000-000000000003',
+    name: 'Fashion > Men\'s Fashion > Áo Sơ Mi & Polo',
+    level: 3,
+    suggestedTypes: ['Cotton', 'Silk', 'Polo', 'Oxford'],
   },
 ]
 
@@ -196,44 +181,72 @@ export function getStoredSellerCategories() {
 }
 
 /**
- * Fetch seller store categories directly from Backend catalog-service (GET /api/v1/categories?scope=STORE).
- * Automatically merges backend categories with local pending categories so that newly created
- * categories are never lost on reload.
+ * Fetch seller store categories directly from Backend catalog-service.
+ * Prioritizes GET /api/v1/seller/categories (returns mapping status & product count).
  */
 export async function getSellerStoreCategories(sellerId) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
   const activeSellerId = sellerId || authUser?.id || DEFAULT_SELLER_UUID
 
   let backendItems = []
+
+  // 1. Try primary seller categories endpoint (returns real mapping status)
   try {
-    const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
+    const res = await request('/seller/categories?status=ALL&limit=100', {
       method: 'GET',
     })
-    const items = res?.items || res?.data?.items || res?.data || []
-    if (Array.isArray(items) && items.length > 0) {
-      backendItems = items
-        .filter((cat) => {
-          const catSeller = cat.sellerId || cat.seller_id
-          return (
-            catSeller === activeSellerId ||
-            (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
-          )
-        })
-        .map((cat) => ({
-          id: cat.id,
-          storeCategoryId: cat.id,
-          name: cat.name,
-          slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
-          globalCategoryId: cat.globalCategoryId || cat.global_category_id,
-          globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Standard Taxonomy',
-          status: cat.status || 'APPROVED',
-          isBackendCategory: true,
-          sellerId: cat.sellerId || cat.seller_id || activeSellerId,
-          suggestedTypes: cat.suggestedTypes || [],
-        }))
+    const list = res?.items || res?.data?.items || res?.data || []
+    if (Array.isArray(list) && list.length > 0) {
+      backendItems = list.map((cat) => ({
+        id: cat.id || cat.storeCategoryId,
+        storeCategoryId: cat.storeCategoryId || cat.id,
+        name: cat.name,
+        slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+        globalCategoryId: cat.globalCategoryId,
+        globalCategoryName: cat.globalCategoryName || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === cat.globalCategoryId)?.name || 'Nexus Taxonomy',
+        status: cat.mappingStatus || cat.status || 'PENDING',
+        isBackendCategory: true,
+        sellerId: cat.sellerId || activeSellerId,
+        suggestedTypes: cat.suggestedTypes || [],
+        productCount: cat.productCount || 0,
+        description: cat.description || '',
+        reviewReason: cat.reviewReason || '',
+        reviewedAt: cat.reviewedAt || null,
+        reviewedBy: cat.reviewedBy || null,
+      }))
     }
-  } catch (err) {
-    console.info('Backend store categories API notice:', err?.message || err)
+  } catch (sellerErr) {
+    // 2. Fallback to public store categories navigation query
+    try {
+      const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
+        method: 'GET',
+      })
+      const items = res?.items || res?.data?.items || res?.data || []
+      if (Array.isArray(items) && items.length > 0) {
+        backendItems = items
+          .filter((cat) => {
+            const catSeller = cat.sellerId || cat.seller_id
+            return (
+              catSeller === activeSellerId ||
+              (!catSeller && activeSellerId === DEFAULT_SELLER_UUID)
+            )
+          })
+          .map((cat) => ({
+            id: cat.id,
+            storeCategoryId: cat.id,
+            name: cat.name,
+            slug: cat.slug || cat.name?.toLowerCase().replace(/\s+/g, '-'),
+            globalCategoryId: cat.globalCategoryId || cat.global_category_id,
+            globalCategoryName: cat.globalCategoryName || cat.global_category_name || DEFAULT_GLOBAL_MAPPING_OPTIONS.find((g) => g.id === (cat.globalCategoryId || cat.global_category_id))?.name || 'Nexus Taxonomy',
+            status: cat.status || 'APPROVED',
+            isBackendCategory: true,
+            sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+            suggestedTypes: cat.suggestedTypes || [],
+          }))
+      }
+    } catch (err) {
+      console.info('Backend store categories API notice:', err?.message || err)
+    }
   }
 
   // Load locally saved categories (includes newly created and PENDING categories)
@@ -246,102 +259,34 @@ export async function getSellerStoreCategories(sellerId) {
     combinedMap.set(String(cat.id), cat)
   })
 
-  // 1. Load local items into map
+  // 1. Overlay local items into map (only preserve extra properties or non-synced items)
   localItems.forEach((cat) => {
     const key = String(cat.id || cat.storeCategoryId)
     if (combinedMap.has(key)) {
-      combinedMap.set(key, { ...combinedMap.get(key), ...cat })
+      const backendCat = combinedMap.get(key)
+      combinedMap.set(key, {
+        ...cat,
+        ...backendCat,
+        suggestedTypes: (backendCat.suggestedTypes && backendCat.suggestedTypes.length > 0)
+          ? backendCat.suggestedTypes
+          : (cat.suggestedTypes || []),
+      })
     } else {
       combinedMap.set(key, cat)
     }
   })
 
-  // 2. Overlay shared mappings from server store (Admin review status takes priority)
-  try {
-    const serverRes = await request('/admin/category-mappings?status=ALL', {
-      method: 'GET',
-    })
-    const serverList =
-      serverRes?.items ||
-      serverRes?.data?.items ||
-      (Array.isArray(serverRes?.data) ? serverRes.data : Array.isArray(serverRes) ? serverRes : [])
-    if (Array.isArray(serverList)) {
-      serverList.forEach((cat) => {
-        let matchedKey = null
-        for (const [key, existing] of combinedMap.entries()) {
-          if (
-            (existing.id && cat.id && String(existing.id) === String(cat.id)) ||
-            (existing.storeCategoryId && cat.storeCategoryId && String(existing.storeCategoryId) === String(cat.storeCategoryId)) ||
-            (existing.storeCategoryId && cat.id && String(existing.storeCategoryId) === String(cat.id)) ||
-            (existing.id && cat.storeCategoryId && String(existing.id) === String(cat.storeCategoryId)) ||
-            (existing.slug && cat.slug && existing.slug === cat.slug) ||
-            (existing.name && cat.name && existing.name.trim().toLowerCase() === cat.name.trim().toLowerCase())
-          ) {
-            matchedKey = key
-            break
-          }
-        }
+  const merged = Array.from(combinedMap.values())
 
-        if (matchedKey) {
-          const existing = combinedMap.get(matchedKey)
-          combinedMap.set(matchedKey, {
-            ...existing,
-            ...cat,
-            status: cat.status || existing.status,
-            reviewReason: cat.reviewReason || existing.reviewReason,
-            reviewedAt: cat.reviewedAt || existing.reviewedAt,
-            reviewedBy: cat.reviewedBy || existing.reviewedBy,
-          })
-        } else {
-          const key = String(cat.id || cat.storeCategoryId)
-          combinedMap.set(key, cat)
-        }
-      })
-
-      // Also synchronize localStorage so local storage doesn't keep stale status
-      if (typeof window !== 'undefined' && serverList.length > 0) {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY)
-          if (raw) {
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) {
-              let changed = false
-              const updated = parsed.map((item) => {
-                const serverMatch = serverList.find(
-                  (s) =>
-                    (s.id && String(s.id) === String(item.id)) ||
-                    (s.storeCategoryId && String(s.storeCategoryId) === String(item.id)) ||
-                    (s.id && String(s.id) === String(item.storeCategoryId)) ||
-                    (s.slug && item.slug && s.slug === item.slug) ||
-                    (s.name && item.name && s.name.trim().toLowerCase() === item.name.trim().toLowerCase())
-                )
-                if (serverMatch && serverMatch.status && serverMatch.status !== item.status) {
-                  changed = true
-                  return {
-                    ...item,
-                    status: serverMatch.status,
-                    reviewReason: serverMatch.reviewReason,
-                    reviewedAt: serverMatch.reviewedAt,
-                    reviewedBy: serverMatch.reviewedBy,
-                  }
-                }
-                return item
-              })
-              if (changed) {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-              }
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
+  // Synchronize localStorage so offline cache has the latest backend status
+  if (typeof window !== 'undefined' && backendItems.length > 0) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+    } catch {
+      // ignore
     }
-  } catch {
-    // continue
   }
 
-  const merged = Array.from(combinedMap.values())
   return merged.length > 0 ? merged : localItems
 }
 
@@ -381,24 +326,47 @@ export async function saveSellerCategory(categoryInput) {
 
   // Backend Catalog Service API call (scope=STORE)
   try {
-    const res = await request('/categories', {
+    const res = await request('/seller/categories', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        name: categoryInput.name.trim(),
+        parentId: categoryInput.parentId || null,
+        globalCategoryId: validGlobalCategoryId,
+        description: categoryInput.description?.trim() || null,
+        requestReason: categoryInput.requestReason || 'Store category creation request',
+      }),
     })
     backendCat = res?.data || res
-  } catch (apiErr) {
-    console.info('Backend category API notice (saving locally for review):', apiErr?.message || apiErr)
+  } catch (sellerApiErr) {
+    if (sellerApiErr?.status === 404 || sellerApiErr?.status === 405) {
+      try {
+        const res = await request('/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+        backendCat = res?.data || res
+      } catch (catErr) {
+        throw catErr
+      }
+    } else {
+      throw sellerApiErr
+    }
+  }
+
+  const realId = backendCat?.id || backendCat?.storeCategoryId
+  if (!realId) {
+    throw new Error('Hệ thống không trả về ID danh mục hợp lệ từ Backend.')
   }
 
   const newCategory = {
-    id: backendCat?.id || generatedId,
-    storeCategoryId: backendCat?.id || generatedId,
+    id: realId,
+    storeCategoryId: realId,
     name: backendCat?.name || categoryInput.name.trim(),
     storeCategoryName: backendCat?.name || categoryInput.name.trim(),
     slug: backendCat?.slug || generatedSlug,
     globalCategoryId: validGlobalCategoryId,
     globalCategoryName: mappedGlobal ? mappedGlobal.name : (categoryInput.globalCategoryName || 'Global Category'),
-    status: backendCat?.mapping?.status || (categoryInput.status && categoryInput.status !== 'ACTIVE' ? categoryInput.status : 'PENDING'),
+    status: backendCat?.mapping?.status || backendCat?.mappingStatus || backendCat?.status || 'PENDING',
     productCount: 0,
     description: categoryInput.description?.trim() || '',
     suggestedTypes: Array.isArray(categoryInput.suggestedTypes) && categoryInput.suggestedTypes.length > 0
@@ -459,25 +427,14 @@ export async function deleteSellerCategory(id, extra = {}) {
   const targetId = id || extra.id || extra.storeCategoryId
   const targetSlug = extra.slug || (typeof id === 'string' && !isUuid(id) ? id : null)
 
-  // 1. Delete from shared server store (Vite dev server middleware & Admin category mappings)
-  if (targetId) {
-    try {
-      await request(`/admin/category-mappings/${encodeURIComponent(targetId)}`, {
-        method: 'DELETE',
-      })
-    } catch (err) {
-      console.info('Delete mapping notice:', err?.message || err)
-    }
-  }
-
-  // 2. Also attempt backend category delete if supported
+  // 1. Delete from backend seller categories API if supported
   if (targetId && isUuid(targetId)) {
     try {
-      await request(`/categories/${encodeURIComponent(targetId)}`, {
+      await request(`/seller/categories/${encodeURIComponent(targetId)}`, {
         method: 'DELETE',
       })
     } catch (err) {
-      console.info('Backend DELETE category notice:', err?.message || err)
+      console.info('Backend DELETE seller category notice:', err?.message || err)
     }
   }
 

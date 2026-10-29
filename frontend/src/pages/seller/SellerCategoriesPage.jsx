@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import Icon from '../../components/common/Icon'
@@ -18,6 +18,7 @@ export function SellerCategoriesPage() {
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [globalFilter, setGlobalFilter] = useState('ALL')
   const [toastMessage, setToastMessage] = useState(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
@@ -32,21 +33,26 @@ export function SellerCategoriesPage() {
     }, 3200)
   }
 
+  const loadLiveCategories = useCallback(async () => {
+    try {
+      setIsRefreshing(true)
+      const activeSellerId = getActiveSellerId()
+      const data = await getSellerStoreCategories(activeSellerId)
+      if (Array.isArray(data)) {
+        setCategories(data)
+      }
+    } catch (err) {
+      console.warn('Failed to load store categories:', err)
+      const fresh = getStoredSellerCategories()
+      setCategories(fresh)
+    } finally {
+      setIsRefreshing(false)
+    }
+  }, [])
+
   // Live backend sync on mount & real-time updates
   useEffect(() => {
     let isCancelled = false
-
-    const loadLiveCategories = async () => {
-      try {
-        const activeSellerId = getActiveSellerId()
-        const data = await getSellerStoreCategories(activeSellerId)
-        if (!isCancelled && Array.isArray(data)) {
-          setCategories(data)
-        }
-      } catch (err) {
-        console.warn('Failed to load store categories:', err)
-      }
-    }
 
     loadLiveCategories()
 
@@ -62,20 +68,13 @@ export function SellerCategoriesPage() {
     window.addEventListener('focus', loadLiveCategories)
     window.addEventListener('storage', loadLiveCategories)
 
-    const pollInterval = setInterval(() => {
-      if (!isCancelled) {
-        loadLiveCategories()
-      }
-    }, 4000)
-
     return () => {
       isCancelled = true
-      clearInterval(pollInterval)
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
       window.removeEventListener('focus', loadLiveCategories)
       window.removeEventListener('storage', loadLiveCategories)
     }
-  }, [])
+  }, [loadLiveCategories])
 
   // Metrics calculation
   const metrics = useMemo(() => {
@@ -227,14 +226,14 @@ export function SellerCategoriesPage() {
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    const fresh = getStoredSellerCategories()
-                    setCategories(fresh)
+                  disabled={isRefreshing}
+                  onClick={async () => {
+                    await loadLiveCategories()
                     showToast('Store categories refreshed')
                   }}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-60"
                 >
-                  <Icon name="sync" className="size-4" />
+                  <Icon name="sync" className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
                 </button>
 
