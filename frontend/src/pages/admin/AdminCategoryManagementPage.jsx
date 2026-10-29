@@ -181,17 +181,8 @@ export default function AdminCategoryManagementPage() {
           if (Array.isArray(items) && items.length > 0) {
             const tree = buildCategoryTree(items)
             setCategories(tree)
-            const branchIds = []
-            const collect = (nodes) => {
-              nodes.forEach((n) => {
-                if (n.children && n.children.length > 0) {
-                  branchIds.push(n.id)
-                  collect(n.children)
-                }
-              })
-            }
-            collect(tree)
-            setExpandedBranchIds(new Set(branchIds))
+            // Keep all parent categories closed/collapsed by default on initial page load
+            setExpandedBranchIds(new Set())
           }
         }
 

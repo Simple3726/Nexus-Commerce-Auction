@@ -35,6 +35,20 @@ export default function CategoryTreeTable({
 
   const flattenedCategories = flattenTree(categories)
 
+  const totalCategoriesCount = flattenedCategories.length
+  const maxDepth = flattenedCategories.reduce((max, c) => Math.max(max, c.level || 1), 1)
+
+  const itemsToPaginate = viewMode === 'tree' ? categories : flattenedCategories
+  const totalPages = Math.max(1, Math.ceil(itemsToPaginate.length / rowsPerPage))
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+
+  const paginatedNodes = viewMode === 'tree'
+    ? categories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
+    : flattenedCategories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
+
+  const startIndex = totalCategoriesCount === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
+  const endIndex = Math.min(safeCurrentPage * rowsPerPage, totalCategoriesCount)
+
 
 
   const renderCategoryRow = (cat) => {
@@ -329,8 +343,8 @@ export default function CategoryTreeTable({
           ) : (
             <tbody className="divide-y divide-surface-container-high font-body-md text-sm text-[#222222]">
               {viewMode === 'tree'
-                ? renderTreeRows(categories)
-                : flattenedCategories.map((cat) => renderCategoryRow(cat))}
+                ? renderTreeRows(paginatedNodes)
+                : paginatedNodes.map((cat) => renderCategoryRow(cat))}
             </tbody>
           )}
         </table>
@@ -340,17 +354,17 @@ export default function CategoryTreeTable({
       <div className="p-4 bg-[#FFFFFF] border-t border-[#E5E5E0] flex flex-col md:flex-row items-center justify-between gap-4 font-label-sm text-sm text-[#434343]">
         <div className="flex flex-wrap items-center gap-3">
           <span>
-            Showing <strong className="text-[#222222]">1 to {flattenedCategories.length}</strong>{' '}
-            of <strong className="text-[#222222]">124</strong> categories
+            Showing <strong className="text-[#222222]">{startIndex} to {endIndex}</strong>{' '}
+            of <strong className="text-[#222222]">{totalCategoriesCount}</strong> categories
           </span>
           <span className="text-surface-tint">•</span>
           <span>
-            Tree Depth: <strong className="text-[#222222]">3 Levels</strong>
+            Tree Depth: <strong className="text-[#222222]">{maxDepth} Level{maxDepth !== 1 ? 's' : ''}</strong>
           </span>
           <span className="text-surface-tint">•</span>
           <span>
             Selected:{' '}
-            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> items
+            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> item{selectedCategoryIds.length !== 1 ? 's' : ''}
           </span>
         </div>
 
@@ -371,43 +385,37 @@ export default function CategoryTreeTable({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              disabled={currentPage <= 1}
-              onClick={() => onPageChange && onPageChange(currentPage - 1)}
-              className="px-2.5 py-1 rounded text-surface-tint/50 bg-surface-container-low cursor-not-allowed hover:bg-surface-container transition-colors disabled:opacity-40"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => onPageChange && onPageChange(safeCurrentPage - 1)}
+              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Previous Page"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_left
               </span>
             </button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => onPageChange && onPageChange(page)}
+                className={`px-3 py-1 rounded font-semibold text-xs transition-colors cursor-pointer ${
+                  page === safeCurrentPage
+                    ? 'bg-[#E46E2E] text-[#FFFFFF] shadow-xs'
+                    : 'text-[#434343] hover:text-[#222222] hover:bg-surface-container'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
             <button
               type="button"
-              className="px-3 py-1 rounded font-semibold text-xs bg-[#E46E2E] text-[#FFFFFF] shadow-xs cursor-pointer"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              3
-            </button>
-            <span className="px-1 text-surface-tint">...</span>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              7
-            </button>
-            <button
-              type="button"
-              onClick={() => onPageChange && onPageChange(currentPage + 1)}
-              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors cursor-pointer"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => onPageChange && onPageChange(safeCurrentPage + 1)}
+              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Next Page"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_right
