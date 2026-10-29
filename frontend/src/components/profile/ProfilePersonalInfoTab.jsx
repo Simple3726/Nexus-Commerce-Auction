@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { fetchProvinces } from '../../api/vietnamProvinces';
+import { fetchProvinces, fetchWardsByProvince } from '../../api/vietnamProvinces';
 import {
   validateFullName,
   validateAlias,
@@ -68,6 +68,62 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
 
   const [errors, setErrors] = useState({});
   const [provinces, setProvinces] = useState([]);
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
+  const [selectedProvinceName, setSelectedProvinceName] = useState('');
+  const [selectedWardName, setSelectedWardName] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [residenceWards, setResidenceWards] = useState([]);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
+
+  const updateCombinedResidence = (street, ward, province) => {
+    const parts = [street, ward, province].map((s) => (s || '').trim()).filter(Boolean);
+    const combined = parts.join(', ');
+    setFormData((prev) => ({ ...prev, residences: combined }));
+    if (touched.residences) {
+      validateField('residences', combined);
+    }
+  };
+
+  const handleProvinceSelect = async (e) => {
+    const code = e.target.value;
+    setSelectedProvinceCode(code);
+
+    if (!code) {
+      setSelectedProvinceName('');
+      setSelectedWardName('');
+      setResidenceWards([]);
+      updateCombinedResidence(streetAddress, '', '');
+      return;
+    }
+
+    const found = provinces.find((p) => String(p.code) === String(code));
+    const pName = found ? found.name : '';
+    setSelectedProvinceName(pName);
+    setSelectedWardName('');
+    updateCombinedResidence(streetAddress, '', pName);
+
+    setIsLoadingWards(true);
+    try {
+      const wards = await fetchWardsByProvince(code);
+      setResidenceWards(wards || []);
+    } catch {
+      setResidenceWards([]);
+    } finally {
+      setIsLoadingWards(false);
+    }
+  };
+
+  const handleWardSelect = (e) => {
+    const ward = e.target.value;
+    setSelectedWardName(ward);
+    updateCombinedResidence(streetAddress, ward, selectedProvinceName);
+  };
+
+  const handleStreetChange = (e) => {
+    const street = e.target.value;
+    setStreetAddress(street);
+    updateCombinedResidence(street, selectedWardName, selectedProvinceName);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -564,41 +620,135 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
           </span>
         </div>
 
-        {/* Dual Residences */}
-        <div className="space-y-1">
-          <label className="block text-xs font-medium text-slate-700">
-            Primary Location / Residence
-          </label>
-          <input
-            type="text"
-            name="residences"
-            value={formData.residences}
-            onChange={handleChange}
-            onBlur={() => handleBlur('residences')}
-            aria-invalid={Boolean(touched.residences && errors.residences)}
-            list="residence-provinces-list"
-            placeholder="e.g. Hanoi, Vietnam"
-            className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none transition-colors duration-150 ${
-              touched.residences && errors.residences
-                ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
-                : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
-            }`}
-          />
-                    <datalist id="residence-provinces-list">
-            {provinces.map((p) => (
-              <option key={p.code} value={`${p.name}, Vietnam`} />
-            ))}
-          </datalist>
-          {touched.residences && errors.residences ? (
-            <p className="text-xs text-rose-600 flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">error</span>
-              <span>{errors.residences}</span>
-            </p>
-          ) : (
-            <span className="text-xs text-slate-500 block">
-              Used for delivery estimates and regional tax calculations (max 255 chars).
+        {/* Primary Location / Residence - Chọn Tỉnh -> Chọn Phường/Xã -> Tự nhập số nhà tên đường */}
+        <div className="md:col-span-2 space-y-2.5 p-4 bg-slate-50/80 border border-slate-200 rounded-lg">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1.5 border-b border-slate-200">
+            <div>
+              <label className="block text-xs font-semibold text-slate-900">
+                Primary Location / Residence (Nơi cư trú)
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Chọn Tỉnh/Thành phố $\rightarrow$ Chọn Phường/Xã $\rightarrow$ Tự nhập địa chỉ chi tiết cụ thể
+              </span>
+            </div>
+            <span className="text-[11px] text-primary font-medium flex items-center gap-1 self-start sm:self-auto">
+              <span className="material-symbols-outlined text-[15px]">pin_drop</span>
+              <span>Vietnam Open API v2</span>
             </span>
-          )}
+          </div>
+
+          {/* 3 Bước chọn địa chỉ: 1. Tỉnh/Thành -> 2. Phường/Xã -> 3. Tự nhập số nhà đường */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+            {/* Bước 1: Chọn Tỉnh / Thành phố */}
+            <div className="space-y-1">
+              <label htmlFor="residence-province-select" className="block text-[11px] font-medium text-slate-700">
+                1. Chọn Tỉnh / Thành phố <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="residence-province-select"
+                aria-label="Chọn Tỉnh / Thành phố"
+                value={selectedProvinceCode}
+                onChange={handleProvinceSelect}
+                className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-2 text-xs text-slate-900 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+              >
+                <option value="">-- Chọn Tỉnh / Thành phố --</option>
+                {provinces.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Bước 2: Chọn Phường / Xã */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="residence-ward-select" className="block text-[11px] font-medium text-slate-700">
+                  2. Chọn Phường / Xã
+                </label>
+                {isLoadingWards && (
+                  <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 border border-slate-300 border-t-primary rounded-full animate-spin"></span>
+                    <span>Đang tải...</span>
+                  </span>
+                )}
+              </div>
+              <select
+                id="residence-ward-select"
+                aria-label="Chọn Phường / Xã"
+                value={selectedWardName}
+                onChange={handleWardSelect}
+                disabled={!selectedProvinceCode || isLoadingWards}
+                className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-2 text-xs text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150 cursor-pointer"
+              >
+                <option value="">
+                  {!selectedProvinceCode
+                    ? '-- Chọn Tỉnh / Thành trước --'
+                    : isLoadingWards
+                      ? 'Đang tải Phường / Xã...'
+                      : residenceWards.length === 0
+                        ? 'Không có danh sách (tự nhập ô bên cạnh)'
+                        : '-- Chọn Phường / Xã --'}
+                </option>
+                {residenceWards.map((w) => (
+                  <option key={w.code} value={w.name}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Bước 3: Tự nhập địa chỉ cụ thể */}
+            <div className="space-y-1 sm:col-span-2 lg:col-span-1">
+              <label htmlFor="residence-street-input" className="block text-[11px] font-medium text-slate-700">
+                3. Thêm địa chỉ cụ thể <span className="text-slate-400 font-normal">(Tự nhập)</span>
+              </label>
+              <input
+                id="residence-street-input"
+                type="text"
+                value={streetAddress}
+                onChange={handleStreetChange}
+                placeholder="Số nhà, ngõ/ngách, tên đường..."
+                className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-400 focus:outline-none transition-colors duration-150"
+              />
+            </div>
+          </div>
+
+          {/* Ô hiển thị và lưu trữ địa chỉ hoàn chỉnh */}
+          <div className="space-y-1 pt-2 border-t border-slate-200">
+            <div className="flex items-center justify-between">
+              <label className="block text-[11px] font-medium text-slate-700">
+                Địa chỉ hoàn chỉnh (Lưu vào hồ sơ) <span className="text-slate-400 font-normal">(có thể chỉnh sửa trực tiếp)</span>
+              </label>
+              <span className={`text-[10px] ${formData.residences?.length > 255 ? 'text-rose-600 font-medium' : 'text-slate-400'}`}>
+                {formData.residences?.length || 0}/255
+              </span>
+            </div>
+            <input
+              type="text"
+              name="residences"
+              value={formData.residences}
+              onChange={handleChange}
+              onBlur={() => handleBlur('residences')}
+              aria-invalid={Boolean(touched.residences && errors.residences)}
+              placeholder="e.g. Hanoi, Vietnam"
+              className={`w-full bg-white border rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none transition-colors duration-150 ${
+                touched.residences && errors.residences
+                  ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-400'
+                  : 'border-slate-200 focus:border-slate-400 focus:ring-1 focus:ring-slate-400'
+              }`}
+            />
+            {touched.residences && errors.residences ? (
+              <p className="text-xs text-rose-600 flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">error</span>
+                <span>{errors.residences}</span>
+              </p>
+            ) : (
+              <span className="text-[11px] text-slate-500 block">
+                Used for delivery estimates and regional tax calculations (max 255 chars).
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Biography */}
