@@ -45,10 +45,14 @@ export function SellerProductsPage() {
 
     const loadLiveProducts = async () => {
       try {
-        const liveCats = await getSellerStoreCategories().catch(() => [])
-        if (!isCancelled && Array.isArray(liveCats)) {
-          setStoreCategoriesState(liveCats)
-        }
+        getSellerStoreCategories()
+          .then((liveCats) => {
+            if (!isCancelled && Array.isArray(liveCats)) {
+              setStoreCategoriesState(liveCats)
+            }
+          })
+          .catch(() => {})
+
         const live = await getSellerProducts()
         if (!isCancelled && Array.isArray(live)) {
           setProducts(live)

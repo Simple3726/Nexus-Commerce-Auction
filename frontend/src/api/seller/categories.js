@@ -409,93 +409,102 @@ export const DEFAULT_GLOBAL_MAPPING_OPTIONS = [
 // In-memory state (no localStorage)
 let sellerCategoriesState = []
 let globalCategoriesState = []
+let globalMappingPromise = null
 
 /**
  * Fetch live 3-level GLOBAL categories tree strictly from Supabase via Backend catalog-service
  * (GET /api/v1/categories?scope=GLOBAL&parentId={id}&limit=100).
  * Only returns categories that exist in Supabase.
  */
-export async function getGlobalMappingOptions() {
-  try {
-    const fetchChildren = async (parentId = null) => {
-      const url = parentId
-        ? `/categories?scope=GLOBAL&parentId=${parentId}&limit=100`
-        : '/categories?scope=GLOBAL&limit=100'
-      const res = await request(url, { method: 'GET' })
-      return res?.items || res?.data?.items || res?.data || (Array.isArray(res) ? res : [])
-    }
+export async function getGlobalMappingOptions(forceRefresh = false) {
+  if (!forceRefresh && globalCategoriesState.length > 0) {
+    return globalCategoriesState
+  }
+  if (!forceRefresh && globalMappingPromise) {
+    return globalMappingPromise
+  }
 
-    const level1Items = await fetchChildren(null)
-    if (Array.isArray(level1Items) && level1Items.length > 0) {
-      const resultList = []
-
-      const level2Groups = await Promise.all(
-        level1Items.map(async (l1) => {
-          try {
-            const children = await fetchChildren(l1.id)
-            return { l1, children: Array.isArray(children) ? children : [] }
-          } catch {
-            return { l1, children: [] }
-          }
-        })
-      )
-
-      for (const { l1, children: l2Items } of level2Groups) {
-        const l1Name = translateViToEn(l1.name)
-        resultList.push({
-          id: l1.id,
-          name: l1Name,
-          rawName: l1Name,
-          level: 1,
-          parentId: null,
-          suggestedTypes: Array.isArray(l1.suggestedTypes) ? l1.suggestedTypes : [],
-        })
-
-        const level3Groups = await Promise.all(
-          l2Items.map(async (l2) => {
-            try {
-              const children = await fetchChildren(l2.id)
-              return { l2, children: Array.isArray(children) ? children : [] }
-            } catch {
-              return { l2, children: [] }
-            }
-          })
-        )
-
-        for (const { l2, children: l3Items } of level3Groups) {
-          const l2Clean = translateViToEn(l2.name)
-          const l2Path = `${l1Name} > ${l2Clean}`
-          resultList.push({
-            id: l2.id,
-            name: l2Path,
-            rawName: l2Clean,
-            level: 2,
-            parentId: l1.id,
-            suggestedTypes: Array.isArray(l2.suggestedTypes) ? l2.suggestedTypes : [],
-          })
-
-          for (const l3 of l3Items) {
-            const l3Clean = translateViToEn(l3.name)
-            const l3Path = `${l1Name} > ${l2Clean} > ${l3Clean}`
-            resultList.push({
-              id: l3.id,
-              name: l3Path,
-              rawName: l3Clean,
-              level: 3,
-              parentId: l2.id,
-              suggestedTypes: Array.isArray(l3.suggestedTypes) ? l3.suggestedTypes : [],
-            })
-          }
-        }
+  globalMappingPromise = (async () => {
+    try {
+      const fetchChildren = async (parentId = null) => {
+        const url = parentId
+          ? `/categories?scope=GLOBAL&parentId=${parentId}&limit=100`
+          : '/categories?scope=GLOBAL&limit=100'
+        const res = await request(url, { method: 'GET' })
+        return res?.items || res?.data?.items || res?.data || (Array.isArray(res) ? res : [])
       }
 
-      globalCategoriesState = resultList
-      return resultList
+      const level1Items = await fetchChildren(null)
+      if (Array.isArray(level1Items) && level1Items.length > 0) {
+        const resultList = []
+
+        // Fetch sequentially to avoid exhausting catalog-service HikariCP pool (max 3-5 connections)
+        for (const l1 of level1Items) {
+          const l1Name = translateViToEn(l1.name)
+          resultList.push({
+            id: l1.id,
+            name: l1Name,
+            rawName: l1Name,
+            level: 1,
+            parentId: null,
+            suggestedTypes: Array.isArray(l1.suggestedTypes) ? l1.suggestedTypes : [],
+          })
+
+          let l2Items = []
+          try {
+            const children = await fetchChildren(l1.id)
+            l2Items = Array.isArray(children) ? children : []
+          } catch {
+            l2Items = []
+          }
+
+          for (const l2 of l2Items) {
+            const l2Clean = translateViToEn(l2.name)
+            const l2Path = `${l1Name} > ${l2Clean}`
+            resultList.push({
+              id: l2.id,
+              name: l2Path,
+              rawName: l2Clean,
+              level: 2,
+              parentId: l1.id,
+              suggestedTypes: Array.isArray(l2.suggestedTypes) ? l2.suggestedTypes : [],
+            })
+
+            let l3Items = []
+            try {
+              const children = await fetchChildren(l2.id)
+              l3Items = Array.isArray(children) ? children : []
+            } catch {
+              l3Items = []
+            }
+
+            for (const l3 of l3Items) {
+              const l3Clean = translateViToEn(l3.name)
+              const l3Path = `${l1Name} > ${l2Clean} > ${l3Clean}`
+              resultList.push({
+                id: l3.id,
+                name: l3Path,
+                rawName: l3Clean,
+                level: 3,
+                parentId: l2.id,
+                suggestedTypes: Array.isArray(l3.suggestedTypes) ? l3.suggestedTypes : [],
+              })
+            }
+          }
+        }
+
+        globalCategoriesState = resultList
+        return resultList
+      }
+    } catch (err) {
+      console.info('Backend global categories API notice:', err?.message || err)
+    } finally {
+      globalMappingPromise = null
     }
-  } catch (err) {
-    console.info('Backend global categories API notice:', err?.message || err)
-  }
-  return globalCategoriesState
+    return globalCategoriesState
+  })()
+
+  return globalMappingPromise
 }
 
 export const DEFAULT_STORE_CATEGORIES = [
@@ -731,28 +740,7 @@ export async function getSellerStoreCategories(sellerId) {
     // continue
   }
 
-  // 3. Reconcile product counts from live seller products in Supabase
-  const productCountsByCategory = new Map()
-  try {
-    const prodRes = await request(`/products?sellerId=${activeSellerId}&page=1&limit=50`, {
-      method: 'GET',
-    })
-    const prodItems = prodRes?.items || prodRes?.data?.items || prodRes?.data || []
-    if (Array.isArray(prodItems)) {
-      prodItems.forEach((p) => {
-        const cid = p.categoryId || p.category_id || p.category?.id
-        if (cid) {
-          const key = String(cid)
-          productCountsByCategory.set(key, (productCountsByCategory.get(key) || 0) + 1)
-        }
-      })
-    }
-  } catch {
-    // continue
-  }
-
   const merged = Array.from(combinedMap.values()).map((c) => {
-    const rawName = c.name
     const norm = normalizeCategoryToEnglish(c)
 
     // Align globalCategoryId with real Supabase globalCategoriesState if matched by name
@@ -772,21 +760,6 @@ export async function getSellerStoreCategories(sellerId) {
       }
     }
 
-    const catKey = String(norm.id || norm.storeCategoryId)
-    if (productCountsByCategory.has(catKey)) {
-      norm.productCount = Math.max(Number(norm.productCount) || 0, productCountsByCategory.get(catKey))
-    }
-
-    if (rawName && norm.name && rawName !== norm.name && isUuid(norm.id)) {
-      request(`/seller/categories/${norm.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          name: norm.name,
-          globalCategoryId: norm.globalCategoryId,
-          description: norm.description || '',
-        }),
-      }).catch(() => {})
-    }
     return norm
   })
 

@@ -166,16 +166,18 @@ export function getActiveSellerId(overrideSellerId) {
   return DEFAULT_SELLER_UUID
 }
 
+let sellerProductsState = []
+
 /**
- * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
+ * Returns seller products held in in-memory state (no localStorage).
  */
 export function getStoredSellerProducts() {
-  return []
+  return sellerProductsState
 }
 
 /**
  * Fetch seller products directly from Backend (GET /api/v1/seller/products or GET /api/v1/products?sellerId=...).
- * No mock data, no localStorage caching.
+ * Stores results in in-memory state (no localStorage).
  */
 export async function getSellerProducts(params = {}) {
   const activeSellerId = getActiveSellerId(params.sellerId)
@@ -193,31 +195,36 @@ export async function getSellerProducts(params = {}) {
     res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
     })
-  } catch (err) {
-    // If /seller/products is 404 or not implemented yet, fallback to /products?sellerId=...
-    if (err?.status === 404 || err?.status === 405 || !res) {
+  } catch {
+    // Fallback to /products?sellerId=...
+    try {
+      const fallbackParams = new URLSearchParams(queryParams)
+      if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
+      res = await request(`/products?${fallbackParams.toString()}`, {
+        method: 'GET',
+      })
+    } catch {
+      // Final fallback to public /products if JWT expired
       try {
-        const fallbackParams = new URLSearchParams(queryParams)
-        if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
-        res = await request(`/products?${fallbackParams.toString()}`, {
+        const publicParams = new URLSearchParams()
+        publicParams.append('page', params.page || 1)
+        publicParams.append('limit', params.limit || 50)
+        res = await request(`/products?${publicParams.toString()}`, {
           method: 'GET',
         })
-      } catch (fallbackErr) {
-        console.warn('Backend product list API error:', fallbackErr?.message || fallbackErr)
-        return []
+      } catch (finalErr) {
+        console.warn('Backend product list API error:', finalErr?.message || finalErr)
+        return sellerProductsState
       }
-    } else {
-      console.warn('Backend /seller/products API error:', err?.message || err)
-      return []
     }
   }
 
   const items = res?.data?.items || res?.items || res?.data || []
   if (!Array.isArray(items)) {
-    return []
+    return sellerProductsState
   }
 
-  return items.map((p) => {
+  const mapped = items.map((p) => {
     const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
     const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
     const comparePrice =
@@ -391,6 +398,9 @@ export async function getSellerProducts(params = {}) {
       rating: p.rating ?? 5.0,
     }
   })
+
+  sellerProductsState = mapped
+  return mapped
 }
 
 /**
