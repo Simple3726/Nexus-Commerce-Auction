@@ -415,4 +415,68 @@ class EventIngestionServiceTest {
         org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
         org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
     }
+
+    @Test
+    void ingest_categoryMappingReviewed_approved_shouldCreateNotificationAndSendEmailAndWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        String sellerEmail = "seller@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("catalog.category_mapping_reviewed.v1")
+                .sourceService("catalog-service")
+                .payload(Map.of(
+                        "sellerId", sellerId.toString(),
+                        "storeCategoryId", UUID.randomUUID().toString(),
+                        "globalCategoryId", UUID.randomUUID().toString(),
+                        "storeCategoryName", "Đồng Hồ Cổ Điển",
+                        "globalCategoryName", "Đồng Hồ & Phụ Kiện",
+                        "status", "APPROVED",
+                        "reviewReason", "Hợp lệ"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(sellerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(sellerId)
+                        .email(sellerEmail)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("category-mapping-reviewed"), any(), any())).thenReturn("<p>Approved</p>");
+        when(templateRendererPort.renderSubject(eq("category-mapping-reviewed"), any(), any())).thenReturn("Category Mapping Approved");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(sellerEmail), eq("Category Mapping Approved"), eq("<p>Approved</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
+
+    @Test
+    void ingest_categoryMappingRequested_shouldBroadcastToAdmin() {
+        UUID eventId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("catalog.category_mapping_requested.v1")
+                .sourceService("catalog-service")
+                .payload(Map.of(
+                        "sellerId", UUID.randomUUID().toString(),
+                        "storeCategoryId", UUID.randomUUID().toString(),
+                        "globalCategoryId", UUID.randomUUID().toString(),
+                        "requestReason", "Mở bán đồ gốm"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushBroadcast(eq("/topic/admin/notifications"), any());
+    }
 }

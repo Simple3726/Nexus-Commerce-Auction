@@ -70,6 +70,49 @@ class ThymeleafTemplateRendererTest {
     }
 
     @Test
+    void renderHtml_categoryMappingReviewed_approved_shouldRenderApprovedLayout() {
+        Map<String, Object> vars = Map.of(
+                "fullName", "Seller Store Owner",
+                "status", "APPROVED",
+                "isApproved", true,
+                "storeCategoryName", "Đồng Hồ Cổ Điển",
+                "globalCategoryName", "Đồng Hồ & Phụ Kiện",
+                "storeCategoryId", "11111111-1111-1111-1111-111111111111",
+                "globalCategoryId", "22222222-2222-2222-2222-222222222222"
+        );
+
+        String html = renderer.renderHtml("category-mapping-reviewed", vars, Locale.forLanguageTag("vi"));
+
+        assertNotNull(html);
+        assertTrue(html.contains("NEXUS"));
+        assertTrue(html.contains("SELLER"));
+        assertTrue(html.contains("Đã phê duyệt (Approved)"));
+        assertTrue(html.contains("Đồng Hồ Cổ Điển"));
+        assertTrue(html.contains("Đồng Hồ &amp; Phụ Kiện") || html.contains("Đồng Hồ & Phụ Kiện"));
+    }
+
+    @Test
+    void renderHtml_categoryMappingReviewed_rejected_shouldRenderRejectedReason() {
+        Map<String, Object> vars = Map.of(
+                "fullName", "Seller Store Owner",
+                "status", "REJECTED",
+                "isApproved", false,
+                "storeCategoryName", "Danh Mục Sai Lệch",
+                "globalCategoryName", "Thời Trang Nam",
+                "reviewReason", "Danh mục không phù hợp với phân loại sàn Nexus",
+                "storeCategoryId", "11111111-1111-1111-1111-111111111111",
+                "globalCategoryId", "22222222-2222-2222-2222-222222222222"
+        );
+
+        String html = renderer.renderHtml("category-mapping-reviewed", vars, Locale.forLanguageTag("vi"));
+
+        assertNotNull(html);
+        assertTrue(html.contains("Chưa được chấp thuận (Rejected)"));
+        assertTrue(html.contains("Danh mục không phù hợp với phân loại sàn Nexus"));
+        assertTrue(html.contains("Vào Chỉnh sửa &amp; Gửi lại") || html.contains("Vào Chỉnh sửa & Gửi lại"));
+    }
+
+    @Test
     void renderSubject_whenDefault_shouldReturnDefaultSubject() {
         when(templateRepository.findSubject("OUTBID", "EMAIL", "vi")).thenReturn(Optional.empty());
 

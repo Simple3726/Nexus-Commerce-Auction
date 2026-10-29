@@ -133,6 +133,8 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "auction.cancelled.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
+            case "catalog.category_mapping_reviewed.v1" -> handleCategoryMappingReviewed(request, payload);
+            case "catalog.category_mapping_requested.v1" -> handleCategoryMappingRequested(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
         }
     }
@@ -534,6 +536,76 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         if (isChannelEnabled(userId, "REPUTATION_PENALTY", ChannelType.IN_APP, false)) {
             webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
         }
+    }
+
+    private void handleCategoryMappingReviewed(InternalEventRequest request, Map<String, Object> payload) {
+        Object sellerObj = payload.get("sellerId");
+        if (sellerObj == null) {
+            return;
+        }
+
+        UUID sellerId = parseUuid(sellerObj.toString());
+        if (sellerId == null) {
+            return;
+        }
+
+        String status = payload.getOrDefault("status", "REVIEWED").toString().toUpperCase(Locale.ROOT);
+        boolean isApproved = "APPROVED".equalsIgnoreCase(status);
+        String reason = payload.get("reviewReason") != null ? payload.get("reviewReason").toString().trim() : "";
+        Object storeCatObj = payload.get("storeCategoryId");
+        Object globalCatObj = payload.get("globalCategoryId");
+
+        String storeCategoryId = storeCatObj != null ? storeCatObj.toString() : "";
+        String globalCategoryId = globalCatObj != null ? globalCatObj.toString() : "";
+        String storeCategoryName = payload.get("storeCategoryName") != null ? payload.get("storeCategoryName").toString() : null;
+        String globalCategoryName = payload.get("globalCategoryName") != null ? payload.get("globalCategoryName").toString() : null;
+
+        String title = isApproved
+                ? "Danh mục cửa hàng đã được phê duyệt!"
+                : "Yêu cầu liên kết danh mục bị từ chối";
+
+        String content = isApproved
+                ? "Yêu cầu liên kết danh mục cửa hàng của bạn đã được phê duyệt. Bạn đã có thể bắt đầu đăng bán sản phẩm."
+                : ("Yêu cầu liên kết danh mục bị từ chối. " + (reason.isBlank() ? "Vui lòng kiểm tra lại sự tương thích và gửi lại yêu cầu." : "Lý do: " + reason));
+
+        Notification notification = Notification.builder()
+                .userId(sellerId)
+                .type(NotificationType.CATEGORY_MAPPING_REVIEWED)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Category review status is a mandatory operational notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(notification);
+
+        // Real-time Push via WebSocket to Seller
+        webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(saved));
+
+        // Dispatch Email with Partner Console template
+        Map<String, Object> emailVars = new HashMap<>();
+        emailVars.put("status", status);
+        emailVars.put("isApproved", isApproved);
+        emailVars.put("reviewReason", reason);
+        emailVars.put("storeCategoryId", storeCategoryId);
+        emailVars.put("globalCategoryId", globalCategoryId);
+        if (storeCategoryName != null) emailVars.put("storeCategoryName", storeCategoryName);
+        if (globalCategoryName != null) emailVars.put("globalCategoryName", globalCategoryName);
+
+        dispatchEmail(saved.getId(), sellerId, "category-mapping-reviewed", emailVars);
+    }
+
+    private void handleCategoryMappingRequested(InternalEventRequest request, Map<String, Object> payload) {
+        // Broadcast to admin notification topic so online admin dashboard receives instant alert badge
+        Map<String, Object> adminNotice = new HashMap<>(payload);
+        adminNotice.put("type", NotificationType.CATEGORY_MAPPING_REQUESTED.name());
+        adminNotice.put("title", "Yêu cầu duyệt danh mục mới từ Người bán");
+        adminNotice.put("content", "Một người bán vừa gửi yêu cầu liên kết danh mục cửa hàng mới cần xét duyệt.");
+        adminNotice.put("createdAt", Instant.now().toString());
+
+        webSocketPushPort.pushBroadcast("/topic/admin/notifications", adminNotice);
     }
 
     private boolean isChannelEnabled(UUID userId, String type, ChannelType channel, boolean isMandatory) {
