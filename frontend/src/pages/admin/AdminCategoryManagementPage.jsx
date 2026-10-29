@@ -740,7 +740,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">rule_folder</span>
-              <span>Store Mapping Requests (Review &amp; Approve)</span>
+              <span>Store Mapping Requests</span>
               {pendingMappingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
                   {pendingMappingCount}
@@ -758,7 +758,7 @@ export default function AdminCategoryManagementPage() {
                     Seller Store Category Mapping Requests
                   </h2>
                   <p className="text-xs text-[#737373] mt-0.5">
-                    Review, approve (F35), or reject (F36) store categories created by sellers. Transmits JSON data directly to backend catalog service.
+                    Review, approve, or reject store categories created by sellers.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
@@ -1032,46 +1032,7 @@ export default function AdminCategoryManagementPage() {
           </>
           )}
 
-          {/* Bottom Governance / Integrity Rules Callout */}
-          <div className="bg-[#FFFFFF] p-6 rounded-xl border border-[#E5E5E0] shadow-xs">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#E46E2E] shrink-0 mt-0.5 border border-[#E5E5E0]">
-                <span className="material-symbols-outlined text-[24px]">verified_user</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-sm uppercase tracking-wider font-bold text-[#222222]">
-                    Nexus Category Taxonomy Integrity &amp; Deletion Policy
-                  </h2>
-                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-surface-container text-[#434343] border border-[#E5E5E0]">
-                    GOV-RULE-CAT-09
-                  </span>
-                </div>
-                <p className="text-sm text-[#434343] mt-2 leading-relaxed">
-                  To maintain transactional immutability across settled orders, auction bid ledgers, and reporting streams, categories containing active or historical product bindings cannot be hard deleted (
-                  <code className="font-mono text-xs bg-surface-container px-1 py-0.5 rounded text-[#222222]">
-                    allow_delete: false
-                  </code>
-                  ). Category hierarchies are strictly capped at{' '}
-                  <strong className="text-[#222222]">Level 3 (Terminal Leafs)</strong> to optimize elastic search performance. Re-parenting or nesting a node automatically updates all associated child slug paths.
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#434343]">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
-                    Hard Delete Lock Enforced
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                    Cascade Re-parenting Engine Active
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
-                    Real-time Slug Canonicalization
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          
         </div>
       </main>
 

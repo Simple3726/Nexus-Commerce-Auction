@@ -143,7 +143,7 @@ export default function CategoryMappingDetailModal({
                 </span>
               </div>
               <p className="text-xs text-[#737373]">
-                F34 - F36: Admin Review for Seller Store Category &amp; Global Taxonomy Mapping
+                Review Seller Store Category &amp; Global Taxonomy Mapping
               </p>
             </div>
           </div>
@@ -299,7 +299,7 @@ export default function CategoryMappingDetailModal({
                 className="w-full text-xs p-3 rounded-xl border border-[#D5D2CA] focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
               />
               <p className="text-[11px] text-[#737373]">
-                This JSON data will be transmitted directly to the catalog-service via F35 (Approve) or F36 (Reject).
+                This review feedback will be recorded and sent to the seller.
               </p>
             </div>
           ) : (
@@ -337,7 +337,7 @@ export default function CategoryMappingDetailModal({
                 className="px-4 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Icon name="cancel" className="size-4" />
-                <span>Reject (F36)</span>
+                <span>Reject</span>
               </button>
 
               {/* F35: Approve Button */}
@@ -348,7 +348,7 @@ export default function CategoryMappingDetailModal({
                 className="px-5 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05E20] rounded-xl shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Icon name="check_circle" className="size-4" />
-                <span>Approve Mapping (F35)</span>
+                <span>Approve Mapping</span>
               </button>
             </div>
           )}

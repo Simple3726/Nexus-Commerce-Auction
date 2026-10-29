@@ -241,7 +241,7 @@ export default function CategoryMappingTable({
                               type="button"
                               onClick={() => onApproveQuick(item)}
                               className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
-                              title="Quick Approve (F35)"
+                              title="Quick Approve"
                             >
                               <Icon name="check" className="size-3.5 text-emerald-600" />
                               Approve
@@ -253,7 +253,7 @@ export default function CategoryMappingTable({
                               type="button"
                               onClick={() => onRejectQuick(item)}
                               className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
-                              title="Quick Reject (F36)"
+                              title="Quick Reject"
                             >
                               <Icon name="close" className="size-3.5 text-rose-600" />
                               Reject
@@ -265,7 +265,7 @@ export default function CategoryMappingTable({
                             type="button"
                             onClick={() => setSelectedMapping(item)}
                             className="px-2.5 py-1 text-xs font-semibold text-neutral-700 bg-white border border-[#E5E2DA] hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-1 shadow-2xs cursor-pointer min-w-[72px] justify-center"
-                            title="Review Mapping Details (F34)"
+                            title="Review Mapping Details"
                           >
                             <Icon name="visibility" className="size-3.5 text-neutral-500" />
                             Review
