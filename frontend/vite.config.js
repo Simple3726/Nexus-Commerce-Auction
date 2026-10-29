@@ -1,5 +1,5 @@
 /* global process */
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import fs from 'node:fs'
@@ -279,10 +279,8 @@ const categoryMappingSyncPlugin = () => ({
             method: 'GET',
             headers,
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -311,10 +309,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -357,10 +353,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -402,10 +396,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -448,10 +440,8 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || {})
         } catch {
           // offline fallback
         }
@@ -556,67 +546,69 @@ const categoryMappingSyncPlugin = () => ({
 })
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
-  const userServiceUrl = env.VITE_USER_SERVICE_URL || process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
-  const catalogServiceUrl = env.VITE_CATALOG_SERVICE_URL || process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082'
-
-  return {
-    plugins: [react(), tailwindcss(), categoryMappingSyncPlugin()],
-    server: {
-      proxy: {
-        '/api/v1/search': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/products': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/categories': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/media': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/seller/products': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/seller/categories': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/admin/categories': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/admin/category-mappings': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/admin/products': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api/v1/category-mappings': {
-          target: catalogServiceUrl,
-          changeOrigin: true,
-        },
-        '/api': {
-          target: userServiceUrl,
-          changeOrigin: true,
-        },
+export default defineConfig({
+  plugins: [react(), tailwindcss(), categoryMappingSyncPlugin()],
+  server: {
+    proxy: {
+      '/api/v1/search': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/products': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/media': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/seller/products': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/seller/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/categories': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/category-mappings': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/products': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/category-mappings': {
+        target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/notifications': {
+        target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: process.env.VITE_NOTIFICATION_WS_URL || 'http://localhost:8085',
+        ws: true,
+        changeOrigin: true,
+      },
+      '/api': {
+        target: process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081',
+        changeOrigin: true,
       },
     },
-    test: {
-      globals: true,
-      environment: 'jsdom',
-      setupFiles: './src/test/setup.js',
-      pool: 'threads',
-      testTimeout: 15000,
-    },
+  },
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
+    testTimeout: 15000,
   }
 })
