@@ -338,7 +338,7 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
     sellerId: categoryFormData.sellerId || null,
   }
 
-  let backendResult = null
+  let backendResult
 
   // 1. Primary contract endpoint
   try {
@@ -357,9 +357,12 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
             reason: payload.reason,
           }),
         })
-      } catch {
-        // offline / local fallback
+      } catch (revErr) {
+        console.warn('Backend review endpoint failed:', revErr)
+        throw revErr
       }
+    } else {
+      throw err
     }
   }
 
@@ -436,7 +439,7 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
     sellerId: categoryFormData.sellerId || null,
   }
 
-  let backendResult = null
+  let backendResult
 
   // 1. Primary contract endpoint
   try {
@@ -455,9 +458,12 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
             reason: payload.reason,
           }),
         })
-      } catch {
-        // offline / local fallback
+      } catch (revErr) {
+        console.warn('Backend review endpoint failed:', revErr)
+        throw revErr
       }
+    } else {
+      throw err
     }
   }
 

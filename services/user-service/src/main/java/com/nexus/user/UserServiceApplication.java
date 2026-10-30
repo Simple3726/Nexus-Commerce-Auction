@@ -8,6 +8,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication(scanBasePackages = {"com.nexus.user", "com.nexus.common"})
 @EnableScheduling
 public class UserServiceApplication {
+
+    static {
+        // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    }
+
     public static void main(String[] args) {
         // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));

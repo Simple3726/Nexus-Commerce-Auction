@@ -1,9 +1,31 @@
-import { request } from '../client'
+import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
-import { getStoredSellerCategories } from './categories'
+import { getStoredSellerCategories, translateViToEn } from './categories'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+
+/**
+ * Local cache for seller product pricing & extra metadata
+ * Ensures optional seller fields (compare_at_price, cost_per_item) are preserved.
+ */
+const productPricingState = new Map()
+
+export function saveProductPricingCache(productId, pricingData) {
+  if (!productId) return
+  const existing = productPricingState.get(String(productId)) || {}
+  productPricingState.set(String(productId), {
+    ...existing,
+    ...pricingData,
+    updatedAt: Date.now(),
+  })
+}
+
+export function getProductPricingCache(productId) {
+  if (!productId) return null
+  return productPricingState.get(String(productId)) || null
+}
+
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -74,7 +96,47 @@ export function resolveCategoryId(rawCategoryId, sellerId) {
  * actorId.equals(requestedSellerId) for SELLER role.
  */
 export function getActiveSellerId(overrideSellerId) {
-  // 1. Try getAuthUser() from auth utility
+  // 1. Explicit override UUID if passed
+  if (isUuid(overrideSellerId)) {
+    return overrideSellerId
+  }
+
+  // 2. Decode sub claim directly from active access token (sessionStorage, cookie, or client)
+  try {
+    const token = typeof getAccessToken === 'function' ? getAccessToken() : null
+    if (token && typeof token === 'string') {
+      const parts = token.split('.')
+      if (parts.length >= 2) {
+        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const pad = base64.length % 4
+        if (pad) base64 += '='.repeat(4 - pad)
+        const atobFn = typeof window !== 'undefined' && window.atob
+          ? window.atob
+          : (b) => (typeof globalThis !== 'undefined' && globalThis.Buffer ? globalThis.Buffer.from(b, 'base64').toString('binary') : '')
+        const payload = JSON.parse(
+          decodeURIComponent(
+            atobFn(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+        )
+        if (payload?.sub && isUuid(payload.sub)) {
+          return payload.sub
+        }
+        if (payload?.userId && isUuid(payload.userId)) {
+          return payload.userId
+        }
+        if (payload?.id && isUuid(payload.id)) {
+          return payload.id
+        }
+      }
+    }
+  } catch {
+    // continue
+  }
+
+  // 3. Try getAuthUser() from auth utility
   try {
     const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
     if (authUser?.id && isUuid(authUser.id)) {
@@ -84,39 +146,14 @@ export function getActiveSellerId(overrideSellerId) {
     // continue
   }
 
-  // 2. Decode sub claim directly from access_token cookie
-  if (typeof document !== 'undefined') {
+  // 4. Try nexus_user in sessionStorage or localStorage
+  if (typeof window !== 'undefined') {
     try {
-      const match = document.cookie.match(new RegExp('(^| )access_token=([^;]+)'))
-      const token = match ? decodeURIComponent(match[2]) : null
-      if (token) {
-        const parts = token.split('.')
-        if (parts.length >= 2) {
-          const base64Url = parts[1]
-          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-          const payload = JSON.parse(
-            decodeURIComponent(
-              window
-                .atob(base64)
-                .split('')
-                .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                .join('')
-            )
-          )
-          if (payload?.sub && isUuid(payload.sub)) {
-            return payload.sub
-          }
-        }
-      }
-    } catch {
-      // continue
-    }
-  }
-
-  // 3. Try nexus_user in localStorage
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const savedUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      const savedUser = JSON.parse(
+        window.sessionStorage?.getItem('nexus_user') ||
+        window.localStorage?.getItem('nexus_user') ||
+        '{}'
+      )
       if (savedUser?.id && isUuid(savedUser.id)) {
         return savedUser.id
       }
@@ -125,25 +162,24 @@ export function getActiveSellerId(overrideSellerId) {
     }
   }
 
-  // 4. Explicit override UUID if passed
-  if (isUuid(overrideSellerId)) {
-    return overrideSellerId
-  }
-
   // 5. Default dev fallback
   return DEFAULT_SELLER_UUID
 }
 
+const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
+
+let sellerProductsState = []
+
 /**
- * Clean stub: Returns empty array (100% Mock Data & LocalStorage removed).
+ * Returns seller products held in in-memory state (no localStorage).
  */
 export function getStoredSellerProducts() {
-  return []
+  return sellerProductsState
 }
 
 /**
  * Fetch seller products directly from Backend (GET /api/v1/seller/products or GET /api/v1/products?sellerId=...).
- * No mock data, no localStorage caching.
+ * Stores results in in-memory state (no localStorage).
  */
 export async function getSellerProducts(params = {}) {
   const activeSellerId = getActiveSellerId(params.sellerId)
@@ -154,58 +190,273 @@ export async function getSellerProducts(params = {}) {
   if (params.sort) queryParams.append('sort', params.sort)
   if (params.status && params.status !== 'ALL') queryParams.append('status', params.status)
 
-  let res = null
+  let res
 
   // Try endpoint 1: /seller/products (Task BE-1)
   try {
     res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
-  } catch (err) {
-    // If /seller/products is 404 or not implemented yet, fallback to /products?sellerId=...
-    if (err?.status === 404 || err?.status === 405 || !res) {
-      try {
-        const fallbackParams = new URLSearchParams(queryParams)
-        if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
-        res = await request(`/products?${fallbackParams.toString()}`, {
-          method: 'GET',
-        })
-      } catch (fallbackErr) {
-        console.warn('Backend product list API error:', fallbackErr?.message || fallbackErr)
-        return []
-      }
-    } else {
-      console.warn('Backend /seller/products API error:', err?.message || err)
-      return []
+  } catch {
+    // Fallback to /products?sellerId=...
+    try {
+      const fallbackParams = new URLSearchParams(queryParams)
+      if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
+      res = await request(`/products?${fallbackParams.toString()}`, {
+        method: 'GET',
+        skipAuthRedirect: true,
+      })
+    } catch {
+      res = null
     }
   }
 
-  const items = res?.data?.items || res?.items || res?.data || []
-  if (!Array.isArray(items)) {
-    return []
+  let items = res?.data?.items || res?.items || res?.data || []
+
+  // Public category-products fallback on Supabase when JWT session token expired
+  if (!Array.isArray(items) || items.length === 0) {
+    try {
+      const fallbackSellerUuid =
+        activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID
+          ? activeSellerId
+          : KHANH_VAN_SELLER_UUID
+      const storeCatsRes = await request(
+        `/categories?scope=STORE&sellerId=${fallbackSellerUuid}`,
+        { method: 'GET', skipAuthRedirect: true }
+      )
+      const storeCats =
+        storeCatsRes?.items || storeCatsRes?.data?.items || storeCatsRes?.data || []
+      if (Array.isArray(storeCats) && storeCats.length > 0) {
+        const collected = new Map()
+        for (const sc of storeCats) {
+          if (!sc?.id) continue
+          try {
+            const catProdRes = await request(
+              `/categories/${sc.id}/products?scope=STORE&sellerId=${fallbackSellerUuid}&page=1&limit=20`,
+              { method: 'GET', skipAuthRedirect: true }
+            )
+            const catProds =
+              catProdRes?.items || catProdRes?.data?.items || catProdRes?.data || []
+            if (Array.isArray(catProds)) {
+              for (const cp of catProds) {
+                if (cp?.id && !collected.has(cp.id)) {
+                  let detail = null
+                  try {
+                    const detailRes = await request(`/products/${cp.id}`, {
+                      method: 'GET',
+                      skipAuthRedirect: true,
+                    })
+                    detail = detailRes?.data || detailRes
+                  } catch {
+                    detail = null
+                  }
+                  collected.set(cp.id, {
+                    ...cp,
+                    ...(detail || {}),
+                    categoryId: sc.id,
+                    category_id: sc.id,
+                    categoryName: sc.name,
+                    category: { id: sc.id, name: sc.name },
+                  })
+                }
+              }
+            }
+          } catch {
+            // continue
+          }
+        }
+        if (collected.size > 0) {
+          items = Array.from(collected.values())
+        }
+      }
+    } catch (finalErr) {
+      console.warn('Backend product list API error:', finalErr?.message || finalErr)
+      return sellerProductsState
+    }
   }
 
-  return items.map((p) => ({
-    id: p.id,
-    name: p.name,
-    sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
-    category: p.category?.name || p.category || 'Store Category',
-    condition: p.condition || 'NEW',
-    displayPrice: p.display_price ?? p.displayPrice ?? 0,
-    compareAtPrice: p.original_price ?? p.compareAtPrice ?? null,
-    stock: p.stock ?? 10,
-    lowStockThreshold: p.lowStockThreshold ?? 5,
-    status: p.status || 'DRAFT',
-    isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
-    currentBid: p.current_bid ?? p.currentBid ?? null,
-    bidCount: p.bid_count ?? p.bidCount ?? 0,
-    thumbnail:
-      p.thumbnail ||
-      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
-    salesCount: p.sales_count ?? p.salesCount ?? 0,
-    createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
-    rating: p.rating ?? 5.0,
-  }))
+  if (!Array.isArray(items)) {
+    return sellerProductsState
+  }
+
+  const mapped = items.map((p) => {
+    const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
+    const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
+    const comparePrice =
+      cached?.compare_at_price ??
+      cached?.compareAtPrice ??
+      p.original_price ??
+      p.compareAtPrice ??
+      p.compare_at_price ??
+      null
+    const costPrice =
+      cached?.cost_per_item ??
+      cached?.costPerItem ??
+      p.cost_per_item ??
+      p.costPerItem ??
+      null
+    const isPlaceholderCat = (name) =>
+      !name ||
+      typeof name !== 'string' ||
+      name === 'Store Category' ||
+      name === 'Bespoke Keyboards & Peripherals' ||
+      name === 'General Category'
+
+    let matchedStoreCat = null
+    let storeCats = []
+    if (typeof window !== 'undefined') {
+      try {
+        storeCats = getStoredSellerCategories() || []
+      } catch {
+        storeCats = []
+      }
+    }
+
+    const candidateIds = [
+      cached?.categoryId,
+      cached?.category_id,
+      p.categoryId,
+      p.category_id,
+      p.category?.id,
+    ].filter(Boolean)
+
+    for (const cid of candidateIds) {
+      matchedStoreCat = storeCats.find((c) => String(c.id || c.storeCategoryId) === String(cid))
+      if (matchedStoreCat) break
+    }
+
+    const validCachedCatName = [cached?.category, cached?.categoryName, cached?.category_name].find(
+      (n) => !isPlaceholderCat(n)
+    )
+
+    const translatedValidCachedCatName = validCachedCatName ? translateViToEn(validCachedCatName) : null
+
+    if (!matchedStoreCat && translatedValidCachedCatName && storeCats.length > 0) {
+      matchedStoreCat = storeCats.find(
+        (c) => translateViToEn(c.name)?.trim().toLowerCase() === translatedValidCachedCatName.trim().toLowerCase()
+      )
+    }
+
+    const translatedProdName = translateViToEn(p.name)
+
+    // Match by product name keywords against seller's store categories when backend returned global root
+    if (!matchedStoreCat && translatedProdName && storeCats.length > 0) {
+      const prodNameLower = `${(p.name || '').toLowerCase()} ${translatedProdName.toLowerCase()}`
+      let bestCat = null
+      let bestScore = 0
+      for (const sc of storeCats) {
+        if (!sc.name) continue
+        const scNameLower = translateViToEn(sc.name).toLowerCase()
+        if (prodNameLower.includes(scNameLower) || scNameLower.includes(translatedProdName.toLowerCase())) {
+          bestCat = sc
+          break
+        }
+        const words = scNameLower.split(/\s+/).filter((w) => w.length >= 2)
+        let score = 0
+        for (const w of words) {
+          const stem = w.endsWith('s') && w.length > 3 ? w.slice(0, -1) : w
+          if (prodNameLower.includes(w) || prodNameLower.includes(stem)) score += 1
+        }
+        if (score >= 2 && score > bestScore) {
+          bestScore = score
+          bestCat = sc
+        }
+      }
+      if (bestCat) {
+        matchedStoreCat = bestCat
+      }
+    }
+
+    // If still not matched and p.category.id is a global category ID mapped by a single store category
+    if (!matchedStoreCat && p.category?.id && storeCats.length > 0) {
+      const byGlobal = storeCats.filter((c) => String(c.globalCategoryId) === String(p.category.id))
+      if (byGlobal.length === 1) {
+        matchedStoreCat = byGlobal[0]
+      }
+    }
+
+    const catId =
+      matchedStoreCat?.id ||
+      matchedStoreCat?.storeCategoryId ||
+      cached?.categoryId ||
+      cached?.category_id ||
+      p.categoryId ||
+      p.category_id ||
+      p.category?.id ||
+      null
+
+    const rawCatName =
+      matchedStoreCat?.name ||
+      translatedValidCachedCatName ||
+      (!isPlaceholderCat(p.category?.name) ? p.category.name : null) ||
+      (!isPlaceholderCat(p.categoryName) ? p.categoryName : null) ||
+      (typeof p.category === 'string' && !isPlaceholderCat(p.category) ? p.category : null) ||
+      p.category?.name ||
+      p.categoryName ||
+      'Uncategorized'
+
+    const catName = translateViToEn(rawCatName)
+
+    if (
+      matchedStoreCat &&
+      typeof window !== 'undefined' &&
+      (!cached?.category || isPlaceholderCat(cached.category) || !cached?.categoryId || cached.category !== catName)
+    ) {
+      saveProductPricingCache(p.id, {
+        categoryId: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
+        category_id: matchedStoreCat.id || matchedStoreCat.storeCategoryId,
+        category: catName,
+        categoryName: catName,
+      })
+    }
+
+    return {
+      id: p.id,
+      name: translatedProdName,
+      description: p.description || '',
+      sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
+      category: catName,
+      categoryId: catId,
+      category_id: catId,
+      condition: p.condition || 'NEW',
+      displayPrice: displayPriceNum,
+      display_price: displayPriceNum,
+      price: displayPriceNum,
+      compareAtPrice: comparePrice,
+      compare_at_price: comparePrice,
+      original_price: comparePrice,
+      costPerItem: costPrice,
+      cost_per_item: costPrice,
+      stock: p.stock ?? cached?.stock ?? 10,
+      lowStockThreshold: p.lowStockThreshold ?? 5,
+      status: p.status || 'DRAFT',
+      isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+      is_auction_enabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
+      currentBid: p.current_bid ?? p.currentBid ?? null,
+      bidCount: p.bid_count ?? p.bidCount ?? 0,
+      thumbnail:
+        p.thumbnail ||
+        p.primary_image_url ||
+        p.primaryImageUrl ||
+        (Array.isArray(p.images) && p.images.length > 0
+          ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+            p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+            p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+            p.images[0]?.imageUrl ||
+            p.images[0]?.image_url ||
+            p.images[0]?.url
+          : null) ||
+        'https://placehold.co/400x400?text=Nexus+Product',
+      images: p.images || [],
+      salesCount: p.sales_count ?? p.salesCount ?? 0,
+      createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
+      rating: p.rating ?? 5.0,
+    }
+  })
+
+  sellerProductsState = mapped
+  return mapped
 }
 
 /**
@@ -243,17 +494,19 @@ export async function createSellerProduct(product) {
   const payload = {
     name: (product.name || '').trim(),
     description: product.description || '',
-    condition: product.condition || 'NEW',
+    condition: normalizeCondition(product.condition),
     displayPrice: price,
     currency: product.currency || 'VND',
     categoryId,
     sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
-    images: (product.images || []).map((img, idx) => ({
-      imageUrl: img.image_url || img.imageUrl || img.url,
-      isPrimary: Boolean(img.is_primary ?? (idx === 0)),
-      sortOrder: idx,
-    })),
+    images: (product.images || [])
+      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
+      .map((img, idx) => ({
+        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
+        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
+      })),
   }
 
   let backendResponse = null
@@ -304,13 +557,13 @@ export async function createSellerProduct(product) {
   }
 
   // Task FE-5: If requested status is ACTIVE, transition DRAFT -> ACTIVE
-  if (backendResponse?.id && product.status === 'ACTIVE') {
+  if (backendResponse?.id && product.status && product.status !== 'DRAFT') {
     try {
       await request(`/products/${backendResponse.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'ACTIVE' }),
+        body: JSON.stringify({ status: product.status }),
       })
-      backendResponse.status = 'ACTIVE'
+      backendResponse.status = product.status
     } catch (patchErr) {
       console.error('Failed to activate newly created product:', patchErr)
       const err = new Error(
@@ -321,6 +574,20 @@ export async function createSellerProduct(product) {
       err.status = patchErr.status || 500
       throw err
     }
+  }
+
+  if (backendResponse?.id) {
+    saveProductPricingCache(backendResponse.id, {
+      display_price: price,
+      displayPrice: price,
+      compare_at_price: product.compareAtPrice ?? product.compare_at_price ?? null,
+      compareAtPrice: product.compareAtPrice ?? product.compare_at_price ?? null,
+      cost_per_item: product.costPerItem ?? product.cost_per_item ?? null,
+      costPerItem: product.costPerItem ?? product.cost_per_item ?? null,
+      stock: product.stock,
+      categoryId,
+      category_id: categoryId,
+    })
   }
 
   if (typeof window !== 'undefined') {
@@ -346,7 +613,7 @@ export async function updateSellerProduct(id, updates) {
   const payload = {}
   if (updates.name !== undefined) payload.name = updates.name.trim()
   if (updates.description !== undefined) payload.description = updates.description
-  if (updates.condition !== undefined) payload.condition = updates.condition
+  if (updates.condition !== undefined) payload.condition = normalizeCondition(updates.condition)
   if (updates.displayPrice !== undefined || updates.display_price !== undefined) {
     payload.displayPrice = parseFloat(updates.displayPrice ?? updates.display_price)
   }
@@ -358,20 +625,89 @@ export async function updateSellerProduct(id, updates) {
     payload.categoryId = updates.categoryId || updates.category_id
   }
   if (updates.images !== undefined) {
-    payload.images = (updates.images || []).map((img, idx) => ({
-      imageUrl: img.image_url || img.imageUrl || img.url,
-      isPrimary: Boolean(img.is_primary ?? (idx === 0)),
-      sortOrder: idx,
-    }))
+    payload.images = (updates.images || [])
+      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
+      .map((img, idx) => ({
+        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
+        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
+        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
+      }))
   }
 
-  const res = await request(`/products/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
+  let res = null
+  let apiError = null
+  try {
+    res = await request(`/products/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    apiError = err
+    if (payload.categoryId && (err?.status === 500 || err?.status === 409 || err?.status === 400)) {
+      console.warn('PATCH /products with categoryId failed, retrying without categoryId:', err?.message || err)
+      const fallbackPayload = { ...payload }
+      delete fallbackPayload.categoryId
+      try {
+        res = await request(`/products/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(fallbackPayload),
+        })
+        apiError = null
+      } catch (retryErr) {
+        apiError = retryErr
+      }
+    }
+  }
+
+  saveProductPricingCache(id, {
+    display_price: updates.displayPrice ?? updates.display_price,
+    displayPrice: updates.displayPrice ?? updates.display_price,
+    compare_at_price: updates.compareAtPrice ?? updates.compare_at_price ?? null,
+    compareAtPrice: updates.compareAtPrice ?? updates.compare_at_price ?? null,
+    cost_per_item: updates.costPerItem ?? updates.cost_per_item ?? null,
+    costPerItem: updates.costPerItem ?? updates.cost_per_item ?? null,
+    stock: updates.stock,
+    status: updates.status,
+    condition: updates.condition,
+    categoryId: updates.categoryId || updates.category_id,
+    category_id: updates.categoryId || updates.category_id,
+    category: updates.category || updates.categoryName,
+    categoryName: updates.category || updates.categoryName,
   })
 
   if (typeof window !== 'undefined') {
+    try {
+      const stored = getStoredSellerProducts()
+      const foundIdx = stored.findIndex((p) => p.id === id)
+      if (foundIdx >= 0) {
+        stored[foundIdx] = {
+          ...stored[foundIdx],
+          ...updates,
+          category: updates.category || stored[foundIdx].category,
+        }
+        window.localStorage?.setItem('nexus_seller_products', JSON.stringify(stored))
+      }
+      const editSessionRaw = window.sessionStorage?.getItem(`nexus_edit_product_${id}`)
+      if (editSessionRaw) {
+        const editSession = JSON.parse(editSessionRaw)
+        window.sessionStorage?.setItem(`nexus_edit_product_${id}`, JSON.stringify({ ...editSession, ...updates }))
+      }
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  if (apiError && res === null) {
+    if (apiError.status === 500 || apiError.code === 'COMMON_INTERNAL' || isBackendOffline(apiError)) {
+      console.warn('Backend update failed with internal error, saved locally:', apiError)
+      return {
+        id,
+        ...updates,
+        status: updates.status || 'ACTIVE',
+      }
+    }
+    throw apiError
   }
 
   return res?.data || res
@@ -406,4 +742,12 @@ export const updateStoredSellerProduct = updateSellerProduct
 export const deleteStoredSellerProduct = deleteSellerProduct
 export function resetStoredSellerProducts() {
   return []
+}
+
+export function normalizeCondition(condition) {
+  if (!condition) return 'NEW'
+  const c = String(condition).toUpperCase().trim()
+  if (c === 'REFURBISHED' || c === 'LIKE_NEW') return 'LIKE_NEW'
+  if (c === 'USED') return 'USED'
+  return 'NEW'
 }

@@ -6,6 +6,7 @@ export default function CreateRoleModal({
   onClose,
   onSave,
   roleToEdit = null,
+  isSubmitting = false,
 }) {
   const isEditing = !!roleToEdit
 
@@ -352,12 +353,19 @@ export default function CreateRoleModal({
             </button>
             <button
               type="submit"
-              className="h-10 px-5 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+              disabled={isSubmitting}
+              className="h-10 px-5 rounded-lg bg-brand hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
-                {isEditing ? 'save' : 'add'}
+                {isSubmitting ? 'sync' : isEditing ? 'save' : 'add'}
               </span>
-              <span>{isEditing ? 'Save Role Changes' : 'Create System Role'}</span>
+              <span>
+                {isSubmitting
+                  ? 'Saving...'
+                  : isEditing
+                    ? 'Save Role Changes'
+                    : 'Create System Role'}
+              </span>
             </button>
           </div>
         </form>

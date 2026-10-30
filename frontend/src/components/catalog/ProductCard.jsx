@@ -62,6 +62,20 @@ export const ProductCard = ({ product }) => {
     return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VND' : currency}`;
   };
 
+  const cardThumbnail =
+    thumbnail ||
+    product?.primary_image_url ||
+    product?.primaryImageUrl ||
+    (Array.isArray(product?.images) && (
+      product.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+      product.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+      product.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+      product.images[0]?.imageUrl ||
+      product.images[0]?.image_url ||
+      product.images[0]?.url
+    )) ||
+    'https://placehold.co/600x600?text=Nexus+Product';
+
   const formatCondition = (cond) => {
     if (!cond) return null;
     const upper = cond.toUpperCase();
@@ -78,7 +92,7 @@ export const ProductCard = ({ product }) => {
         <div className="relative bg-surface-container-low aspect-square overflow-hidden cursor-pointer">
           <a href={`/products/${product.id}`} onClick={handleNavigate} className="block w-full h-full">
             <img
-              src={thumbnail || 'https://placehold.co/600x600?text=Nexus+Product'}
+              src={cardThumbnail}
               alt={name}
               loading="lazy"
               decoding="async"

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 const ADMIN_NAV_LINKS = [
   { label: 'Dashboard', path: '/admin', id: 'dashboard', icon: 'dashboard' },
@@ -134,16 +135,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
             </div>
 
             {/* Notifications Button */}
-            <button
-              aria-label="Notifications"
-              className="relative p-1.5 text-[#574239] hover:text-[#1b1c1a] hover:bg-[#f4f4f0] rounded-full transition-colors cursor-pointer"
-              type="button"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                notifications
-              </span>
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-600"></span>
-            </button>
+            <NotificationBell />
 
             {/* Admin Identity Badge & Account Menu */}
             <div className="relative" ref={menuRef}>
