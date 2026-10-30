@@ -460,6 +460,47 @@ export async function getSellerProducts(params = {}) {
 }
 
 /**
+ * Format and normalize product variant payload according to Catalog Service API Specification.
+ */
+export function formatVariantPayload(v) {
+  if (!v || typeof v !== 'object') return null;
+
+  const rawAttrs = Array.isArray(v.attributes) ? v.attributes : [];
+  const attributes = rawAttrs
+    .filter(
+      (a) =>
+        (a.attributeId || a.attribute_id) &&
+        a.value !== undefined &&
+        a.value !== null &&
+        String(a.value).trim() !== '' &&
+        String(a.value).trim().toLowerCase() !== 'none'
+    )
+    .map((a) => ({
+      attributeId: a.attributeId || a.attribute_id,
+      value: String(a.value).trim(),
+    }));
+
+  const priceVal = v.price !== undefined && v.price !== '' ? parseFloat(v.price) : 0;
+  const stockVal =
+    v.initialStock !== undefined && v.initialStock !== ''
+      ? Number(v.initialStock)
+      : v.quantity !== undefined && v.quantity !== ''
+      ? Number(v.quantity)
+      : v.stock !== undefined && v.stock !== ''
+      ? Number(v.stock)
+      : 0;
+
+  return {
+    sku: (v.sku || '').trim(),
+    variantName: (v.variantName || v.variant_name || '').trim(),
+    price: isNaN(priceVal) ? 0 : priceVal,
+    status: v.status || 'ACTIVE',
+    initialStock: isNaN(stockVal) ? 0 : stockVal,
+    attributes,
+  };
+}
+
+/**
  * Check if the backend error is due to catalog-service being offline/unreachable
  */
 export function isBackendOffline(err) {
@@ -489,7 +530,22 @@ export async function createSellerProduct(product) {
   const activeSellerId = getActiveSellerId(product.sellerId)
   const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
 
-  const price = parseFloat(product.displayPrice ?? product.display_price) || 0
+    const rawVariants = Array.isArray(product.variants) ? product.variants : [];
+  const formattedVariants = rawVariants
+    .map(formatVariantPayload)
+    .filter((v) => v && (v.sku || v.variantName || v.price > 0));
+
+  let price = parseFloat(product.displayPrice ?? product.display_price);
+  // Auto-assign displayPrice to min(variants[].price) if not provided or 0
+  if ((isNaN(price) || price <= 0) && formattedVariants.length > 0) {
+    const validPrices = formattedVariants.map((v) => v.price).filter((p) => p > 0);
+    if (validPrices.length > 0) {
+      price = Math.min(...validPrices);
+    }
+  }
+  if (isNaN(price)) {
+    price = 0;
+  }
 
   const payload = {
     name: (product.name || '').trim(),
@@ -507,6 +563,10 @@ export async function createSellerProduct(product) {
         isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
         sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
       })),
+  };
+
+  if (formattedVariants.length > 0) {
+    payload.variants = formattedVariants;
   }
 
   let backendResponse = null
@@ -520,7 +580,53 @@ export async function createSellerProduct(product) {
   } catch (apiErr) {
     console.error('Backend POST /products error:', apiErr)
 
-    const errMsg = (apiErr?.message || '').toLowerCase()
+    const errMsg = (apiErr?.message || '').toLowerCase();
+    if (
+      apiErr?.code === 'CAT_VARIANT_SKU_DUPLICATE' ||
+      (errMsg.includes('sku') && (errMsg.includes('already exists') || errMsg.includes('duplicate')))
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Mã SKU của biến thể đã tồn tại trên hệ thống. Vui lòng kiểm tra lại!'
+      );
+      err.status = 409;
+      err.code = 'CAT_VARIANT_SKU_DUPLICATE';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_VARIANT_COMBINATION_DUPLICATE' ||
+      errMsg.includes('combination already exists') ||
+      errMsg.includes('tổ hợp thuộc tính')
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Tổ hợp thuộc tính của biến thể (Màu sắc, kích thước...) đã tồn tại trên sản phẩm này!'
+      );
+      err.status = 409;
+      err.code = 'CAT_VARIANT_COMBINATION_DUPLICATE';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_ATTRIBUTE_INVALID' ||
+      (errMsg.includes('attribute') && errMsg.includes('invalid'))
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Thuộc tính biến thể không hợp lệ hoặc không thuộc danh mục đã chọn!'
+      );
+      err.status = 400;
+      err.code = 'CAT_ATTRIBUTE_INVALID';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_ATTRIBUTE_VALUE_INVALID' ||
+      errMsg.includes('allowed_values') ||
+      errMsg.includes('allowed value')
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Giá trị thuộc tính biến thể không nằm trong danh mục giá trị cho phép!'
+      );
+      err.status = 400;
+      err.code = 'CAT_ATTRIBUTE_VALUE_INVALID';
+      throw err;
+    }
     if (
       errMsg.includes('seller does not own the store category') ||
       errMsg.includes('store_category_owner_mismatch')
@@ -732,6 +838,101 @@ export async function deleteSellerProduct(idOrIds) {
   }
 
   return true
+}
+
+/**
+ * API 2: Thêm 1 Variant mới vào sản phẩm đã có (POST /api/v1/products/{productId}/variants).
+ */
+export async function createProductVariant(productId, variantData) {
+  if (!productId) throw new Error('Product ID is required');
+
+  const formatted = formatVariantPayload(variantData);
+  const res = await request(`/products/${productId}/variants`, {
+    method: 'POST',
+    body: JSON.stringify(formatted),
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
+}
+
+/**
+ * API 3: Lấy danh sách Variants của sản phẩm (GET /api/v1/products/{productId}/variants).
+ */
+export async function getProductVariants(productId, status = 'ALL') {
+  if (!productId) throw new Error('Product ID is required');
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const res = await request(`/products/${productId}/variants${query}`, {
+    method: 'GET',
+  });
+  return res?.data || res || [];
+}
+
+/**
+ * API 4: Cập nhật thông tin Variant (PATCH /api/v1/products/{productId}/variants/{variantId}).
+ * Lưu ý: Không nhận stock/initialStock ở API này.
+ */
+export async function updateProductVariant(productId, variantId, updates) {
+  if (!productId) throw new Error('Product ID is required');
+  if (!variantId) throw new Error('Variant ID is required');
+
+  const payload = {};
+  if (updates.variantName !== undefined || updates.variant_name !== undefined) {
+    payload.variantName = (updates.variantName || updates.variant_name).trim();
+  }
+  if (updates.price !== undefined && updates.price !== '') {
+    payload.price = parseFloat(updates.price) || 0;
+  }
+  if (updates.status !== undefined) {
+    payload.status = updates.status;
+  }
+  if (updates.attributes !== undefined) {
+    payload.attributes = (updates.attributes || [])
+      .filter(
+        (a) =>
+          (a.attributeId || a.attribute_id) &&
+          a.value !== undefined &&
+          a.value !== null &&
+          String(a.value).trim() !== '' &&
+          String(a.value).trim().toLowerCase() !== 'none'
+      )
+      .map((a) => ({
+        attributeId: a.attributeId || a.attribute_id,
+        value: String(a.value).trim(),
+      }));
+  }
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
+}
+
+/**
+ * API 5: Xóa biến thể (Soft Delete) (DELETE /api/v1/products/{productId}/variants/{variantId}).
+ */
+export async function deleteProductVariant(productId, variantId) {
+  if (!productId) throw new Error('Product ID is required');
+  if (!variantId) throw new Error('Variant ID is required');
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'DELETE',
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
 }
 
 /**
