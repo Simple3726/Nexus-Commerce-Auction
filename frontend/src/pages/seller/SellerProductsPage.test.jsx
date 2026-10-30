@@ -223,8 +223,8 @@ describe('SellerProductsPage', () => {
 
     fireEvent.click(manageButtons[0])
 
-    expect(screen.getByText('Quản lý Biến thể sản phẩm')).toBeInTheDocument()
-    expect(screen.getByText('+ Thêm biến thể mới')).toBeInTheDocument()
+    expect(screen.getByText('Manage Product Variants')).toBeInTheDocument()
+    expect(screen.getByText('Add New Variant')).toBeInTheDocument()
   })
 })
 

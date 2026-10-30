@@ -5,7 +5,11 @@ import {
   formatPriceInput,
   parsePriceTyping,
 } from '../../../utils/currency'
-import { getCategoryVariantAttributes } from '../../../api/seller/products'
+import {
+  getCategoryVariantAttributes,
+  detectProductType,
+  DEFAULT_CATEGORY_VARIANT_ATTRIBUTES,
+} from '../../../api/seller/products'
 
 const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE', 'DRAFT']
 
@@ -21,22 +25,679 @@ const EMPTY_VARIANT = {
   attributes: [],
 }
 
+// Common suggested options per attribute & product type so sellers can pick with 1 click
+const ATTRIBUTE_SUGGESTIONS_BY_TYPE = {
+  color: {
+    laptop: [
+      'Silver',
+      'Space Gray',
+      'Space Black',
+      'Midnight',
+      'Starlight',
+      'Platinum Silver',
+      'Graphite',
+      'Matte Black',
+      'White',
+      'Gold',
+      'Rose Gold',
+      'Abyss Blue',
+    ],
+    phone: [
+      'Black',
+      'White',
+      'Natural Titanium',
+      'Desert Titanium',
+      'Black Titanium',
+      'White Titanium',
+      'Silver',
+      'Space Gray',
+      'Midnight',
+      'Starlight',
+      'Sierra Blue',
+      'Deep Purple',
+      'Gold',
+      'Rose Gold',
+      'Green',
+      'Pink',
+    ],
+    fashion: [
+      'Black',
+      'White',
+      'Navy Blue',
+      'Beige',
+      'Cream',
+      'Charcoal Gray',
+      'Olive Green',
+      'Brown',
+      'Khaki',
+      'Burgundy',
+      'Pastel Pink',
+      'Sky Blue',
+      'Red',
+    ],
+    shoes: [
+      'Black / White',
+      'Triple White',
+      'Triple Black',
+      'University Red',
+      'Navy / Gum',
+      'Wolf Grey',
+      'Sail / Cream',
+      'Olive / Cargo',
+      'Royal Blue',
+      'Brown Leather',
+    ],
+    audio: [
+      'Black',
+      'Platinum Silver',
+      'White',
+      'Midnight Blue',
+      'Smoky Pink',
+      'Sandstone',
+      'Space Gray',
+      'Forest Green',
+    ],
+    watch: [
+      'Silver',
+      'Space Black',
+      'Gold',
+      'Rose Gold',
+      'Natural Titanium',
+      'Midnight',
+      'Starlight',
+      'Two-Tone Silver/Gold',
+      'Black Ceramic',
+    ],
+    general: [
+      'Black',
+      'White',
+      'Silver',
+      'Space Gray',
+      'Midnight',
+      'Starlight',
+      'Natural Titanium',
+      'Gold',
+      'Rose Gold',
+      'Blue',
+      'Navy Blue',
+      'Red',
+      'Green',
+      'Beige',
+      'Brown',
+      'Pink',
+    ],
+  },
+  size: {
+    laptop: [
+      '13.3 inch',
+      '13.6 inch',
+      '14 inch',
+      '15.3 inch',
+      '15.6 inch',
+      '16 inch',
+      '17.3 inch',
+      '18 inch',
+    ],
+    phone: [
+      '6.1 inch',
+      '6.3 inch',
+      '6.7 inch',
+      '6.9 inch',
+      'Compact',
+      'Standard',
+      'Plus / Max',
+    ],
+    fashion: [
+      'XS',
+      'S',
+      'M',
+      'L',
+      'XL',
+      'XXL',
+      '3XL',
+      'Free Size',
+      'Oversize',
+    ],
+    shoes: [
+      'EU 36',
+      'EU 37',
+      'EU 38',
+      'EU 39',
+      'EU 40',
+      'EU 41',
+      'EU 42',
+      'EU 43',
+      'EU 44',
+      'EU 45',
+      'US 7',
+      'US 8',
+      'US 9',
+      'US 10',
+      'US 11',
+    ],
+    watch: [
+      '38mm',
+      '40mm',
+      '41mm',
+      '42mm',
+      '44mm',
+      '45mm',
+      '46mm',
+      '49mm',
+    ],
+    audio: [
+      'Standard (Over-Ear)',
+      'In-Ear (S/M/L Tips)',
+      'On-Ear Compact',
+      'Full-Size Studio',
+    ],
+    general: [
+      'S',
+      'M',
+      'L',
+      'XL',
+      'XXL',
+      'Free Size',
+      '13.3 inch',
+      '14 inch',
+      '15.6 inch',
+      '16 inch',
+      'EU 39',
+      'EU 40',
+      'EU 41',
+      'EU 42',
+      '41mm',
+      '45mm',
+      'Standard',
+    ],
+  },
+  storage: {
+    laptop: [
+      '8GB / 256GB SSD',
+      '8GB / 512GB SSD',
+      '16GB / 512GB SSD',
+      '16GB / 1TB SSD',
+      '24GB / 512GB SSD',
+      '32GB / 1TB SSD',
+      '32GB / 2TB SSD',
+      '64GB / 2TB SSD',
+      '256GB SSD',
+      '512GB SSD',
+      '1TB SSD',
+      '2TB SSD',
+    ],
+    phone: [
+      '64GB',
+      '128GB',
+      '256GB',
+      '512GB',
+      '1TB',
+      '8GB / 128GB',
+      '8GB / 256GB',
+      '12GB / 256GB',
+      '12GB / 512GB',
+      '16GB / 512GB',
+      '16GB / 1TB',
+    ],
+    audio: [
+      'Standard Edition',
+      'USB-C Charging Case',
+      'MagSafe Charging Case',
+      'ANC Pro Edition',
+      'Wireless Hi-Res',
+    ],
+    fashion: [
+      'Single Piece',
+      '2-Pack Set',
+      '3-Pack Bundle',
+      'Standard Fit',
+      'Slim Fit',
+      'Relaxed Fit',
+    ],
+    shoes: [
+      'Standard Width (D)',
+      'Wide Fit (2E)',
+      'Regular Box',
+      'Special Edition Box',
+    ],
+    watch: [
+      'GPS Only',
+      'GPS + Cellular (LTE)',
+      'Automatic Movement',
+      'Quartz Chronograph',
+      'Solar Powered',
+    ],
+    general: [
+      '64GB',
+      '128GB',
+      '256GB',
+      '512GB',
+      '1TB',
+      '2TB',
+      '8GB / 256GB SSD',
+      '16GB / 512GB SSD',
+      '32GB / 1TB SSD',
+      'Standard Edition',
+      'Pro Edition',
+      'Bundle Pack',
+    ],
+  },
+  ram: {
+    general: ['4GB', '8GB', '12GB', '16GB', '18GB', '24GB', '32GB', '36GB', '48GB', '64GB', '128GB'],
+  },
+  material: {
+    general: [
+      'Aluminum Alloy',
+      'Titanium',
+      'Stainless Steel',
+      'Carbon Fiber',
+      '100% Cotton',
+      'Organic Cotton',
+      'Denim',
+      'Genuine Leather',
+      'Vegan Leather',
+      'Breathable Mesh',
+      'Polyester',
+      'Silicone',
+    ],
+  },
+  edition: {
+    general: [
+      'Standard Edition',
+      'Pro Edition',
+      'Deluxe Edition',
+      'Limited Edition',
+      'Collector Edition',
+      'Global Version',
+      'Official Store Warranty',
+    ],
+  },
+  warranty: {
+    general: [
+      '6 Months Warranty',
+      '12 Months Official Warranty',
+      '24 Months Official Warranty',
+      'AppleCare+ Included',
+      'International Warranty',
+    ],
+  },
+  connectivity: {
+    general: [
+      'Wi-Fi Only',
+      'Wi-Fi + Cellular (5G)',
+      'Bluetooth 5.3',
+      'Wired USB-C',
+      'Tri-Mode (2.4GHz + BT + Wired)',
+    ],
+  },
+}
+
+const EXTRA_ATTRIBUTE_PRESETS = [
+  {
+    id: 'a6666666-4444-5555-6666-777777777777',
+    code: 'ram',
+    name: 'RAM',
+    scope: 'VARIANT',
+    dataType: 'TEXT',
+    isCustom: true,
+  },
+  {
+    id: 'a7777777-4444-5555-6666-777777777777',
+    code: 'material',
+    name: 'Material',
+    scope: 'VARIANT',
+    dataType: 'TEXT',
+    isCustom: true,
+  },
+  {
+    id: 'a8888888-4444-5555-6666-777777777777',
+    code: 'edition',
+    name: 'Edition',
+    scope: 'VARIANT',
+    dataType: 'TEXT',
+    isCustom: true,
+  },
+  {
+    id: 'a9999999-1111-4444-8888-777777777701',
+    code: 'warranty',
+    name: 'Warranty',
+    scope: 'VARIANT',
+    dataType: 'TEXT',
+    isCustom: true,
+  },
+  {
+    id: 'a9999999-2222-4444-8888-777777777702',
+    code: 'connectivity',
+    name: 'Connectivity',
+    scope: 'VARIANT',
+    dataType: 'TEXT',
+    isCustom: true,
+  },
+]
+
+function generateCustomAttrUuid(name = '') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const hex = Array.from(name)
+    .reduce((acc, ch) => ((acc << 5) - acc + ch.charCodeAt(0)) | 0, 0)
+    .toString(16)
+    .replace('-', 'a')
+    .padStart(12, '0')
+    .slice(0, 12)
+  return `a9999999-4444-4555-8666-${hex}`
+}
+
+function getSuggestedOptionsForAttribute(attr, productType = 'general', customOptions = []) {
+  const rawCode = (attr?.code || '').toLowerCase()
+  const rawName = (attr?.name || '').toLowerCase()
+
+  let bucketKey = 'general'
+  if (rawCode.includes('color') || rawName.includes('color') || rawName.includes('màu')) {
+    bucketKey = 'color'
+  } else if (rawCode.includes('size') || rawName.includes('size') || rawName.includes('kích')) {
+    bucketKey = 'size'
+  } else if (
+    rawCode.includes('storage') ||
+    rawCode.includes('capacity') ||
+    rawName.includes('storage') ||
+    rawName.includes('capacity') ||
+    rawName.includes('dung lượng')
+  ) {
+    bucketKey = 'storage'
+  } else if (rawCode === 'ram' || rawName.includes('ram') || rawName.includes('memory')) {
+    bucketKey = 'ram'
+  } else if (rawCode.includes('material') || rawName.includes('material') || rawName.includes('chất liệu')) {
+    bucketKey = 'material'
+  } else if (rawCode.includes('edition') || rawName.includes('edition') || rawName.includes('version')) {
+    bucketKey = 'edition'
+  } else if (rawCode.includes('warranty') || rawName.includes('warranty')) {
+    bucketKey = 'warranty'
+  } else if (rawCode.includes('connect') || rawName.includes('connect')) {
+    bucketKey = 'connectivity'
+  }
+
+  const bucket = ATTRIBUTE_SUGGESTIONS_BY_TYPE[bucketKey]
+  let baseList = []
+  if (bucket) {
+    const typeSpecific = bucket[productType] || []
+    const generalFallback = bucket.general || []
+    baseList = [...typeSpecific, ...generalFallback]
+  } else {
+    baseList = ['Standard', 'Pro', 'Plus', 'Custom']
+  }
+
+  // Merge custom user-added options first so they appear at the top
+  const combined = [...customOptions, ...baseList]
+  const seen = new Set()
+  return combined.filter((item) => {
+    const k = item.trim().toLowerCase()
+    if (!k || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/**
+ * Dropdown selector for a single Variant Attribute (Color, Size, Capacity / Storage, etc.)
+ * Matches the exact UI/UX of the Type dropdown in OrganizationCard.jsx:
+ * - Clickable pill bar showing selected option(s)
+ * - Floating menu with `[ Add new <attribute>... ] [ Add ]` at the top
+ * - Scrollable checkbox list of common suggested options below
+ */
+function VariantAttributeDropdown({
+  attr,
+  value = '',
+  productType = 'general',
+  customOptions = [],
+  duplicateCombo = false,
+  onChangeValue,
+  onAddCustomOption,
+  onRemoveAttribute,
+}) {
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [newOptionInput, setNewOptionInput] = useState('')
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const selectedValues = useMemo(() => {
+    if (!value || typeof value !== 'string') return []
+    return value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  }, [value])
+
+  const availableOptions = useMemo(() => {
+    const base = getSuggestedOptionsForAttribute(attr, productType, customOptions)
+    // Ensure any currently selected value is also visible in the list
+    const merged = [...selectedValues, ...base]
+    const seen = new Set()
+    return merged.filter((opt) => {
+      const key = opt.toLowerCase()
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [attr, productType, customOptions, selectedValues])
+
+  const handleToggleOption = (option) => {
+    const exists = selectedValues.some((v) => v.toLowerCase() === option.toLowerCase())
+    let nextValues
+    if (exists) {
+      nextValues = selectedValues.filter((v) => v.toLowerCase() !== option.toLowerCase())
+    } else {
+      nextValues = [...selectedValues, option]
+    }
+    onChangeValue(nextValues.join(', '))
+  }
+
+  const handleAddFromInput = () => {
+    const trimmed = newOptionInput.trim()
+    if (!trimmed) return
+    if (onAddCustomOption) {
+      onAddCustomOption(attr.code || attr.name, trimmed)
+    }
+    const exists = selectedValues.some((v) => v.toLowerCase() === trimmed.toLowerCase())
+    if (!exists) {
+      onChangeValue([...selectedValues, trimmed].join(', '))
+    }
+    setNewOptionInput('')
+  }
+
+  const attrLower = (attr.name || 'option').toLowerCase()
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="flex items-center justify-between mb-1">
+        <label className="block text-[11px] font-semibold text-[#444444]">
+          {attr.name} {attr.is_required && <span className="text-red-500">*</span>}
+        </label>
+        <div className="flex items-center gap-1.5">
+          {selectedValues.length > 0 && (
+            <span className="text-[10px] text-[#737373] font-medium">
+              {selectedValues.length} selected
+            </span>
+          )}
+          {attr.isCustom && onRemoveAttribute && (
+            <button
+              type="button"
+              onClick={() => onRemoveAttribute(attr.name)}
+              className="text-[10px] text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+              title={`Remove attribute "${attr.name}"`}
+            >
+              <Icon name="close" className="size-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Trigger Box (Horizontal Scrollable Selected Pills + Chevron) */}
+      <div className="relative">
+        <div
+          onClick={() => setDropdownOpen((prev) => !prev)}
+          className={`w-full min-h-[34px] flex items-center bg-white border rounded-lg pl-2.5 pr-7 outline-none transition-all cursor-pointer ${
+            dropdownOpen
+              ? 'border-[#E46E2E] ring-1 ring-[#E46E2E]'
+              : duplicateCombo
+              ? 'border-amber-400 bg-amber-50/20 hover:border-[#E46E2E]'
+              : 'border-[#E5E2DA] hover:border-[#E46E2E]/60'
+          }`}
+        >
+          <div
+            className="flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-1"
+            onWheel={(e) => {
+              if (e.deltaY !== 0) {
+                e.currentTarget.scrollLeft += e.deltaY
+              }
+            }}
+          >
+            {selectedValues.length === 0 ? (
+              <span className="text-xs text-[#9ca3af] select-none truncate">
+                Select {attrLower} from dropdown...
+              </span>
+            ) : (
+              selectedValues.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0 select-none"
+                >
+                  <span>{item}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleToggleOption(item)
+                    }}
+                    className="hover:text-[#CE5E20] cursor-pointer flex items-center"
+                    title={`Remove ${item}`}
+                  >
+                    <Icon name="close" className="size-3" />
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setDropdownOpen((prev) => !prev)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer"
+          title={`Choose ${attr.name}`}
+        >
+          <Icon
+            name="expand_more"
+            className={`size-4 transition-transform duration-200 ${
+              dropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
+            }`}
+          />
+        </button>
+
+        {/* Floating Dropdown Menu (matches OrganizationCard Type dropdown) */}
+        {dropdownOpen && (
+          <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 overflow-hidden animate-in fade-in duration-150">
+            {/* Top Bar: Add Custom Option */}
+            <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-2">
+              <input
+                type="text"
+                placeholder={`Add new ${attrLower}...`}
+                value={newOptionInput}
+                onChange={(e) => setNewOptionInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleAddFromInput()
+                  }
+                }}
+                className="flex-1 text-xs bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
+              />
+              <button
+                type="button"
+                onClick={handleAddFromInput}
+                disabled={!newOptionInput.trim()}
+                className="px-3 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shrink-0"
+              >
+                Add
+              </button>
+            </div>
+
+            <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
+              AVAILABLE {attr.name.toUpperCase()} OPTIONS:
+            </div>
+
+            <div className="py-1 max-h-48 overflow-y-auto">
+              {availableOptions.map((option) => {
+                const isChecked = selectedValues.some(
+                  (v) => v.toLowerCase() === option.toLowerCase()
+                )
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => handleToggleOption(option)}
+                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                      isChecked
+                        ? 'bg-orange-50 text-[#E46E2E] font-semibold'
+                        : 'text-[#222222] hover:bg-[#FAF9F5]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {}}
+                        className="accent-[#E46E2E] rounded cursor-pointer size-3.5"
+                      />
+                      <span>{option}</span>
+                    </div>
+                    {isChecked && (
+                      <Icon name="check" className="size-3.5 text-[#E46E2E]" />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function VariantRow({
   variant,
   index,
   currency = 'USD',
   productImages = [],
   variantAttributes = [],
+  productType = 'general',
+  customAttrOptions = {},
   duplicateSku = false,
   duplicateCombo = false,
   onChange,
   onRemove,
+  onAddCustomAttribute,
+  onAddCustomAttrOption,
+  onRemoveAttribute,
   canRemove,
 }) {
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false)
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false)
+  const [addAttrDropdownOpen, setAddAttrDropdownOpen] = useState(false)
+  const [newAttrInput, setNewAttrInput] = useState('')
   const statusRef = useRef(null)
   const mediaPickerRef = useRef(null)
+  const addAttrRef = useRef(null)
   const fileInputRef = useRef(null)
   const currencySymbol = CURRENCY_SYMBOLS[currency] || '$'
 
@@ -59,6 +720,9 @@ function VariantRow({
       }
       if (mediaPickerRef.current && !mediaPickerRef.current.contains(event.target)) {
         setMediaPickerOpen(false)
+      }
+      if (addAttrRef.current && !addAttrRef.current.contains(event.target)) {
+        setAddAttrDropdownOpen(false)
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -187,18 +851,20 @@ function VariantRow({
     updateImages(nextImages)
   }
 
-  // Fallback attributes if category has none configured
-  const effectiveAttributes = variantAttributes.length > 0
-    ? variantAttributes
-    : [
-        {
-          id: 'attr-default-option',
-          code: 'option',
-          name: 'Tùy chọn / Màu sắc',
-          scope: 'VARIANT',
-          allowed_values: ['Đen (Black)', 'Bạc (Silver)', 'Trắng (White)', 'Xanh (Blue)'],
-        },
-      ]
+  const effectiveAttributes =
+    variantAttributes.length > 0
+      ? variantAttributes
+      : DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+
+  const handleCreateCustomAttr = () => {
+    const trimmed = newAttrInput.trim()
+    if (!trimmed) return
+    if (onAddCustomAttribute) {
+      onAddCustomAttribute(trimmed)
+    }
+    setNewAttrInput('')
+    setAddAttrDropdownOpen(false)
+  }
 
   return (
     <div
@@ -211,7 +877,7 @@ function VariantRow({
       {/* Top Bar: Title & Status */}
       <div className="flex items-center justify-between mb-3.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-[#222222]">Phân loại {index + 1}</span>
+          <span className="text-xs font-semibold text-[#222222]">Variant {index + 1}</span>
           {(variant.variant_name || variant.variantName) && (
             <span className="text-[11px] text-[#737373] font-medium truncate max-w-[200px]">
               — {variant.variant_name || variant.variantName}
@@ -219,12 +885,12 @@ function VariantRow({
           )}
           {duplicateSku && (
             <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">
-              Trùng SKU
+              Duplicate SKU
             </span>
           )}
           {duplicateCombo && (
             <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
-              Trùng tổ hợp thuộc tính
+              Duplicate Attributes Combo
             </span>
           )}
         </div>
@@ -308,7 +974,7 @@ function VariantRow({
               type="button"
               onClick={() => onRemove(index)}
               className="p-1 text-[#434343] hover:text-red-500 transition-colors cursor-pointer"
-              title="Xóa biến thể này"
+              title="Remove this variant"
             >
               <Icon name="close" className="size-3.5" />
             </button>
@@ -332,21 +998,21 @@ function VariantRow({
                 : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
             }`}
             type="text"
-            placeholder="VD: NX-WHXM5-BLK"
+            placeholder="e.g., NX-WHXM5-BLK"
             value={variant.sku || ''}
             onChange={(e) => onChange(index, 'sku', e.target.value)}
           />
           {duplicateSku ? (
             <span className="block text-[10px] text-red-600 font-semibold mt-0.5">
-              ⚠️ Trùng SKU với biến thể khác!
+              ⚠️ Duplicate SKU with another variant!
             </span>
           ) : !variant.sku?.trim() ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              SKU không được để trống
+              SKU is required
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Mã phân loại duy nhất
+              Unique variant identifier
             </span>
           )}
         </div>
@@ -354,7 +1020,7 @@ function VariantRow({
         {/* Variant Name */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Tên biến thể <span className="text-red-500">*</span>
+            Variant Name <span className="text-red-500">*</span>
           </label>
           <input
             className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none placeholder:text-[#9ca3af] transition-colors ${
@@ -363,7 +1029,7 @@ function VariantRow({
                 : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
             }`}
             type="text"
-            placeholder="VD: Màu Đen, Bản 128GB..."
+            placeholder="e.g., Black, 128GB..."
             value={variant.variant_name || variant.variantName || ''}
             onChange={(e) => {
               onChange(index, {
@@ -374,11 +1040,11 @@ function VariantRow({
           />
           {!(variant.variant_name || variant.variantName)?.trim() ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              Tên biến thể không được để trống
+              Variant name is required
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Tên hiển thị cho người mua
+              Display name for buyers
             </span>
           )}
         </div>
@@ -386,7 +1052,7 @@ function VariantRow({
         {/* Price */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Giá ({currencySymbol} {currency}) <span className="text-red-500">*</span>
+            Price ({currencySymbol} {currency}) <span className="text-red-500">*</span>
           </label>
           <div className="relative">
             <span className="absolute left-2.5 top-1.5 text-xs text-[#434343] font-medium">
@@ -408,19 +1074,19 @@ function VariantRow({
           </div>
           {variant.price === '' || variant.price === null || isNaN(Number(variant.price)) ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              Giá không được để trống
+              Price is required
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Giá bán áp dụng riêng
+              Specific selling price
             </span>
           )}
         </div>
 
-        {/* Initial Stock (Số lượng ban đầu) */}
+        {/* Initial Stock */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Số lượng ban đầu (Initial Stock) <span className="text-red-500">*</span>
+            Initial Stock <span className="text-red-500">*</span>
           </label>
           <input
             className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
@@ -434,23 +1100,102 @@ function VariantRow({
             }}
           />
           <span className="block text-[10px] text-[#434343] mt-0.5">
-            Tồn kho khởi tạo nhập kho
+            Initial warehouse inventory count
           </span>
         </div>
       </div>
 
       {/* Dynamic Variant Attributes Section */}
       <div className="mb-3.5 pt-3 border-t border-[#E5E2DA]/80">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-2.5">
           <span className="text-[11px] font-semibold text-[#222222] flex items-center gap-1.5">
             <Icon name="tune" className="size-3.5 text-[#E46E2E]" />
-            Thuộc tính biến thể (Variant Attributes)
+            Variant Attributes
           </span>
-          {duplicateCombo && (
-            <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
-              ⚠️ Trùng tổ hợp thuộc tính
-            </span>
-          )}
+
+          <div className="flex items-center gap-2">
+            {duplicateCombo && (
+              <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                ⚠️ Duplicate Attributes Combo
+              </span>
+            )}
+
+            {/* + Add Other Attribute Dropdown Trigger */}
+            <div className="relative" ref={addAttrRef}>
+              <button
+                type="button"
+                onClick={() => setAddAttrDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#E46E2E] bg-orange-50/80 hover:bg-orange-100/80 border border-orange-200 rounded-md transition-colors cursor-pointer"
+              >
+                <Icon name="add" className="size-3.5" />
+                <span>Add Other Attribute</span>
+              </button>
+
+              {addAttrDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-64 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 overflow-hidden animate-in fade-in duration-150">
+                  <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="Add new attribute..."
+                      value={newAttrInput}
+                      onChange={(e) => setNewAttrInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleCreateCustomAttr()
+                        }
+                      }}
+                      className="flex-1 text-xs bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateCustomAttr}
+                      disabled={!newAttrInput.trim()}
+                      className="px-2.5 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
+                    COMMON EXTRA ATTRIBUTES:
+                  </div>
+
+                  <div className="py-1 max-h-44 overflow-y-auto">
+                    {EXTRA_ATTRIBUTE_PRESETS.map((preset) => {
+                      const alreadyAdded = effectiveAttributes.some(
+                        (a) => a.name.toLowerCase() === preset.name.toLowerCase()
+                      )
+                      return (
+                        <button
+                          key={preset.code}
+                          type="button"
+                          onClick={() => {
+                            if (!alreadyAdded && onAddCustomAttribute) {
+                              onAddCustomAttribute(preset.name, preset)
+                            }
+                            setAddAttrDropdownOpen(false)
+                          }}
+                          className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                            alreadyAdded
+                              ? 'bg-orange-50 text-[#E46E2E] font-semibold'
+                              : 'text-[#222222] hover:bg-[#FAF9F5]'
+                          }`}
+                        >
+                          <span>{preset.name}</span>
+                          {alreadyAdded ? (
+                            <Icon name="check" className="size-3.5 text-[#E46E2E]" />
+                          ) : (
+                            <Icon name="add" className="size-3.5 text-[#737373]" />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -459,30 +1204,26 @@ function VariantRow({
               (a) => a.attribute_id === attr.id || a.code === attr.code || a.name === attr.name
             )
             const currentVal = current?.value || ''
+            const attrKey = (attr.code || attr.name || '').toLowerCase()
 
             return (
-              <div key={attr.id || attr.code}>
-                <label className="block text-[11px] font-semibold text-[#444444] mb-1">
-                  {attr.name} {attr.is_required && <span className="text-red-500">*</span>}
-                </label>
-                <input
-                  type="text"
-                  className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none placeholder:text-[#9ca3af] transition-colors ${
-                    duplicateCombo
-                      ? 'border-amber-400 bg-amber-50/20 focus:border-[#E46E2E]'
-                      : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
-                  }`}
-                  placeholder={`Nhập ${attr.name}...`}
-                  value={currentVal}
-                  onChange={(e) => handleAttrChange(attr, e.target.value)}
-                />
-              </div>
+              <VariantAttributeDropdown
+                key={attr.id || attr.code || attr.name}
+                attr={attr}
+                value={currentVal}
+                productType={productType}
+                customOptions={customAttrOptions[attrKey] || []}
+                duplicateCombo={duplicateCombo}
+                onChangeValue={(nextVal) => handleAttrChange(attr, nextVal)}
+                onAddCustomOption={onAddCustomAttrOption}
+                onRemoveAttribute={onRemoveAttribute}
+              />
             )
           })}
         </div>
       </div>
 
-      {/* Variant Images Section: Multi-Image gallery */}
+      {/* Variant Images Section */}
       <div className="pt-3 border-t border-[#E5E2DA]">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1.5">
@@ -524,12 +1265,13 @@ function VariantRow({
                   </p>
                   <div className="grid grid-cols-4 gap-1.5 max-h-44 overflow-y-auto">
                     {productImages.map((img, imgIdx) => {
-                      const isIncluded = variantImages.includes(img.image_url)
+                      const imgUrl = img.image_url || img.imageUrl || img.url
+                      const isIncluded = variantImages.includes(imgUrl)
                       return (
                         <button
                           key={imgIdx}
                           type="button"
-                          onClick={() => toggleMediaImage(img.image_url)}
+                          onClick={() => toggleMediaImage(imgUrl)}
                           className={`relative aspect-square rounded-md overflow-hidden border transition-all cursor-pointer group hover:border-[#E46E2E] ${
                             isIncluded
                               ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/40'
@@ -538,7 +1280,7 @@ function VariantRow({
                           title={isIncluded ? 'Click to remove' : 'Click to add'}
                         >
                           <img
-                            src={img.image_url}
+                            src={imgUrl}
                             alt=""
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
@@ -639,20 +1381,34 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
   const currency = formData?.currency || 'USD'
   const productImages = formData?.images || []
   const categoryId = formData.category_id || formData.categoryId
+  const productName = formData.name || ''
+  const categoryName = formData.category_name || formData.categoryName || ''
 
-  // Dynamic Category Variant Attributes
-  const [variantAttrs, setVariantAttrs] = useState([])
+  // Detect product type to prioritize relevant suggested options in attribute dropdowns
+  const detectedProduct = useMemo(() => {
+    return detectProductType(productName, categoryName)
+  }, [productName, categoryName])
+
+  // Custom attributes and custom attribute values added by the seller
+  const [customAttributes, setCustomAttributes] = useState([])
+  const [customAttrOptions, setCustomAttrOptions] = useState({})
+  const [removedAttrCodes, setRemovedAttrCodes] = useState(new Set())
+
+  // Dynamic Category Variant Attributes from API / Backend
+  const [backendAttrs, setBackendAttrs] = useState([])
 
   useEffect(() => {
     let cancelled = false
     const loadAttrs = async () => {
       if (Array.isArray(categoryAttributes) && categoryAttributes.length > 0) {
-        setVariantAttrs(categoryAttributes.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT'))
+        setBackendAttrs(
+          categoryAttributes.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+        )
         return
       }
       const attrs = await getCategoryVariantAttributes(categoryId)
       if (!cancelled && Array.isArray(attrs)) {
-        setVariantAttrs(attrs)
+        setBackendAttrs(attrs)
       }
     }
     loadAttrs()
@@ -660,6 +1416,77 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
       cancelled = true
     }
   }, [categoryId, categoryAttributes])
+
+  // Combine default/backend attributes with seller's custom attributes
+  const mergedAttributes = useMemo(() => {
+    const baseAttrs =
+      (backendAttrs.length > 0 ? backendAttrs : detectedProduct.suggestedAttributes) || []
+
+    const filteredBase = baseAttrs.filter((a) => !removedAttrCodes.has(a.code || a.name))
+    const filteredCustom = customAttributes.filter((a) => !removedAttrCodes.has(a.code || a.name))
+
+    const all = [...filteredBase, ...filteredCustom]
+
+    const seen = new Set()
+    return all.filter((a) => {
+      const key = (a.name || a.code || '').toLowerCase()
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [backendAttrs, detectedProduct, customAttributes, removedAttrCodes])
+
+  const handleAddCustomAttribute = (attrName, preset = null) => {
+    const trimmed = (attrName || '').trim()
+    if (!trimmed) return
+
+    const exists = mergedAttributes.some(
+      (a) => a.name.toLowerCase() === trimmed.toLowerCase()
+    )
+    if (exists) return
+
+    const newAttr = preset || {
+      id: generateCustomAttrUuid(trimmed),
+      code: trimmed.toLowerCase().replace(/[^a-z0-9]/g, '_'),
+      name: trimmed,
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      isCustom: true,
+    }
+
+    setCustomAttributes((prev) => [...prev, newAttr])
+    setRemovedAttrCodes((prev) => {
+      const next = new Set(prev)
+      next.delete(newAttr.code)
+      next.delete(newAttr.name)
+      return next
+    })
+  }
+
+  const handleAddCustomAttrOption = (attrKey, optionValue) => {
+    const key = (attrKey || '').toLowerCase()
+    const val = (optionValue || '').trim()
+    if (!key || !val) return
+    setCustomAttrOptions((prev) => {
+      const existing = prev[key] || []
+      if (existing.some((o) => o.toLowerCase() === val.toLowerCase())) return prev
+      return {
+        ...prev,
+        [key]: [val, ...existing],
+      }
+    })
+  }
+
+  const handleRemoveAttribute = (attrNameOrCode) => {
+    setRemovedAttrCodes((prev) => {
+      const next = new Set(prev)
+      next.add(attrNameOrCode)
+      return next
+    })
+    setCustomAttributes((prev) =>
+      prev.filter((a) => a.name !== attrNameOrCode && a.code !== attrNameOrCode)
+    )
+  }
 
   // Client-side Validation Checks
   const validation = useMemo(() => {
@@ -745,11 +1572,11 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         <div>
           <h2 className="text-lg font-semibold text-[#222222]">Variants</h2>
           <p className="text-xs text-[#434343] mt-0.5">
-            Phân loại & Biến thể: Cấu hình mã SKU, giá bán riêng, thuộc tính danh mục và số lượng ban đầu
+            Configure unique SKU, pricing, category attributes, and initial warehouse stock per variant
           </p>
         </div>
         <span className="text-xs font-semibold px-2 py-1 rounded bg-[#FAF9F5] border border-[#E5E2DA] text-[#434343]">
-          {variants.length} Phân loại
+          {variants.length} {variants.length === 1 ? 'Variant' : 'Variants'}
         </span>
       </div>
 
@@ -758,9 +1585,9 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-xs text-red-800 animate-in fade-in">
           <Icon name="error" className="size-4 text-red-600 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-bold">Lỗi trùng lặp SKU:</strong> Có ít nhất 2 biến thể đang
-            dùng chung mã SKU ({Array.from(validation.duplicateSkus).join(', ')}). Mỗi biến thể phải
-            có SKU duy nhất để quản lý tồn kho chính xác.
+            <strong className="font-bold">Duplicate SKU Error:</strong> At least 2 variants are
+            using the same SKU ({Array.from(validation.duplicateSkus).join(', ')}). Each variant must
+            have a unique SKU for inventory accuracy.
           </div>
         </div>
       )}
@@ -769,9 +1596,9 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2.5 text-xs text-amber-800 animate-in fade-in">
           <Icon name="warning" className="size-4 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-bold">Cảnh báo trùng bộ thuộc tính:</strong> Phát hiện các dòng
-            biến thể chọn cùng một tổ hợp thuộc tính. Vui lòng chọn các giá trị khác nhau (ví dụ: đổi
-            Màu sắc hoặc Kích cỡ) cho từng biến thể.
+            <strong className="font-bold">Duplicate Attributes Combination Warning:</strong> Detected
+            variant rows with the exact same attribute combination. Please choose distinct attribute
+            values for each variant.
           </div>
         </div>
       )}
@@ -797,25 +1624,30 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
               index={i}
               currency={currency}
               productImages={productImages}
-              variantAttributes={variantAttrs}
+              variantAttributes={mergedAttributes}
+              productType={detectedProduct.type || 'general'}
+              customAttrOptions={customAttrOptions}
               duplicateSku={isDupSku}
               duplicateCombo={isDupCombo}
               onChange={handleVariantChange}
               onRemove={removeVariant}
+              onAddCustomAttribute={handleAddCustomAttribute}
+              onAddCustomAttrOption={handleAddCustomAttrOption}
+              onRemoveAttribute={handleRemoveAttribute}
               canRemove={variants.length > 1}
             />
           )
         })}
       </div>
 
-      {/* Add Variant Button */}
+      {/* Add Variant Button - Single plus icon */}
       <button
         type="button"
         onClick={addVariant}
         className="mt-4 w-full py-2.5 bg-[#FAF9F5] hover:bg-[#E5E2DA] text-[#434343] hover:text-[#222222] rounded-lg border border-dashed border-[#E5E2DA] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
       >
         <Icon name="add" className="size-4" />
-        + Thêm biến thể mới (Add Another Variant)
+        <span>Add Another Variant</span>
       </button>
     </div>
   )
