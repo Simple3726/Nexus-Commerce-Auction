@@ -53,7 +53,17 @@ public enum CatalogErrorCode implements ErrorCode {
     MEDIA_STORAGE_UNAVAILABLE("CAT_MEDIA_STORAGE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
             "Object storage is temporarily unavailable"),
     MEDIA_NOT_FOUND("CAT_MEDIA_NOT_FOUND", HttpStatus.NOT_FOUND,
-            "Image not found or already deleted");
+            "Image not found or already deleted"),
+    VARIANT_NOT_FOUND("CAT_VARIANT_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Product variant not found"),
+    VARIANT_SKU_DUPLICATE("CAT_VARIANT_SKU_DUPLICATE", HttpStatus.CONFLICT,
+            "Variant SKU already exists in the system"),
+    VARIANT_COMBINATION_DUPLICATE("CAT_VARIANT_COMBINATION_DUPLICATE", HttpStatus.CONFLICT,
+            "Another variant of this product already has the same attribute combination"),
+    ATTRIBUTE_INVALID("CAT_ATTRIBUTE_INVALID", HttpStatus.BAD_REQUEST,
+            "Attribute is not a valid VARIANT attribute of the product category"),
+    ATTRIBUTE_VALUE_INVALID("CAT_ATTRIBUTE_VALUE_INVALID", HttpStatus.BAD_REQUEST,
+            "Attribute value is not allowed for this attribute");
 
     private final String code;
     private final HttpStatus status;
