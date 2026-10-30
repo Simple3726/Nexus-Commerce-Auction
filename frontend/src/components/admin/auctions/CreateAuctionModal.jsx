@@ -5,6 +5,7 @@ export default function CreateAuctionModal({
   onClose,
   onSave,
   onSaveAuction,
+  isSubmitting = false,
 }) {
   const [formData, setFormData] = useState({
     title: '',
@@ -254,10 +255,11 @@ export default function CreateAuctionModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[16px]">add_circle</span>
-              Publish Live Lot
+              <span className="material-symbols-outlined text-[16px]">{isSubmitting ? 'sync' : 'add_circle'}</span>
+              {isSubmitting ? 'Publishing...' : 'Publish Live Lot'}
             </button>
           </div>
         </form>
