@@ -58,12 +58,10 @@ const INITIAL_FORM = {
   variants: [
     {
       sku: '',
-      variant_name: 'Standard',
+      variant_name: '',
       price: '',
-      stock: 15,
-      quantity: 15,
-      color: 'Black',
-      size: 'None',
+      stock: '',
+      initialStock: '',
       status: 'ACTIVE',
       image_url: '',
       images: [],
@@ -365,6 +363,35 @@ function SellerCreateProductPage() {
       showToast('Please enter a valid price greater than 0!')
       return false
     }
+
+    if (Array.isArray(formData.variants) && formData.variants.length > 0) {
+      const skus = formData.variants.map((v) => (v.sku || '').trim().toUpperCase()).filter(Boolean)
+      const uniqueSkus = new Set(skus)
+      if (uniqueSkus.size !== skus.length) {
+        showToast('Lỗi: Trùng mã SKU giữa các biến thể! Mỗi biến thể phải có SKU duy nhất.')
+        return false
+      }
+
+      const comboKeys = formData.variants
+        .map((v) => {
+          const attrs = Array.isArray(v.attributes) ? v.attributes : []
+          return attrs
+            .filter((a) => a.value)
+            .map((a) => `${a.name || a.code || a.attribute_id}:${a.value}`)
+            .sort()
+            .join(' | ')
+        })
+        .filter(Boolean)
+
+      const uniqueCombos = new Set(comboKeys)
+      if (uniqueCombos.size !== comboKeys.length) {
+        showToast(
+          'Lỗi: Phát hiện biến thể trùng tổ hợp thuộc tính! Vui lòng chọn tổ hợp khác nhau cho từng biến thể.'
+        )
+        return false
+      }
+    }
+
     return true
   }
 
@@ -454,6 +481,7 @@ function SellerCreateProductPage() {
           bidCount: 0,
           thumbnail: primaryImg,
           images: formData.images || [],
+          variants: formData.variants || [],
           salesCount: 0,
           createdAt: new Date().toISOString(),
           rating: 5.0,
@@ -555,6 +583,7 @@ function SellerCreateProductPage() {
           bidCount: 0,
           thumbnail: primaryImg,
           images: formData.images || [],
+          variants: formData.variants || [],
           salesCount: 0,
           createdAt: new Date().toISOString(),
           rating: 5.0,

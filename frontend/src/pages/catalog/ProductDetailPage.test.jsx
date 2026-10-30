@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { ProductDetailPage } from './ProductDetailPage'
+import { ProductDetailPage, ProductDetailContent } from './ProductDetailPage'
 
 describe('ProductDetailPage', () => {
   beforeEach(() => {
@@ -126,5 +126,56 @@ describe('ProductDetailPage', () => {
     expect(
       screen.queryByText(/Cảnh báo an toàn/i)
     ).not.toBeInTheDocument()
+  })
+
+  it('renders dynamic variant selection for multi-variant product and updates active image', () => {
+    const multiVariantProduct = {
+      id: 'prod-variants-detail',
+      name: 'Sony WH-1000XM5 Premium Headphones',
+      display_price: 8000000,
+      currency: 'VND',
+      thumbnail: 'https://example.com/silver.jpg',
+      sku: 'SONY-XM5',
+      category: { id: 'cat-audio', name: 'High-End Audio' },
+      images: [
+        { url: 'https://example.com/silver.jpg', alt: 'Sony WH-1000XM5 Studio View' },
+      ],
+      variants: [
+        {
+          id: 'var-xm5-silver',
+          sku: 'SONY-XM5-SLV',
+          variantName: 'Silver Edition',
+          price: 8000000,
+          status: 'ACTIVE',
+          attributes: [{ name: 'Màu sắc', value: 'Bạc Ánh Kim' }],
+          images: ['https://example.com/silver.jpg'],
+        },
+        {
+          id: 'var-xm5-black',
+          sku: 'SONY-XM5-BLK',
+          variantName: 'Black Edition',
+          price: 8500000,
+          status: 'ACTIVE',
+          attributes: [{ name: 'Màu sắc', value: 'Đen Nhám' }],
+          images: ['https://example.com/black.jpg'],
+        },
+      ],
+    }
+
+    render(<ProductDetailContent product={multiVariantProduct} />)
+
+    expect(screen.getAllByText('Sony WH-1000XM5 Premium Headphones').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: 'Bạc Ánh Kim' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đen Nhám' })).toBeInTheDocument()
+
+    // Select Black Edition
+    fireEvent.click(screen.getByRole('button', { name: 'Đen Nhám' }))
+
+    // Price updates to 8,500,000 đ
+    expect(screen.getAllByText(/8,500,000/i).length).toBeGreaterThanOrEqual(1)
+
+    // Hero image switches to black variant
+    const heroImages = screen.getAllByRole('img', { name: /Sony WH-1000XM5 Studio View/i })
+    expect(heroImages[0]).toHaveAttribute('src', 'https://example.com/black.jpg')
   })
 })

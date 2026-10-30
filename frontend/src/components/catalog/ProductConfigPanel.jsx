@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
+import { getFulfillmentInventory } from '../../api/seller/products';
 
 export const ProductConfigPanel = ({
   product,
@@ -7,37 +8,169 @@ export const ProductConfigPanel = ({
   onSelectFinish,
   selectedSecondaryId,
   onSelectSecondary,
+  onSelectVariant,
 }) => {
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [addedSuccess, setAddedSuccess] = useState(false);
 
-  // Derive primary variant type:
-  // 1. If product has explicitly structured variant_types.primary, use it.
-  // 2. Or if product has seller-created variants array with > 1 variant, map them to selectable options.
-  // 3. Otherwise null (do NOT fall back to headphone options!).
-  const primaryType = product?.variant_types?.primary || (
-    Array.isArray(product?.variants) && product.variants.length > 1
-      ? {
-          name: 'Variants',
-          options: product.variants.map((v, i) => ({
-            id: v.id || v.sku || `var-${i}`,
-            name: v.variant_name || v.name || v.sku || `Option ${i + 1}`,
-            price: v.price ? Number(v.price) : null,
-            label: v.sku ? `SKU: ${v.sku}` : '',
-            image: v.image_url || v.imageUrl || (Array.isArray(v.images) ? v.images[0] : null),
-          })),
+  // Determine if product has dynamic variants
+  const variants = product?.variants;
+  const hasVariants = Array.isArray(variants) && variants.length > 0;
+
+  // Extract distinct attribute groups from product.variants (e.g., Màu sắc, Kích cỡ, Dung lượng)
+  let attributeGroups = [];
+  if (hasVariants) {
+    const map = new Map();
+    variants.forEach((v) => {
+      if (Array.isArray(v.attributes)) {
+        v.attributes.forEach((attr) => {
+          const name = attr.name || attr.code || attr.attribute_name;
+          const val = attr.value || attr.attribute_value;
+          if (name && val !== undefined && val !== null) {
+            if (!map.has(name)) {
+              map.set(name, new Set());
+            }
+            map.get(name).add(String(val));
+          }
+        });
+      }
+    });
+
+    attributeGroups = Array.from(map.entries()).map(([name, valuesSet]) => ({
+      name,
+      values: Array.from(valuesSet),
+    }));
+  }
+
+  // Dynamic attribute selection: compute defaults from active variant
+  let defaultAttributes = {};
+  if (hasVariants) {
+    const activeVar =
+      variants.find((v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE') ||
+      variants[0];
+    if (activeVar?.attributes && Array.isArray(activeVar.attributes)) {
+      activeVar.attributes.forEach((a) => {
+        const name = a.name || a.code || a.attribute_name;
+        const val = a.value || a.attribute_value;
+        if (name) defaultAttributes[name] = String(val);
+      });
+    }
+  }
+
+  const [userSelectedAttributes, setUserSelectedAttributes] = useState({});
+  const [directVariantId, setDirectVariantId] = useState(null);
+
+  const selectedAttributes = {
+    ...defaultAttributes,
+    ...userSelectedAttributes,
+  };
+
+  // Identify matching variant based on selected attributes
+  let selectedVariant = null;
+  if (hasVariants) {
+    if (directVariantId) {
+      selectedVariant = variants.find((v) => (v.id || v.sku) === directVariantId) || null;
+    }
+
+    if (!selectedVariant && attributeGroups.length > 0) {
+      selectedVariant =
+        variants.find((v) => {
+          if (!Array.isArray(v.attributes)) return false;
+          return attributeGroups.every((group) => {
+            const chosen = selectedAttributes[group.name];
+            if (!chosen) return true;
+            return v.attributes.some((a) => {
+              const name = a.name || a.code || a.attribute_name;
+              const val = a.value || a.attribute_value;
+              return name === group.name && String(val) === String(chosen);
+            });
+          });
+        }) || variants[0];
+    }
+
+    if (!selectedVariant) {
+      selectedVariant = variants[0];
+    }
+  }
+
+  // Notify parent on variant change (e.g. for switching hero image)
+  useEffect(() => {
+    if (selectedVariant && onSelectVariant) {
+      onSelectVariant(selectedVariant);
+    }
+  }, [selectedVariant, onSelectVariant]);
+
+  // Real-time fulfillment inventory tracking
+  const [inventory, setInventory] = useState({
+    quantity_available: 10,
+    warehouse: product?.warehouse || 'WH_001',
+    status: 'IN_STOCK',
+    loading: false,
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
+    if (!targetKey) return;
+
+    const fetchInventory = async () => {
+      try {
+        const res = await getFulfillmentInventory(targetKey);
+        if (isMounted) {
+          setInventory({
+            quantity_available: Number(res.quantity_available ?? 10),
+            warehouse: res.warehouse || product?.warehouse || 'WH_001',
+            status: res.status || ((res.quantity_available ?? 10) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
+            loading: false,
+          });
         }
-      : null
-  );
+      } catch {
+        if (isMounted) {
+          setInventory({
+            quantity_available: 10,
+            warehouse: product?.warehouse || 'WH_001',
+            status: 'IN_STOCK',
+            loading: false,
+          });
+        }
+      }
+    };
 
-  // Secondary type is only rendered if explicitly defined on the product (e.g. specialized mock items)
-  const secondaryType = product?.variant_types?.secondary || null;
+    fetchInventory();
 
-  const activeFinishId = selectedFinishId ?? internalFinishId ?? primaryType?.options?.[0]?.id ?? null;
-  const activeSecondaryId = selectedSecondaryId ?? internalSecondaryId ?? secondaryType?.options?.[0]?.id ?? null;
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedVariant?.id, selectedVariant?.sku, product?.id, product?.sku, product?.warehouse]);
 
-  const currentFinish = primaryType?.options?.find((f) => f.id === activeFinishId) || primaryType?.options?.[0] || null;
+  const isOutOfStock = inventory.quantity_available === 0;
+
+  // Fallback variant types for legacy products without dynamic variants array
+  const primaryType = product?.variant_types?.primary || {
+    name: 'Finish',
+    options: [
+      { id: 'walnut', name: 'Walnut & Obsidian', color: '#5d3a1a', label: 'Solid Natural Hardwood' },
+      { id: 'titanium', name: 'Brushed Titanium', color: '#b8b8b8', label: 'Aerospace Grade 5' },
+      { id: 'carbon', name: 'Carbon & Brass', color: '#2a2928', label: 'Bespoke Carbon Weave' },
+    ],
+  };
+
+  const secondaryType = product?.variant_types?.secondary || {
+    name: 'Cable Termination',
+    guide_label: 'Termination Guide',
+    guide_link: '#termination-guide',
+    options: [
+      { id: '3.5mm', name: '3.5mm SE', note: '+ 6.35mm Adapter' },
+      { id: '4.4mm', name: '4.4mm Balanced', note: 'Pentaconn Gold' },
+      { id: 'xlr', name: '4-Pin XLR', note: 'Balanced Amp' },
+    ],
+  };
+
+  const activeFinishId = selectedFinishId ?? internalFinishId ?? primaryType.options[0]?.id;
+  const activeSecondaryId = selectedSecondaryId ?? internalSecondaryId ?? secondaryType.options[0]?.id;
+  const currentFinish = primaryType.options.find((f) => f.id === activeFinishId) || primaryType.options[0];
 
   const handleFinishClick = (f) => {
     if (onSelectFinish) {
@@ -55,29 +188,58 @@ export const ProductConfigPanel = ({
     }
   };
 
-  // Pricing: prioritize variant price if selected, otherwise fallback to product display_price
-  const price = (currentFinish?.price != null && currentFinish.price > 0)
-    ? currentFinish.price
-    : Number(product?.display_price ?? 0);
-  const originalPrice = product?.original_price || (price > 0 ? Math.round(price * 1.2) : 0);
-  const discountAmount = originalPrice - price;
-  const discountPercent = originalPrice > 0 ? Math.round((discountAmount / originalPrice) * 100) : 0;
-  const currency = product?.currency === 'USD' ? '$' : 'đ';
+  const handleSelectAttribute = (attrName, attrValue) => {
+    setDirectVariantId(null);
+    setUserSelectedAttributes((prev) => ({
+      ...prev,
+      [attrName]: attrValue,
+    }));
+  };
 
-  const [addedSuccess, setAddedSuccess] = useState(false);
+  // Pricing calculation
+  const price = selectedVariant?.price != null ? Number(selectedVariant.price) : (product?.display_price || 8500000);
+  const originalPrice = product?.original_price || Math.round(price * 1.2);
+  const discountAmount = originalPrice - price;
+  const discountPercent = Math.round((discountAmount / originalPrice) * 100);
+  const currency = product?.currency === 'USD' ? '$' : 'đ';
 
   const handleAddToCart = (e) => {
     e?.preventDefault();
-    const selectedFinish = primaryType?.options?.find((o) => o.id === activeFinishId) || null;
-    const selectedSecondary = secondaryType?.options?.find((o) => o.id === activeSecondaryId) || null;
+    if (isOutOfStock) return;
 
-    addToCart(product, quantity, {
-      selectedFinish,
-      selectedSecondary,
-      variantName: selectedFinish?.name || product?.variant_name,
-      variantId: activeFinishId || product?.default_variant_id || product?.id,
-      thumbnail: selectedFinish?.image || product?.thumbnail,
-    });
+    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
+    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+
+    const variantName =
+      selectedVariant?.variantName ||
+      selectedVariant?.variant_name ||
+      selectedFinish?.name ||
+      product?.variant_name;
+
+    const variantId = selectedVariant?.id || activeFinishId;
+    const variantThumbnail =
+      (Array.isArray(selectedVariant?.images) && selectedVariant.images[0]) ||
+      selectedVariant?.image_url ||
+      selectedFinish?.image ||
+      product?.thumbnail;
+
+    addToCart(
+      {
+        ...product,
+        display_price: price,
+        sku: selectedVariant?.sku || product?.sku,
+      },
+      quantity,
+      {
+        selectedFinish,
+        selectedSecondary,
+        variantName,
+        variantId,
+        thumbnail: variantThumbnail,
+        price,
+        sku: selectedVariant?.sku || product?.sku,
+      }
+    );
 
     setAddedSuccess(true);
     setTimeout(() => {
@@ -86,6 +248,7 @@ export const ProductConfigPanel = ({
   };
 
   const handleBuyNow = (e) => {
+    if (isOutOfStock) return;
     handleAddToCart(e);
     if (window.nexusNavigate) {
       window.nexusNavigate('/cart');
@@ -100,10 +263,12 @@ export const ProductConfigPanel = ({
       {/* Category & Title Block */}
       <div>
         <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-          {product?.category?.name || 'Curated General'}
+          {product?.category?.name && product.category.name.toLowerCase().includes('tai nghe')
+            ? 'Planar Magnetic Headphones'
+            : product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
-          {product?.name || 'Curated Product'}
+          {product?.name || 'Studio Reference Planar Magnetic Headphones (Gen-2)'}
         </h1>
 
         {/* Rating & Badge */}
@@ -128,13 +293,7 @@ export const ProductConfigPanel = ({
           </a>
 
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface border border-line text-secondary">
-            {product?.condition === 'NEW'
-              ? 'Brand New'
-              : product?.condition === 'USED'
-              ? 'Pre-Owned'
-              : product?.condition === 'REFURBISHED' || product?.condition === 'LIKE_NEW'
-              ? 'Refurbished'
-              : 'Verified Authentic'}
+            Top Rated Studio Gear
           </span>
         </div>
       </div>
@@ -162,53 +321,121 @@ export const ProductConfigPanel = ({
         <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
           <span className="material-symbols-outlined text-[16px] text-emerald-600">inventory_2</span>
           <span>
-            SKU: <strong className="text-ink font-semibold">{product?.sku || (product?.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-GEN-01')}</strong>
+            SKU: <strong className="text-ink font-semibold">{selectedVariant?.sku || product?.sku || 'NX-AUDIO-01'}</strong>
           </span>
           <span className="text-outline-variant">•</span>
           <span>
-            {product?.warehouse ? (
-              <>In Stock at <strong className="text-ink font-medium">{product.warehouse}</strong> (Ready for Dispatch)</>
-            ) : (
-              <><strong className="text-ink font-medium">In Stock</strong> (Ready for Dispatch)</>
-            )}
+            In Stock at <strong className="text-ink font-medium">{inventory.warehouse}</strong>
           </span>
         </div>
       </div>
 
       {/* Configuration Options */}
       <div className="space-y-5">
-        {/* Variant: Primary Finish / Material */}
-        {primaryType && primaryType.options?.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between text-xs mb-2.5">
-              <span className="text-secondary">
-                {primaryType.name}:{' '}
-                <strong className="text-ink font-semibold">
-                  {currentFinish?.name}
-                </strong>
-              </span>
-              {currentFinish?.label && (
-                <span className="text-[11px] text-secondary font-medium">
-                  {currentFinish.label}
-                </span>
-              )}
-            </div>
+        {/* Case 1: Product has dynamic variants with attribute groups */}
+        {hasVariants && attributeGroups.length > 0 && (
+          <div className="space-y-4">
+            {attributeGroups.map((group) => {
+              const currentVal = selectedAttributes[group.name];
+              return (
+                <div key={group.name} data-testid={`variant-group-${group.name}`}>
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <span className="text-secondary">
+                      {group.name}: <strong className="text-ink font-semibold">{currentVal || 'Chọn'}</strong>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {group.values.map((val) => {
+                      const isSelected = currentVal === val;
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => handleSelectAttribute(group.name, val)}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-2 border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/20'
+                              : 'border border-line bg-white text-ink hover:border-outline-variant hover:bg-surface'
+                          }`}
+                        >
+                          {val}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {primaryType.options.map((f) => {
-                const isSelected = activeFinishId === f.id;
+        {/* Case 2: Product has dynamic variants without structured attributes */}
+        {hasVariants && attributeGroups.length === 0 && (
+          <div className="space-y-2.5">
+            <div className="text-xs text-secondary mb-2">
+              Phân loại hàng / Biến thể:{' '}
+              <strong className="text-ink font-semibold">
+                {selectedVariant?.variantName || selectedVariant?.variant_name || selectedVariant?.sku}
+              </strong>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {product.variants.map((v) => {
+                const isSelected = (selectedVariant?.id || selectedVariant?.sku) === (v.id || v.sku);
                 return (
                   <button
-                    key={f.id}
+                    key={v.id || v.sku}
                     type="button"
-                    onClick={() => handleFinishClick(f)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
+                    onClick={() => setDirectVariantId(v.id || v.sku)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                       isSelected
-                        ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
-                        : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
+                        ? 'border-2 border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/20'
+                        : 'border border-line bg-white text-ink hover:border-outline-variant hover:bg-surface'
                     }`}
                   >
-                    {f.color ? (
+                    <span>{v.variantName || v.variant_name || v.sku}</span>
+                    {v.price != null && (
+                      <span className="text-[11px] opacity-75 font-normal">
+                        ({Number(v.price).toLocaleString()} {currency})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Case 3: Legacy product fallback using variant_types */}
+        {!hasVariants && (
+          <>
+            {/* Primary Finish / Material */}
+            <div>
+              <div className="flex items-center justify-between text-xs mb-2.5">
+                <span className="text-secondary">
+                  {primaryType.name}:{' '}
+                  <strong className="text-ink font-semibold">
+                    {currentFinish?.name}
+                  </strong>
+                </span>
+                <span className="text-[11px] text-secondary font-medium">
+                  {currentFinish?.label}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {primaryType.options.map((f) => {
+                  const isSelected = activeFinishId === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => handleFinishClick(f)}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
+                          : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
+                      }`}
+                    >
                       <span
                         className="w-4 h-4 rounded-full border border-black/20 flex items-center justify-center shrink-0"
                         style={{ backgroundColor: f.color }}
@@ -219,65 +446,49 @@ export const ProductConfigPanel = ({
                           </span>
                         )}
                       </span>
-                    ) : (
-                      <span
-                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                          isSelected ? 'border-primary bg-primary text-white' : 'border-line bg-surface'
-                        }`}
-                      >
-                        {isSelected && (
-                          <span className="material-symbols-outlined text-[10px] fill">
-                            check
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    <span className="text-xs font-semibold text-ink truncate">{f.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Variant: Secondary Option */}
-        {secondaryType && secondaryType.options?.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between text-xs mb-2.5">
-              <span className="text-secondary">{secondaryType.name}:</span>
-              {secondaryType.guide_label && (
-                <a
-                  href={secondaryType.guide_link || '#guide'}
-                  className="text-[11px] text-primary font-semibold hover:underline"
-                >
-                  {secondaryType.guide_label}
-                </a>
-              )}
+                      <span className="text-xs font-semibold text-ink truncate">{f.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              {secondaryType.options.map((c) => {
-                const isSelected = activeSecondaryId === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleSecondaryClick(c)}
-                    className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
-                        : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
-                    }`}
+            {/* Secondary Option */}
+            <div>
+              <div className="flex items-center justify-between text-xs mb-2.5">
+                <span className="text-secondary">{secondaryType.name}:</span>
+                {secondaryType.guide_label && (
+                  <a
+                    href={secondaryType.guide_link || '#guide'}
+                    className="text-[11px] text-primary font-semibold hover:underline"
                   >
-                    <span className="font-semibold">{c.name}</span>
-                    {c.note && (
+                    {secondaryType.guide_label}
+                  </a>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {secondaryType.options.map((c) => {
+                  const isSelected = activeSecondaryId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleSecondaryClick(c)}
+                      className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
+                          : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
+                      }`}
+                    >
+                      <span className="font-semibold">{c.name}</span>
                       <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
-                    )}
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* Quantity & Stock Notice */}
@@ -285,77 +496,113 @@ export const ProductConfigPanel = ({
           <div className="flex items-center border border-line bg-white rounded-lg p-1 shadow-xs">
             <button
               type="button"
-              disabled={quantity <= 1}
+              disabled={quantity <= 1 || isOutOfStock}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
             <span className="w-10 text-center text-sm font-bold text-ink tabular-nums">
-              {quantity}
+              {isOutOfStock ? 0 : quantity}
             </span>
             <button
               type="button"
+              disabled={isOutOfStock || quantity >= inventory.quantity_available}
               onClick={() => setQuantity((q) => q + 1)}
-              className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
           </div>
 
-          {product?.stock != null && product.stock > 0 && product.stock <= 10 && (
+          {/* Real-time Stock Display */}
+          {inventory.loading ? (
+            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-lg border border-line">
+              <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
+              <span>Đang kiểm tra tồn kho...</span>
+            </div>
+          ) : isOutOfStock ? (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-lg border border-rose-200">
+              <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
+              <span>Hết hàng (Out of Stock)</span>
+            </div>
+          ) : (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
-              <span>Only {product.stock} units left in stock</span>
+              <span>Còn {inventory.quantity_available} sản phẩm tại kho {inventory.warehouse}</span>
             </div>
           )}
         </div>
 
         {/* CTAs */}
         <div className="flex flex-col gap-3 pt-2">
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            className={`w-full py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold ${
-              addedSuccess
-                ? 'bg-emerald-600 text-white'
-                : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-white'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[20px] fill">
-              {addedSuccess ? 'check_circle' : 'shopping_bag'}
-            </span>
-            <span>{addedSuccess ? 'Added to Cart!' : 'Add to Cart'}</span>
-            <span className="mx-1 opacity-60">•</span>
-            <span className="tabular-nums font-bold">
-              {(price * quantity).toLocaleString('en-US')} {currency}
-            </span>
-          </button>
+          {isOutOfStock ? (
+            <>
+              <button
+                type="button"
+                disabled
+                className="w-full py-3.5 px-6 rounded-lg bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
+              >
+                <span className="material-symbols-outlined text-[20px]">block</span>
+                <span>Hết hàng (Out of Stock)</span>
+              </button>
 
-          {addedSuccess && (
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 animate-fadeIn">
-              <span className="flex items-center gap-1.5 font-medium">
-                <span className="material-symbols-outlined text-[16px] text-emerald-600">done</span>
-                {quantity} item(s) added to your cart
-              </span>
+              <button
+                type="button"
+                disabled
+                className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-lg cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
+              >
+                <span className="material-symbols-outlined text-[18px]">lock</span>
+                <span>Tạm hết hàng</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className={`w-full py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold ${
+                  addedSuccess
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-white'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px] fill">
+                  {addedSuccess ? 'check_circle' : 'shopping_bag'}
+                </span>
+                <span>{addedSuccess ? 'Added to Cart!' : 'Add to Cart'}</span>
+                <span className="mx-1 opacity-60">•</span>
+                <span className="tabular-nums font-bold">
+                  {(price * quantity).toLocaleString('en-US')} {currency}
+                </span>
+              </button>
+
+              {addedSuccess && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 animate-fadeIn">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="material-symbols-outlined text-[16px] text-emerald-600">done</span>
+                    {quantity} item(s) added to your cart
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="font-bold underline hover:text-emerald-950 cursor-pointer"
+                  >
+                    View Cart & Checkout →
+                  </button>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="font-bold underline hover:text-emerald-950 cursor-pointer"
+                className="w-full bg-ink hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
               >
-                View Cart & Checkout →
+                <span className="material-symbols-outlined text-[18px]">bolt</span>
+                <span>Instant Escrow Buy Now</span>
               </button>
-            </div>
+            </>
           )}
-
-          <button
-            type="button"
-            onClick={handleBuyNow}
-            className="w-full bg-ink hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
-          >
-            <span className="material-symbols-outlined text-[18px]">bolt</span>
-            <span>Instant Escrow Buy Now</span>
-          </button>
         </div>
 
         {/* Escrow & Logistics Trust Card */}

@@ -51,6 +51,19 @@ vi.mock('../../api/seller/products', () => ({
   updateStoredSellerProduct: vi.fn().mockResolvedValue({}),
   deleteStoredSellerProduct: vi.fn().mockResolvedValue({}),
   resetStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+  getProductVariants: vi.fn().mockResolvedValue([
+    {
+      id: 'var-101',
+      sku: 'NX-SUB-126610-BLK',
+      variantName: 'Rolex Submariner - Black Dial',
+      price: 350000000,
+      status: 'ACTIVE',
+      attributes: [{ name: 'Dial Color', value: 'Black' }],
+    },
+  ]),
+  createProductVariant: vi.fn().mockResolvedValue({ id: 'var-new' }),
+  updateProductVariant: vi.fn().mockResolvedValue({ success: true }),
+  deleteProductVariant: vi.fn().mockResolvedValue({ success: true }),
 }))
 
 describe('SellerProductsPage', () => {
@@ -179,4 +192,39 @@ describe('SellerProductsPage', () => {
       expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
     )
   })
+
+  it('renders variant count badge and expands accordion row to show variants sub-table', () => {
+    render(<SellerProductsPage />)
+
+    // Variant count badges should be rendered
+    const variantBadges = screen.getAllByText(/phân loại/i)
+    expect(variantBadges.length).toBeGreaterThan(0)
+
+    // Click "Xem biến thể" button
+    const toggleButtons = screen.getAllByRole('button', { name: /Xem biến thể/i })
+    expect(toggleButtons.length).toBeGreaterThan(0)
+    fireEvent.click(toggleButtons[0])
+
+    // Accordion should expand and show sub-table
+    expect(screen.getByText(/Danh sách biến thể của/i)).toBeInTheDocument()
+    expect(screen.getByText('Tồn kho ban đầu')).toBeInTheDocument()
+
+    // Clicking again collapses
+    const collapseButton = screen.getByRole('button', { name: /Thu gọn/i })
+    fireEvent.click(collapseButton)
+    expect(screen.queryByText(/Danh sách biến thể của/i)).not.toBeInTheDocument()
+  })
+
+  it('opens manage variants modal when clicking tune icon button', () => {
+    render(<SellerProductsPage />)
+
+    const manageButtons = screen.getAllByTitle('Quản lý biến thể (Variants)')
+    expect(manageButtons.length).toBeGreaterThan(0)
+
+    fireEvent.click(manageButtons[0])
+
+    expect(screen.getByText('Quản lý Biến thể sản phẩm')).toBeInTheDocument()
+    expect(screen.getByText('+ Thêm biến thể mới')).toBeInTheDocument()
+  })
 })
+

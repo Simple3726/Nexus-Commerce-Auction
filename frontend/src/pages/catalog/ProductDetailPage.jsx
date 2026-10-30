@@ -7,8 +7,9 @@ import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { MOCK_PRODUCT_LIST, getProductById } from '../../api/catalog';
+import { getProductVariants } from '../../api/seller/products';
 
-const ProductDetailContent = ({ product }) => {
+export const ProductDetailContent = ({ product }) => {
   const primaryOptions = product?.variant_types?.primary?.options || [];
   const secondaryOptions = product?.variant_types?.secondary?.options || [];
 
@@ -52,6 +53,16 @@ const ProductDetailContent = ({ product }) => {
     const matchedFinish = primaryOptions.find((opt) => opt.image === url);
     if (matchedFinish) {
       setSelectedFinishId(matchedFinish.id);
+    }
+  };
+
+  const handleSelectVariant = (variant) => {
+    const variantImg =
+      (Array.isArray(variant?.images) && variant.images[0]) ||
+      variant?.image_url ||
+      variant?.thumbnail;
+    if (variantImg) {
+      setSelectedImage(variantImg);
     }
   };
 
@@ -109,6 +120,7 @@ const ProductDetailContent = ({ product }) => {
               onSelectFinish={handleSelectFinish}
               selectedSecondaryId={selectedSecondaryId}
               onSelectSecondary={(sec) => setSelectedSecondaryId(sec.id)}
+              onSelectVariant={handleSelectVariant}
             />
           </div>
         </div>
@@ -180,6 +192,16 @@ export const ProductDetailPage = ({ productId }) => {
       try {
         const data = await getProductById(productId);
         if (!isCancelled && data) {
+          if ((!data.variants || data.variants.length === 0) && data.id) {
+            try {
+              const variants = await getProductVariants(data.id);
+              if (Array.isArray(variants) && variants.length > 0) {
+                data.variants = variants;
+              }
+            } catch {
+              // fallback
+            }
+          }
           setProduct(data);
         }
       } catch (err) {

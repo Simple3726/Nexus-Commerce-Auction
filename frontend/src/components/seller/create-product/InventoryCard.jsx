@@ -1,49 +1,34 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import {
   CURRENCY_SYMBOLS,
   formatPriceInput,
   parsePriceTyping,
 } from '../../../utils/currency'
+import { getCategoryVariantAttributes } from '../../../api/seller/products'
 
 const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE', 'DRAFT']
-
-/**
- * Auto-generate clean, unique SKU string for variants.
- * Format: NX-<PROD_PREFIX>-<VAR_PREFIX>-<RANDOM_CODE>
- */
-function generateSku(productTitle = '', variantName = '', index = 0) {
-  const clean = (str) =>
-    (str || '')
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-  const titlePart = clean(productTitle).slice(0, 6) || 'PROD'
-  const varPart = clean(variantName).slice(0, 4) || `V${index + 1}`
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
-  return `NX-${titlePart}-${varPart}-${rand}`
-}
 
 const EMPTY_VARIANT = {
   sku: '',
   variant_name: '',
   price: '',
-  quantity: 1,
-  stock: 1,
-  color: '',
-  size: '',
+  stock: '',
+  initialStock: '',
   status: 'ACTIVE',
   image_url: '',
   images: [],
-  attributes: [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: '' }],
+  attributes: [],
 }
 
 function VariantRow({
   variant,
   index,
   currency = 'USD',
-  productTitle = '',
   productImages = [],
+  variantAttributes = [],
+  duplicateSku = false,
+  duplicateCombo = false,
   onChange,
   onRemove,
   canRemove,
@@ -131,7 +116,30 @@ function VariantRow({
     }
   }
 
-  
+  const handleAttrChange = (attrObj, val) => {
+    const currentAttrs = Array.isArray(variant.attributes) ? [...variant.attributes] : []
+    const existingIndex = currentAttrs.findIndex(
+      (a) => a.attribute_id === attrObj.id || a.code === attrObj.code || a.name === attrObj.name
+    )
+    if (existingIndex >= 0) {
+      currentAttrs[existingIndex] = {
+        ...currentAttrs[existingIndex],
+        attribute_id: attrObj.id,
+        code: attrObj.code,
+        name: attrObj.name,
+        value: val,
+      }
+    } else {
+      currentAttrs.push({
+        attribute_id: attrObj.id,
+        code: attrObj.code,
+        name: attrObj.name,
+        value: val,
+      })
+    }
+    onChange(index, 'attributes', currentAttrs)
+  }
+
   // Atomic state update for variant images to avoid stale closure issues
   const updateImages = (nextImages) => {
     onChange(index, {
@@ -179,56 +187,62 @@ function VariantRow({
     updateImages(nextImages)
   }
 
-  const currentColor = variant.color !== undefined ? variant.color : (variant.attributes?.[0]?.value || '')
-  const currentSize = variant.size !== undefined ? variant.size : ''
-  const currentQuantity = variant.quantity !== undefined ? variant.quantity : (variant.stock !== undefined ? variant.stock : '')
+  // Fallback attributes if category has none configured
+  const effectiveAttributes = variantAttributes.length > 0
+    ? variantAttributes
+    : [
+        {
+          id: 'attr-default-option',
+          code: 'option',
+          name: 'Tùy chọn / Màu sắc',
+          scope: 'VARIANT',
+          allowed_values: ['Đen (Black)', 'Bạc (Silver)', 'Trắng (White)', 'Xanh (Blue)'],
+        },
+      ]
 
   return (
-    <div className="bg-[#FAF9F5]/80 border border-[#E5E2DA] rounded-xl p-4 transition-all">
+    <div
+      className={`border rounded-xl p-4 transition-all ${
+        duplicateSku || duplicateCombo
+          ? 'bg-red-50/20 border-red-300 ring-1 ring-red-300'
+          : 'bg-[#FAF9F5] border-[#E5E2DA]'
+      }`}
+    >
       {/* Top Bar: Title & Status */}
       <div className="flex items-center justify-between mb-3.5">
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <span className="text-xs font-bold text-[#222222]">Variant {index + 1}</span>
-          {variant.variant_name && (
-            <span className="text-[11px] text-[#737373] font-medium truncate max-w-[150px]">
-              — {variant.variant_name}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-semibold text-[#222222]">Phân loại {index + 1}</span>
+          {(variant.variant_name || variant.variantName) && (
+            <span className="text-[11px] text-[#737373] font-medium truncate max-w-[200px]">
+              — {variant.variant_name || variant.variantName}
             </span>
           )}
-          {/* Quick info badges */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {currentQuantity !== '' && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-stone-100 text-[#555555] rounded border border-stone-200">
-                Qty: {currentQuantity}
-              </span>
-            )}
-            {currentColor && currentColor.toLowerCase() !== 'none' && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-orange-50 text-[#E46E2E] rounded border border-orange-200 flex items-center gap-1">
-                <span className="size-1.5 rounded-full bg-[#E46E2E]" />
-                {currentColor}
-              </span>
-            )}
-            {currentSize && currentSize.toLowerCase() !== 'none' && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">
-                Size: {currentSize}
-              </span>
-            )}
-          </div>
+          {duplicateSku && (
+            <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">
+              Trùng SKU
+            </span>
+          )}
+          {duplicateCombo && (
+            <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
+              Trùng tổ hợp thuộc tính
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Status custom smooth dropdown */}
+          {/* Status custom dropdown */}
           <div className="relative" ref={statusRef}>
             <button
               type="button"
               onClick={() => setStatusDropdownOpen((prev) => !prev)}
-              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer shadow-2xs ${
+              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-md border transition-all cursor-pointer ${
                 statusDropdownOpen
                   ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white text-[#E46E2E]'
                   : variant.status === 'ACTIVE'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : variant.status === 'DRAFT'
                   ? 'border-amber-200 bg-amber-50 text-amber-700'
-                  : 'border-[#DDD8CE] bg-white text-[#434343] hover:border-[#E46E2E]/60'
+                  : 'border-[#E5E2DA] bg-white text-[#434343] hover:border-[#E46E2E]/60'
               }`}
             >
               <span
@@ -250,7 +264,7 @@ function VariantRow({
             </button>
 
             {statusDropdownOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-32 bg-white border border-[#E5E2DA] rounded-xl shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+              <div className="absolute right-0 top-full mt-1 w-28 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
                 {VARIANT_STATUS_OPTIONS.map((s) => {
                   const isSelected = variant.status === s
                   return (
@@ -261,9 +275,9 @@ function VariantRow({
                         onChange(index, 'status', s)
                         setStatusDropdownOpen(false)
                       }}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-medium text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-orange-50 text-[#E46E2E] font-semibold'
+                          ? 'bg-orange-50 text-[#E46E2E]'
                           : 'text-[#222222] hover:bg-[#FAF9F5] hover:text-[#E46E2E]'
                       }`}
                     >
@@ -293,8 +307,8 @@ function VariantRow({
             <button
               type="button"
               onClick={() => onRemove(index)}
-              className="p-1 text-[#737373] hover:text-red-500 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-              title="Remove variant"
+              className="p-1 text-[#434343] hover:text-red-500 transition-colors cursor-pointer"
+              title="Xóa biến thể này"
             >
               <Icon name="close" className="size-3.5" />
             </button>
@@ -302,187 +316,169 @@ function VariantRow({
         </div>
       </div>
 
-      {/* Form Inputs Grid (3 cols on lg, 2 cols on sm) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3.5">
+      {/* Form Inputs Grid (4 columns on lg) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3.5">
         {/* SKU */}
         <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="block text-[11px] font-semibold text-[#222222]">
-              SKU <span className="text-red-500">*</span>
-            </label>
-            <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              Auto-generated
+          <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+            SKU <span className="text-red-500">*</span>
+          </label>
+          <input
+            className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none font-mono uppercase placeholder:text-[#9ca3af] transition-colors ${
+              duplicateSku
+                ? 'border-red-500 ring-1 ring-red-500 bg-red-50/20'
+                : !variant.sku?.trim()
+                ? 'border-amber-400 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+                : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+            }`}
+            type="text"
+            placeholder="VD: NX-WHXM5-BLK"
+            value={variant.sku || ''}
+            onChange={(e) => onChange(index, 'sku', e.target.value)}
+          />
+          {duplicateSku ? (
+            <span className="block text-[10px] text-red-600 font-semibold mt-0.5">
+              ⚠️ Trùng SKU với biến thể khác!
             </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              className="flex-1 text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] font-mono uppercase placeholder:text-[#9ca3af] shadow-2xs transition-all"
-              type="text"
-              placeholder="e.g., NX-WHXM5-BLK"
-              value={variant.sku}
-              onChange={(e) => onChange(index, 'sku', e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const newSku = generateSku(productTitle, variant.variant_name || `V${index + 1}`, index)
-                onChange(index, 'sku', newSku)
-              }}
-              className="px-2 py-1.5 bg-[#FAF9F5] hover:bg-orange-50 border border-[#DDD8CE] hover:border-[#E46E2E] rounded-lg text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer shrink-0 shadow-2xs flex items-center gap-1 text-[11px] font-medium"
-              title="Auto-generate new unique SKU"
-            >
-              <Icon name="autorenew" className="size-3.5" />
-              <span className="hidden sm:inline">Gen SKU</span>
-            </button>
-          </div>
-          <span className="block text-[10px] text-[#737373] mt-0.5">
-            Unique identifier • Editable if needed
-          </span>
+          ) : !variant.sku?.trim() ? (
+            <span className="block text-[10px] text-amber-600 mt-0.5">
+              SKU không được để trống
+            </span>
+          ) : (
+            <span className="block text-[10px] text-[#434343] mt-0.5">
+              Mã phân loại duy nhất
+            </span>
+          )}
         </div>
 
         {/* Variant Name */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Variant Name <span className="text-red-500">*</span>
+            Tên biến thể <span className="text-red-500">*</span>
           </label>
           <input
-            className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
+            className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none placeholder:text-[#9ca3af] transition-colors ${
+              !(variant.variant_name || variant.variantName)?.trim()
+                ? 'border-amber-400 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+                : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+            }`}
             type="text"
-            placeholder="e.g., Standard Black"
-            value={variant.variant_name}
-            onChange={(e) => onChange(index, 'variant_name', e.target.value)}
+            placeholder="VD: Màu Đen, Bản 128GB..."
+            value={variant.variant_name || variant.variantName || ''}
+            onChange={(e) => {
+              onChange(index, {
+                variant_name: e.target.value,
+                variantName: e.target.value,
+              })
+            }}
           />
+          {!(variant.variant_name || variant.variantName)?.trim() ? (
+            <span className="block text-[10px] text-amber-600 mt-0.5">
+              Tên biến thể không được để trống
+            </span>
+          ) : (
+            <span className="block text-[10px] text-[#434343] mt-0.5">
+              Tên hiển thị cho người mua
+            </span>
+          )}
         </div>
 
         {/* Price */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Variant Price ({currencySymbol} {currency}) <span className="text-red-500">*</span>
+            Giá ({currencySymbol} {currency}) <span className="text-red-500">*</span>
           </label>
           <div className="relative">
-            <span className="absolute left-2.5 top-1.5 text-xs text-[#737373] font-semibold">
+            <span className="absolute left-2.5 top-1.5 text-xs text-[#434343] font-medium">
               {currencySymbol}
             </span>
             <input
-              className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-6 pr-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs transition-all"
+              className={`w-full text-xs font-semibold text-[#222222] bg-white border rounded pl-6 pr-2.5 py-1.5 outline-none transition-colors ${
+                variant.price === '' || variant.price === null || isNaN(Number(variant.price))
+                  ? 'border-amber-400 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+                  : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+              }`}
               type="text"
-              placeholder={currency === 'VND' ? '350.000' : '0.00'}
+              placeholder="0"
               value={priceStr}
               onKeyDown={handleKeyDown}
               onChange={(e) => handlePriceChange(e.target.value)}
               onBlur={(e) => handlePriceBlur(e.target.value)}
             />
           </div>
-        </div>
-
-        {/* Quantity (Stock) */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="block text-[11px] font-semibold text-[#222222]">
-              Quantity <span className="text-red-500">*</span>
-            </label>
-            <span className="text-[10px] text-[#737373]">Số lượng tồn kho</span>
-          </div>
-          <div className="relative">
-            <input
-              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
-              type="number"
-              min="0"
-              placeholder="e.g., 50"
-              value={currentQuantity}
-              onChange={(e) => {
-                const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
-                onChange(index, { quantity: val, stock: val })
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Color (Có thể None) */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="block text-[11px] font-semibold text-[#222222]">
-              Color
-            </label>
-            <span className="text-[10px] text-[#737373] font-medium bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
-              Có thể None
+          {variant.price === '' || variant.price === null || isNaN(Number(variant.price)) ? (
+            <span className="block text-[10px] text-amber-600 mt-0.5">
+              Giá không được để trống
             </span>
-          </div>
-          <div className="relative flex items-center">
-            <input
-              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-2.5 pr-14 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
-              type="text"
-              placeholder="None hoặc nhập màu (e.g., Black...)"
-              value={currentColor}
-              onChange={(e) => {
-                const val = e.target.value
-                const updatedAttrs = (variant.attributes || []).map((a, i) =>
-                  i === 0 ? { ...a, value: val } : a
-                )
-                onChange(index, {
-                  color: val,
-                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: val }],
-                })
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const nextVal = currentColor.toLowerCase() === 'none' ? '' : 'None'
-                const updatedAttrs = (variant.attributes || []).map((a, i) =>
-                  i === 0 ? { ...a, value: nextVal } : a
-                )
-                onChange(index, {
-                  color: nextVal,
-                  attributes: updatedAttrs.length > 0 ? updatedAttrs : [{ attribute_id: 'a3333333-4444-5555-6666-777777777777', value: nextVal }],
-                })
-              }}
-              className={`absolute right-1 px-1.5 py-0.5 text-[10px] font-medium rounded border transition-colors cursor-pointer ${
-                currentColor.toLowerCase() === 'none'
-                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E]'
-                  : 'bg-[#FAF9F5] border-[#DDD8CE] text-[#737373] hover:text-[#E46E2E] hover:border-[#E46E2E]'
-              }`}
-              title="Đặt giá trị None"
-            >
-              None
-            </button>
-          </div>
+          ) : (
+            <span className="block text-[10px] text-[#434343] mt-0.5">
+              Giá bán áp dụng riêng
+            </span>
+          )}
         </div>
 
-        {/* Size (Có thể None) */}
+        {/* Initial Stock (Số lượng ban đầu) */}
         <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="block text-[11px] font-semibold text-[#222222]">
-              Size
-            </label>
-            <span className="text-[10px] text-[#737373] font-medium bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
-              Có thể None
+          <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+            Số lượng ban đầu (Initial Stock) <span className="text-red-500">*</span>
+          </label>
+          <input
+            className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
+            type="number"
+            min="0"
+            placeholder="0"
+            value={variant.stock ?? variant.initialStock ?? ''}
+            onChange={(e) => {
+              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
+              onChange(index, { stock: val, initialStock: val })
+            }}
+          />
+          <span className="block text-[10px] text-[#434343] mt-0.5">
+            Tồn kho khởi tạo nhập kho
+          </span>
+        </div>
+      </div>
+
+      {/* Dynamic Variant Attributes Section */}
+      <div className="mb-3.5 pt-3 border-t border-[#E5E2DA]/80">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-semibold text-[#222222] flex items-center gap-1.5">
+            <Icon name="tune" className="size-3.5 text-[#E46E2E]" />
+            Thuộc tính biến thể (Variant Attributes)
+          </span>
+          {duplicateCombo && (
+            <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+              ⚠️ Trùng tổ hợp thuộc tính
             </span>
-          </div>
-          <div className="relative flex items-center">
-            <input
-              className="w-full text-xs text-[#222222] bg-white border border-[#DDD8CE] rounded-lg pl-2.5 pr-14 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af] shadow-2xs transition-all"
-              type="text"
-              placeholder="None hoặc nhập size (e.g., S, M, L...)"
-              value={currentSize}
-              onChange={(e) => onChange(index, 'size', e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const nextVal = currentSize.toLowerCase() === 'none' ? '' : 'None'
-                onChange(index, 'size', nextVal)
-              }}
-              className={`absolute right-1 px-1.5 py-0.5 text-[10px] font-medium rounded border transition-colors cursor-pointer ${
-                currentSize.toLowerCase() === 'none'
-                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E]'
-                  : 'bg-[#FAF9F5] border-[#DDD8CE] text-[#737373] hover:text-[#E46E2E] hover:border-[#E46E2E]'
-              }`}
-              title="Đặt giá trị None"
-            >
-              None
-            </button>
-          </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {effectiveAttributes.map((attr) => {
+            const current = (variant.attributes || []).find(
+              (a) => a.attribute_id === attr.id || a.code === attr.code || a.name === attr.name
+            )
+            const currentVal = current?.value || ''
+
+            return (
+              <div key={attr.id || attr.code}>
+                <label className="block text-[11px] font-semibold text-[#444444] mb-1">
+                  {attr.name} {attr.is_required && <span className="text-red-500">*</span>}
+                </label>
+                <input
+                  type="text"
+                  className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none placeholder:text-[#9ca3af] transition-colors ${
+                    duplicateCombo
+                      ? 'border-amber-400 bg-amber-50/20 focus:border-[#E46E2E]'
+                      : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
+                  }`}
+                  placeholder={`Nhập ${attr.name}...`}
+                  value={currentVal}
+                  onChange={(e) => handleAttrChange(attr, e.target.value)}
+                />
+              </div>
+            )
+          })}
         </div>
       </div>
 
@@ -510,7 +506,7 @@ function VariantRow({
 
               {/* Popover of product images */}
               {mediaPickerOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-[#E5E2DA] rounded-xl shadow-xl z-30 p-3.5 animate-in fade-in duration-150">
+                <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-[#E5E2DA] rounded-lg shadow-xl z-30 p-3 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E5E2DA]">
                     <span className="text-xs font-semibold text-[#222222]">
                       Select from Product Media
@@ -518,7 +514,7 @@ function VariantRow({
                     <button
                       type="button"
                       onClick={() => setMediaPickerOpen(false)}
-                      className="text-[#737373] hover:text-[#222222] p-0.5 rounded hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      className="text-[#737373] hover:text-[#222222] p-0.5 cursor-pointer"
                     >
                       <Icon name="close" className="size-3.5" />
                     </button>
@@ -534,7 +530,7 @@ function VariantRow({
                           key={imgIdx}
                           type="button"
                           onClick={() => toggleMediaImage(img.image_url)}
-                          className={`relative aspect-square rounded-lg overflow-hidden border transition-all cursor-pointer group hover:border-[#E46E2E] shadow-2xs ${
+                          className={`relative aspect-square rounded-md overflow-hidden border transition-all cursor-pointer group hover:border-[#E46E2E] ${
                             isIncluded
                               ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/40'
                               : 'border-[#E5E2DA]'
@@ -578,7 +574,7 @@ function VariantRow({
           {variantImages.map((imgUrl, imgIdx) => (
             <div
               key={imgIdx}
-              className="relative group w-18 h-18 rounded-xl overflow-hidden border border-[#E5E2DA] bg-white shadow-2xs shrink-0"
+              className="relative group w-18 h-18 rounded-lg overflow-hidden border border-[#E5E2DA] bg-white shadow-xs shrink-0"
             >
               <img
                 src={imgUrl}
@@ -621,7 +617,7 @@ function VariantRow({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-18 h-18 rounded-xl border-2 border-dashed border-[#DDD8CE] hover:border-[#E46E2E] bg-white hover:bg-orange-50/20 flex flex-col items-center justify-center gap-1 text-[#737373] hover:text-[#E46E2E] transition-all cursor-pointer group shrink-0 shadow-2xs"
+            className="w-18 h-18 rounded-lg border-2 border-dashed border-[#E5E2DA] hover:border-[#E46E2E] bg-white hover:bg-orange-50/20 flex flex-col items-center justify-center gap-1 text-[#737373] hover:text-[#E46E2E] transition-all cursor-pointer group shrink-0"
             title="Upload one or multiple photos for this variant"
           >
             <Icon
@@ -638,10 +634,78 @@ function VariantRow({
   )
 }
 
-function InventoryCard({ formData, onChange }) {
-  const variants = formData.variants || []
+function InventoryCard({ formData, onChange, categoryAttributes }) {
+  const variants = useMemo(() => formData.variants || [], [formData.variants])
   const currency = formData?.currency || 'USD'
   const productImages = formData?.images || []
+  const categoryId = formData.category_id || formData.categoryId
+
+  // Dynamic Category Variant Attributes
+  const [variantAttrs, setVariantAttrs] = useState([])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadAttrs = async () => {
+      if (Array.isArray(categoryAttributes) && categoryAttributes.length > 0) {
+        setVariantAttrs(categoryAttributes.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT'))
+        return
+      }
+      const attrs = await getCategoryVariantAttributes(categoryId)
+      if (!cancelled && Array.isArray(attrs)) {
+        setVariantAttrs(attrs)
+      }
+    }
+    loadAttrs()
+    return () => {
+      cancelled = true
+    }
+  }, [categoryId, categoryAttributes])
+
+  // Client-side Validation Checks
+  const validation = useMemo(() => {
+    // 1. Duplicate SKU check
+    const skuMap = {}
+    variants.forEach((v) => {
+      const s = (v.sku || '').trim().toUpperCase()
+      if (s) {
+        skuMap[s] = (skuMap[s] || 0) + 1
+      }
+    })
+    const duplicateSkus = new Set(Object.keys(skuMap).filter((s) => skuMap[s] > 1))
+
+    // 2. Duplicate Attribute Combinations check
+    const comboMap = {}
+    variants.forEach((v) => {
+      const attrs = Array.isArray(v.attributes) ? v.attributes : []
+      const comboKey = attrs
+        .filter((a) => a.value)
+        .map((a) => `${a.name || a.code || a.attribute_id}:${a.value}`)
+        .sort()
+        .join(' | ')
+      if (comboKey) {
+        comboMap[comboKey] = (comboMap[comboKey] || 0) + 1
+      }
+    })
+    const duplicateCombos = new Set(Object.keys(comboMap).filter((c) => comboMap[c] > 1))
+
+    // 3. Missing required fields
+    const missingFields = variants.some(
+      (v) =>
+        !v.sku?.trim() ||
+        !(v.variant_name || v.variantName)?.trim() ||
+        v.price === '' ||
+        v.price === null ||
+        isNaN(Number(v.price))
+    )
+
+    return {
+      duplicateSkus,
+      duplicateCombos,
+      hasDuplicateSku: duplicateSkus.size > 0,
+      hasDuplicateCombo: duplicateCombos.size > 0,
+      missingFields,
+    }
+  }, [variants])
 
   // Atomic update handler that supports both single field and batch updates
   const handleVariantChange = (index, fieldOrUpdates, value) => {
@@ -657,15 +721,15 @@ function InventoryCard({ formData, onChange }) {
   }
 
   const addVariant = () => {
-    const nextIdx = variants.length
-    const nextName = `Variant ${nextIdx + 1}`
-    const autoSku = generateSku(formData?.name, nextName, nextIdx)
     onChange('variants', [
       ...variants,
       {
         ...EMPTY_VARIANT,
-        sku: autoSku,
-        variant_name: nextName,
+        sku: '',
+        variant_name: '',
+        price: '',
+        stock: '',
+        initialStock: '',
       },
     ])
   }
@@ -675,44 +739,83 @@ function InventoryCard({ formData, onChange }) {
   }
 
   return (
-    <div className="bg-white rounded-xl border border-[#E5E2DA] p-6 shadow-xs">
+    <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
-      <div className="border-b border-[#E5E2DA] pb-4 mb-5 flex items-center justify-between">
+      <div className="border-b border-[#E5E2DA] pb-4 mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#222222]">Variants</h2>
-          <p className="text-xs text-[#737373] mt-0.5">
-            Define SKUs, images, pricing, and options for each product variant
+          <h2 className="text-lg font-semibold text-[#222222]">Variants</h2>
+          <p className="text-xs text-[#434343] mt-0.5">
+            Phân loại & Biến thể: Cấu hình mã SKU, giá bán riêng, thuộc tính danh mục và số lượng ban đầu
           </p>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#DDD8CE] text-[#434343] shadow-2xs">
-          {variants.length} Variant{variants.length !== 1 ? 's' : ''}
+        <span className="text-xs font-semibold px-2 py-1 rounded bg-[#FAF9F5] border border-[#E5E2DA] text-[#434343]">
+          {variants.length} Phân loại
         </span>
       </div>
 
+      {/* Validation Warning Banners */}
+      {validation.hasDuplicateSku && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-xs text-red-800 animate-in fade-in">
+          <Icon name="error" className="size-4 text-red-600 shrink-0 mt-0.5" />
+          <div>
+            <strong className="font-bold">Lỗi trùng lặp SKU:</strong> Có ít nhất 2 biến thể đang
+            dùng chung mã SKU ({Array.from(validation.duplicateSkus).join(', ')}). Mỗi biến thể phải
+            có SKU duy nhất để quản lý tồn kho chính xác.
+          </div>
+        </div>
+      )}
+
+      {validation.hasDuplicateCombo && (
+        <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2.5 text-xs text-amber-800 animate-in fade-in">
+          <Icon name="warning" className="size-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <strong className="font-bold">Cảnh báo trùng bộ thuộc tính:</strong> Phát hiện các dòng
+            biến thể chọn cùng một tổ hợp thuộc tính. Vui lòng chọn các giá trị khác nhau (ví dụ: đổi
+            Màu sắc hoặc Kích cỡ) cho từng biến thể.
+          </div>
+        </div>
+      )}
+
+      {/* Variants List */}
       <div className="flex flex-col gap-3">
-        {variants.map((variant, i) => (
-          <VariantRow
-            key={i}
-            variant={variant}
-            index={i}
-            currency={currency}
-            productTitle={formData?.name}
-            productImages={productImages}
-            onChange={handleVariantChange}
-            onRemove={removeVariant}
-            canRemove={variants.length > 1}
-          />
-        ))}
+        {variants.map((variant, i) => {
+          const s = (variant.sku || '').trim().toUpperCase()
+          const isDupSku = Boolean(s && validation.duplicateSkus.has(s))
+
+          const attrs = Array.isArray(variant.attributes) ? variant.attributes : []
+          const comboKey = attrs
+            .filter((a) => a.value)
+            .map((a) => `${a.name || a.code || a.attribute_id}:${a.value}`)
+            .sort()
+            .join(' | ')
+          const isDupCombo = Boolean(comboKey && validation.duplicateCombos.has(comboKey))
+
+          return (
+            <VariantRow
+              key={i}
+              variant={variant}
+              index={i}
+              currency={currency}
+              productImages={productImages}
+              variantAttributes={variantAttrs}
+              duplicateSku={isDupSku}
+              duplicateCombo={isDupCombo}
+              onChange={handleVariantChange}
+              onRemove={removeVariant}
+              canRemove={variants.length > 1}
+            />
+          )
+        })}
       </div>
 
       {/* Add Variant Button */}
       <button
         type="button"
         onClick={addVariant}
-        className="mt-4 w-full py-2.5 bg-[#FAF9F5] hover:bg-orange-50/20 text-[#434343] hover:text-[#E46E2E] rounded-xl border border-dashed border-[#DDD8CE] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+        className="mt-4 w-full py-2.5 bg-[#FAF9F5] hover:bg-[#E5E2DA] text-[#434343] hover:text-[#222222] rounded-lg border border-dashed border-[#E5E2DA] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
       >
         <Icon name="add" className="size-4" />
-        Add Another Variant
+        + Thêm biến thể mới (Add Another Variant)
       </button>
     </div>
   )

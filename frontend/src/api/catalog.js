@@ -1964,6 +1964,7 @@ export const getProductById = async (id) => {
         sku: productData.sku || `NX-${String(productData.id).slice(0, 8).toUpperCase()}`,
         specs: productData.specs || [],
         variant_types: productData.variantTypes || productData.variant_types || [],
+        variants: productData.variants || productData.product_variants || [],
         property_details: productData.property_details,
         job_details: productData.job_details,
         seller_info: productData.seller_info,

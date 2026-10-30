@@ -49,7 +49,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     : -1;
   const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx || defaultIdx);
   const currentHeroUrl =
-    images[activeIdx]?.url || activeImageUrl || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
+    activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
   const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
 
   const handleThumbnailClick = (img, index) => {

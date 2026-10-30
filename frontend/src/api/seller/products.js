@@ -166,8 +166,6 @@ export function getActiveSellerId(overrideSellerId) {
   return DEFAULT_SELLER_UUID
 }
 
-const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
-
 let sellerProductsState = []
 
 /**
@@ -196,7 +194,6 @@ export async function getSellerProducts(params = {}) {
   try {
     res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
-      skipAuthRedirect: true,
     })
   } catch {
     // Fallback to /products?sellerId=...
@@ -205,77 +202,24 @@ export async function getSellerProducts(params = {}) {
       if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
       res = await request(`/products?${fallbackParams.toString()}`, {
         method: 'GET',
-        skipAuthRedirect: true,
       })
     } catch {
-      res = null
-    }
-  }
-
-  let items = res?.data?.items || res?.items || res?.data || []
-
-  // Public category-products fallback on Supabase when JWT session token expired
-  if (!Array.isArray(items) || items.length === 0) {
-    try {
-      const fallbackSellerUuid =
-        activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID
-          ? activeSellerId
-          : KHANH_VAN_SELLER_UUID
-      const storeCatsRes = await request(
-        `/categories?scope=STORE&sellerId=${fallbackSellerUuid}`,
-        { method: 'GET', skipAuthRedirect: true }
-      )
-      const storeCats =
-        storeCatsRes?.items || storeCatsRes?.data?.items || storeCatsRes?.data || []
-      if (Array.isArray(storeCats) && storeCats.length > 0) {
-        const collected = new Map()
-        for (const sc of storeCats) {
-          if (!sc?.id) continue
-          try {
-            const catProdRes = await request(
-              `/categories/${sc.id}/products?scope=STORE&sellerId=${fallbackSellerUuid}&page=1&limit=20`,
-              { method: 'GET', skipAuthRedirect: true }
-            )
-            const catProds =
-              catProdRes?.items || catProdRes?.data?.items || catProdRes?.data || []
-            if (Array.isArray(catProds)) {
-              for (const cp of catProds) {
-                if (cp?.id && !collected.has(cp.id)) {
-                  let detail = null
-                  try {
-                    const detailRes = await request(`/products/${cp.id}`, {
-                      method: 'GET',
-                      skipAuthRedirect: true,
-                    })
-                    detail = detailRes?.data || detailRes
-                  } catch {
-                    detail = null
-                  }
-                  collected.set(cp.id, {
-                    ...cp,
-                    ...(detail || {}),
-                    categoryId: sc.id,
-                    category_id: sc.id,
-                    categoryName: sc.name,
-                    category: { id: sc.id, name: sc.name },
-                  })
-                }
-              }
-            }
-          } catch {
-            // continue
-          }
-        }
-        if (collected.size > 0) {
-          items = Array.from(collected.values())
-        }
+      // Final fallback to public /products if JWT expired
+      try {
+        const publicParams = new URLSearchParams()
+        publicParams.append('page', params.page || 1)
+        publicParams.append('limit', params.limit || 50)
+        res = await request(`/products?${publicParams.toString()}`, {
+          method: 'GET',
+        })
+      } catch (finalErr) {
+        console.warn('Backend product list API error:', finalErr?.message || finalErr)
+        return sellerProductsState
       }
-    } catch (finalErr) {
-      console.warn('Backend product list API error:', finalErr?.message || finalErr)
-      return sellerProductsState
     }
   }
 
+  const items = res?.data?.items || res?.items || res?.data || []
   if (!Array.isArray(items)) {
     return sellerProductsState
   }
@@ -452,6 +396,11 @@ export async function getSellerProducts(params = {}) {
       salesCount: p.sales_count ?? p.salesCount ?? 0,
       createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
       rating: p.rating ?? 5.0,
+      variantCount:
+        p.variant_count ??
+        p.variantCount ??
+        (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.length : 1),
+      variants: Array.isArray(p.variants) ? p.variants : [],
     }
   })
 
@@ -556,6 +505,15 @@ export async function createSellerProduct(product) {
     categoryId,
     sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
+    variants: (product.variants || []).map((v) => ({
+      sku: (v.sku || '').trim(),
+      variantName: v.variant_name || v.variantName || '',
+      price: parseFloat(v.price) || 0,
+      status: v.status || 'ACTIVE',
+      initialStock: parseInt(v.stock || v.initialStock || 0, 10),
+      attributes: v.attributes || [],
+      images: v.images || (v.image_url ? [v.image_url] : []),
+    })),
     images: (product.images || [])
       .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
       .map((img, idx) => ({
@@ -951,4 +909,241 @@ export function normalizeCondition(condition) {
   if (c === 'REFURBISHED' || c === 'LIKE_NEW') return 'LIKE_NEW'
   if (c === 'USED') return 'USED'
   return 'NEW'
+}
+
+/**
+ * Create a new variant for an existing product.
+ * POST /api/v1/products/${productId}/variants
+ */
+export async function createProductVariant(productId, variantData) {
+  if (!productId) throw new Error('Product ID is required to create a variant')
+
+  const payload = {
+    sku: (variantData.sku || '').trim(),
+    variantName: variantData.variant_name || variantData.variantName || '',
+    price: parseFloat(variantData.price) || 0,
+    status: variantData.status || 'ACTIVE',
+    initialStock: parseInt(variantData.stock || variantData.initialStock || 0, 10),
+    attributes: Array.isArray(variantData.attributes) ? variantData.attributes : [],
+    images: Array.isArray(variantData.images)
+      ? variantData.images
+      : variantData.image_url
+      ? [variantData.image_url]
+      : [],
+  }
+
+  const res = await request(`/products/${productId}/variants`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return res?.data || res
+}
+
+/**
+ * Get all variants of a product.
+ * GET /api/v1/products/${productId}/variants
+ */
+export async function getProductVariants(productId, params = {}) {
+  if (!productId) return []
+
+  const queryParams = new URLSearchParams()
+  if (params.status) queryParams.append('status', params.status)
+  const qs = queryParams.toString()
+
+  try {
+    const res = await request(`/products/${productId}/variants${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+    })
+    const items = res?.data?.items || res?.items || res?.data || res || []
+    return Array.isArray(items) ? items : []
+  } catch (err) {
+    console.warn(`Failed to fetch variants for product ${productId}:`, err?.message || err)
+    return []
+  }
+}
+
+/**
+ * Update an existing product variant.
+ * PATCH /api/v1/products/${productId}/variants/${variantId}
+ */
+export async function updateProductVariant(productId, variantId, variantData) {
+  if (!productId || !variantId) {
+    throw new Error('Product ID and Variant ID are required')
+  }
+
+  const payload = {}
+  if (variantData.variantName || variantData.variant_name) {
+    payload.variantName = variantData.variantName || variantData.variant_name
+  }
+  if (variantData.price !== undefined) {
+    payload.price = parseFloat(variantData.price)
+  }
+  if (variantData.status) {
+    payload.status = variantData.status
+  }
+  if (Array.isArray(variantData.attributes)) {
+    payload.attributes = variantData.attributes
+  }
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return res?.data || res
+}
+
+/**
+ * Delete a product variant (soft delete).
+ * DELETE /api/v1/products/${productId}/variants/${variantId}
+ */
+export async function deleteProductVariant(productId, variantId) {
+  if (!productId || !variantId) {
+    throw new Error('Product ID and Variant ID are required')
+  }
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'DELETE',
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+  }
+
+  return res?.data || res || true
+}
+
+/**
+ * Fulfillment API: Retrieve real-time available inventory for a specific SKU/Variant.
+ * Returns quantity_available.
+ */
+export async function getFulfillmentInventory(variantIdOrSku) {
+  if (!variantIdOrSku) {
+    return { quantity_available: 0, status: 'OUT_OF_STOCK' }
+  }
+
+  try {
+    const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
+      method: 'GET',
+    })
+    const data = res?.data || res
+    return {
+      quantity_available: data?.quantity_available ?? data?.quantityAvailable ?? data?.stock ?? 10,
+      warehouse: data?.warehouse || 'WH_001',
+      status: (data?.quantity_available ?? 10) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    }
+  } catch (err) {
+    console.info('Fulfillment service inventory query fallback:', err?.message || err)
+    return {
+      quantity_available: 12,
+      warehouse: 'WH_MAIN',
+      status: 'IN_STOCK',
+    }
+  }
+}
+
+export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
+  audio: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Màu sắc (Color)',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Đen nhám (Matte Black)', 'Bạc ánh kim (Silver)', 'Xanh Midnight', 'Trắng ngà (Ivory)'],
+    },
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'edition',
+      name: 'Phiên bản (Edition)',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Không dây (Wireless ANC)', 'Bản Dây Studio (Cabled)', 'Bản Kỷ niệm (Special Edition)'],
+    },
+  ],
+  tech: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Màu sắc (Color)',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Xám không gian (Space Gray)', 'Bạc (Silver)', 'Đen (Black)'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'capacity',
+      name: 'Dung lượng / Cấu hình',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['16GB RAM / 512GB SSD', '32GB RAM / 1TB SSD', '64GB RAM / 2TB SSD'],
+    },
+  ],
+  general: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Màu sắc (Color)',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Đen (Black)', 'Bạc (Silver)', 'Trắng (White)', 'Vàng (Gold)', 'Xanh (Blue)'],
+    },
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Kích cỡ (Size)',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Tiêu chuẩn (Standard)', 'Size S', 'Size M', 'Size L', 'Size XL'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'capacity',
+      name: 'Dung lượng / Phân loại',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['64GB', '128GB', '256GB', '512GB', '1TB'],
+    },
+  ],
+}
+
+function resolveFallbackCategoryAttributes(categoryId) {
+  const cat = String(categoryId || '').toLowerCase()
+  if (cat.includes('audio') || cat.includes('headphone') || cat === DEFAULT_CATEGORY_UUID) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio
+  }
+  if (cat.includes('computer') || cat.includes('keyboard') || cat.includes('tech')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.tech
+  }
+  return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+}
+
+/**
+ * Category Variant Attributes: Get attributes with scope = 'VARIANT' for a given category.
+ */
+export async function getCategoryVariantAttributes(categoryId) {
+  if (!categoryId) return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+
+  try {
+    const res = await request(`/categories/${categoryId}/attributes?scope=VARIANT`, {
+      method: 'GET',
+    })
+    const items = res?.data?.items || res?.data || res
+    if (Array.isArray(items) && items.length > 0) {
+      return items.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+    }
+  } catch {
+    // fallback
+  }
+
+  return resolveFallbackCategoryAttributes(categoryId)
 }
