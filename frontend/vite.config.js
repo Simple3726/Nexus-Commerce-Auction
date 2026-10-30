@@ -490,6 +490,57 @@ const categoryMappingSyncPlugin = () => ({
       }
 
       // ==========================================
+      // Proxy API for Admin Auctions (auction-service real data)
+      // GET, POST /api/v1/admin/auctions
+      // ==========================================
+      if (pathname === '/api/v1/admin/auctions' && req.method === 'GET') {
+        const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
+            method: 'GET',
+            headers,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback -> empty array (no mock store)
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'No auctions found or auction-service unreachable',
+          data: [],
+          items: [],
+        })
+      }
+
+      if (pathname === '/api/v1/admin/auctions' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: true })
+        } catch {
+          return sendJson(res, 503, {
+            success: false,
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Auction-service is currently unavailable',
+          })
+        }
+      }
+
+      // ==========================================
       // Proxy API for Admin Roles (user-service real data)
       // GET, POST /api/v1/admin/roles
       // ==========================================
@@ -603,6 +654,7 @@ export default defineConfig({
         target: process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081',
         changeOrigin: true,
       },
+
     },
   },
   test: {
