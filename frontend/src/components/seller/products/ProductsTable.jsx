@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
+import { ManageVariantsModal } from './ManageVariantsModal'
 
 export function ProductsTable({
   products,
@@ -16,7 +17,15 @@ export function ProductsTable({
   onClearFilters,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
+  const [expandedRowIds, setExpandedRowIds] = useState([])
+  const [managingVariantProduct, setManagingVariantProduct] = useState(null)
   const itemsPerPage = 8
+
+  const toggleRowExpanded = (id) => {
+    setExpandedRowIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
 
   const totalPages = Math.ceil(products.length / itemsPerPage) || 1
   const paginatedProducts = products.slice(
@@ -172,12 +181,12 @@ export function ProductsTable({
               paginatedProducts.map((product) => {
                 const isSelected = selectedIds.includes(product.id)
                 return (
-                  <tr
-                    key={product.id}
-                    className={`transition-colors hover:bg-[#FAF9F5]/70 ${
-                      isSelected ? 'bg-orange-50/40' : ''
-                    }`}
-                  >
+                  <Fragment key={product.id}>
+                    <tr
+                      className={`transition-colors hover:bg-[#FAF9F5]/70 ${
+                        isSelected ? 'bg-orange-50/40' : ''
+                      }`}
+                    >
                     {/* Checkbox */}
                     <td className="py-3.5 px-4 text-center">
                       <input
@@ -225,14 +234,14 @@ export function ProductsTable({
                           >
                             {product.name}
                           </span>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#737373]">
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-[#737373] flex-wrap">
                             <span className="font-mono bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
                               {product.sku}
                             </span>
                             <span>•</span>
                             <span>{product.category}</span>
                             <span>•</span>
-                            {(() => {
+{(() => {
                               const cond = String(product.condition || 'NEW').toUpperCase().trim()
                               if (cond === 'NEW') {
                                 return (
@@ -261,6 +270,23 @@ export function ProductsTable({
                                 </span>
                               )
                             })()}
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1)} phân loại
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleRowExpanded(product.id)}
+                              className="text-[11px] font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1"
+                            >
+                              <Icon
+                                name={expandedRowIds.includes(product.id) ? 'expand_less' : 'expand_more'}
+                                className="size-3.5"
+                              />
+                              <span>
+                                {expandedRowIds.includes(product.id) ? 'Thu gọn' : 'Xem biến thể'}
+                              </span>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -359,6 +385,16 @@ export function ProductsTable({
                           <Icon name="visibility" className="size-4" />
                         </button>
 
+                        {/* Manage Variants Button */}
+                        <button
+                          type="button"
+                          onClick={() => setManagingVariantProduct(product)}
+                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          title="Quản lý biến thể (Variants)"
+                        >
+                          <Icon name="tune" className="size-4" />
+                        </button>
+
                         {/* Edit Product */}
                         <button
                           type="button"
@@ -394,8 +430,100 @@ export function ProductsTable({
                       </div>
                     </td>
                   </tr>
-                )
-              })
+
+                  {/* Expandable Accordion Sub-table */}
+                  {expandedRowIds.includes(product.id) && (
+                    <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA]">
+                      <td colSpan="7" className="p-4 pl-12 sm:pl-16">
+                        <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-2xs">
+                          <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E2DA]">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#222222]">
+                                Danh sách biến thể của &ldquo;{product.name}&rdquo;
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
+                                {product.variants?.length || product.variantCount || 1} phân loại
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setManagingVariantProduct(product)}
+                              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Icon name="tune" className="size-3.5" />
+                              <span>Quản lý biến thể (Modal)</span>
+                            </button>
+                          </div>
+
+                          {/* Sub-table */}
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="text-[10px] font-semibold text-[#737373] uppercase border-b border-[#E5E2DA]/60">
+                                  <th className="py-1.5 px-2">SKU</th>
+                                  <th className="py-1.5 px-2">Tên biến thể</th>
+                                  <th className="py-1.5 px-2">Giá bán</th>
+                                  <th className="py-1.5 px-2">Tồn kho ban đầu</th>
+                                  <th className="py-1.5 px-2">Trạng thái</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#EFECE6]">
+                                {(product.variants && product.variants.length > 0
+                                  ? product.variants
+                                  : [
+                                      {
+                                        sku: product.sku,
+                                        variantName: 'Bản Tiêu Chuẩn',
+                                        price: product.displayPrice,
+                                        stock: product.stock,
+                                        status: product.status,
+                                      },
+                                    ]
+                                ).map((v, vIdx) => (
+                                  <tr key={vIdx} className="hover:bg-[#FAF9F5]/60">
+                                    <td className="py-2 px-2 font-mono text-[11px] font-semibold text-[#222222]">
+                                      {v.sku}
+                                    </td>
+                                    <td className="py-2 px-2 font-medium text-[#222222]">
+                                      {v.variantName || v.variant_name || 'Tiêu chuẩn'}
+                                    </td>
+                                    <td className="py-2 px-2 font-bold text-[#222222]">
+                                      {formatVND(v.price)}
+                                    </td>
+                                    <td className="py-2 px-2 font-semibold text-[#444444]">
+                                      {v.stock ?? v.initialStock ?? 10} chiếc
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                          v.status === 'ACTIVE'
+                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                            : 'bg-gray-100 text-gray-700 border border-gray-300'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-1 h-1 rounded-full ${
+                                            v.status === 'ACTIVE'
+                                              ? 'bg-emerald-500'
+                                              : 'bg-gray-400'
+                                          }`}
+                                        />
+                                        {v.status === 'ACTIVE' ? 'Active' : 'Inactive'}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })
             )}
           </tbody>
         </table>
@@ -459,6 +587,18 @@ export function ProductsTable({
           </div>
         </div>
       )}
+
+      {/* Manage Variants Modal */}
+      <ManageVariantsModal
+        isOpen={Boolean(managingVariantProduct)}
+        product={managingVariantProduct}
+        onClose={() => setManagingVariantProduct(null)}
+        onVariantUpdated={() => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+          }
+        }}
+      />
     </div>
   )
 }

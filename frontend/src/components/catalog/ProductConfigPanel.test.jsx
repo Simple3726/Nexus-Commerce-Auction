@@ -1,0 +1,170 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ProductConfigPanel } from './ProductConfigPanel';
+import * as productsApi from '../../api/seller/products';
+import * as cartUtils from '../../utils/cart';
+
+vi.mock('../../api/seller/products', () => ({
+  getFulfillmentInventory: vi.fn(),
+  getProductVariants: vi.fn(),
+}));
+
+const mockProductWithVariants = {
+  id: 'prod-variants-01',
+  name: 'iPhone 15 Pro Max Titanium',
+  sku: 'IP15PM-BASE',
+  display_price: 30000000,
+  original_price: 35000000,
+  currency: 'VND',
+  rating: 4.9,
+  warehouse: 'WH_HANOI',
+  variants: [
+    {
+      id: 'var-black-256',
+      sku: 'IP15PM-BLK-256',
+      variantName: 'Titan Đen - 256GB',
+      price: 31000000,
+      status: 'ACTIVE',
+      attributes: [
+        { name: 'Màu sắc', value: 'Titan Đen' },
+        { name: 'Dung lượng', value: '256GB' },
+      ],
+      images: ['https://example.com/black.jpg'],
+    },
+    {
+      id: 'var-natural-512',
+      sku: 'IP15PM-NAT-512',
+      variantName: 'Titan Tự Nhiên - 512GB',
+      price: 36000000,
+      status: 'ACTIVE',
+      attributes: [
+        { name: 'Màu sắc', value: 'Titan Tự Nhiên' },
+        { name: 'Dung lượng', value: '512GB' },
+      ],
+      images: ['https://example.com/natural.jpg'],
+    },
+  ],
+};
+
+describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    productsApi.getFulfillmentInventory.mockResolvedValue({
+      quantity_available: 8,
+      warehouse: 'WH_HANOI',
+      status: 'IN_STOCK',
+    });
+  });
+
+  it('renders attribute groups dynamically and displays initial variant details', async () => {
+    const onSelectVariant = vi.fn();
+
+    render(
+      <ProductConfigPanel
+        product={mockProductWithVariants}
+        onSelectVariant={onSelectVariant}
+      />
+    );
+
+    // Attribute group names should be displayed
+    expect(screen.getByText(/Màu sắc/i)).toBeInTheDocument();
+    expect(screen.getByText(/Dung lượng/i)).toBeInTheDocument();
+
+    // Attribute option buttons should be rendered
+    expect(screen.getByRole('button', { name: 'Titan Đen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Titan Tự Nhiên' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '256GB' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '512GB' })).toBeInTheDocument();
+
+    // Initial variant price (31,000,000 đ)
+    expect(screen.getAllByText(/31,000,000/i).length).toBeGreaterThanOrEqual(1);
+
+    // Inventory query was called with initial variant
+    await waitFor(() => {
+      expect(productsApi.getFulfillmentInventory).toHaveBeenCalledWith('var-black-256');
+    });
+
+    // Parent should be notified with initial variant
+    expect(onSelectVariant).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'var-black-256' })
+    );
+  });
+
+  it('switches price and notifies parent when changing attribute selection', async () => {
+    const onSelectVariant = vi.fn();
+
+    render(
+      <ProductConfigPanel
+        product={mockProductWithVariants}
+        onSelectVariant={onSelectVariant}
+      />
+    );
+
+    // Select "Titan Tự Nhiên" and "512GB"
+    fireEvent.click(screen.getByRole('button', { name: 'Titan Tự Nhiên' }));
+    fireEvent.click(screen.getByRole('button', { name: '512GB' }));
+
+    // Price should now reflect second variant: 36,000,000 đ
+    expect(screen.getAllByText(/36,000,000/i).length).toBeGreaterThanOrEqual(1);
+
+    // Inventory queried for second variant
+    await waitFor(() => {
+      expect(productsApi.getFulfillmentInventory).toHaveBeenCalledWith('var-natural-512');
+    });
+
+    // Parent notified of second variant
+    expect(onSelectVariant).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'var-natural-512' })
+    );
+  });
+
+  it('disables Add to Cart and Buy Now buttons when variant is out of stock', async () => {
+    productsApi.getFulfillmentInventory.mockResolvedValueOnce({
+      quantity_available: 0,
+      warehouse: 'WH_HANOI',
+      status: 'OUT_OF_STOCK',
+    });
+
+    render(<ProductConfigPanel product={mockProductWithVariants} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Hết hàng \(Out of Stock\)/i).length).toBeGreaterThan(0);
+    });
+
+    // Add to cart button should be disabled
+    const outOfStockBtn = screen.getByRole('button', { name: /Hết hàng \(Out of Stock\)/i });
+    expect(outOfStockBtn).toBeDisabled();
+
+    // Buy now button should be disabled
+    const tempUnavailableBtn = screen.getByRole('button', { name: /Tạm hết hàng/i });
+    expect(tempUnavailableBtn).toBeDisabled();
+  });
+
+  it('adds selected variant details into cart when in stock', async () => {
+    const addToCartSpy = vi.spyOn(cartUtils, 'addToCart');
+
+    render(<ProductConfigPanel product={mockProductWithVariants} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Còn 8 sản phẩm tại kho WH_HANOI/i)).toBeInTheDocument();
+    });
+
+    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
+    fireEvent.click(addBtn);
+
+    expect(addToCartSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'prod-variants-01',
+        display_price: 31000000,
+      }),
+      1,
+      expect.objectContaining({
+        variantId: 'var-black-256',
+        variantName: 'Titan Đen - 256GB',
+        price: 31000000,
+      })
+    );
+
+    expect(await screen.findByText('Added to Cart!')).toBeInTheDocument();
+  });
+});

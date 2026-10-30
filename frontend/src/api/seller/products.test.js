@@ -5,6 +5,11 @@ import {
   createSellerProduct,
   DEFAULT_CATEGORY_UUID,
   DEFAULT_SELLER_UUID,
+  createProductVariant,
+  getProductVariants,
+  updateProductVariant,
+  deleteProductVariant,
+  getFulfillmentInventory,
 } from './products'
 import * as authUtils from '../../utils/auth'
 import * as clientModule from '../client'
@@ -195,6 +200,144 @@ describe('seller/products API security and payload resolution', () => {
       expect(product).toBeDefined()
       expect(product.name).toBe('Offline Fallback Product')
       expect(product.id).toMatch(/^prod-/)
+    })
+
+    it('maps variants properly into createSellerProduct payload', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: 'mock-product-123',
+      })
+
+      await createSellerProduct({
+        name: 'Product with Variants',
+        display_price: 500000,
+        variants: [
+          {
+            sku: '  NX-VAR-1  ',
+            variant_name: 'Bản Đen 64GB',
+            price: '500000',
+            status: 'ACTIVE',
+            stock: '15',
+            attributes: [{ name: 'Color', value: 'Black' }],
+          },
+          {
+            sku: 'NX-VAR-2',
+            variantName: 'Bản Trắng 128GB',
+            price: 650000,
+            status: 'INACTIVE',
+            initialStock: 25,
+            attributes: [{ name: 'Color', value: 'White' }],
+          },
+        ],
+      })
+
+      const sentPayload = JSON.parse(requestSpy.mock.calls[0][1].body)
+      expect(sentPayload.variants).toHaveLength(2)
+      expect(sentPayload.variants[0]).toEqual({
+        sku: 'NX-VAR-1',
+        variantName: 'Bản Đen 64GB',
+        price: 500000,
+        status: 'ACTIVE',
+        initialStock: 15,
+        attributes: [{ name: 'Color', value: 'Black' }],
+        images: [],
+      })
+      expect(sentPayload.variants[1]).toEqual({
+        sku: 'NX-VAR-2',
+        variantName: 'Bản Trắng 128GB',
+        price: 650000,
+        status: 'INACTIVE',
+        initialStock: 25,
+        attributes: [{ name: 'Color', value: 'White' }],
+        images: [],
+      })
+    })
+  })
+
+  describe('standalone variant APIs', () => {
+    it('calls POST /products/:id/variants with normalized payload', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: 'var-999',
+        sku: 'NX-NEW-VAR',
+      })
+
+      const res = await createProductVariant('prod-123', {
+        sku: '  NX-NEW-VAR  ',
+        variant_name: 'Silver Edition',
+        price: '300000',
+        stock: '10',
+        attributes: [{ name: 'Finish', value: 'Silver' }],
+      })
+
+      expect(requestSpy).toHaveBeenCalledWith(
+        '/products/prod-123/variants',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            sku: 'NX-NEW-VAR',
+            variantName: 'Silver Edition',
+            price: 300000,
+            status: 'ACTIVE',
+            initialStock: 10,
+            attributes: [{ name: 'Finish', value: 'Silver' }],
+            images: [],
+          }),
+        })
+      )
+      expect(res.id).toBe('var-999')
+    })
+
+    it('calls GET /products/:id/variants and returns array of variants', async () => {
+      vi.spyOn(clientModule, 'request').mockResolvedValue({
+        items: [
+          { id: 'var-1', sku: 'SKU-1', variantName: 'V1', price: 100 },
+          { id: 'var-2', sku: 'SKU-2', variantName: 'V2', price: 200 },
+        ],
+      })
+
+      const variants = await getProductVariants('prod-123')
+      expect(variants).toHaveLength(2)
+      expect(variants[0].sku).toBe('SKU-1')
+    })
+
+    it('calls PATCH /products/:id/variants/:variantId', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        id: 'var-1',
+        status: 'INACTIVE',
+      })
+
+      await updateProductVariant('prod-123', 'var-1', {
+        status: 'INACTIVE',
+        price: '450000',
+      })
+
+      expect(requestSpy.mock.calls[0][0]).toBe('/products/prod-123/variants/var-1')
+      expect(requestSpy.mock.calls[0][1].method).toBe('PATCH')
+      expect(JSON.parse(requestSpy.mock.calls[0][1].body)).toEqual({
+        status: 'INACTIVE',
+        price: 450000,
+      })
+    })
+
+    it('calls DELETE /products/:id/variants/:variantId', async () => {
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue(true)
+
+      const res = await deleteProductVariant('prod-123', 'var-1')
+      expect(requestSpy).toHaveBeenCalledWith(
+        '/products/prod-123/variants/var-1',
+        expect.objectContaining({ method: 'DELETE' })
+      )
+      expect(res).toBe(true)
+    })
+
+    it('queries fulfillment inventory with fallback', async () => {
+      vi.spyOn(clientModule, 'request').mockResolvedValue({
+        quantity_available: 42,
+        warehouse: 'WH_HANOI',
+      })
+
+      const inv = await getFulfillmentInventory('var-1')
+      expect(inv.quantity_available).toBe(42)
+      expect(inv.status).toBe('IN_STOCK')
     })
   })
 })

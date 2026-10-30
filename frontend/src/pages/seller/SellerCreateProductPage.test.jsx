@@ -90,7 +90,7 @@ describe('SellerCreateProductPage', () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText(/Define SKUs, images, pricing, and options for each product variant/i)).toBeInTheDocument()
+    expect(screen.getByText(/Phân loại & Biến thể/i)).toBeInTheDocument()
 
     // Condition options
     expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
@@ -107,23 +107,20 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Type')).toBeInTheDocument()
   })
 
-  it('renders quantity, color (optional/none), and size (optional/none) in the variant section', () => {
+  it('renders initial stock and free-text variant attributes without pre-filled defaults', () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText(/Quantity/i)).toBeInTheDocument()
-    expect(screen.getByText('Color')).toBeInTheDocument()
-    expect(screen.getByText('Size')).toBeInTheDocument()
-    expect(screen.getAllByText(/Có thể None/i)).toHaveLength(2)
+    expect(screen.getByText(/Initial Stock/i)).toBeInTheDocument()
+    expect(screen.getByText(/Thuộc tính biến thể/i)).toBeInTheDocument()
 
-    // Check initial values
-    expect(screen.getByDisplayValue('15')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Black')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('None')).toBeInTheDocument()
+    const skuInput = screen.getByPlaceholderText('VD: NX-WHXM5-BLK')
+    expect(skuInput.value).toBe('')
 
-    // Test changing quantity
-    const qtyInput = screen.getByDisplayValue('15')
-    fireEvent.change(qtyInput, { target: { value: '25' } })
-    expect(screen.getByDisplayValue('25')).toBeInTheDocument()
+    const nameInput = screen.getByPlaceholderText('VD: Màu Đen, Bản 128GB...')
+    expect(nameInput.value).toBe('')
+
+    fireEvent.change(nameInput, { target: { value: 'Màu Đen Nhám' } })
+    expect(screen.getByDisplayValue('Màu Đen Nhám')).toBeInTheDocument()
   })
 })
