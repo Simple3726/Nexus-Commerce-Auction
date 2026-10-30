@@ -415,19 +415,32 @@ export function formatVariantPayload(v) {
   if (!v || typeof v !== 'object') return null;
 
   const rawAttrs = Array.isArray(v.attributes) ? v.attributes : [];
+  const seenAttrIds = new Set();
   const attributes = rawAttrs
     .filter(
       (a) =>
-        (a.attributeId || a.attribute_id) &&
+        a &&
         a.value !== undefined &&
         a.value !== null &&
         String(a.value).trim() !== '' &&
         String(a.value).trim().toLowerCase() !== 'none'
     )
-    .map((a) => ({
-      attributeId: a.attributeId || a.attribute_id,
-      value: String(a.value).trim(),
-    }));
+    .map((a) => {
+      const item = {};
+      const attrId = a.attributeId || a.attribute_id;
+      if (a.code) item.code = a.code;
+      if (a.name) item.name = a.name;
+      if (attrId) item.attributeId = attrId;
+      item.value = String(a.value).trim();
+      return item;
+    })
+    .filter((a) => {
+      if (a.attributeId) {
+        if (seenAttrIds.has(a.attributeId)) return false;
+        seenAttrIds.add(a.attributeId);
+      }
+      return true;
+    });
 
   const priceVal = v.price !== undefined && v.price !== '' ? parseFloat(v.price) : 0;
   const stockVal =
@@ -439,7 +452,7 @@ export function formatVariantPayload(v) {
       ? Number(v.stock)
       : 0;
 
-  return {
+  const payload = {
     sku: (v.sku || '').trim(),
     variantName: (v.variantName || v.variant_name || '').trim(),
     price: isNaN(priceVal) ? 0 : priceVal,
@@ -447,6 +460,14 @@ export function formatVariantPayload(v) {
     initialStock: isNaN(stockVal) ? 0 : stockVal,
     attributes,
   };
+
+  if (v.images && Array.isArray(v.images) && v.images.length > 0) {
+    payload.images = v.images;
+  } else if (v.image_url) {
+    payload.images = [v.image_url];
+  }
+
+  return payload;
 }
 
 /**
@@ -820,13 +841,24 @@ export async function createProductVariant(productId, variantData) {
 /**
  * API 3: Lấy danh sách Variants của sản phẩm (GET /api/v1/products/{productId}/variants).
  */
-export async function getProductVariants(productId, status = 'ALL') {
-  if (!productId) throw new Error('Product ID is required');
-  const query = status ? `?status=${encodeURIComponent(status)}` : '';
-  const res = await request(`/products/${productId}/variants${query}`, {
-    method: 'GET',
-  });
-  return res?.data || res || [];
+export async function getProductVariants(productId, params = {}) {
+  if (!productId) return [];
+
+  const queryParams = new URLSearchParams();
+  const statusParam = typeof params === 'string' ? params : params?.status;
+  if (statusParam && statusParam !== 'ALL') queryParams.append('status', statusParam);
+  const qs = queryParams.toString();
+
+  try {
+    const res = await request(`/products/${productId}/variants${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+    });
+    const items = res?.data?.items || res?.items || res?.data || res || [];
+    return Array.isArray(items) ? items : [];
+  } catch (err) {
+    console.warn(`Failed to fetch variants for product ${productId}:`, err?.message || err);
+    return [];
+  }
 }
 
 /**
@@ -912,117 +944,6 @@ export function normalizeCondition(condition) {
 }
 
 /**
- * Create a new variant for an existing product.
- * POST /api/v1/products/${productId}/variants
- */
-export async function createProductVariant(productId, variantData) {
-  if (!productId) throw new Error('Product ID is required to create a variant')
-
-  const payload = {
-    sku: (variantData.sku || '').trim(),
-    variantName: variantData.variant_name || variantData.variantName || '',
-    price: parseFloat(variantData.price) || 0,
-    status: variantData.status || 'ACTIVE',
-    initialStock: parseInt(variantData.stock || variantData.initialStock || 0, 10),
-    attributes: Array.isArray(variantData.attributes) ? variantData.attributes : [],
-    images: Array.isArray(variantData.images)
-      ? variantData.images
-      : variantData.image_url
-      ? [variantData.image_url]
-      : [],
-  }
-
-  const res = await request(`/products/${productId}/variants`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
-  }
-
-  return res?.data || res
-}
-
-/**
- * Get all variants of a product.
- * GET /api/v1/products/${productId}/variants
- */
-export async function getProductVariants(productId, params = {}) {
-  if (!productId) return []
-
-  const queryParams = new URLSearchParams()
-  if (params.status) queryParams.append('status', params.status)
-  const qs = queryParams.toString()
-
-  try {
-    const res = await request(`/products/${productId}/variants${qs ? `?${qs}` : ''}`, {
-      method: 'GET',
-    })
-    const items = res?.data?.items || res?.items || res?.data || res || []
-    return Array.isArray(items) ? items : []
-  } catch (err) {
-    console.warn(`Failed to fetch variants for product ${productId}:`, err?.message || err)
-    return []
-  }
-}
-
-/**
- * Update an existing product variant.
- * PATCH /api/v1/products/${productId}/variants/${variantId}
- */
-export async function updateProductVariant(productId, variantId, variantData) {
-  if (!productId || !variantId) {
-    throw new Error('Product ID and Variant ID are required')
-  }
-
-  const payload = {}
-  if (variantData.variantName || variantData.variant_name) {
-    payload.variantName = variantData.variantName || variantData.variant_name
-  }
-  if (variantData.price !== undefined) {
-    payload.price = parseFloat(variantData.price)
-  }
-  if (variantData.status) {
-    payload.status = variantData.status
-  }
-  if (Array.isArray(variantData.attributes)) {
-    payload.attributes = variantData.attributes
-  }
-
-  const res = await request(`/products/${productId}/variants/${variantId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  })
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
-  }
-
-  return res?.data || res
-}
-
-/**
- * Delete a product variant (soft delete).
- * DELETE /api/v1/products/${productId}/variants/${variantId}
- */
-export async function deleteProductVariant(productId, variantId) {
-  if (!productId || !variantId) {
-    throw new Error('Product ID and Variant ID are required')
-  }
-
-  const res = await request(`/products/${productId}/variants/${variantId}`, {
-    method: 'DELETE',
-  })
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
-  }
-
-  return res?.data || res || true
-}
-
-/**
  * Fulfillment API: Retrieve real-time available inventory for a specific SKU/Variant.
  * Returns quantity_available.
  */
@@ -1056,59 +977,155 @@ export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
     {
       id: 'a3333333-4444-5555-6666-777777777777',
       code: 'color',
-      name: 'Màu sắc (Color)',
+      name: 'Color',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['Đen nhám (Matte Black)', 'Bạc ánh kim (Silver)', 'Xanh Midnight', 'Trắng ngà (Ivory)'],
+      allowed_values: ['Matte Black', 'Silver', 'Midnight Blue', 'Ivory White'],
     },
     {
-      id: 'a4444444-4444-5555-6666-777777777777',
+      id: 'a8888888-4444-5555-6666-777777777777',
       code: 'edition',
-      name: 'Phiên bản (Edition)',
+      name: 'Edition / Connectivity',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['Không dây (Wireless ANC)', 'Bản Dây Studio (Cabled)', 'Bản Kỷ niệm (Special Edition)'],
+      allowed_values: ['Wireless ANC', 'Studio Cabled', 'Special Edition'],
+    },
+  ],
+  phone: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Black', 'Silver', 'Titanium Natural', 'Blue', 'Gold'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'storage',
+      name: 'Storage',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['128GB', '256GB', '512GB', '1TB'],
+    },
+    {
+      id: 'a6666666-4444-5555-6666-777777777777',
+      code: 'ram',
+      name: 'RAM',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['8GB', '12GB', '16GB'],
     },
   ],
   tech: [
     {
       id: 'a3333333-4444-5555-6666-777777777777',
       code: 'color',
-      name: 'Màu sắc (Color)',
+      name: 'Color',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['Xám không gian (Space Gray)', 'Bạc (Silver)', 'Đen (Black)'],
+      allowed_values: ['Space Gray', 'Silver', 'Midnight Black'],
     },
     {
       id: 'a5555555-4444-5555-6666-777777777777',
-      code: 'capacity',
-      name: 'Dung lượng / Cấu hình',
+      code: 'storage',
+      name: 'Storage / SSD',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['16GB RAM / 512GB SSD', '32GB RAM / 1TB SSD', '64GB RAM / 2TB SSD'],
+      allowed_values: ['512GB SSD', '1TB SSD', '2TB SSD'],
+    },
+    {
+      id: 'a6666666-4444-5555-6666-777777777777',
+      code: 'ram',
+      name: 'RAM',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['16GB RAM', '32GB RAM', '64GB RAM'],
+    },
+  ],
+  fashion: [
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
+    },
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Black', 'White', 'Navy', 'Beige', 'Red'],
+    },
+    {
+      id: 'a7777777-4444-5555-6666-777777777777',
+      code: 'material',
+      name: 'Material',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['100% Cotton', 'Linen', 'Silk', 'Denim', 'Polyester'],
+    },
+  ],
+  shoes: [
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['US 7 / EU 40', 'US 8 / EU 41', 'US 9 / EU 42', 'US 10 / EU 43', 'US 11 / EU 44'],
+    },
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Triple White', 'Triple Black', 'White / Navy', 'Red / Black'],
+    },
+  ],
+  watch: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color / Finish',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Silver', 'Gold', 'Rose Gold', 'Space Black'],
+    },
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Case Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['38mm', '40mm', '42mm', '44mm', '45mm'],
     },
   ],
   general: [
     {
       id: 'a3333333-4444-5555-6666-777777777777',
       code: 'color',
-      name: 'Màu sắc (Color)',
+      name: 'Color',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['Đen (Black)', 'Bạc (Silver)', 'Trắng (White)', 'Vàng (Gold)', 'Xanh (Blue)'],
+      allowed_values: ['Black', 'Silver', 'White', 'Gold', 'Blue'],
     },
     {
       id: 'a4444444-4444-5555-6666-777777777777',
       code: 'size',
-      name: 'Kích cỡ (Size)',
+      name: 'Size',
       scope: 'VARIANT',
       dataType: 'TEXT',
-      allowed_values: ['Tiêu chuẩn (Standard)', 'Size S', 'Size M', 'Size L', 'Size XL'],
+      allowed_values: ['Standard', 'Small', 'Medium', 'Large'],
     },
     {
       id: 'a5555555-4444-5555-6666-777777777777',
       code: 'capacity',
-      name: 'Dung lượng / Phân loại',
+      name: 'Capacity / Storage',
       scope: 'VARIANT',
       dataType: 'TEXT',
       allowed_values: ['64GB', '128GB', '256GB', '512GB', '1TB'],
@@ -1121,10 +1138,129 @@ function resolveFallbackCategoryAttributes(categoryId) {
   if (cat.includes('audio') || cat.includes('headphone') || cat === DEFAULT_CATEGORY_UUID) {
     return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio
   }
-  if (cat.includes('computer') || cat.includes('keyboard') || cat.includes('tech')) {
+  if (cat.includes('phone') || cat.includes('mobile')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.phone
+  }
+  if (cat.includes('computer') || cat.includes('laptop') || cat.includes('keyboard') || cat.includes('tech')) {
     return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.tech
   }
+  if (cat.includes('fashion') || cat.includes('cloth') || cat.includes('apparel')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.fashion
+  }
+  if (cat.includes('shoe') || cat.includes('footwear')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.shoes
+  }
+  if (cat.includes('watch') || cat.includes('jewelry')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.watch
+  }
   return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+}
+
+function matchProductKeyword(text = '') {
+  const s = String(text || '').toLowerCase()
+  if (!s.trim()) return null
+
+  // 1. Audio & Sound Gear (checked before phone so "headphone" won't match "phone")
+  if (
+    /(headphone|earphone|tai nghe|speaker|loa|wh-1000|airpods|bose|sennheiser|audio|soundbar|earbuds|acoustics)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'audio',
+      label: 'Audio & Sound Gear',
+      icon: 'headphones',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio,
+    }
+  }
+
+  // 2. Laptops & Computers
+  if (
+    /(macbook|laptop|inspiron|latitude|xps|thinkpad|ideapad|legion|vivobook|zenbook|rog|tuf|pavilion|envy|victus|omen|nitro|predator|swift|dell|asus|acer|hp|lenovo|msi|surface|pc|computer|máy tính|may tinh|desktop|workstation)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'laptop',
+      label: 'Laptop & Computer',
+      icon: 'laptop_mac',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.tech,
+    }
+  }
+
+  // 3. Mobile & Tablets
+  if (
+    /(iphone|samsung|galaxy|pixel|xiaomi|redmi|oppo|vivo|realme|điện thoại|dien thoai|smartphone|\bphone\b|tablet|ipad|galaxy tab|fold|flip)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'phone',
+      label: 'Smartphone / Tablet',
+      icon: 'smartphone',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.phone,
+    }
+  }
+
+  // 4. Footwear & Shoes
+  if (
+    /(giày|giay|dép|dep|sneaker|shoes|shoe|boot|boots|sandals|sandal|nike|adidas|jordan|puma|new balance|converse|vans|loafer|guốc|guoc|footwear)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'shoes',
+      label: 'Footwear & Shoes',
+      icon: 'snowshoeing',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.shoes,
+    }
+  }
+
+  // 5. Fashion & Apparel
+  if (
+    /(shirt|t-shirt|tee|áo|ao|quần|quan|hoodie|jacket|dress|fashion|váy|vay|pant|pants|jeans|sweater|coat|suit|thời trang|thoi trang|apparel|clothing)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'fashion',
+      label: 'Fashion & Apparel',
+      icon: 'checkroom',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.fashion,
+    }
+  }
+
+  // 6. Watches & Jewelry
+  if (
+    /(watch|đồng hồ|dong ho|rolex|omega|casio|seiko|tissot|patek|hublot|apple watch|ring|nhẫn|nhan|necklace|dây chuyền|day chuyen|bracelet|vòng tay|jewelry)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'watch',
+      label: 'Watches & Jewelry',
+      icon: 'watch',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.watch,
+    }
+  }
+
+  return null
+}
+
+/**
+ * Intelligent product type detector based on product title (prioritized) & category keywords.
+ * Suggests tailored common variant attributes for sellers.
+ */
+export function detectProductType(productName = '', categoryName = '') {
+  return (
+    matchProductKeyword(productName) ||
+    matchProductKeyword(categoryName) || {
+      type: 'general',
+      label: 'General Product',
+      icon: 'category',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general,
+    }
+  )
 }
 
 /**

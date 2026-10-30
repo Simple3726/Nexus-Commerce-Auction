@@ -8,12 +8,9 @@ import {
   updateProductVariant,
   deleteProductVariant,
   formatVariantPayload,
+  detectProductType,
   DEFAULT_CATEGORY_UUID,
   DEFAULT_SELLER_UUID,
-  createProductVariant,
-  getProductVariants,
-  updateProductVariant,
-  deleteProductVariant,
   getFulfillmentInventory,
 } from './products'
 import * as authUtils from '../../utils/auth'
@@ -43,6 +40,61 @@ describe('seller/products API security and payload resolution', () => {
           { attributeId: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
         ],
       })
+    })
+  })
+
+  describe('detectProductType', () => {
+    it('detects smartphone/tablet from title or category and suggests color, storage, ram', () => {
+      const res = detectProductType('iPhone 15 Pro Max 256GB', 'Smartphones')
+      expect(res.type).toBe('phone')
+      expect(res.label).toBe('Smartphone / Tablet')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Color')
+      expect(names).toContain('Storage')
+      expect(names).toContain('RAM')
+    })
+
+    it('detects laptop/computer and suggests appropriate specs', () => {
+      const res = detectProductType('MacBook Pro M3 14-inch', 'Laptops')
+      expect(res.type).toBe('laptop')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Color')
+      expect(names).toContain('Storage / SSD')
+      expect(names).toContain('RAM')
+    })
+
+    it('detects footwear/shoes and suggests shoe size and color', () => {
+      const res = detectProductType('Nike Air Jordan 1 Retro High OG', 'Shoes')
+      expect(res.type).toBe('shoes')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Size')
+      expect(names).toContain('Color')
+    })
+
+    it('detects apparel/fashion and suggests size, color, material', () => {
+      const res = detectProductType('Áo hoodie nỉ bông oversized', 'Thời trang nam')
+      expect(res.type).toBe('fashion')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Size')
+      expect(names).toContain('Color')
+      expect(names).toContain('Material')
+    })
+
+    it('detects audio and sound gear and suggests color and edition', () => {
+      const res = detectProductType('Sony WH-1000XM5 Wireless Headphones', 'Audio')
+      expect(res.type).toBe('audio')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Color')
+      expect(names).toContain('Edition / Connectivity')
+    })
+
+    it('returns general product fallback for unrecognized titles', () => {
+      const res = detectProductType('Random Artisan Wooden Trinket', 'Collectibles')
+      expect(res.type).toBe('general')
+      const names = res.suggestedAttributes.map((a) => a.name)
+      expect(names).toContain('Color')
+      expect(names).toContain('Size')
+      expect(names).toContain('Capacity / Storage')
     })
   })
 
@@ -270,7 +322,6 @@ describe('seller/products API security and payload resolution', () => {
         status: 'ACTIVE',
         initialStock: 15,
         attributes: [{ name: 'Color', value: 'Black' }],
-        images: [],
       })
       expect(sentPayload.variants[1]).toEqual({
         sku: 'NX-VAR-2',
@@ -279,7 +330,6 @@ describe('seller/products API security and payload resolution', () => {
         status: 'INACTIVE',
         initialStock: 25,
         attributes: [{ name: 'Color', value: 'White' }],
-        images: [],
       })
     })
   })
@@ -310,7 +360,6 @@ describe('seller/products API security and payload resolution', () => {
             status: 'ACTIVE',
             initialStock: 10,
             attributes: [{ name: 'Finish', value: 'Silver' }],
-            images: [],
           }),
         })
       )

@@ -14,7 +14,6 @@ const TOOLBAR_BUTTONS = [
   { icon: 'redo', group: 3, command: 'redo' },
 ]
 
-const DEFAULT_DESCRIPTION = `<h3>Redefining Audio Immersion</h3><p>Industry-leading noise cancellation with two processors and eight microphones.</p>`
 const MAX_WORDS = 10000
 
 const CONDITION_OPTIONS = [
@@ -39,18 +38,16 @@ function BasicInfoCard({ formData, onChange }) {
   const editorRef = useRef(null)
   const isInternalChangeRef = useRef(false)
 
-  const [wordCount, setWordCount] = useState(() =>
-    countWords(formData.description || DEFAULT_DESCRIPTION)
-  )
+  const [wordCount, setWordCount] = useState(() => countWords(formData?.description || ""))
 
   // Initialize and sync content with formData.description
   useEffect(() => {
     if (editorRef.current) {
-      const initialHtml = formData.description !== undefined ? formData.description : DEFAULT_DESCRIPTION
+      const initialHtml = formData?.description || ""
       if (editorRef.current.innerHTML !== initialHtml && !isInternalChangeRef.current) {
         editorRef.current.innerHTML = initialHtml
-        setWordCount(countWords(editorRef.current.innerText || ''))
       }
+      setWordCount(countWords(editorRef.current.innerText || ""))
     }
     isInternalChangeRef.current = false
   }, [formData.description])
