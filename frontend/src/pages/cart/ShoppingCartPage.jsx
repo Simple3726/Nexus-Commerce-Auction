@@ -52,13 +52,6 @@ export const ShoppingCartPage = () => {
 
   // Payment State
   const [paymentMethod, setPaymentMethod] = useState('qr_pay');
-  const [cardDetails, setCardDetails] = useState({
-    cardNumber: '•••• •••• •••• 4242',
-    cardName: 'Alexander Vance',
-    expiry: '12/28',
-    cvv: '•••',
-    postalCode: '97477',
-  });
 
   // Coupon State
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -345,9 +338,6 @@ export const ShoppingCartPage = () => {
               <PaymentEscrowSection
                 selectedMethod={paymentMethod}
                 onSelectMethod={setPaymentMethod}
-                cardDetails={cardDetails}
-                onChangeCardDetails={setCardDetails}
-                vaultBalance={4250.0}
               />
             </div>
 
