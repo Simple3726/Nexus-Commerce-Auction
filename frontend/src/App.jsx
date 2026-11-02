@@ -21,6 +21,7 @@ const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
 const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
+const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
 
 // Orders & Bids (Lazy loaded)
 const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
@@ -367,8 +368,17 @@ function App() {
     return <LiveAuctionRoomPage />
   }
 
+  // Dedicated Commerce Checkout & QR Payment Flow
+  if (
+    currentPath === '/checkout' ||
+    currentPath === '/commerce/checkout' ||
+    currentPath === '/payment/qr'
+  ) {
+    return <CheckoutPage />
+  }
+
   // Shopping Cart & Escrow Checkout Route
-  if (currentPath === '/cart' || currentPath === '/checkout') {
+  if (currentPath === '/cart') {
     return <ShoppingCartPage />
   }
 
