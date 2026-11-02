@@ -297,6 +297,23 @@ export default function CategoryMappingTable({
           }}
         />
       )}
+          {/* Quick Reject Modal */}
+      {rejectModalItem && (
+        <QuickRejectModal
+          mapping={rejectModalItem}
+          isSubmitting={isRejecting}
+          onClose={() => setRejectModalItem(null)}
+          onConfirm={async (reason) => {
+            try {
+              setIsRejecting(true);
+              await onRejectQuick?.(rejectModalItem, reason);
+              setRejectModalItem(null);
+            } finally {
+              setIsRejecting(false);
+            }
+          }}
+        />
+      )}
     </div>
-  )
+  );
 }
