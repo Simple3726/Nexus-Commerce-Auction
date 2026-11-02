@@ -4,12 +4,15 @@ import './index.css'
 import App from './App.jsx'
 import { NotificationProvider } from './context/NotificationContext.jsx'
 import { NotificationToast } from './components/notifications/NotificationToast.jsx'
+import { FeedbackProvider } from './context/FeedbackContext.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <NotificationProvider>
-      <App />
-      <NotificationToast />
-    </NotificationProvider>
+    <FeedbackProvider>
+      <NotificationProvider>
+        <App />
+        <NotificationToast />
+      </NotificationProvider>
+    </FeedbackProvider>
   </StrictMode>,
 )
