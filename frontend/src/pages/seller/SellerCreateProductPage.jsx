@@ -264,7 +264,7 @@ function SellerCreateProductPage() {
                 };
               });
             }
-          } catch (e) {
+          } catch {
             // ignore
           }
         }

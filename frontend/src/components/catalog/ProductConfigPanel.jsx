@@ -130,19 +130,17 @@ export const ProductConfigPanel = ({
   }, [selectedVariant, onSelectVariant]);
 
   // Effective variant stock declared by seller or tracked in inventory
+  const selectedVariantStock = selectedVariant?.stock ?? selectedVariant?.initialStock ?? selectedVariant?.quantity;
+  const productStock = product?.stock;
   const effectiveStock = useMemo(() => {
-    if (selectedVariant) {
-      const vStock = selectedVariant.stock ?? selectedVariant.initialStock ?? selectedVariant.quantity;
-      if (vStock !== undefined && vStock !== null && !isNaN(Number(vStock))) {
-        return Math.max(0, Number(vStock));
-      }
+    if (selectedVariantStock !== undefined && selectedVariantStock !== null && !isNaN(Number(selectedVariantStock))) {
+      return Math.max(0, Number(selectedVariantStock));
     }
-    const pStock = product?.stock;
-    if (pStock !== undefined && pStock !== null && !isNaN(Number(pStock))) {
-      return Math.max(0, Number(pStock));
+    if (productStock !== undefined && productStock !== null && !isNaN(Number(productStock))) {
+      return Math.max(0, Number(productStock));
     }
     return 10;
-  }, [selectedVariant, product?.stock]);
+  }, [selectedVariantStock, productStock]);
 
   // Real-time fulfillment inventory tracking
   const [inventory, setInventory] = useState({
@@ -152,6 +150,10 @@ export const ProductConfigPanel = ({
     loading: false,
   });
 
+  const displayStock = inventory.quantity_available ?? effectiveStock;
+  const isOutOfStock = displayStock === 0;
+  const clampedQuantity = displayStock > 0 ? Math.min(quantity, displayStock) : quantity;
+
   useEffect(() => {
     let isMounted = true;
     const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
@@ -159,7 +161,7 @@ export const ProductConfigPanel = ({
 
     const fetchInventory = async () => {
       try {
-        const res = await getFulfillmentInventory(targetKey, effectiveStock);
+        const res = await getFulfillmentInventory(targetKey);
         if (isMounted) {
           setInventory({
             quantity_available: Number(res.quantity_available ?? effectiveStock),
@@ -187,14 +189,9 @@ export const ProductConfigPanel = ({
     };
   }, [selectedVariant?.id, selectedVariant?.sku, effectiveStock, product?.id, product?.sku, product?.warehouse]);
 
-  const isOutOfStock = effectiveStock === 0;
 
-  // Auto-adjust quantity if available stock drops
-  useEffect(() => {
-    if (effectiveStock > 0 && quantity > effectiveStock) {
-      setQuantity(effectiveStock);
-    }
-  }, [effectiveStock, quantity]);
+
+
 
   // Fallback variant types for legacy products without dynamic variants array
   const primaryType = product?.variant_types?.primary || {
@@ -348,7 +345,7 @@ export const ProductConfigPanel = ({
         display_price: price,
         sku: selectedVariant?.sku || product?.sku,
       },
-      quantity,
+      clampedQuantity,
       {
         selectedFinish,
         selectedSecondary,
@@ -615,7 +612,7 @@ export const ProductConfigPanel = ({
           <div className="flex items-center border border-line bg-white rounded-lg p-1 shadow-xs">
             <button
               type="button"
-              disabled={quantity <= 1 || isOutOfStock}
+              disabled={clampedQuantity <= 1 || isOutOfStock}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
             >
@@ -643,12 +640,12 @@ export const ProductConfigPanel = ({
           ) : isOutOfStock ? (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-lg border border-rose-200">
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
-              <span>Out of Stock</span>
+              <span>Hết hàng (Out of Stock)</span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
-              <span>{effectiveStock} units available in stock ({inventory.warehouse || 'WH_MAIN'})</span>
+              <span>Còn {displayStock} sản phẩm tại kho {inventory.warehouse || 'WH_MAIN'} ({displayStock} units available in stock)</span>
             </div>
           )}
         </div>
@@ -663,7 +660,7 @@ export const ProductConfigPanel = ({
                 className="w-full py-3.5 px-6 rounded-lg bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
-                <span>Out of Stock</span>
+                <span>Hết hàng (Out of Stock)</span>
               </button>
 
               <button
@@ -672,7 +669,7 @@ export const ProductConfigPanel = ({
                 className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-lg cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Out of Stock</span>
+                <span>Tạm hết hàng (Temporarily Out of Stock)</span>
               </button>
             </>
           ) : (
@@ -696,7 +693,7 @@ export const ProductConfigPanel = ({
                 <div className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 animate-fadeIn">
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="material-symbols-outlined text-[16px] text-emerald-600">done</span>
-                    {quantity} item(s) added to your cart
+                    {clampedQuantity} item(s) added to your cart
                   </span>
                   <button
                     type="button"

@@ -709,25 +709,7 @@ export function formatVariantPayload(v) {
     )
     .map((a) => {
       const item = {};
-      let attrId = a.attributeId || a.attribute_id;
-      const codeNorm = String(a.code || a.name || '').trim().toLowerCase();
-      if (!isUuid(attrId)) {
-        if (codeNorm.includes('color') || codeNorm.includes('màu') || codeNorm.includes('finish')) {
-          attrId = 'a3333333-4444-5555-6666-777777777777';
-        } else if (codeNorm.includes('size') || codeNorm.includes('kích')) {
-          attrId = 'a4444444-4444-5555-6666-777777777777';
-        } else if (codeNorm.includes('capacity') || codeNorm.includes('storage') || codeNorm.includes('dung lượng')) {
-          attrId = 'a5555555-4444-5555-6666-777777777777';
-        } else if (codeNorm.includes('ram')) {
-          attrId = 'a6666666-4444-5555-6666-777777777777';
-        } else if (codeNorm.includes('material') || codeNorm.includes('chất liệu')) {
-          attrId = 'a7777777-4444-5555-6666-777777777777';
-        } else if (codeNorm.includes('edition') || codeNorm.includes('phiên bản')) {
-          attrId = 'a8888888-4444-5555-6666-777777777777';
-        } else {
-          attrId = 'a9999999-4444-5555-6666-777777777777';
-        }
-      }
+      const attrId = a.attributeId || a.attribute_id;
       if (a.code) item.code = a.code;
       if (a.name) item.name = a.name;
       if (attrId) item.attributeId = attrId;
@@ -1385,7 +1367,7 @@ export async function syncProductVariants(productId, incomingVariants) {
             await deleteProductVariant(productId, targetId);
             const created = await createProductVariant(productId, variant);
             if (created?.id) processedExistingIds.add(String(created.id));
-          } catch (e) {
+          } catch {
             try {
               const createdFallback = await createProductVariant(productId, { ...variant, attributes: [] });
               if (createdFallback?.id) processedExistingIds.add(String(createdFallback.id));
@@ -1402,7 +1384,7 @@ export async function syncProductVariants(productId, incomingVariants) {
               status: variant.status || 'ACTIVE',
               attributes: variant.attributes || [],
             });
-          } catch (patchErr) {
+          } catch {
             try {
               await updateProductVariant(productId, targetId, {
                 variantName: variant.variant_name || variant.variantName,
@@ -1432,7 +1414,7 @@ export async function syncProductVariants(productId, incomingVariants) {
             if (createdRetry?.id) {
               processedExistingIds.add(String(createdRetry.id));
             }
-          } catch (retryErr) {
+          } catch {
             try {
               const createdFinal = await createProductVariant(productId, {
                 ...variant,
@@ -1511,7 +1493,7 @@ export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10
       warehouse: data?.warehouse || 'WH_MAIN',
       status: Number(available) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
     }
-  } catch (err) {
+  } catch {
     return {
       quantity_available: safeStock,
       warehouse: 'WH_MAIN',
@@ -1550,8 +1532,8 @@ export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
     },
     {
       id: 'a5555555-4444-5555-6666-777777777777',
-      code: 'capacity',
-      name: 'Capacity / Storage',
+      code: 'storage',
+      name: 'Storage',
       scope: 'VARIANT',
       dataType: 'TEXT',
       allowed_values: ['128GB', '256GB', '512GB', '1TB'],

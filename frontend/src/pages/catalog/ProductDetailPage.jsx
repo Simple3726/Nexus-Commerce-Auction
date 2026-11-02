@@ -10,7 +10,10 @@ import { MOCK_PRODUCT_LIST, getProductById } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 
 export const ProductDetailContent = ({ product }) => {
-  const primaryOptions = product?.variant_types?.primary?.options || [];
+  const primaryOptions = useMemo(
+    () => product?.variant_types?.primary?.options || [],
+    [product?.variant_types?.primary?.options]
+  );
   const secondaryOptions = product?.variant_types?.secondary?.options || [];
 
   const primaryProductImage =
@@ -81,7 +84,7 @@ export const ProductDetailContent = ({ product }) => {
     if (variantImg) {
       setSelectedImage(variantImg);
     }
-  }, [product?.images, product?.variants]);
+  }, [product]);
 
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">

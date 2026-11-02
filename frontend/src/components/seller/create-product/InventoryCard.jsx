@@ -420,7 +420,7 @@ function getSuggestedOptionsForAttribute(attr, productType = 'general', customOp
   }
 
   const bucket = ATTRIBUTE_SUGGESTIONS_BY_TYPE[bucketKey]
-  let baseList = []
+  let baseList
   if (bucket) {
     const typeSpecific = bucket[productType] || []
     const generalFallback = bucket.general || []
@@ -1422,8 +1422,8 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
   const [backendAttrs, setBackendAttrs] = useState([])
 
   // Auto-restore any truly custom attributes stored on existing variants (excluding standard DB attributes)
-  useEffect(() => {
-    if (!Array.isArray(variants) || variants.length === 0) return
+  const variantDiscoveredAttributes = useMemo(() => {
+    if (!Array.isArray(variants) || variants.length === 0) return []
     const standardNames = new Set([
       'color',
       'size',
@@ -1454,7 +1454,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
           if (baseList.some((ba) => ba.id === attrId || ba.name?.toLowerCase() === attrLower || ba.code?.toLowerCase() === (attr.code || '').toLowerCase())) {
             return
           }
-          if (!customAttributes.some((ca) => ca.id === attrId || ca.name?.toLowerCase() === attrLower)) {
+          if (!customFound.some((ca) => ca.id === attrId || ca.name?.toLowerCase() === attrLower)) {
             customFound.push({
               id: attrId || generateCustomAttrUuid(attrName),
               code: attr.code || attrLower.replace(/[^a-z0-9]/g, '_'),
@@ -1468,18 +1468,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         })
       }
     })
-    if (customFound.length > 0) {
-      setCustomAttributes((prev) => {
-        const combined = [...prev, ...customFound]
-        const seen = new Set()
-        return combined.filter((c) => {
-          const k = c.name.toLowerCase()
-          if (seen.has(k)) return false
-          seen.add(k)
-          return true
-        })
-      })
-    }
+    return customFound
   }, [variants, backendAttrs, detectedProduct])
 
   useEffect(() => {
@@ -1507,8 +1496,9 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
     const baseAttrs =
       (backendAttrs.length > 0 ? backendAttrs : detectedProduct.suggestedAttributes) || []
 
+    const allCustom = [...variantDiscoveredAttributes, ...customAttributes]
     const filteredBase = baseAttrs.filter((a) => !removedAttrCodes.has(a.code || a.name))
-    const filteredCustom = customAttributes.filter((a) => !removedAttrCodes.has(a.code || a.name))
+    const filteredCustom = allCustom.filter((a) => !removedAttrCodes.has(a.code || a.name))
 
     const all = [...filteredBase, ...filteredCustom]
 
@@ -1532,7 +1522,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
       seenKeys.add(canonicalKey)
       return true
     })
-  }, [backendAttrs, detectedProduct, customAttributes, removedAttrCodes])
+  }, [backendAttrs, detectedProduct, variantDiscoveredAttributes, customAttributes, removedAttrCodes])
 
   const handleAddCustomAttribute = (attrName, preset = null) => {
     const trimmed = (attrName || '').trim()
