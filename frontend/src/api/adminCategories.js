@@ -2,6 +2,38 @@ import { request } from './client'
 import { MOCK_STORE_CATEGORY_MAPPINGS } from '../data/mockAdminCategories'
 
 /**
+ * Convert any string into a URL-friendly slug
+ * Handles Vietnamese diacritics and special characters
+ * @param {string} str
+ * @returns {string}
+ */
+export function toSlug(str) {
+  if (!str) return ''
+  return String(str)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/**
+ * Normalizes and strips leading path prefixes (/store/categories/ or /)
+ * Returns a clean kebab-case category slug
+ * @param {string} [slugOrName]
+ * @returns {string}
+ */
+export function formatCategorySlug(slugOrName) {
+  if (!slugOrName) return ''
+  const str = String(slugOrName).trim()
+  const stripped = str.replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '')
+  return toSlug(stripped)
+}
+
+/**
  * Fetch complete global categories taxonomy hierarchy (L1 roots, L2 sections, L3 terminals)
  * from catalog-service navigation API
  */
@@ -102,7 +134,7 @@ export async function createAdminCategory({ name, parentId = null, scope = 'GLOB
   const mockCreatedCategory = {
     id: mockId,
     name: payload.name,
-    slug: `/${payload.name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-')}`,
+    slug: `/${toSlug(payload.name)}`,
     parentId: payload.parentId,
     scope: payload.scope,
     level: payload.parentId ? 2 : 1,
@@ -202,23 +234,26 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     }
   }
 
-  const mappedLocalItems = localItems.map((cat) => ({
-    id: cat.id || cat.storeCategoryId,
-    storeCategoryId: cat.id || cat.storeCategoryId,
-    storeCategoryName: cat.name || cat.storeCategoryName,
-    name: cat.name || cat.storeCategoryName,
-    slug: cat.slug || cat.name?.toLowerCase().trim().replace(/[\s_-]+/g, '-'),
-    globalCategoryId: cat.globalCategoryId || cat.global_category_id || null,
-    globalCategoryName: cat.globalCategoryName || 'Global Category',
-    description: cat.description || '',
-    suggestedTypes: cat.suggestedTypes || [],
-    sellerId: cat.sellerId || cat.seller_id || null,
-    sellerName: cat.sellerName || 'Verified Seller',
-    status: cat.status || 'PENDING',
-    requestedAt: cat.createdAt || cat.created_at || cat.requestedAt || new Date().toISOString(),
-    requestReason: cat.requestReason || 'New store category creation request',
-    reviewReason: cat.reviewReason || null,
-  }))
+  const mappedLocalItems = localItems.map((cat) => {
+    const cleanName = cat.name || cat.storeCategoryName || 'Untitled'
+    return {
+      id: cat.id || cat.storeCategoryId,
+      storeCategoryId: cat.id || cat.storeCategoryId,
+      storeCategoryName: cat.storeCategoryName || cleanName,
+      name: cleanName,
+      slug: formatCategorySlug(cat.slug || cleanName),
+      globalCategoryId: cat.globalCategoryId || cat.global_category_id || null,
+      globalCategoryName: cat.globalCategoryName || 'Global Category',
+      description: cat.description || '',
+      suggestedTypes: cat.suggestedTypes || [],
+      sellerId: cat.sellerId || cat.seller_id || null,
+      sellerName: cat.sellerName || 'Verified Seller',
+      status: cat.status || 'PENDING',
+      requestedAt: cat.createdAt || cat.created_at || cat.requestedAt || new Date().toISOString(),
+      requestReason: cat.requestReason || 'New store category creation request',
+      reviewReason: cat.reviewReason || null,
+    }
+  })
 
   const combinedMap = new Map()
   mappedLocalItems.forEach((item) => {
@@ -235,7 +270,15 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     }
   })
 
-  const merged = Array.from(combinedMap.values())
+  const merged = Array.from(combinedMap.values()).map((item) => {
+    const cleanName = item.name || item.storeCategoryName || 'Untitled'
+    return {
+      ...item,
+      name: cleanName,
+      storeCategoryName: item.storeCategoryName || cleanName,
+      slug: formatCategorySlug(item.slug || cleanName),
+    }
+  })
 
   const filtered =
     status && status !== 'ALL'
@@ -258,15 +301,33 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
  */
 export async function getAdminCategoryMappingDetail(id) {
   try {
-    return await request(`/admin/category-mappings/${id}`, {
+    const res = await request(`/admin/category-mappings/${id}`, {
       method: 'GET',
     })
+    if (res) {
+      const cleanName = res.name || res.storeCategoryName || 'Untitled'
+      return {
+        ...res,
+        name: cleanName,
+        storeCategoryName: res.storeCategoryName || cleanName,
+        slug: formatCategorySlug(res.slug || cleanName),
+      }
+    }
   } catch (err) {
     if (err?.status === 404 || err?.status === 405) {
       try {
-        return await request(`/categories/${id}`, {
+        const catRes = await request(`/categories/${id}`, {
           method: 'GET',
         })
+        if (catRes) {
+          const cleanName = catRes.name || catRes.storeCategoryName || 'Untitled'
+          return {
+            ...catRes,
+            name: cleanName,
+            storeCategoryName: catRes.storeCategoryName || cleanName,
+            slug: formatCategorySlug(catRes.slug || cleanName),
+          }
+        }
       } catch {
         // fallback to localStorage
       }
@@ -284,12 +345,13 @@ export async function getAdminCategoryMappingDetail(id) {
             (c) => String(c.id) === String(id) || String(c.storeCategoryId) === String(id)
           )
           if (found) {
+            const cleanName = found.name || found.storeCategoryName || 'Untitled'
             return {
               id: found.id || found.storeCategoryId,
               storeCategoryId: found.id || found.storeCategoryId,
-              name: found.name || found.storeCategoryName,
-              storeCategoryName: found.name || found.storeCategoryName,
-              slug: found.slug,
+              name: cleanName,
+              storeCategoryName: cleanName,
+              slug: formatCategorySlug(found.slug || cleanName),
               globalCategoryId: found.globalCategoryId,
               globalCategoryName: found.globalCategoryName || 'Global Category',
               status: found.status || 'PENDING',
@@ -309,7 +371,7 @@ export async function getAdminCategoryMappingDetail(id) {
     }
   }
 
-  return { id, storeCategoryId: id, status: 'PENDING' }
+  return { id, storeCategoryId: id, status: 'PENDING', slug: '' }
 }
 
 /**
@@ -324,13 +386,15 @@ export async function getAdminCategoryMappingDetail(id) {
  * @param {Object} categoryFormData - Dữ liệu từ form Add Category của seller
  */
 export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
+  const cleanName = (categoryFormData.name || categoryFormData.storeCategoryName || '').trim()
+  const cleanSlug = formatCategorySlug(categoryFormData.slug || cleanName)
   const payload = {
     globalCategoryId: categoryFormData.globalCategoryId,
     reason: categoryFormData.reason || categoryFormData.reviewReason || 'Category mapping approved by Admin.',
     decision: 'APPROVE',
     storeCategoryId: id,
-    name: (categoryFormData.name || categoryFormData.storeCategoryName || '').trim(),
-    slug: (categoryFormData.slug || '').trim(),
+    name: cleanName,
+    slug: cleanSlug,
     description: (categoryFormData.description || '').trim(),
     suggestedTypes: Array.isArray(categoryFormData.suggestedTypes)
       ? categoryFormData.suggestedTypes
@@ -422,6 +486,8 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
  * @param {Object} categoryFormData - Dữ liệu từ form Add Category của seller
  */
 export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
+  const cleanName = (categoryFormData.name || categoryFormData.storeCategoryName || '').trim()
+  const cleanSlug = formatCategorySlug(categoryFormData.slug || cleanName)
   const payload = {
     reason:
       categoryFormData.reason ||
@@ -430,8 +496,8 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
     decision: 'REJECT',
     storeCategoryId: id,
     globalCategoryId: categoryFormData.globalCategoryId || null,
-    name: (categoryFormData.name || categoryFormData.storeCategoryName || '').trim(),
-    slug: (categoryFormData.slug || '').trim(),
+    name: cleanName,
+    slug: cleanSlug,
     description: (categoryFormData.description || '').trim(),
     suggestedTypes: Array.isArray(categoryFormData.suggestedTypes)
       ? categoryFormData.suggestedTypes
@@ -526,7 +592,7 @@ export function buildCategoryTree(flatList) {
     const node = {
       id: String(item.id),
       name: item.name,
-      slug: item.slug || `/${item.name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-')}`,
+      slug: item.slug || `/${toSlug(item.name)}`,
       level,
       levelLabel: `Level ${level}`,
       type: level === 1 ? 'Parent' : level === 2 ? 'Section' : 'Terminal',

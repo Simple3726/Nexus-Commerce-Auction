@@ -6,6 +6,8 @@ import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
   createAdminCategory,
+  toSlug,
+  formatCategorySlug,
 } from './adminCategories'
 
 describe('Admin Category Mapping APIs (F33 - F36)', () => {
@@ -13,7 +15,22 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
     vi.restoreAllMocks()
   })
 
-  it('F33: fetchAdminCategoryMappings calls GET /admin/category-mappings with correct query parameters', async () => {
+  it('toSlug and formatCategorySlug correctly sanitize Vietnamese diacritics and path prefixes', () => {
+    expect(toSlug('Nice Apple')).toBe('nice-apple')
+    expect(toSlug('Cate Test')).toBe('cate-test')
+    expect(toSlug('Nến thơm cao cấp & Tinh dầu')).toBe('nen-thom-cao-cap-tinh-dau')
+    expect(toSlug('Bàn Phím Cơ Custom')).toBe('ban-phim-co-custom')
+    expect(toSlug('Đồng Hồ Chronograph Cổ Điển')).toBe('dong-ho-chronograph-co-dien')
+
+    // formatCategorySlug strips prefix paths and falls back
+    expect(formatCategorySlug('/store/categories/nice-apple')).toBe('nice-apple')
+    expect(formatCategorySlug('/cate-test')).toBe('cate-test')
+    expect(formatCategorySlug('cate-test')).toBe('cate-test')
+    expect(formatCategorySlug('Nice Apple')).toBe('nice-apple')
+    expect(formatCategorySlug('')).toBe('')
+  })
+
+  it('F33: fetchAdminCategoryMappings calls GET /admin/category-mappings with correct query parameters and populates missing slug', async () => {
     const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({
       items: [
         { id: 'cat-uuid-1', storeCategoryName: 'Studio Headphones', status: 'PENDING' },
@@ -28,9 +45,10 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
       { method: 'GET' }
     )
     expect(result.items).toHaveLength(1)
+    expect(result.items[0].slug).toBe('studio-headphones')
   })
 
-  it('F34: getAdminCategoryMappingDetail calls GET /admin/category-mappings/{id}', async () => {
+  it('F34: getAdminCategoryMappingDetail calls GET /admin/category-mappings/{id} and resolves slug', async () => {
     const storeCategoryId = '7f000001-926d-1bf9-8192-6da5e82b0051'
     const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({
       id: storeCategoryId,
@@ -46,6 +64,7 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
       { method: 'GET' }
     )
     expect(result.name).toBe('Custom Mechanical Keyboards')
+    expect(result.slug).toBe('custom-mechanical-keyboards')
   })
 
   it('F35: approveAdminCategoryMapping sends complete Add Category form data JSON to service', async () => {
