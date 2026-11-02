@@ -84,7 +84,7 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('19038472910028')).toBeInTheDocument();
     expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Download QR Code/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thời gian thanh toán/i })).toBeInTheDocument();
   });
 
   it('allows returning from Step 2 back to Step 1 via Change Payment Method', () => {
@@ -107,8 +107,8 @@ describe('CheckoutPage Integration Tests', () => {
     // Step 1 -> Step 2
     fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
-    // Click "I Have Completed Payment"
-    const paidBtn = screen.getByRole('button', { name: /I Have Completed Payment/i });
+    // Click countdown payment button to verify
+    const paidBtn = screen.getByRole('button', { name: /Thời gian thanh toán/i });
     fireEvent.click(paidBtn);
 
     // Micro-State 2B: QR_VERIFIED overlay is displayed
@@ -166,16 +166,12 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Copied!')).toBeInTheDocument();
   });
 
-  it('resets QR code and timer when clicking Reset QR button', () => {
+  it('renders 5-minute countdown payment button on Step 2', () => {
     render(<CheckoutPage />);
     fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
-    const resetBtn = screen.getByRole('button', { name: /Reset QR/i });
-    expect(resetBtn).toBeInTheDocument();
-    fireEvent.click(resetBtn);
-
-    expect(screen.getByText(/Mã QR đã được làm mới thành công/i)).toBeInTheDocument();
-    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
+    const timerBtn = screen.getByRole('button', { name: /Thời gian thanh toán: 05:00|Thời gian thanh toán: 04:59/i });
+    expect(timerBtn).toBeInTheDocument();
   });
 });
 

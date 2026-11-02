@@ -104,6 +104,6 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
     expect(screen.getByText('19038472910028')).toBeInTheDocument();
     expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thời gian thanh toán/i })).toBeInTheDocument();
   });
 });

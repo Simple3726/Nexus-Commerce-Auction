@@ -96,22 +96,10 @@ export const CheckoutStepQrPayment = ({
             </div>
           </div>
 
-          {/* 5-minute Countdown Timer Badge & Reset Trigger */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs font-bold text-[#E46E2E]">
-              <span className="material-symbols-outlined text-[16px]">schedule</span>
-              <span>Expires in {formatTimer(timeLeft)}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleResetQr(false)}
-              disabled={isVerified}
-              title="Làm mới mã QR và đặt lại thời gian 5 phút"
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E5E5E0] hover:border-[#E46E2E] hover:text-[#E46E2E] text-xs font-semibold text-[#434343] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <span className="material-symbols-outlined text-[14px]">refresh</span>
-              <span>Reset QR (5p)</span>
-            </button>
+          {/* 5-minute Countdown Timer Badge */}
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs font-bold text-[#E46E2E]">
+            <span className="material-symbols-outlined text-[16px]">schedule</span>
+            <span>Expires in {formatTimer(timeLeft)}</span>
           </div>
         </div>
 
@@ -310,8 +298,8 @@ export const CheckoutStepQrPayment = ({
               </>
             ) : (
               <>
-                <span className="material-symbols-outlined text-[20px]">check_circle</span>
-                <span>I Have Completed Payment</span>
+                <span className="material-symbols-outlined text-[20px]">timer</span>
+                <span>Thời gian thanh toán: {formatTimer(timeLeft)}</span>
               </>
             )}
           </button>
