@@ -86,9 +86,9 @@ const categoryMappingSyncPlugin = () => ({
 
       // ==========================================
       // Mock API for "+ New Category" button
-      // POST /api/v1/admin/categories
+      // POST /api/v1/admin/categories or /api/v1/categories
       // ==========================================
-      if (pathname === '/api/v1/admin/categories' && req.method === 'POST') {
+      if ((pathname === '/api/v1/admin/categories' || pathname === '/api/v1/categories') && req.method === 'POST') {
         const body = await readJsonBody(req)
         try {
           const headers = { 'Content-Type': 'application/json' }
@@ -149,6 +149,28 @@ const categoryMappingSyncPlugin = () => ({
 
         const updated = [newCategory, ...categories.filter((c) => c.id !== newCategory.id)]
         saveCategories(updated)
+
+        if (body.scope === 'STORE' || body.globalCategoryId) {
+          const mappings = loadMappings()
+          const newMapping = {
+            id,
+            storeCategoryId: id,
+            name,
+            storeCategoryName: name,
+            slug: slug.replace(/^\/+/, ''),
+            globalCategoryId: body.globalCategoryId || null,
+            globalCategoryName: body.globalCategoryName || 'Global Category',
+            description: body.description || '',
+            suggestedTypes: body.suggestedTypes || [],
+            sellerId: body.sellerId || null,
+            sellerName: body.sellerName || 'Verified Seller',
+            status: 'PENDING',
+            requestedAt: new Date().toISOString(),
+            requestReason: body.requestReason || 'New store category creation request',
+          }
+          const updatedMappings = [newMapping, ...mappings.filter((m) => m.id !== id && m.storeCategoryId !== id)]
+          saveMappings(updatedMappings)
+        }
 
         return sendJson(res, 201, {
           success: true,
