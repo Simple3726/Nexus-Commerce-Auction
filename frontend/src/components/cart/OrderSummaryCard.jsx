@@ -175,17 +175,17 @@ export const OrderSummaryCard = ({
         type="button"
         disabled={isProcessing}
         onClick={onCheckout}
-        className="w-full py-3.5 px-6 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        className="w-full py-3.5 px-6 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
       >
         {isProcessing ? (
           <>
             <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            <span>Securing Escrow Vault...</span>
+            <span>Redirecting to Checkout...</span>
           </>
         ) : (
           <>
-            <span className="material-symbols-outlined text-[18px]">lock</span>
-            <span>Complete Order & Fund Escrow</span>
+            <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+            <span>Proceed to Checkout & QR Payment</span>
           </>
         )}
       </button>

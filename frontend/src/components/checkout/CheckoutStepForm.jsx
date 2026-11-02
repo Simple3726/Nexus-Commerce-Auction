@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS, MOCK_VOUCHERS } from '../../data/mockCheckoutData';
+import { getAuthUser } from '../../utils/auth';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -13,14 +14,49 @@ export const CheckoutStepForm = ({
   orderNote,
   setOrderNote
 }) => {
+  const user = getAuthUser();
+  const isKhanh = user?.email?.toLowerCase().includes('maivankhanh') || user?.name?.toLowerCase().includes('khanh');
+  const defaultFullName = isKhanh ? 'Mai Văn Khánh' : (user?.name || selectedAddress?.fullName || 'Alexander Vance');
+  const defaultPhone = user?.phone || selectedAddress?.phone || '+84 912 345 678';
+  const defaultStreet = isKhanh ? '123 Nguyễn Trãi, Phường 2' : (selectedAddress?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.');
+  const defaultCity = isKhanh ? 'Quận 5, TP. Hồ Chí Minh' : (selectedAddress?.city || 'District 7, Ho Chi Minh City');
+
   // Form input states for address
   const [addressForm, setAddressForm] = useState({
-    fullName: selectedAddress?.fullName || 'Alexander Vance',
-    phone: selectedAddress?.phone || '+84 912 345 678',
-    street: selectedAddress?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.',
-    city: selectedAddress?.city || 'District 7, Ho Chi Minh City',
+    fullName: defaultFullName,
+    phone: defaultPhone,
+    street: defaultStreet,
+    city: defaultCity,
     orderNote: orderNote || ''
   });
+
+  const savedAddressesList = useMemo(() => {
+    if (isKhanh) {
+      return [
+        {
+          id: 'addr-khanh-home',
+          tag: 'Nhà riêng (Mai Văn Khánh)',
+          fullName: 'Mai Văn Khánh',
+          phone: defaultPhone,
+          street: '123 Nguyễn Trãi, Phường 2',
+          city: 'Quận 5, TP. Hồ Chí Minh',
+          country: 'Vietnam',
+          isDefault: true
+        },
+        {
+          id: 'addr-khanh-office',
+          tag: 'Văn phòng (Bitexco)',
+          fullName: 'Mai Văn Khánh',
+          phone: defaultPhone,
+          street: 'Tòa nhà Bitexco, 2 Hải Triều',
+          city: 'Quận 1, TP. Hồ Chí Minh',
+          country: 'Vietnam',
+          isDefault: false
+        }
+      ];
+    }
+    return MOCK_SAVED_ADDRESSES;
+  }, [isKhanh, defaultPhone]);
 
   // Credit Card Form State
   const [cardForm, setCardForm] = useState({
@@ -128,7 +164,7 @@ export const CheckoutStepForm = ({
                 Saved Addresses
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {MOCK_SAVED_ADDRESSES.map((addr) => {
+                {savedAddressesList.map((addr) => {
                   const isSelected = selectedAddress?.id === addr.id;
                   return (
                     <button
