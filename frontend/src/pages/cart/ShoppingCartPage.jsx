@@ -7,6 +7,7 @@ import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
 import { CarrierSelection } from '../../components/cart/CarrierSelection';
 import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
 import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
+import { CheckoutStepQrPayment } from '../../components/checkout/CheckoutStepQrPayment';
 import { getCartItems, updateCartQuantity, removeCartItem, clearCart } from '../../utils/cart';
 import { getAuthUser } from '../../utils/auth';
 
@@ -66,6 +67,9 @@ export const ShoppingCartPage = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderCompleted, setOrderCompleted] = useState(false);
   const [escrowCertificate, setEscrowCertificate] = useState(null);
+  const [isShowingQr, setIsShowingQr] = useState(false);
+  const [isQrVerified, setIsQrVerified] = useState(false);
+  const [orderId, setOrderId] = useState('#ORD-2026-8829');
 
   // Shipping Fee Calculation
   const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25.0 : 12.0;
@@ -99,6 +103,14 @@ export const ShoppingCartPage = () => {
       return;
     }
 
+    if (paymentMethod === 'qr_pay') {
+      const randomOrderNum = Math.floor(1000 + Math.random() * 9000);
+      setOrderId(`#ORD-2026-${randomOrderNum}`);
+      setIsShowingQr(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setIsProcessing(true);
     setTimeout(() => {
       setIsProcessing(false);
@@ -118,7 +130,33 @@ export const ShoppingCartPage = () => {
         timestamp: new Date().toUTCString(),
         inspectionDeadline: '7 Business Days Post-Delivery',
       });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }, 1200);
+  };
+
+  const handleQrPaymentVerified = () => {
+    setIsQrVerified(true);
+    setTimeout(() => {
+      setIsQrVerified(false);
+      setIsShowingQr(false);
+      setOrderCompleted(true);
+      clearCart();
+      setItems([]);
+      setEscrowCertificate({
+        orderId: orderId.replace('#', 'NX-'),
+        escrowContractHash: `0x${Array.from({ length: 32 }, () =>
+          Math.floor(Math.random() * 16).toString(16)
+        ).join('')}`,
+        totalLocked:
+          subtotal -
+          (appliedCoupon ? appliedCoupon.discount : 0) +
+          shippingFee +
+          (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
+        timestamp: new Date().toUTCString(),
+        inspectionDeadline: '7 Business Days Post-Delivery',
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 1500);
   };
 
   return (
@@ -139,10 +177,26 @@ export const ShoppingCartPage = () => {
             Catalog & Auctions
           </a>
           <span>/</span>
-          <span className="font-semibold text-ink">Shopping Cart & Escrow Checkout</span>
+          <span className="font-semibold text-ink">
+            {isShowingQr ? 'VietQR Payment' : 'Shopping Cart & Escrow Checkout'}
+          </span>
         </div>
 
-        {orderCompleted && escrowCertificate ? (
+        {isShowingQr ? (
+          <CheckoutStepQrPayment
+            pricing={{
+              totalAmount:
+                subtotal -
+                (appliedCoupon ? appliedCoupon.discount : 0) +
+                shippingFee +
+                (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
+            }}
+            onBackToCheckout={() => setIsShowingQr(false)}
+            onPaymentVerified={handleQrPaymentVerified}
+            isVerified={isQrVerified}
+            orderRef={`NEXUS ${orderId.replace('#', '')}`}
+          />
+        ) : orderCompleted && escrowCertificate ? (
           /* Order Confirmation / Escrow Vault State */
           <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-8 sm:p-10 shadow-lg text-center space-y-6 animate-fadeIn">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">

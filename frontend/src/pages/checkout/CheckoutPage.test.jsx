@@ -31,7 +31,7 @@ describe('CheckoutPage Integration Tests', () => {
     // Order Summary
     expect(screen.getByText('Order Summary')).toBeInTheDocument();
     expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
-    expect(screen.getByText(/Proceed to QR Payment/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Payment/i })).toBeInTheDocument();
   });
 
   it('switches payment method to Credit Card and reveals inline card fields', () => {
@@ -74,7 +74,7 @@ describe('CheckoutPage Integration Tests', () => {
   it('navigates from Step 1 to Step 2 (QR Payment) when QR_PAY is selected', () => {
     render(<CheckoutPage />);
 
-    const submitBtn = screen.getByRole('button', { name: /Proceed to QR Payment/i });
+    const submitBtn = screen.getByRole('button', { name: /Payment/i });
     fireEvent.click(submitBtn);
 
     // Step 2 elements
@@ -90,14 +90,14 @@ describe('CheckoutPage Integration Tests', () => {
   it('allows returning from Step 2 back to Step 1 via Change Payment Method', () => {
     render(<CheckoutPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to QR Payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
     expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
 
     const backBtn = screen.getByRole('button', { name: /Change Payment Method/i });
     fireEvent.click(backBtn);
 
     expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText(/Proceed to QR Payment/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Payment/i })).toBeInTheDocument();
   });
 
   it('completes QR payment flow with 1.5s verified overlay then transitions to Step 3 Order Success', async () => {
@@ -105,7 +105,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     // Step 1 -> Step 2
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to QR Payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
     // Click "I Have Completed Payment"
     const paidBtn = screen.getByRole('button', { name: /I Have Completed Payment/i });
@@ -155,7 +155,7 @@ describe('CheckoutPage Integration Tests', () => {
     });
 
     render(<CheckoutPage />);
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to QR Payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
     const copyButtons = screen.getAllByRole('button', { name: /Copy/i });
     expect(copyButtons.length).toBeGreaterThanOrEqual(2);
@@ -168,7 +168,7 @@ describe('CheckoutPage Integration Tests', () => {
 
   it('resets QR code and timer when clicking Reset QR button', () => {
     render(<CheckoutPage />);
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to QR Payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
     const resetBtn = screen.getByRole('button', { name: /Reset QR/i });
     expect(resetBtn).toBeInTheDocument();

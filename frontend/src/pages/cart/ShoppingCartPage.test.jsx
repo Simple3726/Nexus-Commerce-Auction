@@ -78,4 +78,32 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(screen.getByText('Your cart is currently empty.')).toBeInTheDocument();
     expect(getCartItems()).toHaveLength(0);
   });
+  it('renders VietQR payment screen with amount and recipient details when clicking Payment button', () => {
+    saveCartItems([
+      {
+        id: 'test-qr-prod',
+        cartItemId: 'test-qr-prod',
+        name: 'Leica Rangefinder',
+        price: 5000,
+        quantity: 1,
+        isAuction: false,
+      },
+    ]);
+
+    render(<ShoppingCartPage />);
+
+    // Click "Payment" button
+    const paymentBtn = screen.getByRole('button', { name: /^Payment/i });
+    expect(paymentBtn).toBeInTheDocument();
+    fireEvent.click(paymentBtn);
+
+    // QR Payment screen should now be visible
+    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
+    expect(screen.getByText(/Số tiền cần thanh toán \/ Total Payment Due/i)).toBeInTheDocument();
+    expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
+    expect(screen.getByText('19038472910028')).toBeInTheDocument();
+    expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+  });
 });

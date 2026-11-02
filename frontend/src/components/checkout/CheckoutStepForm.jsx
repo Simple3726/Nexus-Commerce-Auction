@@ -623,7 +623,7 @@ export const CheckoutStepForm = ({
                   <>
                     <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
                     <span>
-                      Proceed to QR Payment • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      Payment • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </span>
                   </>
                 ) : (
