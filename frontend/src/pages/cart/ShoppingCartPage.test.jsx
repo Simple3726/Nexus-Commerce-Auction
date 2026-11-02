@@ -59,7 +59,7 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(items[0].quantity).toBe(2);
   });
 
-  it('removes item when clicking Remove button', () => {
+  it('allows selecting items to remove via Clear Cart tick selection', () => {
     saveCartItems([
       {
         id: 'remove-me',
@@ -72,12 +72,19 @@ describe('ShoppingCartPage Integration Tests', () => {
     ]);
 
     render(<ShoppingCartPage />);
+    const clearCartBtn = screen.getByRole('button', { name: /Clear Cart/i });
+    fireEvent.click(clearCartBtn);
+
+    const tickCheckbox = screen.getByRole('checkbox', { name: /Select Item to be removed/i });
+    fireEvent.click(tickCheckbox);
+
     const removeBtn = screen.getByRole('button', { name: /Remove/i });
     fireEvent.click(removeBtn);
 
     expect(screen.getByText('Your cart is currently empty.')).toBeInTheDocument();
     expect(getCartItems()).toHaveLength(0);
   });
+
   it('renders VietQR payment screen with amount and recipient details when clicking Payment button', () => {
     saveCartItems([
       {

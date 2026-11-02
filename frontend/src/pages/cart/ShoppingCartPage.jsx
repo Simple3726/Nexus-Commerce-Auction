@@ -8,7 +8,7 @@ import { CarrierSelection } from '../../components/cart/CarrierSelection';
 import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
 import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
 import { CheckoutStepQrPayment } from '../../components/checkout/CheckoutStepQrPayment';
-import { getCartItems, updateCartQuantity, removeCartItem, clearCart } from '../../utils/cart';
+import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
 import { getAuthUser } from '../../utils/auth';
 
 export const ShoppingCartPage = () => {
@@ -80,6 +80,11 @@ export const ShoppingCartPage = () => {
 
   const handleRemoveItem = (itemId) => {
     const updated = removeCartItem(itemId);
+    setItems(updated);
+  };
+
+  const handleRemoveSelected = (itemIds) => {
+    const updated = removeCartItems(itemIds);
     setItems(updated);
   };
 
@@ -313,6 +318,7 @@ export const ShoppingCartPage = () => {
                 items={items}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
+                onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
               />
 
