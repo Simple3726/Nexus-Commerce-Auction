@@ -96,11 +96,7 @@ export const CheckoutStepQrPayment = ({
             </div>
           </div>
 
-          {/* 5-minute Countdown Timer Badge */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs font-bold text-[#E46E2E]">
-            <span className="material-symbols-outlined text-[16px]">schedule</span>
-            <span>Expires in {formatTimer(timeLeft)}</span>
-          </div>
+
         </div>
 
         {/* Dynamic Reset Notice Banner */}
@@ -285,24 +281,32 @@ export const CheckoutStepQrPayment = ({
             <span>Change Payment Method</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onPaymentVerified}
-            disabled={isVerified}
-            className="px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs sm:text-sm tracking-wide flex items-center gap-2 shadow-md hover:shadow-lg disabled:opacity-75 transition-all cursor-pointer"
-          >
-            {isVerified ? (
-              <>
-                <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                <span>Verifying Payment...</span>
-              </>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-[20px]">timer</span>
-                <span>Thời gian thanh toán: {formatTimer(timeLeft)}</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-3">
+            {/* 5-minute Countdown Timer Badge brought down here */}
+            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs sm:text-sm font-bold text-[#E46E2E]">
+              <span className="material-symbols-outlined text-[16px]">schedule</span>
+              <span>Expires in {formatTimer(timeLeft)}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onPaymentVerified}
+              disabled={isVerified}
+              className="px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs sm:text-sm tracking-wide flex items-center gap-2 shadow-md hover:shadow-lg disabled:opacity-75 transition-all cursor-pointer"
+            >
+              {isVerified ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  <span>Verifying Payment...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                  <span>I Have Completed Payment</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
