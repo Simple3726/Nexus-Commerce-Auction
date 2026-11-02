@@ -1886,15 +1886,46 @@ export const getProductById = async (id) => {
       const displayPriceNum = Number(
         productData.displayPrice ?? productData.display_price ?? productData.price ?? 0
       );
+      let cachedPricing = null;
+      if (typeof window !== 'undefined' && productData.id) {
+        try {
+          const raw = window.localStorage?.getItem(`nexus_product_pricing_${productData.id}`);
+          if (raw) cachedPricing = JSON.parse(raw);
+        } catch {
+          // ignore
+        }
+      }
+      let metaCompare = null;
+      let metaCost = null;
+      if (Array.isArray(productData.images)) {
+        for (const img of productData.images) {
+          const u = img?.imageUrl || img?.image_url || img?.url || '';
+          const mIdx = u.indexOf('#meta=');
+          if (mIdx >= 0) {
+            const mRaw = u.slice(mIdx + '#meta='.length);
+            const cpM = mRaw.match(/cp:([0-9.]+)/);
+            const costM = mRaw.match(/cost:([0-9.]+)/);
+            if (cpM) metaCompare = Number(cpM[1]);
+            if (costM) metaCost = Number(costM[1]);
+            break;
+          }
+        }
+      }
       const comparePrice =
         productData.compareAtPrice ??
         productData.compare_at_price ??
         productData.originalPrice ??
         productData.original_price ??
+        cachedPricing?.compare_at_price ??
+        cachedPricing?.compareAtPrice ??
+        metaCompare ??
         null;
       const costPrice =
         productData.costPerItem ??
         productData.cost_per_item ??
+        cachedPricing?.cost_per_item ??
+        cachedPricing?.costPerItem ??
+        metaCost ??
         null;
       const categoryId =
         productData.categoryId ||
@@ -1963,7 +1994,7 @@ export const getProductById = async (id) => {
         review_count: productData.reviewCount || 0,
         sku: productData.sku || `NX-${String(productData.id).slice(0, 8).toUpperCase()}`,
         specs: productData.specs || [],
-        variant_types: productData.variantTypes || productData.variant_types || [],
+        variant_types: productData.variantTypes || productData.variant_types || null,
         variants: productData.variants || productData.product_variants || [],
         property_details: productData.property_details,
         job_details: productData.job_details,
