@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import CategoryMappingDetailModal from './CategoryMappingDetailModal'
+import QuickRejectModal from './QuickRejectModal'
 import { formatCategorySlug, resolveCategorySlug } from '../../../api/adminCategories'
 
 const ADMIN_TAG_TRANSLATION_MAP = {
@@ -23,6 +24,8 @@ export default function CategoryMappingTable({
   onRejectQuick,
 }) {
   const [selectedMapping, setSelectedMapping] = useState(null)
+  const [rejectModalItem, setRejectModalItem] = useState(null)
+  const [isRejecting, setIsRejecting] = useState(false)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -253,7 +256,7 @@ export default function CategoryMappingTable({
                           {isPending && onRejectQuick && (
                             <button
                               type="button"
-                              onClick={() => onRejectQuick(item)}
+                              onClick={() => setRejectModalItem(item)}
                               className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                               title="Quick Reject"
                             >
