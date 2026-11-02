@@ -88,8 +88,19 @@ export const ShoppingCartPage = () => {
     setItems(updated);
   };
 
-  const handleClearCart = () => {
-    if (window.confirm('Are you sure you want to clear your reserved items?')) {
+  const handleClearCart = async () => {
+    let ok = true;
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Clear Shopping Bag',
+        message: 'Are you sure you want to clear all reserved lots and items from your bag?',
+        confirmText: 'Clear Bag',
+        variant: 'danger',
+      });
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm('Are you sure you want to clear your reserved items?');
+    }
+    if (ok) {
       const updated = clearCart();
       setItems(updated);
     }
@@ -97,7 +108,11 @@ export const ShoppingCartPage = () => {
 
   const handleCompleteOrder = () => {
     if (items.length === 0) {
-      alert('Your cart is empty. Please add lots or products before checking out.');
+      if (window.nexusToast) {
+        window.nexusToast.warning('Your cart is empty. Please add lots or products before checking out.');
+      } else {
+        alert('Your cart is empty. Please add lots or products before checking out.');
+      }
       return;
     }
 
