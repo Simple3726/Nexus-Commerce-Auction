@@ -152,7 +152,7 @@ export const authApi = {
   },
 
   /**
-   * Register a new user account.
+   * Register a new user account (Step 1: sends OTP to email, caches pending in Redis).
    * Backend expects: { fullName, email, phone, password, sellerType }
    * @param {Object} payload
    */
@@ -160,6 +160,30 @@ export const authApi = {
     return request('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  },
+
+  /**
+   * Verify 6-digit registration OTP code (Step 2: persists user into database).
+   * Backend expects: { email, otpCode }
+   * @param {Object} payload - { email, otpCode }
+   */
+  verifyRegistration({ email, otpCode }) {
+    return request('/auth/register/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email, otpCode }),
+    })
+  },
+
+  /**
+   * Resend 6-digit registration OTP verification code (60s cooldown limit).
+   * Backend expects: { email }
+   * @param {Object} payload - { email }
+   */
+  resendRegistrationOtp({ email }) {
+    return request('/auth/register/resend-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
     })
   },
 
@@ -221,19 +245,6 @@ export const authApi = {
   resendVerificationCode({ email }) {
     return this.forgotPassword({ email })
   },
-
-  // /**
-  //  * Authenticate via OAuth2 Identity Provider (Google, etc.)
-  //  * Backend endpoint: POST /api/v1/auth/social-login
-  //  * @param {Object} payload - { provider: 'GOOGLE', token: string }
-  //  */
-  // socialLogin({ provider = 'GOOGLE', token }) {
-  //   return request('/auth/social-login', {
-  //     method: 'POST',
-  //     body: JSON.stringify({ provider, token }),
-  //   })
-  // },
 }
-
 
 export default authApi

@@ -171,7 +171,18 @@ export const ProfileAddressesTab = ({
   };
 
   const handleDelete = async (id) => {
-    if (typeof window !== 'undefined' && window.confirm && !window.confirm('Are you sure you want to remove this delivery address?')) {
+    let ok = true;
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Remove Delivery Address',
+        message: 'Are you sure you want to remove this delivery address?',
+        confirmText: 'Remove Address',
+        variant: 'danger',
+      });
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm('Are you sure you want to remove this delivery address?');
+    }
+    if (!ok) {
       return;
     }
     try {

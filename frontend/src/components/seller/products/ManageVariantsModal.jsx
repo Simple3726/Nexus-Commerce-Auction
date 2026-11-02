@@ -201,7 +201,18 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
   // Delete Variant
   const handleDeleteVariant = async (variantId, variantName) => {
-    if (!window.confirm(`Are you sure you want to delete variant "${variantName}"?`)) {
+    let ok = true
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Delete Variant',
+        message: `Are you sure you want to delete variant "${variantName}"?`,
+        confirmText: 'Delete Variant',
+        variant: 'danger',
+      })
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Are you sure you want to delete variant "${variantName}"?`)
+    }
+    if (!ok) {
       return
     }
 
