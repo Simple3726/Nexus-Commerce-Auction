@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import CategoryMappingDetailModal from './CategoryMappingDetailModal'
-import { formatCategorySlug } from '../../../api/adminCategories'
+import { formatCategorySlug, resolveCategorySlug } from '../../../api/adminCategories'
 
 const ADMIN_TAG_TRANSLATION_MAP = {
   'Sáp Đậu Nành': 'Soy Wax',
@@ -136,7 +136,7 @@ export default function CategoryMappingTable({
                         <div className="flex flex-col">
                           <span>{item.name || item.storeCategoryName || 'Untitled'}</span>
                           <span className="font-mono text-[11px] text-[#888888]">
-                            /store/categories/{formatCategorySlug(item.slug || item.name || item.storeCategoryName) || 'category'}
+                            /store/categories/{resolveCategorySlug(item.slug, item.name || item.storeCategoryName)}
                           </span>
                         </div>
                       </td>

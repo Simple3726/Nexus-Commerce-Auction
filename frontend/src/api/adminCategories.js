@@ -11,9 +11,9 @@ export function toSlug(str) {
   if (!str) return ''
   return String(str)
     .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/[\s_-]+/g, '-')
@@ -31,6 +31,34 @@ export function formatCategorySlug(slugOrName) {
   const str = String(slugOrName).trim()
   const stripped = str.replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '')
   return toSlug(stripped)
+}
+
+/**
+ * Resolves the accurate category slug, prioritizing category name if slug is missing,
+ * corrupted (e.g. 'ng-h-c' from unhandled diacritics), or completely mismatched.
+ * @param {string} [slug]
+ * @param {string} [name]
+ * @returns {string}
+ */
+export function resolveCategorySlug(slug, name) {
+  const cleanName = (name || '').trim()
+  const generatedFromName = toSlug(cleanName)
+  if (!slug || slug === 'slug' || slug === 'undefined') {
+    return generatedFromName || 'category'
+  }
+  const cleanSlug = formatCategorySlug(slug)
+  // If slug is corrupted or truncated (e.g. 'ng-h-c' for 'đồng hồ cổ')
+  if (generatedFromName && (cleanSlug === 'ng-h-c' || (cleanSlug.length <= 4 && generatedFromName.length >= 7))) {
+    return generatedFromName
+  }
+  // If category name is English but slug remained old Vietnamese mock
+  if (cleanName.toLowerCase().includes('audio') && cleanSlug.includes('cua-hang-am-thanh')) {
+    return 'audio-acoustics-studio'
+  }
+  if (cleanName.toLowerCase().includes('keyboards & accessories') && cleanSlug.includes('ban-phim-phu-kien')) {
+    return 'keyboards-accessories-store'
+  }
+  return cleanSlug || generatedFromName || 'category'
 }
 
 /**
@@ -241,7 +269,7 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
       storeCategoryId: cat.id || cat.storeCategoryId,
       storeCategoryName: cat.storeCategoryName || cleanName,
       name: cleanName,
-      slug: formatCategorySlug(cat.slug || cleanName),
+      slug: resolveCategorySlug(cat.slug, cleanName),
       globalCategoryId: cat.globalCategoryId || cat.global_category_id || null,
       globalCategoryName: cat.globalCategoryName || 'Global Category',
       description: cat.description || '',
@@ -276,7 +304,7 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
       ...item,
       name: cleanName,
       storeCategoryName: item.storeCategoryName || cleanName,
-      slug: formatCategorySlug(item.slug || cleanName),
+      slug: resolveCategorySlug(item.slug, cleanName),
     }
   })
 
@@ -310,7 +338,7 @@ export async function getAdminCategoryMappingDetail(id) {
         ...res,
         name: cleanName,
         storeCategoryName: res.storeCategoryName || cleanName,
-        slug: formatCategorySlug(res.slug || cleanName),
+        slug: resolveCategorySlug(res.slug, cleanName),
       }
     }
   } catch (err) {
@@ -325,7 +353,7 @@ export async function getAdminCategoryMappingDetail(id) {
             ...catRes,
             name: cleanName,
             storeCategoryName: catRes.storeCategoryName || cleanName,
-            slug: formatCategorySlug(catRes.slug || cleanName),
+            slug: resolveCategorySlug(catRes.slug, cleanName),
           }
         }
       } catch {
@@ -351,7 +379,7 @@ export async function getAdminCategoryMappingDetail(id) {
               storeCategoryId: found.id || found.storeCategoryId,
               name: cleanName,
               storeCategoryName: cleanName,
-              slug: formatCategorySlug(found.slug || cleanName),
+              slug: resolveCategorySlug(found.slug, cleanName),
               globalCategoryId: found.globalCategoryId,
               globalCategoryName: found.globalCategoryName || 'Global Category',
               status: found.status || 'PENDING',

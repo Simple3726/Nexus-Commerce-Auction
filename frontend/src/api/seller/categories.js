@@ -23,11 +23,11 @@ export function generateUuid() {
 
 export function toSlug(str) {
   if (!str) return ''
-  return str
+  return String(str)
     .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/[\s_-]+/g, '-')

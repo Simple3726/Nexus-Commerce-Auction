@@ -8,6 +8,7 @@ import {
   createAdminCategory,
   toSlug,
   formatCategorySlug,
+  resolveCategorySlug,
 } from './adminCategories'
 
 describe('Admin Category Mapping APIs (F33 - F36)', () => {

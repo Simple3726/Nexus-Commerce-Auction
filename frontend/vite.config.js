@@ -44,6 +44,20 @@ function loadCategories() {
   return []
 }
 
+
+function toSlug(str) {
+  if (!str) return ''
+  return String(str)
+    .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
 function saveCategories(items) {
   try {
     fs.writeFileSync(CATEGORIES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
@@ -54,13 +68,14 @@ function saveCategories(items) {
 
 function readJsonBody(req) {
   return new Promise((resolve) => {
-    let body = ''
+    const chunks = []
     req.on('data', (chunk) => {
-      body += chunk
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
     })
     req.on('end', () => {
       try {
-        resolve(body ? JSON.parse(body) : {})
+        const raw = Buffer.concat(chunks).toString('utf-8')
+        resolve(raw ? JSON.parse(raw) : {})
       } catch {
         resolve({})
       }
@@ -112,13 +127,8 @@ const categoryMappingSyncPlugin = () => ({
         const calculatedLevel = parentNode ? Math.min((Number(parentNode.level) || 1) + 1, 3) : 1
 
         const name = (body.name || '').trim() || 'New Category'
-        const slug =
-          body.slug ||
-          `/${name
-            .toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_-]+/g, '-')}`
+        const rawSlug = body.slug ? String(body.slug).replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '') : toSlug(name)
+        const slug = `/${rawSlug}`
 
         const id =
           body.id ||
@@ -343,7 +353,7 @@ const categoryMappingSyncPlugin = () => ({
           storeCategoryId: body.id || body.storeCategoryId || `cat-${Date.now()}`,
           name: body.name || body.storeCategoryName || 'Store Category',
           storeCategoryName: body.storeCategoryName || body.name || 'Store Category',
-          slug: body.slug || (body.name || '').toLowerCase().replace(/[\s_-]+/g, '-'),
+          slug: body.slug ? String(body.slug).replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '') : toSlug(body.name || body.storeCategoryName || ''),
           globalCategoryId: body.globalCategoryId || null,
           globalCategoryName: body.globalCategoryName || 'Global Category',
           description: body.description || '',

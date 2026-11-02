@@ -4,6 +4,7 @@ import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
   formatCategorySlug,
+  resolveCategorySlug,
 } from '../../../api/adminCategories'
 
 const MODAL_TAG_TRANSLATION_MAP = {
@@ -39,8 +40,9 @@ export default function CategoryMappingDetailModal({
       setActionError(null)
 
       // Payload JSON gửi qua service chứa đầy đủ dữ liệu từ form Add Category
-      const resolvedSlug = formatCategorySlug(
-        mapping.slug || mapping.name || mapping.storeCategoryName
+      const resolvedSlug = resolveCategorySlug(
+        mapping.slug,
+        mapping.name || mapping.storeCategoryName
       )
       const categoryFormData = {
         name: mapping.name || mapping.storeCategoryName,
@@ -191,7 +193,7 @@ export default function CategoryMappingDetailModal({
               <div>
                 <span className="text-[#737373] block mb-0.5">Slug</span>
                 <code className="px-2 py-0.5 bg-neutral-100 border border-neutral-200 rounded text-neutral-700 font-mono text-xs">
-                  /{formatCategorySlug(mapping.slug || mapping.name || mapping.storeCategoryName) || 'category'}
+                  /{resolveCategorySlug(mapping.slug, mapping.name || mapping.storeCategoryName)}
                 </code>
               </div>
 
