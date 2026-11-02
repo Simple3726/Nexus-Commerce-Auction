@@ -30,3 +30,4 @@ describe('AnimatedCartIcon Component', () => {
     expect(tickIcon).toHaveClass('opacity-100');
   });
 });
+

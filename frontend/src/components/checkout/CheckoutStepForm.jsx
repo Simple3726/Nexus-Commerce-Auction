@@ -142,25 +142,25 @@ export const CheckoutStepForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <form onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: 7 Cols - Shipping, Delivery & Payment Details */}
         <div className="lg:col-span-7 space-y-6">
           {/* Card 1: Shipping Information */}
-          <section className="bg-white rounded-xl border border-[#E5E5E0] p-6 shadow-xs">
+          <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
             <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
-              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center">
+              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
                 <span className="material-symbols-outlined text-[20px]">location_on</span>
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Shipping Information</h2>
-                <p className="text-xs text-[#434343]">Select a saved destination or specify custom consignee details.</p>
+                <p className="text-xs text-[#71717A]">Select a saved destination or specify custom consignee details.</p>
               </div>
             </div>
 
             {/* Quick-Selector Saved Addresses */}
             <div className="mb-5">
-              <label className="text-xs font-semibold text-[#434343] uppercase tracking-wider block mb-2.5">
+              <label className="text-xs font-semibold text-[#71717A] uppercase tracking-wider block mb-2.5">
                 Saved Addresses
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -171,7 +171,7 @@ export const CheckoutStepForm = ({
                       key={addr.id}
                       type="button"
                       onClick={() => handleSelectAddress(addr)}
-                      className={`text-left p-3.5 rounded-lg border transition-all cursor-pointer relative ${
+                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
                         isSelected
                           ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                           : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
@@ -181,7 +181,7 @@ export const CheckoutStepForm = ({
                         <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
                           {addr.tag}
                           {addr.isDefault && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
                               Default
                             </span>
                           )}
@@ -193,7 +193,7 @@ export const CheckoutStepForm = ({
                         )}
                       </div>
                       <p className="text-xs font-medium text-[#222222]">{addr.fullName} • {addr.phone}</p>
-                      <p className="text-xs text-[#434343] mt-1 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
                         {addr.street}, {addr.city}
                       </p>
                     </button>
@@ -205,8 +205,8 @@ export const CheckoutStepForm = ({
             {/* Address Form Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#434343] mb-1.5">
-                  Full Name <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  Full Name <span className="text-[#E46E2E]">*</span>
                 </label>
                 <input
                   type="text"
@@ -214,13 +214,13 @@ export const CheckoutStepForm = ({
                   value={addressForm.fullName}
                   onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
                   placeholder="Alexander Vance"
-                  className="w-full h-11 px-3.5 text-sm rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none transition-colors"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#434343] mb-1.5">
-                  Phone Number <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  Phone Number <span className="text-[#E46E2E]">*</span>
                 </label>
                 <input
                   type="tel"
@@ -228,13 +228,13 @@ export const CheckoutStepForm = ({
                   value={addressForm.phone}
                   onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
                   placeholder="+84 912 345 678"
-                  className="w-full h-11 px-3.5 text-sm rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none transition-colors"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#434343] mb-1.5">
-                  Street Address & Residence <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  Street Address & Residence <span className="text-[#E46E2E]">*</span>
                 </label>
                 <input
                   type="text"
@@ -242,13 +242,13 @@ export const CheckoutStepForm = ({
                   value={addressForm.street}
                   onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
                   placeholder="Villa 18, Riverside Residence, Nguyen Van Linh St."
-                  className="w-full h-11 px-3.5 text-sm rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none transition-colors"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#434343] mb-1.5">
-                  City / Province <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  City / Province <span className="text-[#E46E2E]">*</span>
                 </label>
                 <input
                   type="text"
@@ -256,12 +256,12 @@ export const CheckoutStepForm = ({
                   value={addressForm.city}
                   onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
                   placeholder="District 7, Ho Chi Minh City"
-                  className="w-full h-11 px-3.5 text-sm rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none transition-colors"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#434343] mb-1.5">
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Order Note / Courier Instructions
                 </label>
                 <textarea
@@ -272,21 +272,21 @@ export const CheckoutStepForm = ({
                     setOrderNote(e.target.value);
                   }}
                   placeholder="e.g. Call 15 mins before arrival, delicate artwork package..."
-                  className="w-full p-3 text-sm rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none transition-colors"
+                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
                 />
               </div>
             </div>
           </section>
 
           {/* Card 2: Delivery Method */}
-          <section className="bg-white rounded-xl border border-[#E5E5E0] p-6 shadow-xs">
+          <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
             <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
-              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center">
+              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
                 <span className="material-symbols-outlined text-[20px]">local_shipping</span>
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Delivery Method</h2>
-                <p className="text-xs text-[#434343]">All shipments include insured tamper-resistant escort.</p>
+                <p className="text-xs text-[#71717A]">All shipments include insured tamper-resistant escort.</p>
               </div>
             </div>
 
@@ -309,7 +309,7 @@ export const CheckoutStepForm = ({
                         value={opt.id}
                         checked={isSelected}
                         onChange={() => setDeliveryMethod(opt.id)}
-                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E]"
+                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                       />
                       <div>
                         <div className="flex items-center gap-2">
@@ -318,8 +318,8 @@ export const CheckoutStepForm = ({
                             {opt.estimate}
                           </span>
                         </div>
-                        <p className="text-xs text-[#434343] mt-1">{opt.description}</p>
-                        <p className="text-[11px] text-neutral-500 mt-1 font-medium">Carrier: {opt.carrier}</p>
+                        <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
+                        <p className="text-[11px] text-[#71717A] mt-1 font-medium">Carrier: {opt.carrier}</p>
                       </div>
                     </div>
                     <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
@@ -332,14 +332,14 @@ export const CheckoutStepForm = ({
           </section>
 
           {/* Card 3: Payment Method */}
-          <section className="bg-white rounded-xl border border-[#E5E5E0] p-6 shadow-xs">
+          <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
             <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
-              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center">
+              <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
                 <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#434343]">Select instant QR scan, credit card, or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select instant QR scan, credit card, or cash on delivery.</p>
               </div>
             </div>
 
@@ -361,7 +361,7 @@ export const CheckoutStepForm = ({
                       value="QR_PAY"
                       checked={paymentMethod === 'QR_PAY'}
                       onChange={() => setPaymentMethod('QR_PAY')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E]"
+                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                     />
                     <div>
                       <div className="flex items-center gap-2">
@@ -375,7 +375,7 @@ export const CheckoutStepForm = ({
                       <p className="text-xs text-[#E46E2E] font-medium mt-1">
                         Instant verification within 3–5 seconds after scanning.
                       </p>
-                      <p className="text-xs text-[#434343] mt-0.5">
+                      <p className="text-xs text-[#71717A] mt-0.5">
                         Compatible with all 40+ Vietnam Banking Apps, MoMo, ZaloPay, VNPay.
                       </p>
                     </div>
@@ -403,11 +403,11 @@ export const CheckoutStepForm = ({
                       value="CARD"
                       checked={paymentMethod === 'CARD'}
                       onChange={() => setPaymentMethod('CARD')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E]"
+                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                     />
                     <div>
                       <span className="text-sm font-bold text-[#222222]">Credit / Debit Card</span>
-                      <p className="text-xs text-[#434343] mt-0.5">Visa, Mastercard, JCB, or Amex with 3D-Secure.</p>
+                      <p className="text-xs text-[#71717A] mt-0.5">Visa, Mastercard, JCB, or Amex with 3D-Secure.</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 text-neutral-400">
@@ -422,29 +422,29 @@ export const CheckoutStepForm = ({
                     className="mt-4 pt-4 border-t border-[#E5E5E0] grid grid-cols-1 sm:grid-cols-2 gap-3"
                   >
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#434343] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
                         Card Number
                       </label>
                       <input
                         type="text"
                         value={cardForm.cardNumber}
                         onChange={(e) => setCardForm({ ...cardForm, cardNumber: e.target.value })}
-                        className="w-full h-10 px-3 text-sm rounded-lg border border-[#E5E5E0] bg-white text-[#222222] focus:border-[#E46E2E] focus:outline-none"
+                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-[#434343] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
                         Expiry Date
                       </label>
                       <input
                         type="text"
                         value={cardForm.expiry}
                         onChange={(e) => setCardForm({ ...cardForm, expiry: e.target.value })}
-                        className="w-full h-10 px-3 text-sm rounded-lg border border-[#E5E5E0] bg-white text-[#222222] focus:border-[#E46E2E] focus:outline-none"
+                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-[#434343] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
                         Security CVC / CVV
                       </label>
                       <input
@@ -452,7 +452,7 @@ export const CheckoutStepForm = ({
                         maxLength={4}
                         value={cardForm.cvv}
                         onChange={(e) => setCardForm({ ...cardForm, cvv: e.target.value })}
-                        className="w-full h-10 px-3 text-sm rounded-lg border border-[#E5E5E0] bg-white text-[#222222] focus:border-[#E46E2E] focus:outline-none"
+                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
                       />
                     </div>
                   </div>
@@ -476,16 +476,14 @@ export const CheckoutStepForm = ({
                       value="COD"
                       checked={paymentMethod === 'COD'}
                       onChange={() => setPaymentMethod('COD')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E]"
+                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                     />
                     <div>
                       <span className="text-sm font-bold text-[#222222]">Cash on Delivery (COD)</span>
-                      <p className="text-xs text-[#434343] mt-0.5">
-                        Pay cash directly to the courier upon doorstep inspection & sign-off.
-                      </p>
+                      <p className="text-xs text-[#71717A] mt-0.5">Pay in cash directly upon insured physical inspection.</p>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-neutral-400 text-[24px]">
+                  <span className="material-symbols-outlined text-[#71717A] text-[24px]">
                     payments
                   </span>
                 </div>
@@ -495,58 +493,53 @@ export const CheckoutStepForm = ({
         </div>
 
         {/* Right Column: 5 Cols - Sticky Order Summary Card */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-28">
-          <div className="bg-white rounded-xl border border-[#E5E5E0] p-6 shadow-sm">
-            <h2 className="text-base font-bold text-[#222222] pb-3.5 border-b border-[#E5E5E0] flex items-center justify-between">
-              <span>Order Summary</span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
-                {items.length} {items.length === 1 ? 'Item' : 'Items'}
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+          <div className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E5E0]">
+              <h2 className="text-base font-bold text-[#222222]">Order Summary</h2>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                {items.length} {items.length === 1 ? 'item' : 'items'}
               </span>
-            </h2>
+            </div>
 
-            {/* Order Items List */}
-            <div className="divide-y divide-[#E5E5E0] max-h-80 overflow-y-auto pr-1 my-3">
+            {/* Item List Compact Preview */}
+            <div className="divide-y divide-[#E5E5E0] max-h-56 overflow-y-auto pr-1 my-3">
               {items.map((item) => (
-                <div key={item.cartItemId || item.id} className="py-3.5 flex gap-3.5 items-center">
-                  <div className="w-16 h-16 rounded-lg bg-neutral-100 border border-[#E5E5E0] overflow-hidden shrink-0 relative">
+                <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={item.image || item.thumbnail}
+                      src={item.thumbnail}
                       alt={item.name}
-                      className="w-full h-full object-cover"
+                      className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
                     />
-                    {item.quantity > 1 && (
-                      <span className="absolute top-1 right-1 bg-[#222222] text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
-                        {item.quantity}
-                      </span>
-                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Qty: {item.quantity} • ${(Number(item.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-xs font-bold text-[#222222] truncate">{item.name}</h3>
-                    <p className="text-[11px] text-[#434343] truncate mt-0.5">
-                      {item.variant || item.variantDescription || item.condition || 'Standard Lot'}
-                    </p>
-                    <p className="text-xs font-semibold text-[#222222] mt-1">
-                      ${Number(item.price).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
+                  <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
+                    ${((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  </span>
                 </div>
               ))}
             </div>
 
-            {/* Promo / Voucher Input */}
-            <div className="pt-4 border-t border-[#E5E5E0] mb-4">
+            {/* Voucher Promo Code Input */}
+            <div className="pt-3 border-t border-[#E5E5E0]">
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value)}
                   placeholder="Promo code (e.g. NEXUS10)"
-                  className="flex-1 h-10 px-3 text-xs uppercase rounded-lg border border-[#E5E5E0] bg-[#FAF9F5] text-[#222222] focus:bg-white focus:border-[#E46E2E] focus:outline-none"
+                  className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
                 />
                 <button
                   type="button"
                   onClick={handleApplyVoucher}
-                  className="px-4 h-10 rounded-lg border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors cursor-pointer"
+                  className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs"
                 >
                   Apply
                 </button>
@@ -557,7 +550,7 @@ export const CheckoutStepForm = ({
               )}
 
               {appliedVoucher && (
-                <div className="mt-2 flex items-center justify-between p-2 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                <div className="mt-2 flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
                   <div className="flex items-center gap-1.5">
                     <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
                     <span className="font-bold">{appliedVoucher.code}</span>
@@ -576,14 +569,14 @@ export const CheckoutStepForm = ({
 
             {/* Cost Breakdown */}
             <div className="space-y-2.5 pt-4 border-t border-[#E5E5E0] text-xs">
-              <div className="flex justify-between text-[#434343]">
+              <div className="flex justify-between text-[#71717A]">
                 <span>Items Subtotal</span>
                 <span className="font-medium text-[#222222]">
                   ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </span>
               </div>
 
-              <div className="flex justify-between text-[#434343]">
+              <div className="flex justify-between text-[#71717A]">
                 <span>Insured Delivery</span>
                 <span className="font-medium text-[#222222]">
                   ${shippingFee.toFixed(2)}
@@ -606,7 +599,7 @@ export const CheckoutStepForm = ({
                   <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
                     ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
-                  <span className="block text-[11px] font-medium text-neutral-500">
+                  <span className="block text-[11px] font-medium text-[#71717A]">
                     ≈ {(totalAmount * 25000).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
@@ -636,7 +629,7 @@ export const CheckoutStepForm = ({
                 )}
               </button>
 
-              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#434343]">
+              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
                 <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
                 <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
               </div>
@@ -648,3 +641,4 @@ export const CheckoutStepForm = ({
   );
 };
 
+export default CheckoutStepForm;

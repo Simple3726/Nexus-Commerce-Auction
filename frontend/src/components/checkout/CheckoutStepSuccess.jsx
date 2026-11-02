@@ -19,18 +19,18 @@ export const CheckoutStepSuccess = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 font-sans">
       {/* 1. Hero Confirmation Header (Centered) */}
       <div className="text-center max-w-2xl mx-auto mb-10">
         <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-sm animate-in zoom-in duration-300">
           <span className="material-symbols-outlined text-[36px] font-bold">check</span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] font-sans">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222]">
           Payment Successful! Your Order is Confirmed
         </h1>
 
-        <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#434343]">
+        <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E5E0] text-xs font-semibold text-[#71717A] shadow-2xs">
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
           <span>
             {isQr
@@ -49,7 +49,7 @@ export const CheckoutStepSuccess = ({
           {/* Header Banner: Order ID & Estimated Delivery */}
           <div className="bg-[#FAF9F5] rounded-xl p-4 border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="text-[11px] font-semibold text-[#434343] uppercase tracking-wider block">
+              <span className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block">
                 Official Order Reference
               </span>
               <span className="text-base font-extrabold text-[#222222] font-mono">
@@ -58,11 +58,11 @@ export const CheckoutStepSuccess = ({
             </div>
 
             <div className="flex items-center gap-2.5 text-right">
-              <span className="w-9 h-9 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center">
+              <span className="w-9 h-9 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
                 <span className="material-symbols-outlined text-[20px]">local_shipping</span>
               </span>
               <div>
-                <span className="text-[11px] font-semibold text-[#434343] block">
+                <span className="text-[11px] font-semibold text-[#71717A] block">
                   Est. Delivery: {deliveryEstimate}
                 </span>
                 <span className="text-xs font-bold text-emerald-700 block">
@@ -77,7 +77,7 @@ export const CheckoutStepSuccess = ({
             <h3 className="text-xs font-bold text-[#222222] uppercase tracking-wider mb-2.5">
               Consignee & Shipping Destination
             </h3>
-            <div className="text-xs text-[#434343] space-y-1 leading-relaxed">
+            <div className="text-xs text-[#71717A] space-y-1 leading-relaxed">
               <p className="font-bold text-[#222222]">{shipping?.fullName || 'Alexander Vance'}</p>
               <p>{shipping?.phone || '+84 912 345 678'}</p>
               <p>{shipping?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.'}</p>
@@ -102,56 +102,50 @@ export const CheckoutStepSuccess = ({
                     <img
                       src={item.image || item.thumbnail}
                       alt={item.name}
-                      className="w-12 h-12 rounded-lg object-cover border border-[#E5E5E0] bg-neutral-100 shrink-0"
+                      className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
-                      <p className="text-[11px] text-[#434343] truncate">
-                        Qty: {item.quantity} • {item.variant || item.variantDescription || 'Standard Lot'}
+                      <p className="text-[11px] text-[#71717A]">
+                        Qty: {item.quantity} • ${(Number(item.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-[#222222] shrink-0">
-                    ${(Number(item.price) * Number(item.quantity)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
+                    ${((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Final Price Breakdown */}
-          <div className="space-y-2 text-xs pt-1">
-            <div className="flex justify-between text-[#434343]">
-              <span>Subtotal</span>
-              <span className="font-semibold text-[#222222]">
-                ${(pricing?.subtotal || 17489).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {/* Pricing Summary Breakdown */}
+          <div className="space-y-2 text-xs pt-2">
+            <div className="flex justify-between text-[#71717A]">
+              <span>Items Subtotal</span>
+              <span className="font-medium text-[#222222]">
+                ${(pricing?.subtotal || totalAmount - 25).toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </span>
             </div>
-
-            <div className="flex justify-between text-[#434343]">
+            <div className="flex justify-between text-[#71717A]">
               <span>Insured Shipping Fee</span>
-              <span className="font-semibold text-[#222222]">
+              <span className="font-medium text-[#222222]">
                 ${(pricing?.shippingFee || 25).toFixed(2)}
               </span>
             </div>
-
             {pricing?.discountAmount > 0 && (
               <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Promotional Voucher Discount</span>
+                <span>Voucher Discount</span>
                 <span>-${pricing.discountAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
               </div>
             )}
-
             <div className="pt-3 border-t border-[#E5E5E0] flex justify-between items-baseline">
-              <div>
-                <span className="text-sm font-bold text-[#222222] block">Total Amount Paid</span>
-                <span className="text-[10px] text-neutral-400">Escrow verification complete</span>
-              </div>
+              <span className="text-sm font-bold text-[#222222]">Total Paid Amount</span>
               <div className="text-right">
-                <span className="text-2xl font-extrabold text-[#E46E2E]">
+                <span className="text-xl font-extrabold text-[#E46E2E]">
                   ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </span>
-                <span className="block text-[11px] font-medium text-neutral-500">
+                <span className="block text-[11px] text-[#71717A]">
                   ≈ {(totalAmount * 25000).toLocaleString('vi-VN')} đ
                 </span>
               </div>
@@ -159,7 +153,7 @@ export const CheckoutStepSuccess = ({
           </div>
         </div>
 
-        {/* Right Column (5 Cols - Verified QR E-Receipt Ticket) */}
+        {/* Right Column (5 Cols - Digital E-Receipt Ticket with QR) */}
         <aside className="lg:col-span-5">
           <div className="bg-white rounded-2xl border border-[#E5E5E0] shadow-md overflow-hidden relative">
             {/* Ticket Top Header */}
@@ -176,7 +170,7 @@ export const CheckoutStepSuccess = ({
               <h2 className="text-sm font-bold text-[#222222]">
                 Digital E-Receipt & Delivery QR
               </h2>
-              <p className="text-[11px] text-[#434343] mt-0.5">
+              <p className="text-[11px] text-[#71717A] mt-0.5">
                 Official encrypted shipment and authentication token
               </p>
             </div>
@@ -216,7 +210,7 @@ export const CheckoutStepSuccess = ({
                 <span className="text-xs font-mono font-bold text-[#222222] block">
                   Order Code: {orderId}
                 </span>
-                <p className="text-[11px] text-[#434343] leading-relaxed mt-1 max-w-xs mx-auto">
+                <p className="text-[11px] text-[#71717A] leading-relaxed mt-1 max-w-xs mx-auto">
                   Scan this QR code with your phone to track real-time delivery status or present it to the courier upon delivery.
                 </p>
               </div>
@@ -225,7 +219,7 @@ export const CheckoutStepSuccess = ({
               <button
                 type="button"
                 onClick={handleDownloadReceipt}
-                className="w-full h-10 rounded-lg border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full h-11 rounded-xl border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
                 <span>Download QR E-Receipt</span>
@@ -258,3 +252,4 @@ export const CheckoutStepSuccess = ({
   );
 };
 
+export default CheckoutStepSuccess;

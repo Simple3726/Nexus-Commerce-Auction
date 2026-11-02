@@ -8,7 +8,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E5E5E0] shadow-xs">
+    <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E5E5E0] shadow-xs font-sans">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {/* Left: Brand Logo & Back to Cart */}
         <div className="flex items-center gap-4 sm:gap-6">
@@ -18,14 +18,14 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
             className="flex items-center gap-2 group text-left cursor-pointer"
             aria-label="NEXUS Home"
           >
-            <div className="w-10 h-10 rounded-xl bg-[#222222] text-white flex items-center justify-center font-bold text-lg tracking-wider group-hover:bg-[#E46E2E] transition-colors shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-[#222222] text-white flex items-center justify-center font-bold text-lg tracking-wider group-hover:bg-[#E46E2E] transition-colors shadow-xs">
               N
             </div>
             <div className="hidden sm:block">
               <span className="font-extrabold text-base tracking-widest text-[#222222] block font-sans leading-none">
                 NEXUS
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-[#434343] font-medium block">
+              <span className="text-[10px] uppercase tracking-wider text-[#71717A] font-medium block mt-0.5">
                 Commerce & Escrow
               </span>
             </div>
@@ -36,7 +36,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
           <button
             type="button"
             onClick={() => navigate('/cart')}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#434343] hover:text-[#E46E2E] transition-colors cursor-pointer group"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#71717A] hover:text-[#E46E2E] transition-colors cursor-pointer group py-1 px-2 rounded-lg hover:bg-[#FFF8F5]"
           >
             <span className="material-symbols-outlined text-[18px] group-hover:-translate-x-0.5 transition-transform">
               arrow_back
@@ -54,18 +54,18 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
             return (
               <div key={step.number} className="flex items-center">
                 <div
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E] shadow-xs'
+                      ? 'bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/40 shadow-xs ring-1 ring-[#E46E2E]/20'
                       : isCompleted
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'text-[#434343] hover:text-[#222222]'
+                      : 'text-[#71717A] hover:text-[#222222]'
                   }`}
                 >
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
                       isActive
-                        ? 'bg-[#E46E2E] text-white'
+                        ? 'bg-[#E46E2E] text-white shadow-xs'
                         : isCompleted
                         ? 'bg-emerald-600 text-white'
                         : 'bg-neutral-200 text-neutral-600'
@@ -82,7 +82,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
 
                 {idx < steps.length - 1 && (
                   <div
-                    className={`w-6 lg:w-8 h-[2px] mx-1 transition-colors ${
+                    className={`w-6 lg:w-8 h-[2px] mx-1 rounded-full transition-colors ${
                       step.number < currentStep ? 'bg-emerald-500' : 'bg-[#E5E5E0]'
                     }`}
                   />
@@ -93,16 +93,15 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
         </nav>
 
         {/* Right: Security Badge */}
-        <div className="flex items-center gap-2 bg-[#FAF9F5] border border-[#E5E5E0] px-3 py-1.5 rounded-lg text-xs font-medium text-[#434343]">
+        <div className="flex items-center gap-2 bg-[#FAF9F5] border border-[#E5E5E0] px-3 py-1.5 rounded-xl text-xs font-medium text-[#71717A]">
           <span className="material-symbols-outlined text-[16px] text-emerald-600">
             lock
           </span>
           <span className="hidden sm:inline">100% Secure Checkout</span>
-          <span className="sm:hidden">Secure</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse ml-0.5" />
         </div>
       </div>
     </header>
   );
 };
 
+export default CheckoutTopNav;

@@ -70,7 +70,7 @@ export const CheckoutPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex flex-col font-sans text-[#222222] antialiased">
+    <div className="min-h-screen bg-[#FAF9F5] flex flex-col font-sans text-[#222222] antialiased selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       {/* Shared Header: Checkout Top Navigation with 3-Step Progress */}
       <CheckoutTopNav currentStep={activeStepNumber} />
 
