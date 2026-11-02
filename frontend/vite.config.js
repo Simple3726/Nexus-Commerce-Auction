@@ -342,7 +342,9 @@ const categoryMappingSyncPlugin = () => ({
             body: JSON.stringify(body),
           })
           const data = await backendRes.json().catch(() => null)
-          return sendJson(res, backendRes.status, data || {})
+          if (backendRes.ok) {
+            return sendJson(res, backendRes.status, data || {})
+          }
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -386,7 +388,9 @@ const categoryMappingSyncPlugin = () => ({
             body: JSON.stringify(body),
           })
           const data = await backendRes.json().catch(() => null)
-          return sendJson(res, backendRes.status, data || {})
+          if (backendRes.ok) {
+            return sendJson(res, backendRes.status, data || {})
+          }
         } catch {
           // offline fallback
         }
