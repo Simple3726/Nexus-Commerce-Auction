@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import DisputeMetricsOverview from '../../components/admin/disputes/DisputeMetricsOverview'
@@ -8,10 +8,26 @@ import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDr
 import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
 import DisputeGovernanceCard from '../../components/admin/disputes/DisputeGovernanceCard'
 import { MOCK_ADMIN_DISPUTES } from '../../data/mockAdminDisputes'
-import { arbitrateAdminDispute } from '../../api/adminDisputes'
+import { arbitrateAdminDispute, fetchAdminDisputes } from '../../api/adminDisputes'
 
 export default function AdminDisputeManagementPage() {
   const [disputes, setDisputes] = useState([])
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchAdminDisputes()
+      .then((data) => {
+        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+          setDisputes(data)
+        }
+      })
+      .catch((err) => {
+        console.warn('fetchAdminDisputes failed:', err)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   const metrics = useMemo(() => {
     const count = disputes.length
