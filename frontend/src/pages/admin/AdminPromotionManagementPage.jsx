@@ -4,9 +4,25 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import PromotionTable from '../../components/admin/promotions/PromotionTable'
 import CreatePromotionModal from '../../components/admin/promotions/CreatePromotionModal'
 import PromotionDetailDrawer from '../../components/admin/promotions/PromotionDetailDrawer'
-import { createAdminPromotion } from '../../api/adminPromotions'
+import { createAdminPromotion, fetchAdminPromotions } from '../../api/adminPromotions'
 export default function AdminPromotionManagementPage() {
   const [promotions, setPromotions] = useState([])
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchAdminPromotions()
+      .then((data) => {
+        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+          setPromotions(data)
+        }
+      })
+      .catch((err) => {
+        console.warn('fetchAdminPromotions failed:', err)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   const metrics = useMemo(() => {
     const active = promotions.filter((p) => p.status === 'ACTIVE').length
