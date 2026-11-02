@@ -261,20 +261,6 @@ export const CartItemsList = ({
           </div>
         )}
       </div>
-
-      {/* Bottom Sub-row */}
-      <div className="pt-4 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-        <a
-          href="/products"
-          className="inline-flex items-center gap-1.5 font-semibold text-[#71717A] hover:text-[#E46E2E] transition-colors cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-          <span>Continue Exploring Auctions</span>
-        </a>
-        <span className="text-[#71717A]">
-          Vault storage fees covered by NEXUS Private Treaty
-        </span>
-      </div>
     </div>
   );
 };

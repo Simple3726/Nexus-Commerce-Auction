@@ -160,7 +160,7 @@ export const ShoppingCartPage = () => {
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-[#222222] font-sans antialiased flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       {/* Top App Bar Header */}
-      <CatalogHeader />
+      <CatalogHeader disableCartAnimation />
 
       {/* Stepper Banner - only display when checkout has items and is not completed */}
       {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}

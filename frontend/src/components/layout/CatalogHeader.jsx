@@ -20,12 +20,17 @@ export const CatalogHeader = ({
   onSearchChange,
   cartCount: propCartCount,
   user = null,
+  disableCartAnimation = false,
 }) => {
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCartBouncing, setIsCartBouncing] = useState(false);
   const dropdownRef = useRef(null);
+  const disableCartAnimationRef = useRef(disableCartAnimation);
+  useEffect(() => {
+    disableCartAnimationRef.current = disableCartAnimation;
+  }, [disableCartAnimation]);
 
   const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
@@ -68,8 +73,11 @@ export const CatalogHeader = ({
       } else {
         setLiveCartCount(getCartCount());
       }
-      setIsCartBouncing(true);
-      setTimeout(() => setIsCartBouncing(false), 900);
+      const isCartPage = disableCartAnimationRef.current || (typeof window !== 'undefined' && (window.location.pathname === '/cart' || window.location.pathname.startsWith('/cart')));
+      if (!isCartPage) {
+        setIsCartBouncing(true);
+        setTimeout(() => setIsCartBouncing(false), 900);
+      }
     };
 
     window.addEventListener('nexus_user_updated', handleUserUpdate);

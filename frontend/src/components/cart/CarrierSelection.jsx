@@ -21,8 +21,6 @@ export const CarrierSelection = ({
   ],
   selectedCarrierId = 'ghtk-priority',
   onSelectCarrier,
-  deliveryNotes = '',
-  onChangeDeliveryNotes,
 }) => {
   return (
     <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">
@@ -100,20 +98,6 @@ export const CarrierSelection = ({
             </div>
           );
         })}
-      </div>
-
-      {/* Special Delivery Instructions */}
-      <div className="space-y-2 pt-2">
-        <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-          White-Glove Delivery Instructions (Optional)
-        </label>
-        <textarea
-          rows={2}
-          value={deliveryNotes}
-          onChange={(e) => onChangeDeliveryNotes?.(e.target.value)}
-          placeholder="e.g., Deliver to front concierge desk, require 2-person courier handling..."
-          className="w-full p-3 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
-        />
       </div>
     </div>
   );

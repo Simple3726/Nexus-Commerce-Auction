@@ -17,22 +17,6 @@ export const PaymentEscrowSection = ({
         </p>
       </div>
 
-      {/* Escrow Guarantee Highlight Banner */}
-      <div className="p-4 rounded-xl bg-[#FFF8F5] border border-[#E46E2E]/30 flex items-start gap-3.5">
-        <div className="w-8 h-8 rounded-lg bg-[#E46E2E] text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-          <span className="material-symbols-outlined text-[20px]">shield_lock</span>
-        </div>
-        <div className="space-y-1">
-          <h4 className="text-xs sm:text-sm font-bold text-[#222222]">
-            Nexus 7-Day Inspection Escrow Guarantee
-          </h4>
-          <p className="text-xs text-[#71717A] leading-relaxed">
-            Your payment is held in a protected escrow vault. The consignor/seller does{' '}
-            <strong className="text-[#222222]">not</strong> receive payment until you physically inspect the lot, verify condition reports, and authorize final release.
-          </p>
-        </div>
-      </div>
-
       {/* Payment Method Selector: Only 2 options (VietQR Scan & Tiền mặt COD) */}
       <div className="space-y-3">
         <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">

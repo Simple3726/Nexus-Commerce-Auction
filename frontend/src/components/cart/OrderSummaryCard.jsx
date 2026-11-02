@@ -40,7 +40,7 @@ export const OrderSummaryCard = ({
       });
       setPromoInput('');
     } else {
-      setPromoError('Invalid coupon code. Try "NEXUSVIP"');
+      setPromoError('Invalid promo code');
     }
   };
 
@@ -79,21 +79,6 @@ export const OrderSummaryCard = ({
         </div>
 
         <div className="flex items-center justify-between text-[#71717A]">
-          <span className="flex items-center gap-1">
-            <span>Escrow & Custody Insurance</span>
-            <span
-              className="material-symbols-outlined text-[14px] text-[#71717A] cursor-help"
-              title="Underwritten by Lloyd's of London syndicate up to $1M"
-            >
-              shield
-            </span>
-          </span>
-          <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-            {escrowFee === 0 ? 'Complimentary' : `$${escrowFee.toFixed(2)}`}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between text-[#71717A]">
           <span>Estimated Sales Tax / VAT ({(taxRate * 100).toFixed(0)}%)</span>
           <span className="font-bold text-[#222222] tabular-nums">
             ${taxAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -127,14 +112,14 @@ export const OrderSummaryCard = ({
       {!appliedCoupon && (
         <form onSubmit={handleApplyPromo} className="space-y-2 pt-2 border-t border-[#E5E5E0]">
           <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-            Voucher / Escrow Code
+            Voucher / Promo Code
           </label>
           <div className="flex gap-2">
             <input
               type="text"
               value={promoInput}
               onChange={(e) => setPromoInput(e.target.value)}
-              placeholder="e.g. NEXUSVIP"
+              placeholder="Enter promo code"
               className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
             />
             <button
@@ -144,12 +129,8 @@ export const OrderSummaryCard = ({
               Apply
             </button>
           </div>
-          {promoError ? (
+          {promoError && (
             <p className="text-[11px] text-rose-600 font-medium">{promoError}</p>
-          ) : (
-            <p className="text-[11px] text-[#71717A]">
-              Use code <code className="font-bold text-[#E46E2E]">NEXUSVIP</code> for $100 VIP collector credit.
-            </p>
           )}
         </form>
       )}
@@ -189,28 +170,6 @@ export const OrderSummaryCard = ({
           </>
         )}
       </button>
-
-      {/* Escrow Assurances */}
-      <div className="space-y-3 pt-3 border-t border-[#E5E5E0]">
-        <div className="flex items-center gap-2.5 text-xs text-[#71717A]">
-          <span className="material-symbols-outlined text-[18px] text-emerald-600 shrink-0">
-            verified
-          </span>
-          <span>Lloyd's Underwritten $1,000,000 Custody Policy</span>
-        </div>
-        <div className="flex items-center gap-2.5 text-xs text-[#71717A]">
-          <span className="material-symbols-outlined text-[18px] text-[#E46E2E] shrink-0">
-            satellite_alt
-          </span>
-          <span>Continuous Encrypted GPS Transit Telemetry</span>
-        </div>
-        <div className="flex items-center gap-2.5 text-xs text-[#71717A]">
-          <span className="material-symbols-outlined text-[18px] text-[#71717A] shrink-0">
-            lock
-          </span>
-          <span>End-to-End 256-Bit TLS Bank-Grade Encryption</span>
-        </div>
-      </div>
     </div>
   );
 };
