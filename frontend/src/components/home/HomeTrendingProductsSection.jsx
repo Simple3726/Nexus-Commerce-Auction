@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
 import { searchProducts } from '../../api/catalog';
+import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&
@@ -300,16 +301,9 @@ export const HomeTrendingProductsSection = () => {
                   </div>
 
                   <div className="relative shrink-0">
-                    {/* Floating +1 badge animation */}
-                    {animatingId === product.id && (
-                      <span className="absolute -top-7 right-1 pointer-events-none flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black shadow-lg animate-bounce z-10">
-                        <span className="material-symbols-outlined text-[12px]">shopping_bag</span>
-                        <span>+1</span>
-                      </span>
-                    )}
-
                     <button
                       type="button"
+                      aria-label={product.isRealEstate || product.isJob ? 'View Details' : 'Add to Cart'}
                       onClick={(e) => handleQuickAdd(product, e)}
                       className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 shadow-xs cursor-pointer shrink-0 ${
                         animatingId === product.id
@@ -317,17 +311,15 @@ export const HomeTrendingProductsSection = () => {
                           : 'bg-primary hover:bg-primary-hover text-white'
                       }`}
                     >
-                      {animatingId === product.id ? (
+                      {product.isRealEstate || product.isJob ? (
                         <>
-                          <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                          <span>Added!</span>
+                          <span className="material-symbols-outlined text-[16px]">visibility</span>
+                          <span>View Details</span>
                         </>
                       ) : (
                         <>
-                          <span className="material-symbols-outlined text-[16px]">
-                            {product.isRealEstate || product.isJob ? 'visibility' : 'add_shopping_cart'}
-                          </span>
-                          <span>{product.isRealEstate || product.isJob ? 'View Details' : 'Add to Cart'}</span>
+                          <AnimatedCartIcon isAdded={animatingId === product.id} className="w-4 h-4" />
+                          <span>{animatingId === product.id ? 'Added!' : 'Add to Cart'}</span>
                         </>
                       )}
                     </button>
