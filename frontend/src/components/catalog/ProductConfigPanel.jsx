@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { addToCart } from '../../utils/cart';
 import { getFulfillmentInventory } from '../../api/seller/products';
 
@@ -75,19 +75,43 @@ export const ProductConfigPanel = ({
     }
 
     if (!selectedVariant && attributeGroups.length > 0) {
-      selectedVariant =
-        variants.find((v) => {
-          if (!Array.isArray(v.attributes)) return false;
-          return attributeGroups.every((group) => {
+      selectedVariant = variants.find((v) => {
+        if (!Array.isArray(v.attributes)) return false;
+        return attributeGroups.every((group) => {
+          const chosen = selectedAttributes[group.name];
+          if (!chosen) return true;
+          return v.attributes.some((a) => {
+            const name = a.name || a.code || a.attribute_name;
+            const val = a.value || a.attribute_value;
+            return name === group.name && String(val) === String(chosen);
+          });
+        });
+      });
+
+      // Smart partial match fallback: pick variant with most matching selected attributes
+      if (!selectedVariant) {
+        let bestVar = variants[0];
+        let bestScore = -1;
+        for (const v of variants) {
+          if (!Array.isArray(v.attributes)) continue;
+          let score = 0;
+          for (const group of attributeGroups) {
             const chosen = selectedAttributes[group.name];
-            if (!chosen) return true;
-            return v.attributes.some((a) => {
+            if (!chosen) continue;
+            const matched = v.attributes.some((a) => {
               const name = a.name || a.code || a.attribute_name;
               const val = a.value || a.attribute_value;
               return name === group.name && String(val) === String(chosen);
             });
-          });
-        }) || variants[0];
+            if (matched) score += 1;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestVar = v;
+          }
+        }
+        selectedVariant = bestVar;
+      }
     }
 
     if (!selectedVariant) {
@@ -95,18 +119,36 @@ export const ProductConfigPanel = ({
     }
   }
 
-  // Notify parent on variant change (e.g. for switching hero image)
+  // Notify parent on variant change only when variant actually changes
+  const prevVariantIdRef = useRef(null);
   useEffect(() => {
-    if (selectedVariant && onSelectVariant) {
+    const currentId = selectedVariant?.id || selectedVariant?.sku;
+    if (selectedVariant && onSelectVariant && currentId && currentId !== prevVariantIdRef.current) {
+      prevVariantIdRef.current = currentId;
       onSelectVariant(selectedVariant);
     }
   }, [selectedVariant, onSelectVariant]);
 
+  // Effective variant stock declared by seller or tracked in inventory
+  const effectiveStock = useMemo(() => {
+    if (selectedVariant) {
+      const vStock = selectedVariant.stock ?? selectedVariant.initialStock ?? selectedVariant.quantity;
+      if (vStock !== undefined && vStock !== null && !isNaN(Number(vStock))) {
+        return Math.max(0, Number(vStock));
+      }
+    }
+    const pStock = product?.stock;
+    if (pStock !== undefined && pStock !== null && !isNaN(Number(pStock))) {
+      return Math.max(0, Number(pStock));
+    }
+    return 10;
+  }, [selectedVariant, product?.stock]);
+
   // Real-time fulfillment inventory tracking
   const [inventory, setInventory] = useState({
-    quantity_available: 10,
-    warehouse: product?.warehouse || 'WH_001',
-    status: 'IN_STOCK',
+    quantity_available: effectiveStock,
+    warehouse: product?.warehouse || 'WH_MAIN',
+    status: effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
     loading: false,
   });
 
@@ -117,21 +159,21 @@ export const ProductConfigPanel = ({
 
     const fetchInventory = async () => {
       try {
-        const res = await getFulfillmentInventory(targetKey);
+        const res = await getFulfillmentInventory(targetKey, effectiveStock);
         if (isMounted) {
           setInventory({
-            quantity_available: Number(res.quantity_available ?? 10),
-            warehouse: res.warehouse || product?.warehouse || 'WH_001',
-            status: res.status || ((res.quantity_available ?? 10) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
+            quantity_available: Number(res.quantity_available ?? effectiveStock),
+            warehouse: res.warehouse || product?.warehouse || 'WH_MAIN',
+            status: res.status || (effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
             loading: false,
           });
         }
       } catch {
         if (isMounted) {
           setInventory({
-            quantity_available: 10,
-            warehouse: product?.warehouse || 'WH_001',
-            status: 'IN_STOCK',
+            quantity_available: effectiveStock,
+            warehouse: product?.warehouse || 'WH_MAIN',
+            status: effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
             loading: false,
           });
         }
@@ -143,9 +185,16 @@ export const ProductConfigPanel = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedVariant?.id, selectedVariant?.sku, product?.id, product?.sku, product?.warehouse]);
+  }, [selectedVariant?.id, selectedVariant?.sku, effectiveStock, product?.id, product?.sku, product?.warehouse]);
 
-  const isOutOfStock = inventory.quantity_available === 0;
+  const isOutOfStock = effectiveStock === 0;
+
+  // Auto-adjust quantity if available stock drops
+  useEffect(() => {
+    if (effectiveStock > 0 && quantity > effectiveStock) {
+      setQuantity(effectiveStock);
+    }
+  }, [effectiveStock, quantity]);
 
   // Fallback variant types for legacy products without dynamic variants array
   const primaryType = product?.variant_types?.primary || {
@@ -190,6 +239,76 @@ export const ProductConfigPanel = ({
 
   const handleSelectAttribute = (attrName, attrValue) => {
     setDirectVariantId(null);
+    const nextAttrs = {
+      ...selectedAttributes,
+      [attrName]: attrValue,
+    };
+
+    // 1. Check if there is an exact variant matching all nextAttrs
+    const exactMatch = variants.find((v) => {
+      if (!Array.isArray(v.attributes)) return false;
+      return attributeGroups.every((group) => {
+        const chosen = nextAttrs[group.name];
+        if (!chosen) return true;
+        return v.attributes.some((a) => {
+          const name = a.name || a.code || a.attribute_name;
+          const val = a.value || a.attribute_value;
+          return name === group.name && String(val) === String(chosen);
+        });
+      });
+    });
+
+    if (exactMatch) {
+      setUserSelectedAttributes((prev) => ({
+        ...prev,
+        [attrName]: attrValue,
+      }));
+      if (onSelectVariant) onSelectVariant(exactMatch);
+      return;
+    }
+
+    // 2. If no exact combination exists, find the best variant that has [attrName]: attrValue
+    // and auto-sync the other attribute selections to that variant
+    const candidates = variants.filter((v) => {
+      if (!Array.isArray(v.attributes)) return false;
+      return v.attributes.some((a) => {
+        const name = a.name || a.code || a.attribute_name;
+        const val = a.value || a.attribute_value;
+        return name === attrName && String(val) === String(attrValue);
+      });
+    });
+
+    if (candidates.length > 0) {
+      let bestCandidate = candidates[0];
+      let bestScore = -1;
+      for (const cand of candidates) {
+        let score = 0;
+        for (const a of cand.attributes || []) {
+          const name = a.name || a.code || a.attribute_name;
+          const val = a.value || a.attribute_value;
+          if (name && nextAttrs[name] && String(val) === String(nextAttrs[name])) {
+            score += 1;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestCandidate = cand;
+        }
+      }
+
+      const syncedAttrs = {};
+      for (const a of bestCandidate.attributes || []) {
+        const name = a.name || a.code || a.attribute_name;
+        const val = a.value || a.attribute_value;
+        if (name && val !== undefined && val !== null) {
+          syncedAttrs[name] = String(val);
+        }
+      }
+      setUserSelectedAttributes(syncedAttrs);
+      if (onSelectVariant) onSelectVariant(bestCandidate);
+      return;
+    }
+
     setUserSelectedAttributes((prev) => ({
       ...prev,
       [attrName]: attrValue,
@@ -341,7 +460,7 @@ export const ProductConfigPanel = ({
                 <div key={group.name} data-testid={`variant-group-${group.name}`}>
                   <div className="flex items-center justify-between text-xs mb-2">
                     <span className="text-secondary">
-                      {group.name}: <strong className="text-ink font-semibold">{currentVal || 'Chọn'}</strong>
+                      {group.name}: <strong className="text-ink font-semibold">{currentVal || 'Select'}</strong>
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -373,7 +492,7 @@ export const ProductConfigPanel = ({
         {hasVariants && attributeGroups.length === 0 && (
           <div className="space-y-2.5">
             <div className="text-xs text-secondary mb-2">
-              Phân loại hàng / Biến thể:{' '}
+              Variants / Options:{' '}
               <strong className="text-ink font-semibold">
                 {selectedVariant?.variantName || selectedVariant?.variant_name || selectedVariant?.sku}
               </strong>
@@ -385,7 +504,10 @@ export const ProductConfigPanel = ({
                   <button
                     key={v.id || v.sku}
                     type="button"
-                    onClick={() => setDirectVariantId(v.id || v.sku)}
+                    onClick={() => {
+                      setDirectVariantId(v.id || v.sku);
+                      if (onSelectVariant) onSelectVariant(v);
+                    }}
                     className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                       isSelected
                         ? 'border-2 border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/20'
@@ -393,11 +515,6 @@ export const ProductConfigPanel = ({
                     }`}
                   >
                     <span>{v.variantName || v.variant_name || v.sku}</span>
-                    {v.price != null && (
-                      <span className="text-[11px] opacity-75 font-normal">
-                        ({Number(v.price).toLocaleString()} {currency})
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -406,7 +523,9 @@ export const ProductConfigPanel = ({
         )}
 
         {/* Case 3: Legacy product fallback using variant_types */}
-        {!hasVariants && (
+        {!hasVariants &&
+          Array.isArray(product?.variant_types?.primary?.options) &&
+          product.variant_types.primary.options.length > 0 && (
           <>
             {/* Primary Finish / Material */}
             <div>
@@ -507,7 +626,7 @@ export const ProductConfigPanel = ({
             </span>
             <button
               type="button"
-              disabled={isOutOfStock || quantity >= inventory.quantity_available}
+              disabled={isOutOfStock || quantity >= effectiveStock}
               onClick={() => setQuantity((q) => q + 1)}
               className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
             >
@@ -519,17 +638,17 @@ export const ProductConfigPanel = ({
           {inventory.loading ? (
             <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-lg border border-line">
               <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
-              <span>Đang kiểm tra tồn kho...</span>
+              <span>Checking inventory...</span>
             </div>
           ) : isOutOfStock ? (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-lg border border-rose-200">
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
-              <span>Hết hàng (Out of Stock)</span>
+              <span>Out of Stock</span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
-              <span>Còn {inventory.quantity_available} sản phẩm tại kho {inventory.warehouse}</span>
+              <span>{effectiveStock} units available in stock ({inventory.warehouse || 'WH_MAIN'})</span>
             </div>
           )}
         </div>
@@ -544,7 +663,7 @@ export const ProductConfigPanel = ({
                 className="w-full py-3.5 px-6 rounded-lg bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
-                <span>Hết hàng (Out of Stock)</span>
+                <span>Out of Stock</span>
               </button>
 
               <button
@@ -553,7 +672,7 @@ export const ProductConfigPanel = ({
                 className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-lg cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Tạm hết hàng</span>
+                <span>Out of Stock</span>
               </button>
             </>
           ) : (
@@ -571,10 +690,6 @@ export const ProductConfigPanel = ({
                   {addedSuccess ? 'check_circle' : 'shopping_bag'}
                 </span>
                 <span>{addedSuccess ? 'Added to Cart!' : 'Add to Cart'}</span>
-                <span className="mx-1 opacity-60">•</span>
-                <span className="tabular-nums font-bold">
-                  {(price * quantity).toLocaleString('en-US')} {currency}
-                </span>
               </button>
 
               {addedSuccess && (

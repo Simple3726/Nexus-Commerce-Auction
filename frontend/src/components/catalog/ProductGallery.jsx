@@ -43,11 +43,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const primaryImageIdx = images.findIndex((img) => img.isPrimary);
   const defaultIdx = primaryImageIdx >= 0 ? primaryImageIdx : 0;
 
-  // Determine active image index
+  const cleanUrl = (u) => (typeof u === 'string' ? u.split('#')[0].split('?')[0].trim() : '');
   const matchingIdx = activeImageUrl
-    ? images.findIndex((img) => img.url === activeImageUrl)
+    ? images.findIndex((img) => cleanUrl(img.url) === cleanUrl(activeImageUrl))
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx || defaultIdx);
+  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx >= 0 && internalActiveIdx < images.length ? internalActiveIdx : defaultIdx);
   const currentHeroUrl =
     activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
   const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
@@ -208,7 +208,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               <button
                 key={index}
                 type="button"
-                onClick={() => handleThumbnailClick(img, index)}
+                onClick={() => handleThumbnailClick(img, index)} onMouseEnter={() => handleThumbnailClick(img, index)}
                 className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
                   isActive
                     ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'

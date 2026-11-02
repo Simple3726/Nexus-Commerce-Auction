@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
@@ -41,30 +41,47 @@ export const ProductDetailContent = ({ product }) => {
   const activeImageUrl = selectedImage || primaryProductImage;
 
 
-  const handleSelectFinish = (finish) => {
+  const handleSelectFinish = useCallback((finish) => {
     setSelectedFinishId(finish.id);
     if (finish.image) {
       setSelectedImage(finish.image);
     }
-  };
+  }, []);
 
-  const handleSelectImage = (url) => {
+  const handleSelectImage = useCallback((url) => {
     setSelectedImage(url);
     const matchedFinish = primaryOptions.find((opt) => opt.image === url);
     if (matchedFinish) {
       setSelectedFinishId(matchedFinish.id);
     }
-  };
+  }, [primaryOptions]);
 
-  const handleSelectVariant = (variant) => {
-    const variantImg =
+  const handleSelectVariant = useCallback((variant) => {
+    let variantImg =
       (Array.isArray(variant?.images) && variant.images[0]) ||
       variant?.image_url ||
       variant?.thumbnail;
+
+    // Smart fallback: If variant has no direct image, but product has multiple gallery images,
+    // match image by variant index!
+    if (!variantImg && Array.isArray(product?.images) && product.images.length > 1) {
+      const variantsList = Array.isArray(product.variants) ? product.variants : [];
+      const vIdx = variantsList.findIndex(
+        (v) => (v.id && v.id === variant?.id) || (v.sku && v.sku === variant?.sku)
+      );
+      if (vIdx >= 0 && product.images[vIdx]) {
+        const candidate = product.images[vIdx];
+        variantImg =
+          typeof candidate === 'string'
+            ? candidate
+            : candidate?.url || candidate?.imageUrl || candidate?.image_url;
+      }
+    }
+
     if (variantImg) {
       setSelectedImage(variantImg);
     }
-  };
+  }, [product?.images, product?.variants]);
 
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -192,9 +209,9 @@ export const ProductDetailPage = ({ productId }) => {
       try {
         const data = await getProductById(productId);
         if (!isCancelled && data) {
-          if ((!data.variants || data.variants.length === 0) && data.id) {
+          if (data.id) {
             try {
-              const variants = await getProductVariants(data.id);
+              const variants = await getProductVariants(data.id, { productImages: data.images });
               if (Array.isArray(variants) && variants.length > 0) {
                 data.variants = variants;
               }

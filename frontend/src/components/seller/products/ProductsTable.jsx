@@ -3,6 +3,7 @@ import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { ManageVariantsModal } from './ManageVariantsModal'
+import { getProductVariants } from '../../../api/seller/products'
 
 export function ProductsTable({
   products,
@@ -18,13 +19,28 @@ export function ProductsTable({
 }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [expandedRowIds, setExpandedRowIds] = useState([])
+  const [loadedVariantsMap, setLoadedVariantsMap] = useState({})
   const [managingVariantProduct, setManagingVariantProduct] = useState(null)
   const itemsPerPage = 8
 
-  const toggleRowExpanded = (id) => {
+  const toggleRowExpanded = async (id) => {
+    const isExpanding = !expandedRowIds.includes(id)
     setExpandedRowIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     )
+    if (isExpanding) {
+      const targetProd = products.find((p) => p.id === id)
+      if (targetProd && (!Array.isArray(targetProd.variants) || targetProd.variants.length === 0) && !loadedVariantsMap[id]) {
+        try {
+          const vars = await getProductVariants(id, { productImages: targetProd.images })
+          if (Array.isArray(vars) && vars.length > 0) {
+            setLoadedVariantsMap((prev) => ({ ...prev, [id]: vars }))
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
 
   const totalPages = Math.ceil(products.length / itemsPerPage) || 1
@@ -469,7 +485,9 @@ export function ProductsTable({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#EFECE6]">
-                                {(product.variants && product.variants.length > 0
+                                {((loadedVariantsMap[product.id]?.length > 0
+                                  ? loadedVariantsMap[product.id]
+                                  : product.variants && product.variants.length > 0
                                   ? product.variants
                                   : [
                                       {
@@ -479,7 +497,7 @@ export function ProductsTable({
                                         stock: product.stock,
                                         status: product.status,
                                       },
-                                    ]
+                                    ])
                                 ).map((v, vIdx) => (
                                   <tr key={vIdx} className="hover:bg-[#FAF9F5]/60">
                                     <td className="py-2 px-2 font-mono text-[11px] font-semibold text-[#222222]">

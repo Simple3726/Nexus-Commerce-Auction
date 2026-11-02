@@ -9,7 +9,9 @@ import {
   getCategoryVariantAttributes,
   detectProductType,
   DEFAULT_CATEGORY_VARIANT_ATTRIBUTES,
+  KNOWN_ATTRIBUTE_MAP,
 } from '../../../api/seller/products'
+import { uploadProductImages } from '../../../api/media'
 
 const VARIANT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE', 'DRAFT']
 
@@ -782,13 +784,18 @@ function VariantRow({
 
   const handleAttrChange = (attrObj, val) => {
     const currentAttrs = Array.isArray(variant.attributes) ? [...variant.attributes] : []
-    const existingIndex = currentAttrs.findIndex(
-      (a) => a.attribute_id === attrObj.id || a.code === attrObj.code || a.name === attrObj.name
-    )
+    const existingIndex = currentAttrs.findIndex((a) => {
+      const aId = a.attributeId || a.attribute_id
+      if (aId && attrObj.id && String(aId).toLowerCase() === String(attrObj.id).toLowerCase()) return true
+      if (a.code && attrObj.code && String(a.code).toLowerCase() === String(attrObj.code).toLowerCase()) return true
+      if (a.name && attrObj.name && String(a.name).toLowerCase() === String(attrObj.name).toLowerCase()) return true
+      return false
+    })
     if (existingIndex >= 0) {
       currentAttrs[existingIndex] = {
         ...currentAttrs[existingIndex],
         attribute_id: attrObj.id,
+        attributeId: attrObj.id,
         code: attrObj.code,
         name: attrObj.name,
         value: val,
@@ -796,6 +803,7 @@ function VariantRow({
     } else {
       currentAttrs.push({
         attribute_id: attrObj.id,
+        attributeId: attrObj.id,
         code: attrObj.code,
         name: attrObj.name,
         value: val,
@@ -812,15 +820,27 @@ function VariantRow({
     })
   }
 
-  // Multi-image upload from local device
-  const handleImageFiles = (e) => {
+  // Multi-image upload from local device (uploads to MinIO storage for persistence)
+  const handleImageFiles = async (e) => {
     const files = Array.from(e.target.files || [])
-    if (files.length > 0) {
-      const newUrls = files.map((file) => URL.createObjectURL(file))
-      const nextImages = [...variantImages, ...newUrls]
-      updateImages(nextImages)
-    }
     e.target.value = ''
+    if (files.length === 0) return
+
+    try {
+      const uploaded = await uploadProductImages(files)
+      const newUrls = uploaded
+        .map((item) => item?.url || item?.imageUrl || item?.image_url)
+        .filter(Boolean)
+      if (newUrls.length > 0) {
+        updateImages([...variantImages, ...newUrls])
+        return
+      }
+    } catch {
+      // fallback below
+    }
+
+    const fallbackUrls = files.map((file) => URL.createObjectURL(file))
+    updateImages([...variantImages, ...fallbackUrls])
   }
 
   // Remove an image from this variant
@@ -1200,9 +1220,13 @@ function VariantRow({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {effectiveAttributes.map((attr) => {
-            const current = (variant.attributes || []).find(
-              (a) => a.attribute_id === attr.id || a.code === attr.code || a.name === attr.name
-            )
+            const current = (variant.attributes || []).find((a) => {
+              const aId = a.attributeId || a.attribute_id
+              if (aId && attr.id && String(aId).toLowerCase() === String(attr.id).toLowerCase()) return true
+              if (a.code && attr.code && String(a.code).toLowerCase() === String(attr.code).toLowerCase()) return true
+              if (a.name && attr.name && String(a.name).toLowerCase() === String(attr.name).toLowerCase()) return true
+              return false
+            })
             const currentVal = current?.value || ''
             const attrKey = (attr.code || attr.name || '').toLowerCase()
 
@@ -1397,6 +1421,67 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
   // Dynamic Category Variant Attributes from API / Backend
   const [backendAttrs, setBackendAttrs] = useState([])
 
+  // Auto-restore any truly custom attributes stored on existing variants (excluding standard DB attributes)
+  useEffect(() => {
+    if (!Array.isArray(variants) || variants.length === 0) return
+    const standardNames = new Set([
+      'color',
+      'size',
+      'capacity',
+      'storage',
+      'capacity / storage',
+      'storage / ssd',
+      'ram',
+      'material',
+      'edition',
+      'edition / connectivity',
+    ])
+    const baseList =
+      (backendAttrs.length > 0 ? backendAttrs : detectedProduct.suggestedAttributes) || []
+    const customFound = []
+    variants.forEach((v) => {
+      if (Array.isArray(v.attributes)) {
+        v.attributes.forEach((attr) => {
+          const attrId = attr.attributeId || attr.attribute_id
+          const attrName = (attr.name || '').trim()
+          const attrLower = attrName.toLowerCase()
+          if (!attrName) return
+          // Skip if it's a known standard attribute ID or standard name
+          if (attrId && KNOWN_ATTRIBUTE_MAP[attrId] && attrId !== 'a9999999-4444-5555-6666-777777777777' && attrId !== 'b9999999-4444-5555-6666-777777777777') {
+            return
+          }
+          if (standardNames.has(attrLower)) return
+          if (baseList.some((ba) => ba.id === attrId || ba.name?.toLowerCase() === attrLower || ba.code?.toLowerCase() === (attr.code || '').toLowerCase())) {
+            return
+          }
+          if (!customAttributes.some((ca) => ca.id === attrId || ca.name?.toLowerCase() === attrLower)) {
+            customFound.push({
+              id: attrId || generateCustomAttrUuid(attrName),
+              code: attr.code || attrLower.replace(/[^a-z0-9]/g, '_'),
+              name: attrName,
+              scope: 'VARIANT',
+              dataType: 'TEXT',
+              isRequired: false,
+              isCustom: true,
+            })
+          }
+        })
+      }
+    })
+    if (customFound.length > 0) {
+      setCustomAttributes((prev) => {
+        const combined = [...prev, ...customFound]
+        const seen = new Set()
+        return combined.filter((c) => {
+          const k = c.name.toLowerCase()
+          if (seen.has(k)) return false
+          seen.add(k)
+          return true
+        })
+      })
+    }
+  }, [variants, backendAttrs, detectedProduct])
+
   useEffect(() => {
     let cancelled = false
     const loadAttrs = async () => {
@@ -1417,7 +1502,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
     }
   }, [categoryId, categoryAttributes])
 
-  // Combine default/backend attributes with seller's custom attributes
+  // Combine default/backend attributes with seller's custom attributes (deduplicated by ID and canonical code/name)
   const mergedAttributes = useMemo(() => {
     const baseAttrs =
       (backendAttrs.length > 0 ? backendAttrs : detectedProduct.suggestedAttributes) || []
@@ -1427,11 +1512,24 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
 
     const all = [...filteredBase, ...filteredCustom]
 
-    const seen = new Set()
+    const seenIds = new Set()
+    const seenKeys = new Set()
     return all.filter((a) => {
-      const key = (a.name || a.code || '').toLowerCase()
-      if (!key || seen.has(key)) return false
-      seen.add(key)
+      const idKey = a.id ? String(a.id).toLowerCase() : null
+      const rawName = (a.name || a.code || '').toLowerCase().trim()
+      const rawCode = (a.code || '').toLowerCase().trim()
+      // Normalize 'storage' and 'capacity' / 'capacity / storage' into a single canonical key
+      const canonicalKey =
+        rawCode === 'storage' || rawCode === 'capacity' || rawName === 'storage' || rawName.includes('capacity')
+          ? 'capacity_storage'
+          : rawName
+
+      if (!canonicalKey) return false
+      if (idKey && seenIds.has(idKey)) return false
+      if (seenKeys.has(canonicalKey)) return false
+
+      if (idKey) seenIds.add(idKey)
+      seenKeys.add(canonicalKey)
       return true
     })
   }, [backendAttrs, detectedProduct, customAttributes, removedAttrCodes])
