@@ -139,9 +139,18 @@ export default function AdminCategoryManagementPage() {
 
   const handleQuickRejectMapping = async (item) => {
     const defaultReason = 'Category does not meet platform catalog taxonomy guidelines.'
-    const reason = typeof window !== 'undefined' && window.prompt
-      ? window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
-      : defaultReason
+    let reason = defaultReason
+    if (window.nexusPrompt) {
+      reason = await window.nexusPrompt({
+        title: 'Reject Store Category Mapping',
+        message: `Enter rejection reason for "${item.name || item.storeCategoryName}":`,
+        defaultValue: defaultReason,
+        confirmText: 'Reject Category',
+        required: true,
+      })
+    } else if (typeof window !== 'undefined' && window.prompt) {
+      reason = window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
+    }
     if (!reason) return
 
     try {

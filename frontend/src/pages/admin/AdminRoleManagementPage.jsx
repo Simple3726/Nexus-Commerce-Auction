@@ -223,12 +223,23 @@ export default function AdminRoleManagementPage() {
     }
   }
 
-  const handleDeleteRole = (role) => {
+  const handleDeleteRole = async (role) => {
     if (!role.canDelete) {
       showToast('System core roles cannot be deleted.')
       return
     }
-    if (window.confirm(`Are you sure you want to delete the role "${role.name}"?`)) {
+    let ok = true
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Delete Role',
+        message: `Are you sure you want to delete the role "${role.name}"?`,
+        confirmText: 'Delete Role',
+        variant: 'danger',
+      })
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Are you sure you want to delete the role "${role.name}"?`)
+    }
+    if (ok) {
       setRoles((prev) => prev.filter((r) => r.id !== role.id))
       setSelectedRoleIds((prev) => prev.filter((id) => id !== role.id))
       showToast(`Role "${role.name}" has been removed from workspace.`)
