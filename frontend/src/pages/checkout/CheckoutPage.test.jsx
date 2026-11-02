@@ -79,7 +79,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Step 2 elements
     expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
-    expect(screen.getByText(/Expires in 10:00|Expires in 09:59/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
     expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
     expect(screen.getByText('19038472910028')).toBeInTheDocument();
     expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
@@ -164,6 +164,18 @@ describe('CheckoutPage Integration Tests', () => {
     fireEvent.click(copyButtons[0]);
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('19038472910028');
     expect(screen.getByText('Copied!')).toBeInTheDocument();
+  });
+
+  it('resets QR code and timer when clicking Reset QR button', () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to QR Payment/i }));
+
+    const resetBtn = screen.getByRole('button', { name: /Reset QR/i });
+    expect(resetBtn).toBeInTheDocument();
+    fireEvent.click(resetBtn);
+
+    expect(screen.getByText(/Mã QR đã được làm mới thành công/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
   });
 });
 

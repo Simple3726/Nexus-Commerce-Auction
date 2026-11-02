@@ -184,8 +184,8 @@ export const OrderSummaryCard = ({
           </>
         ) : (
           <>
-            <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
-            <span>Proceed to Checkout & QR Payment</span>
+            <span className="material-symbols-outlined text-[20px]">payment</span>
+            <span>Payment</span>
           </>
         )}
       </button>

@@ -129,41 +129,7 @@ export const ShoppingCartPage = () => {
       {/* Stepper Banner - only display when checkout has items and is not completed */}
       {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
 
-      {/* Instant QR Payment Promo Banner */}
-      {items.length > 0 && !orderCompleted && (
-        <section className="max-w-[1360px] mx-auto px-6 sm:px-10 pt-6">
-          <div className="bg-[#FFF8F5] border border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-center gap-3.5">
-              <span className="w-11 h-11 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-sm">
-                <span className="material-symbols-outlined text-[26px]">qr_code_2</span>
-              </span>
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#222222] flex items-center gap-2">
-                  VietQR & E-Wallet Instant Payment Available
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wider">
-                    Instant 3s
-                  </span>
-                </h3>
-                <p className="text-xs text-[#434343] mt-0.5">
-                  Scan QR via any of 40+ Vietnam banking apps (Techcombank, Vietcombank) or MoMo for instant escrow release.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (window.nexusNavigate) window.nexusNavigate('/checkout');
-                else window.location.href = '/checkout';
-              }}
-              className="px-5 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm hover:shadow transition-all cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]">qr_code_scanner</span>
-              <span>Proceed to QR Payment</span>
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </button>
-          </div>
-        </section>
-      )}
+      
 
       {/* Main Checkout Workspace */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-8 lg:py-12">

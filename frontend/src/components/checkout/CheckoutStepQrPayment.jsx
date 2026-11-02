@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { MOCK_BANK_DETAILS } from '../../data/mockCheckoutData';
 
 export const CheckoutStepQrPayment = ({
@@ -8,24 +8,46 @@ export const CheckoutStepQrPayment = ({
   isVerified = false,
   orderRef = 'NEXUS ORD8829'
 }) => {
-  // 10 minute countdown timer (600 seconds)
-  const [timeLeft, setTimeLeft] = useState(600);
+  // 5 minute countdown timer (300 seconds) - auto-resets after 5 minutes
+  const [timeLeft, setTimeLeft] = useState(300);
   const [copiedField, setCopiedField] = useState(null);
+  const [qrCycle, setQrCycle] = useState(1);
+  const [noticeMessage, setNoticeMessage] = useState('');
 
+  const totalAmount = pricing?.totalAmount || 17489;
+  const vndAmount = Math.round(totalAmount * 25000);
+
+  // Manual or automatic QR reset handler
+  const handleResetQr = useCallback((isAuto = false) => {
+    setTimeLeft(300);
+    setQrCycle((c) => c + 1);
+    setNoticeMessage(
+      isAuto
+        ? 'Mã QR đã được tự động làm mới (chu kỳ 5 phút) để bảo mật giao dịch.'
+        : 'Mã QR đã được làm mới thành công (thời hạn 5 phút).'
+    );
+    setTimeout(() => {
+      setNoticeMessage('');
+    }, 4500);
+  }, []);
+
+  // Countdown timer effect with automatic reset every 5 minutes (300 seconds)
   useEffect(() => {
     if (isVerified) return;
+
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
+          // Automatic reset after 5 minutes
+          handleResetQr(true);
+          return 300;
         }
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isVerified]);
+  }, [isVerified, handleResetQr]);
 
   const formatTimer = (seconds) => {
     const mins = Math.floor(seconds / 60);
@@ -43,17 +65,16 @@ export const CheckoutStepQrPayment = ({
     }, 2000);
   };
 
-  const totalAmount = pricing?.totalAmount || 17489;
-  const vndAmount = Math.round(totalAmount * 25000);
-
   const handleDownloadQr = () => {
-    // Generate simple SVG data URL to trigger download
     const link = document.createElement('a');
     link.href = MOCK_BANK_DETAILS.qrCodeUrl;
-    link.download = `nexus_payment_qr_${orderRef.replace(/\s+/g, '_')}.png`;
+    link.download = `nexus_payment_qr_${orderRef.replace(/\s+/g, '_')}_v${qrCycle}.png`;
     link.target = '_blank';
     link.click();
   };
+
+  // Dynamic QR code representation (supports query cycle busting)
+  const qrDisplayUrl = `${MOCK_BANK_DETAILS.qrCodeUrl}&cycle=${qrCycle}`;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
@@ -65,17 +86,51 @@ export const CheckoutStepQrPayment = ({
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E46E2E] opacity-75" />
               <span className="relative inline-flex rounded-full h-3 w-3 bg-[#E46E2E]" />
             </span>
-            <span className="text-xs sm:text-sm font-semibold text-[#222222]">
-              Waiting for QR payment confirmation...
-            </span>
+            <div>
+              <span className="text-xs sm:text-sm font-semibold text-[#222222] block">
+                Waiting for QR payment confirmation...
+              </span>
+              <span className="text-[11px] text-neutral-500 font-medium hidden sm:block">
+                Hệ thống tự động lắng nghe cổng VietQR và hoàn tất đơn hàng khi nhận được tiền.
+              </span>
+            </div>
           </div>
 
-          {/* Countdown timer badge */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs font-bold text-[#E46E2E]">
-            <span className="material-symbols-outlined text-[16px]">schedule</span>
-            <span>Expires in {formatTimer(timeLeft)}</span>
+          {/* 5-minute Countdown Timer Badge & Reset Trigger */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] border border-[#E46E2E]/30 text-xs font-bold text-[#E46E2E]">
+              <span className="material-symbols-outlined text-[16px]">schedule</span>
+              <span>Expires in {formatTimer(timeLeft)}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleResetQr(false)}
+              disabled={isVerified}
+              title="Làm mới mã QR và đặt lại thời gian 5 phút"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E5E5E0] hover:border-[#E46E2E] hover:text-[#E46E2E] text-xs font-semibold text-[#434343] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[14px]">refresh</span>
+              <span>Reset QR (5p)</span>
+            </button>
           </div>
         </div>
+
+        {/* Dynamic Reset Notice Banner */}
+        {noticeMessage && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 text-xs text-amber-900 font-medium flex items-center justify-between gap-2 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[16px] text-amber-700">info</span>
+              <span>{noticeMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNoticeMessage('')}
+              className="text-amber-700 hover:text-amber-900 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          </div>
+        )}
 
         {/* Two-Column Split Body */}
         <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
@@ -91,7 +146,7 @@ export const CheckoutStepQrPayment = ({
               {/* QR Container & Matrix */}
               <div className="relative w-56 h-56 sm:w-60 sm:h-60 bg-white flex items-center justify-center overflow-hidden rounded-lg">
                 <img
-                  src={MOCK_BANK_DETAILS.qrCodeUrl}
+                  src={qrDisplayUrl}
                   alt="NEXUS VietQR Code"
                   className="w-full h-full object-contain p-2"
                 />
@@ -125,45 +180,62 @@ export const CheckoutStepQrPayment = ({
               </div>
             </div>
 
-            {/* Download QR Button */}
-            <button
-              type="button"
-              onClick={handleDownloadQr}
-              className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-[#434343] hover:text-[#E46E2E] transition-colors cursor-pointer py-1 px-3 rounded-lg hover:bg-[#FAF9F5]"
-            >
-              <span className="material-symbols-outlined text-[18px]">download</span>
-              <span>Download QR Code</span>
-            </button>
+            {/* Quick action buttons underneath QR */}
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#434343] hover:text-[#E46E2E] transition-colors cursor-pointer py-1 px-3 rounded-lg hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]"
+              >
+                <span className="material-symbols-outlined text-[18px]">download</span>
+                <span>Download QR Code</span>
+              </button>
+            </div>
           </div>
 
-          {/* Right Column: Manual Transfer Details & Instructions */}
+          {/* Right Column: Amount to Pay & Recipient Information */}
           <div className="md:col-span-7 space-y-5">
-            {/* Total Amount Display */}
+            {/* Total Amount Due */}
             <div className="pb-4 border-b border-[#E5E5E0]">
-              <span className="text-xs font-semibold text-[#434343] uppercase tracking-wider block">
-                Total Payment Due
+              <span className="text-xs font-bold text-[#434343] uppercase tracking-wider block">
+                Số tiền cần thanh toán / Total Payment Due
               </span>
-              <div className="flex items-baseline gap-3 mt-1">
+              <div className="flex items-baseline gap-3 mt-1.5 flex-wrap">
                 <span className="text-3xl font-extrabold text-[#E46E2E] font-sans">
                   ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </span>
-                <span className="text-sm font-semibold text-neutral-500">
+                <span className="text-sm font-bold text-[#222222] bg-[#FFF8F5] border border-[#E46E2E]/30 text-[#E46E2E] px-2.5 py-1 rounded-md">
                   ≈ {vndAmount.toLocaleString('vi-VN')} đ
                 </span>
               </div>
+              <p className="text-[11px] text-neutral-500 mt-1">
+                Số tiền đã bao gồm phí vận chuyển và bảo chứng ký quỹ 7 ngày.
+              </p>
             </div>
 
-            {/* Bank Transfer Details Table */}
+            {/* Recipient Bank Transfer Details Table */}
             <div className="bg-[#FAF9F5] rounded-xl border border-[#E5E5E0] p-4 text-xs space-y-3">
+              <div className="flex items-center gap-1.5 pb-2 border-b border-[#E5E5E0] text-[#222222] font-bold">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">account_balance</span>
+                <span>Thông tin người nhận / Beneficiary Details</span>
+              </div>
+
               <div className="flex justify-between items-center py-1">
-                <span className="text-[#434343]">Bank Name:</span>
-                <span className="font-bold text-[#222222]">
+                <span className="text-[#434343]">Người nhận (Beneficiary):</span>
+                <span className="font-bold text-[#222222] text-right">
+                  {MOCK_BANK_DETAILS.accountHolder}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
+                <span className="text-[#434343]">Ngân hàng (Bank):</span>
+                <span className="font-bold text-[#222222] text-right">
                   {MOCK_BANK_DETAILS.bankName} ({MOCK_BANK_DETAILS.branch})
                 </span>
               </div>
 
               <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#434343]">Account Number:</span>
+                <span className="text-[#434343]">Số tài khoản (Account Number):</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-sm text-[#222222]">
                     {MOCK_BANK_DETAILS.accountNumber}
@@ -182,14 +254,7 @@ export const CheckoutStepQrPayment = ({
               </div>
 
               <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#434343]">Account Holder:</span>
-                <span className="font-bold text-[#222222]">
-                  {MOCK_BANK_DETAILS.accountHolder}
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#434343]">Transfer Reference:</span>
+                <span className="text-[#434343]">Nội dung chuyển khoản (Memo):</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-xs bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded">
                     {orderRef}
@@ -208,37 +273,20 @@ export const CheckoutStepQrPayment = ({
               </div>
             </div>
 
-            {/* Quick 3-Step Instruction */}
-            <div className="pt-2">
-              <h3 className="text-xs font-bold text-[#222222] uppercase tracking-wider mb-2.5">
-                How to Pay:
-              </h3>
-              <ol className="text-xs text-[#434343] space-y-2 list-none">
-                <li className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#E5E5E0] text-[#222222] font-bold text-[10px] flex items-center justify-center shrink-0">
-                    1
-                  </span>
-                  <span>Open your Banking App or E-Wallet (MoMo, ZaloPay, VNPay).</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#E5E5E0] text-[#222222] font-bold text-[10px] flex items-center justify-center shrink-0">
-                    2
-                  </span>
-                  <span>Scan the QR code above or perform a manual 24/7 bank transfer.</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#E5E5E0] text-[#222222] font-bold text-[10px] flex items-center justify-center shrink-0">
-                    3
-                  </span>
-                  <span>Confirm transfer and click <strong>"I Have Completed Payment"</strong> below.</span>
-                </li>
-              </ol>
+            {/* Live Auto-Detection Note */}
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800">
+              <span className="material-symbols-outlined text-[18px] text-emerald-600 shrink-0 mt-0.5">
+                sync
+              </span>
+              <p className="leading-relaxed">
+                <strong>Tự động xác nhận:</strong> Cổng thanh toán VietQR sẽ tự động phát hiện giao dịch khi bạn chuyển khoản thành công và tự động chuyển sang trang Hoàn tất đơn hàng.
+              </p>
             </div>
           </div>
         </div>
 
         {/* Bottom Action Footer */}
-        <div className="bg-[#FAF9F5] border-t border-[#E5E5E0] px-6 py-4 flex items-center justify-between gap-4">
+        <div className="bg-[#FAF9F5] border-t border-[#E5E5E0] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBackToCheckout}
@@ -272,4 +320,3 @@ export const CheckoutStepQrPayment = ({
     </div>
   );
 };
-

@@ -200,52 +200,19 @@ export const PaymentEscrowSection = ({
 
       {/* Details Box depending on selected method */}
       {selectedMethod === 'qr_pay' && (
-        <div className="p-5 rounded-xl border border-[#E46E2E]/40 bg-[#FFF8F5] space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E46E2E]/20">
-            <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">qr_code_scanner</span>
-              VietQR / Banking App Instant Payment
-            </span>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white">
-              Instant 3s Escrow
-            </span>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-5">
-            <div className="relative p-3 bg-white rounded-xl border border-[#E5E5E0] shadow-xs shrink-0">
-              <img
-                src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=2|99|0912345678|NEXUS%20COMMERCE|nexus@nexus.vn|0|0|NEXUS%20COMMERCE"
-                alt="VietQR Code"
-                className="w-32 h-32 object-contain"
-              />
-              <div className="absolute inset-0 m-auto w-7 h-7 rounded-md bg-[#222222] text-white font-bold text-xs flex items-center justify-center border border-white">
-                N
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs text-[#434343] flex-1">
-              <p className="font-bold text-[#222222]">
-                Bank: Techcombank (Ngân hàng TMCP Kỹ Thương Việt Nam)
+        <div className="p-4 rounded-xl border border-line bg-surface flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <span className="material-symbols-outlined text-2xl text-[#E46E2E]">qr_code_scanner</span>
+            <div>
+              <p className="text-xs font-bold text-ink">VietQR & Banking App Escrow</p>
+              <p className="text-xs text-muted">
+                Dynamic QR code with exact order amount and receiver information will be displayed at the payment confirmation step.
               </p>
-              <p>Account Number: <strong className="font-mono text-sm text-[#222222]">19038472910028</strong></p>
-              <p>Account Holder: <strong className="text-[#222222]">NEXUS COMMERCE JSC</strong></p>
-              <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
-                <span className="material-symbols-outlined text-[14px]">verified</span>
-                Instant verification supported via all 40+ Vietnam Banking Apps, MoMo, ZaloPay, VNPay.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.nexusNavigate) window.nexusNavigate('/checkout');
-                  else window.location.href = '/checkout';
-                }}
-                className="mt-2 px-4 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px]">fullscreen</span>
-                <span>Open Dedicated Fullscreen QR Payment</span>
-              </button>
             </div>
           </div>
+          <span className="text-xs font-semibold text-[#E46E2E] bg-[#FFF8F5] px-2.5 py-1 rounded-full border border-[#E46E2E]/30">
+            Instant 3s Escrow
+          </span>
         </div>
       )}
 
