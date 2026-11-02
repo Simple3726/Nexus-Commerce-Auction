@@ -88,6 +88,7 @@ public class UserRepositoryAdapter implements UserRepository {
                 .deletedAt(entity.getDeletedAt())
                 .avatarUrl(entity.getAvatarUrl())
                 .bio(entity.getBio())
+                .alias(entity.getAlias())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
@@ -114,6 +115,7 @@ public class UserRepositoryAdapter implements UserRepository {
                 .deletedAt(domain.getDeletedAt())
                 .avatarUrl(domain.getAvatarUrl())
                 .bio(domain.getBio())
+                .alias(domain.getAlias())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
