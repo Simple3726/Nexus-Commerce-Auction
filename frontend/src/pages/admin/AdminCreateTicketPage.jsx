@@ -56,19 +56,8 @@ export default function AdminCreateTicketPage({
     )
   }
 
-  const handleCancel = async () => {
-    let ok = true
-    if (window.nexusConfirm) {
-      ok = await window.nexusConfirm({
-        title: 'Discard Changes',
-        message: 'Are you sure you want to discard your changes?',
-        confirmText: 'Discard Changes',
-        variant: 'warning',
-      })
-    } else if (typeof window !== 'undefined' && window.confirm) {
-      ok = window.confirm('Are you sure you want to discard your changes?')
-    }
-    if (ok) {
+  const handleCancel = () => {
+    if (window.confirm('Are you sure you want to discard your changes?')) {
       setFormData(INITIAL_TICKET_STATE)
       showToast('Ticket form reset to default state.', 'info')
       if (window.nexusNavigate) {
