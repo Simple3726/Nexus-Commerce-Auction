@@ -29,6 +29,11 @@ describe('Admin Category Mapping APIs (F33 - F36)', () => {
     expect(formatCategorySlug('cate-test')).toBe('cate-test')
     expect(formatCategorySlug('Nice Apple')).toBe('nice-apple')
     expect(formatCategorySlug('')).toBe('')
+
+    // resolveCategorySlug resolves English category slug and cleans old mismatch
+    expect(resolveCategorySlug('/store/categories/cua-hang-am-thanh-tai-nghe', 'Audio & Acoustics Studio')).toBe('audio-acoustics-studio')
+    expect(resolveCategorySlug('/store/categories/dong-ho-co', 'đồng hồ cổ')).toBe('dong-ho-co')
+    expect(resolveCategorySlug('', 'Keyboards & Accessories Store')).toBe('keyboards-accessories-store')
   })
 
   it('F33: fetchAdminCategoryMappings calls GET /admin/category-mappings with correct query parameters and populates missing slug', async () => {
