@@ -93,7 +93,7 @@ export const ProductDetailContent = ({ product }) => {
 
       {/* Breadcrumbs Bar */}
       <section className="w-full bg-surface border-b border-line/60">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
             <a href="/" className="hover:text-on-surface transition-colors">
               Home
@@ -121,10 +121,10 @@ export const ProductDetailContent = ({ product }) => {
       </section>
 
       {/* Main Product Detail Viewport */}
-      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Column: Product Showcase Gallery (7 Cols) */}
-          <div className="lg:col-span-7">
+      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left Column: Compact Product Showcase Gallery (5 Cols) */}
+          <div className="lg:col-span-5">
             <ProductGallery
               product={product}
               activeImageUrl={activeImageUrl}
@@ -132,8 +132,8 @@ export const ProductDetailContent = ({ product }) => {
             />
           </div>
 
-          {/* Right Column: Purchase & Configuration Panel (5 Cols) */}
-          <div className="lg:col-span-5">
+          {/* Right Column: Roomy Purchase & Configuration Panel (7 Cols) */}
+          <div className="lg:col-span-7">
             <ProductConfigPanel
               product={product}
               selectedFinishId={selectedFinishId}

@@ -92,7 +92,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       {/* Primary Showcase Viewport Card */}
       <div
         onClick={toggleZoom}
-        className={`bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50 select-none ${
+        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[360px] sm:max-h-[380px] bg-gradient-to-b from-white to-surface/50 select-none ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
         }`}
       >
@@ -195,21 +195,22 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             transformOrigin: 'center center',
             transition: 'transform 0.25s ease-out',
           }}
-          className="w-full h-full object-contain p-2 max-h-[460px] pointer-events-none will-change-transform"
+          className="w-full h-full object-contain p-1 max-h-[330px] sm:max-h-[350px] pointer-events-none will-change-transform"
         />
       </div>
 
       {/* Thumbnail Strip Gallery - only render if > 1 image */}
       {images.length > 1 && (
-        <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
+        <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-none py-1">
           {images.map((img, index) => {
             const isActive = index === activeIdx;
             return (
               <button
                 key={index}
                 type="button"
-                onClick={() => handleThumbnailClick(img, index)} onMouseEnter={() => handleThumbnailClick(img, index)}
-                className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
+                onClick={() => handleThumbnailClick(img, index)}
+                onMouseEnter={() => handleThumbnailClick(img, index)}
+                className={`group relative w-14 h-14 sm:w-16 sm:h-16 aspect-square bg-white rounded-lg overflow-hidden p-1 transition-all focus:outline-none cursor-pointer shrink-0 ${
                   isActive
                     ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
                     : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
