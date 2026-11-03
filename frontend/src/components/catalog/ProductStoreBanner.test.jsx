@@ -48,7 +48,7 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.name).toBe('Seller Auto');
   });
 
-  it('renders store banner with seller name, LazMall badge, verified badge, and clear metrics grid', () => {
+  it('renders store banner with seller name, LazMall badge, verified badge, and 2x2 metrics grid without Người theo dõi and thời gian hoạt động', () => {
     const product = {
       id: 'prod-candle',
       name: 'Nến Thơm Organic Tinh Dầu Bưởi',
@@ -66,8 +66,10 @@ describe('ProductStoreBanner Component', () => {
     // Gian hàng chính hãng
     expect(screen.getByText('Gian hàng chính hãng')).toBeInTheDocument();
 
-    // Online Status
-    expect(screen.getByText('Online 6 Giờ Trước')).toBeInTheDocument();
+    // Ensure "Người theo dõi" and "thời gian hoạt động" (onlineStatus / Tham Gia) are removed
+    expect(screen.queryByText(/Người Theo Dõi/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Online 6 Giờ Trước/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tham Gia/i)).not.toBeInTheDocument();
 
     // Action Buttons in Light Blue
     const chatBtn = screen.getByRole('button', { name: /Chat với Kiehl's/i });
@@ -81,13 +83,11 @@ describe('ProductStoreBanner Component', () => {
     expect(storeBtn.className).toContain('border-[#38bdf8]');
     expect(storeBtn.className).toContain('text-[#0284c7]');
 
-    // Highly legible metrics grid matching Image 1
+    // Highly legible 2x2 metrics grid
     expect(screen.getByText('Đánh Giá')).toBeInTheDocument();
     expect(screen.getByText('Sản Phẩm')).toBeInTheDocument();
     expect(screen.getByText('Tỉ Lệ Phản Hồi')).toBeInTheDocument();
     expect(screen.getByText('Thời Gian Phản Hồi')).toBeInTheDocument();
-    expect(screen.getByText('Tham Gia')).toBeInTheDocument();
-    expect(screen.getByText('Người Theo Dõi')).toBeInTheDocument();
   });
 
   it('triggers chat toast feedback when clicking Chat button', () => {

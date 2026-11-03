@@ -15,11 +15,8 @@ export function resolveSellerInfo(product) {
       rating: 4.9,
       reviewCountFormatted: '4,4k',
       productsCount: 142,
-      responseRate: '98%',
+      responseRate: '90%',
       responseTime: 'trong vài giờ',
-      joinTime: '3 năm trước',
-      followersCount: '1.2k',
-      onlineStatus: 'Online 6 Giờ Trước',
     };
   }
 
@@ -108,9 +105,6 @@ export function resolveSellerInfo(product) {
     142;
   const responseRate = product?.seller_info?.response_rate || '90%';
   const responseTime = product?.seller_info?.response_time || 'trong vài giờ';
-  const joinTime = product?.seller_info?.join_year || '5 năm trước';
-  const followersCount = product?.seller_info?.followers || '253';
-  const onlineStatus = product?.seller_info?.active_status || 'Online 6 Giờ Trước';
 
   return {
     sellerId,
@@ -122,17 +116,14 @@ export function resolveSellerInfo(product) {
     productsCount,
     responseRate,
     responseTime,
-    joinTime,
-    followersCount,
-    onlineStatus,
   };
 }
 
 /**
  * ProductStoreBanner Component
  * Structured, highly legible seller profile with:
- * - Left: Avatar, Seller name, status, and Mall/Chính hãng badges
- * - Middle: 3x2 Clear key-value metrics grid (Đánh Giá, Sản Phẩm, Tỉ Lệ Phản Hồi, Thời Gian Phản Hồi, Tham Gia, Người Theo Dõi)
+ * - Left: Avatar, Seller name, and Mall/Chính hãng badges
+ * - Middle: 2x2 Clear key-value metrics grid (Đánh Giá, Sản Phẩm, Tỉ Lệ Phản Hồi, Thời Gian Phản Hồi)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product }) => {
@@ -167,7 +158,7 @@ export const ProductStoreBanner = ({ product }) => {
       className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs relative"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
-        {/* Left Section: Avatar + Seller Details + Online Status & Mall Badges */}
+        {/* Left Section: Avatar + Seller Name + Mall Badges */}
         <div className="flex items-center gap-3.5 sm:gap-4 shrink-0">
           {/* Store Avatar Logo */}
           <div
@@ -193,7 +184,7 @@ export const ProductStoreBanner = ({ product }) => {
             </span>
           </div>
 
-          {/* Seller Name & Online Info */}
+          {/* Seller Name & Verified Mall Info */}
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3
@@ -210,12 +201,8 @@ export const ProductStoreBanner = ({ product }) => {
               </span>
             </div>
 
-            {/* Online status / Verified badge */}
+            {/* Verified badge */}
             <div className="flex items-center gap-2 text-xs text-secondary flex-wrap">
-              <span className="text-neutral-500 font-medium text-xs">
-                {seller.onlineStatus}
-              </span>
-              <span className="text-neutral-300">•</span>
               <span className="text-[#d0011b] font-semibold text-xs inline-flex items-center gap-0.5">
                 <span className="material-symbols-outlined text-[14px] text-[#d0011b] fill-current">
                   verified
@@ -226,11 +213,11 @@ export const ProductStoreBanner = ({ product }) => {
           </div>
         </div>
 
-        {/* Middle Section: Clear, easy-to-read Metrics Table/Grid */}
+        {/* Middle Section: Clear, easy-to-read 2x2 Metrics Table/Grid */}
         <div className="flex-1 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 sm:gap-x-8 xl:gap-x-12 gap-y-2 text-xs sm:text-[13px]">
+          <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
             {/* Metric 1 */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Đánh Giá</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.reviewCountFormatted}
@@ -238,7 +225,7 @@ export const ProductStoreBanner = ({ product }) => {
             </div>
 
             {/* Metric 2 */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Tỉ Lệ Phản Hồi</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.responseRate}
@@ -246,34 +233,18 @@ export const ProductStoreBanner = ({ product }) => {
             </div>
 
             {/* Metric 3 */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-secondary whitespace-nowrap">Tham Gia</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
-                {seller.joinTime}
-              </span>
-            </div>
-
-            {/* Metric 4 */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Sản Phẩm</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.productsCount}
               </span>
             </div>
 
-            {/* Metric 5 */}
-            <div className="flex items-center justify-between gap-2">
+            {/* Metric 4 */}
+            <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Thời Gian Phản Hồi</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.responseTime}
-              </span>
-            </div>
-
-            {/* Metric 6 */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-secondary whitespace-nowrap">Người Theo Dõi</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
-                {seller.followersCount}
               </span>
             </div>
           </div>
