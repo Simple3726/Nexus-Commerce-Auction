@@ -52,6 +52,49 @@ function LoginForm({
         </div>
       )}
 
+      {/* Dev / Quick Demo Fill Buttons */}
+      <div className="rounded-xl border border-amber-200/90 bg-amber-50/70 p-3.5 text-xs shadow-xs">
+        <p className="mb-2 flex items-center gap-1.5 font-semibold text-amber-950">
+          <Icon name="bolt" className="size-4 text-amber-600" />
+          <span>Tài khoản Demo (Không cần bật backend):</span>
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEmail('seller@nexus.com')
+              setPassword('Seller@123')
+            }}
+            className="flex flex-col items-center justify-center rounded-lg border border-amber-200 bg-white p-2 text-center transition hover:bg-amber-100/70 active:scale-95"
+          >
+            <span className="font-semibold text-amber-900">Seller</span>
+            <span className="text-[10px] text-muted truncate max-w-full">seller@nexus.com</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEmail('buyer@nexus.com')
+              setPassword('Buyer@123')
+            }}
+            className="flex flex-col items-center justify-center rounded-lg border border-amber-200 bg-white p-2 text-center transition hover:bg-amber-100/70 active:scale-95"
+          >
+            <span className="font-semibold text-amber-900">Buyer</span>
+            <span className="text-[10px] text-muted truncate max-w-full">buyer@nexus.com</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEmail('admin@nexus.com')
+              setPassword('Admin@123')
+            }}
+            className="flex flex-col items-center justify-center rounded-lg border border-amber-200 bg-white p-2 text-center transition hover:bg-amber-100/70 active:scale-95"
+          >
+            <span className="font-semibold text-amber-900">Admin</span>
+            <span className="text-[10px] text-muted truncate max-w-full">admin@nexus.com</span>
+          </button>
+        </div>
+      </div>
+
       <SocialLoginButtons />
 
       <div className="relative flex items-center justify-center">

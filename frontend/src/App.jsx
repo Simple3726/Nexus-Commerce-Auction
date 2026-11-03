@@ -28,6 +28,7 @@ const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage')
 const OrdersBidsHistoryPage = lazyNamed(() => import('./pages/orders/OrdersBidsHistoryPage'), 'OrdersBidsHistoryPage')
 
 // Live Auction (Lazy loaded)
+const AuctionDiscoveryPage = lazyNamed(() => import('./pages/auction/AuctionDiscoveryPage'), 'AuctionDiscoveryPage')
 const LiveAuctionRoomPage = lazyNamed(() => import('./pages/auction/LiveAuctionRoomPage'), 'LiveAuctionRoomPage')
 
 // User Profile (Lazy loaded)
@@ -360,8 +361,17 @@ function App() {
     return <LiveAuctionRoomPage auctionId={auctionId} />
   }
 
+  // Auction Discovery Hub (/auctions)
   if (
     currentPath === '/auctions' ||
+    currentPath === '/auction-discovery' ||
+    currentPath === '/auctions-discovery'
+  ) {
+    return <AuctionDiscoveryPage />
+  }
+
+  // Live Auction Room Direct Route
+  if (
     currentPath === '/live-auction' ||
     currentPath === '/live'
   ) {
