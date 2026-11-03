@@ -23,11 +23,11 @@ export function generateUuid() {
 
 export function toSlug(str) {
   if (!str) return ''
-  return str
+  return String(str)
     .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/[\s_-]+/g, '-')
@@ -833,10 +833,24 @@ export async function saveSellerCategory(categoryInput) {
   } catch (apiErr) {
     const isOffline =
       !apiErr ||
+      apiErr.status === 0 ||
+      apiErr.status === 502 ||
+      apiErr.status === 503 ||
+      apiErr.status === 504 ||
+      apiErr.status === 404 ||
+      apiErr.code === 'NETWORK_ERROR' ||
+      apiErr.code === 'HTTP_ERROR' ||
+      (apiErr.status === 500 && (
+        apiErr.message?.toLowerCase().includes('an error occurred') ||
+        apiErr.message?.toLowerCase().includes('gateway') ||
+        apiErr.message?.toLowerCase().includes('econnrefused')
+      )) ||
       apiErr.message?.includes('Failed to fetch') ||
       apiErr.message?.includes('NetworkError') ||
       apiErr.message?.includes('ECONNREFUSED') ||
-      apiErr.message?.includes('Failed to parse URL')
+      apiErr.message?.includes('Failed to parse URL') ||
+      apiErr.message?.includes('An error occurred') ||
+      apiErr.message?.includes('Bad Gateway')
     if (isOffline) {
       console.info('Backend category API offline, saving to in-memory state:', apiErr?.message || apiErr)
     } else {
@@ -883,6 +897,11 @@ export async function saveSellerCategory(categoryInput) {
   ]
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )
@@ -920,6 +939,11 @@ export async function updateSellerCategory(id, updates) {
   )
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )
@@ -970,6 +994,11 @@ export async function deleteSellerCategory(id, extra = {}) {
   })
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )
