@@ -326,10 +326,11 @@ export const VoucherDropdownSelector = ({
               onRemoveVoucher?.();
               setVoucherCode('');
             }}
-            className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer shrink-0 ml-2"
+            aria-label="Remove"
+            className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer shrink-0 ml-2 p-0.5 rounded-md hover:bg-emerald-100/60 flex items-center justify-center"
             title="Remove voucher"
           >
-            Remove
+            <span className="material-symbols-outlined text-[16px]">close</span>
           </button>
         </div>
       )}

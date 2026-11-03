@@ -496,9 +496,9 @@ export const CheckoutStepForm = ({
               </div>
 
               {discountAmount > 0 && (
-                <div className="flex justify-between text-emerald-600 font-semibold">
+                <div className="flex justify-between text-rose-600 font-semibold">
                   <span>Voucher Discount</span>
-                  <span>-{formatVND(discountAmount)}</span>
+                  <span className="font-semibold text-rose-600">-{formatVND(discountAmount)}</span>
                 </div>
               )}
 

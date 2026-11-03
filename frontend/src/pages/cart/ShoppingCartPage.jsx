@@ -223,7 +223,7 @@ export const ShoppingCartPage = () => {
                         <span className="font-bold">{appliedVoucher.code}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums">
+                        <span className="font-bold tabular-nums text-rose-600">
                           -{formatVND(discountAmount)}
                         </span>
                         <button

@@ -198,6 +198,8 @@ describe('VoucherDropdownSelector Component Tests', () => {
 
     expect(screen.getByText('SAIGIO25K')).toBeInTheDocument();
     expect(screen.getByText(/Giảm 25.000 đ cho đơn hàng từ 800K/i)).toBeInTheDocument();
+    // Ensures visible word 'Remove' is not rendered as text
+    expect(screen.queryByText('Remove')).not.toBeInTheDocument();
 
     const removeBtn = screen.getByRole('button', { name: 'Remove' });
     fireEvent.click(removeBtn);
@@ -205,3 +207,4 @@ describe('VoucherDropdownSelector Component Tests', () => {
     expect(handleRemove).toHaveBeenCalledTimes(1);
   });
 });
+
