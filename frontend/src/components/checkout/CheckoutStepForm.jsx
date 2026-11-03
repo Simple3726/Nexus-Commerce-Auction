@@ -488,9 +488,9 @@ export const CheckoutStepForm = ({
                 </span>
               </div>
 
-              <div className="flex justify-between text-[#71717A]">
-                <span>Insured Delivery</span>
-                <span className="font-medium text-[#222222]">
+              <div className="flex justify-between text-emerald-600 font-medium">
+                <span className="text-emerald-600">Insured Delivery</span>
+                <span className="font-semibold text-emerald-600">
                   {formatVND(shippingFee)}
                 </span>
               </div>
