@@ -165,7 +165,10 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       })
     );
 
-    expect(await screen.findByText('Added to Cart!')).toBeInTheDocument();
+    // Button remains "Add to Cart" and no Added to Cart banner/animation is displayed
+    expect(screen.getByRole('button', { name: /Add to Cart/i })).toBeInTheDocument();
+    expect(screen.queryByText('Added to Cart!')).not.toBeInTheDocument();
+    expect(screen.queryByText(/item\(s\) added to your cart/i)).not.toBeInTheDocument();
   });
 
   it('renders Buy now button and only shows low-stock warning when stock <= 10', async () => {
