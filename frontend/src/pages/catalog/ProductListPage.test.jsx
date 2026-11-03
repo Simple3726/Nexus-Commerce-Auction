@@ -124,4 +124,23 @@ describe('ProductListPage', () => {
       expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
     });
   });
+
+  it('toggles custom styled sort dropdown and selects a sort option', async () => {
+    render(<ProductListPage />);
+
+    const sortBtn = screen.getByRole('button', { name: /Sort products/i });
+    expect(sortBtn).toBeInTheDocument();
+
+    // Click to open dropdown
+    fireEvent.click(sortBtn);
+    expect(sortBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Click "Price: Low to High" option
+    const priceAscOption = screen.getByRole('option', { name: /Price: Low to High/i });
+    fireEvent.click(priceAscOption);
+
+    // Dropdown closes and trigger button reflects selected sort option
+    expect(sortBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getAllByText('Price: Low to High').length).toBeGreaterThanOrEqual(1);
+  });
 });
