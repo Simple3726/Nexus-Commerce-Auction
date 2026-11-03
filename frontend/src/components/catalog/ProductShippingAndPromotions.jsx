@@ -988,24 +988,6 @@ export const ProductShippingAndPromotions = () => {
         </div>
       </div>
 
-      {/* 3. DỊCH VỤ BỔ SUNG CARD */}
-      <div className="bg-white border border-line hover:border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 cursor-pointer transition-all group">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#E46E2E] to-[#ce5e20] text-white flex items-center justify-center shrink-0 shadow-2xs">
-            <span className="material-symbols-outlined text-[18px]">credit_card</span>
-          </div>
-          <div className="text-xs">
-            <span className="text-neutral-400 text-[11px] block font-medium">Dịch vụ bổ sung</span>
-            <span className="font-bold text-ink group-hover:text-[#E46E2E] transition-colors">
-              Ưu đãi đến 600k với thẻ NexusCard
-            </span>
-          </div>
-        </div>
-        <span className="material-symbols-outlined text-[18px] text-neutral-400 group-hover:text-[#E46E2E] transition-colors">
-          chevron_right
-        </span>
-      </div>
-
       {/* MODAL 1: MÃ GIẢM GIÁ LIST MODAL (From 'Ưu đãi khác') */}
       {isVoucherModalOpen && (
         <div
