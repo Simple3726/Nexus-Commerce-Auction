@@ -7,7 +7,8 @@ import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
 import { CarrierSelection } from '../../components/cart/CarrierSelection';
 import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
 import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
-import { getCartItems, updateCartQuantity, removeCartItem, clearCart } from '../../utils/cart';
+import { CheckoutStepQrPayment } from '../../components/checkout/CheckoutStepQrPayment';
+import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
 import { getAuthUser } from '../../utils/auth';
 
 export const ShoppingCartPage = () => {
@@ -50,14 +51,7 @@ export const ShoppingCartPage = () => {
   const [deliveryNotes, setDeliveryNotes] = useState('');
 
   // Payment State
-  const [paymentMethod, setPaymentMethod] = useState('vault');
-  const [cardDetails, setCardDetails] = useState({
-    cardNumber: '•••• •••• •••• 4242',
-    cardName: 'Alexander Vance',
-    expiry: '12/28',
-    cvv: '•••',
-    postalCode: '97477',
-  });
+  const [paymentMethod, setPaymentMethod] = useState('qr_pay');
 
   // Coupon State
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -66,6 +60,9 @@ export const ShoppingCartPage = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderCompleted, setOrderCompleted] = useState(false);
   const [escrowCertificate, setEscrowCertificate] = useState(null);
+  const [isShowingQr, setIsShowingQr] = useState(false);
+  const [isQrVerified, setIsQrVerified] = useState(false);
+  const [orderId, setOrderId] = useState('#ORD-2026-8829');
 
   // Shipping Fee Calculation
   const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25.0 : 12.0;
@@ -83,6 +80,11 @@ export const ShoppingCartPage = () => {
 
   const handleRemoveItem = (itemId) => {
     const updated = removeCartItem(itemId);
+    setItems(updated);
+  };
+
+  const handleRemoveSelected = (itemIds) => {
+    const updated = removeCartItems(itemIds);
     setItems(updated);
   };
 
@@ -114,6 +116,14 @@ export const ShoppingCartPage = () => {
       return;
     }
 
+    if (paymentMethod === 'qr_pay') {
+      const randomOrderNum = Math.floor(1000 + Math.random() * 9000);
+      setOrderId(`#ORD-2026-${randomOrderNum}`);
+      setIsShowingQr(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setIsProcessing(true);
     setTimeout(() => {
       setIsProcessing(false);
@@ -133,42 +143,84 @@ export const ShoppingCartPage = () => {
         timestamp: new Date().toUTCString(),
         inspectionDeadline: '7 Business Days Post-Delivery',
       });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }, 1200);
   };
 
+  const handleQrPaymentVerified = () => {
+    setIsQrVerified(true);
+    setTimeout(() => {
+      setIsQrVerified(false);
+      setIsShowingQr(false);
+      setOrderCompleted(true);
+      clearCart();
+      setItems([]);
+      setEscrowCertificate({
+        orderId: orderId.replace('#', 'NX-'),
+        escrowContractHash: `0x${Array.from({ length: 32 }, () =>
+          Math.floor(Math.random() * 16).toString(16)
+        ).join('')}`,
+        totalLocked:
+          subtotal -
+          (appliedCoupon ? appliedCoupon.discount : 0) +
+          shippingFee +
+          (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
+        timestamp: new Date().toUTCString(),
+        inspectionDeadline: '7 Business Days Post-Delivery',
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 1500);
+  };
+
   return (
-    <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div className="min-h-screen bg-[#FAF9F5] text-[#222222] font-sans antialiased flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       {/* Top App Bar Header */}
-      <CatalogHeader />
+      <CatalogHeader disableCartAnimation />
 
       {/* Stepper Banner - only display when checkout has items and is not completed */}
       {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
 
       {/* Main Checkout Workspace */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-8 lg:py-12">
+      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
         {/* Breadcrumb Context */}
-        <div className="flex items-center gap-2 text-xs text-secondary mb-6">
-          <a href="/products" className="hover:text-primary transition-colors">
+        <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
+          <a href="/products" className="hover:text-[#E46E2E] transition-colors">
             Catalog & Auctions
           </a>
           <span>/</span>
-          <span className="font-semibold text-ink">Shopping Cart & Escrow Checkout</span>
+          <span className="font-semibold text-[#222222]">
+            {isShowingQr ? 'VietQR Payment' : 'Shopping Cart & Escrow Checkout'}
+          </span>
         </div>
 
-        {orderCompleted && escrowCertificate ? (
+        {isShowingQr ? (
+          <CheckoutStepQrPayment
+            pricing={{
+              totalAmount:
+                subtotal -
+                (appliedCoupon ? appliedCoupon.discount : 0) +
+                shippingFee +
+                (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
+            }}
+            onBackToCheckout={() => setIsShowingQr(false)}
+            onPaymentVerified={handleQrPaymentVerified}
+            isVerified={isQrVerified}
+            orderRef={`NEXUS ${orderId.replace('#', '')}`}
+          />
+        ) : orderCompleted && escrowCertificate ? (
           /* Order Confirmation / Escrow Vault State */
-          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-8 sm:p-10 shadow-lg text-center space-y-6 animate-fadeIn">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
-              <span className="material-symbols-outlined text-3xl">verified_user</span>
+          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-8 sm:p-10 shadow-sm text-center space-y-6 animate-fadeIn">
+            <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
+              <span className="material-symbols-outlined text-3xl font-bold">verified_user</span>
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-ink">
+              <h2 className="text-2xl font-bold text-[#222222]">
                 Escrow Vault Successfully Funded
               </h2>
-              <p className="text-sm text-secondary leading-relaxed">
+              <p className="text-sm text-[#71717A] leading-relaxed">
                 Your payment of{' '}
-                <strong className="text-ink">
+                <strong className="text-[#222222]">
                   ${escrowCertificate.totalLocked.toFixed(2)} USD
                 </strong>{' '}
                 has been locked in the Nexus Escrow Smart Vault. Consignors have been notified for white-glove armored dispatch.
@@ -176,28 +228,28 @@ export const ShoppingCartPage = () => {
             </div>
 
             {/* Escrow Certificate Badge */}
-            <div className="p-5 rounded-xl bg-surface border border-line text-left space-y-2.5 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-line">
-                <span className="font-bold text-ink">Order Reference</span>
-                <span className="font-mono font-bold text-primary">
+            <div className="p-5 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-left space-y-2.5 text-xs">
+              <div className="flex justify-between items-center pb-2 border-b border-[#E5E5E0]">
+                <span className="font-bold text-[#222222]">Order Reference</span>
+                <span className="font-mono font-bold text-[#E46E2E]">
                   {escrowCertificate.orderId}
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-secondary">Escrow Vault Contract</span>
-                <span className="font-mono text-muted truncate max-w-[200px]" title={escrowCertificate.escrowContractHash}>
+                <span className="text-[#71717A]">Escrow Vault Contract</span>
+                <span className="font-mono text-[#71717A] truncate max-w-[200px]" title={escrowCertificate.escrowContractHash}>
                   {escrowCertificate.escrowContractHash.substring(0, 16)}...
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-secondary">Inspection Guarantee Window</span>
+                <span className="text-[#71717A]">Inspection Guarantee Window</span>
                 <span className="font-semibold text-emerald-700">
                   {escrowCertificate.inspectionDeadline}
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-secondary">Settlement Timestamp</span>
-                <span className="text-muted">{escrowCertificate.timestamp}</span>
+                <span className="text-[#71717A]">Settlement Timestamp</span>
+                <span className="text-[#71717A]">{escrowCertificate.timestamp}</span>
               </div>
             </div>
 
@@ -208,14 +260,14 @@ export const ShoppingCartPage = () => {
                   window.history.pushState({}, '', '/order-tracking');
                   window.dispatchEvent(new PopStateEvent('popstate'));
                 }}
-                className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+                className="px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-sm">local_shipping</span>
                 <span>Track Order & Shipment</span>
               </button>
               <a
                 href="/products"
-                className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
+                className="px-6 h-11 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-xs font-bold text-[#222222] transition-colors cursor-pointer flex items-center justify-center"
               >
                 Browse More Catalog Lots
               </a>
@@ -223,21 +275,21 @@ export const ShoppingCartPage = () => {
           </div>
         ) : items.length === 0 ? (
           /* Empty Cart State - Only show empty cart notice, hide checkout forms & summary */
-          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-10 sm:p-14 shadow-sm text-center space-y-6 my-8 animate-fadeIn">
-            <div className="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center mx-auto text-secondary shadow-xs">
-              <span className="material-symbols-outlined text-4xl text-secondary">
+          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
+            <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
+              <span className="material-symbols-outlined text-4xl text-[#71717A]">
                 shopping_bag
               </span>
             </div>
 
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-secondary">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
                 <span>0 Lots Reserved</span>
               </div>
-              <h2 className="text-2xl font-bold text-ink">
+              <h2 className="text-2xl font-bold text-[#222222]">
                 Your cart is currently empty.
               </h2>
-              <p className="text-sm text-secondary max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
                 Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
               </p>
             </div>
@@ -251,7 +303,7 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/products');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-all shadow-sm cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
                 <span>Discover Curated Lots & Direct Buy Products →</span>
@@ -264,7 +316,7 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/auctions');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-line hover:border-ink text-ink text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
               >
                 <span className="material-symbols-outlined text-[18px]">gavel</span>
                 <span>Explore Live Auctions</span>
@@ -281,6 +333,7 @@ export const ShoppingCartPage = () => {
                 items={items}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
+                onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
               />
 
@@ -306,9 +359,6 @@ export const ShoppingCartPage = () => {
               <PaymentEscrowSection
                 selectedMethod={paymentMethod}
                 onSelectMethod={setPaymentMethod}
-                cardDetails={cardDetails}
-                onChangeCardDetails={setCardDetails}
-                vaultBalance={4250.0}
               />
             </div>
 
@@ -335,3 +385,5 @@ export const ShoppingCartPage = () => {
     </div>
   );
 };
+
+export default ShoppingCartPage;
