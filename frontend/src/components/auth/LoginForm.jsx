@@ -26,7 +26,8 @@ function LoginForm({
     event.preventDefault()
     if (isSubmitting) return
     const trimmedIdentifier = email.trim()
-    onSubmit({ identifier: trimmedIdentifier, email: trimmedIdentifier, password, remember })
+    const trimmedPassword = password.trim()
+    onSubmit({ identifier: trimmedIdentifier, email: trimmedIdentifier, password: trimmedPassword, remember })
   }
 
   const clearEmail = () => {
