@@ -123,8 +123,8 @@ export const ProductDetailContent = ({ product }) => {
       {/* Main Product Detail Viewport */}
       <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Compact Product Showcase Gallery (5 Cols) */}
-          <div className="lg:col-span-5">
+          {/* Left Column: Balanced Product Showcase Gallery (6 Cols) */}
+          <div className="lg:col-span-6">
             <ProductGallery
               product={product}
               activeImageUrl={activeImageUrl}
@@ -132,8 +132,8 @@ export const ProductDetailContent = ({ product }) => {
             />
           </div>
 
-          {/* Right Column: Roomy Purchase & Configuration Panel (7 Cols) */}
-          <div className="lg:col-span-7">
+          {/* Right Column: Balanced Purchase & Configuration Panel (6 Cols) */}
+          <div className="lg:col-span-6">
             <ProductConfigPanel
               product={product}
               selectedFinishId={selectedFinishId}
@@ -206,7 +206,7 @@ export function ProductDetailSkeleton() {
       </div>
       <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 animate-pulse">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-6 space-y-4">
             <div className="aspect-square bg-surface-container-high rounded-2xl w-full" />
             <div className="flex gap-3">
               <div className="w-20 h-20 bg-surface-container-high rounded-xl" />
@@ -214,7 +214,7 @@ export function ProductDetailSkeleton() {
               <div className="w-20 h-20 bg-surface-container-high rounded-xl" />
             </div>
           </div>
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-6 space-y-6">
             <div className="h-8 bg-surface-container-high rounded-lg w-3/4" />
             <div className="h-5 bg-surface-container-high rounded w-1/3" />
             <div className="h-10 bg-surface-container-high rounded-lg w-1/2" />

@@ -94,7 +94,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     if (!thumbnailsRef.current) return;
     const { clientWidth, scrollWidth } = thumbnailsRef.current;
     if (scrollWidth > clientWidth + 4) {
-      thumbnailsRef.current.scrollBy({ left: -140, behavior: 'smooth' });
+      thumbnailsRef.current.scrollBy({ left: -180, behavior: 'smooth' });
     } else {
       const prevIdx = activeIdx > 0 ? activeIdx - 1 : images.length - 1;
       handleThumbnailClick(images[prevIdx], prevIdx);
@@ -105,7 +105,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     if (!thumbnailsRef.current) return;
     const { clientWidth, scrollWidth } = thumbnailsRef.current;
     if (scrollWidth > clientWidth + 4) {
-      thumbnailsRef.current.scrollBy({ left: 140, behavior: 'smooth' });
+      thumbnailsRef.current.scrollBy({ left: 180, behavior: 'smooth' });
     } else {
       const nextIdx = activeIdx < images.length - 1 ? activeIdx + 1 : 0;
       handleThumbnailClick(images[nextIdx], nextIdx);
@@ -134,7 +134,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       {/* Primary Showcase Viewport Card */}
       <div
         onClick={toggleZoom}
-        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[360px] sm:max-h-[380px] bg-gradient-to-b from-white to-surface/50 select-none ${
+        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[410px] sm:max-h-[430px] bg-gradient-to-b from-white to-surface/50 select-none ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
         }`}
       >
@@ -237,7 +237,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             transformOrigin: 'center center',
             transition: 'transform 0.25s ease-out',
           }}
-          className="w-full h-full object-contain p-1 max-h-[330px] sm:max-h-[350px] pointer-events-none will-change-transform"
+          className="w-full h-full object-contain p-1 max-h-[380px] sm:max-h-[400px] pointer-events-none will-change-transform"
         />
       </div>
 
@@ -249,10 +249,10 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             type="button"
             onClick={handleScrollPrev}
             aria-label="Previous images"
-            className="w-8 h-8 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
             title="Xem ảnh trước"
           >
-            <span className="material-symbols-outlined text-[20px] select-none">chevron_left</span>
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
           </button>
 
           {/* Scrollable Thumbnails Track */}
@@ -269,7 +269,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                   type="button"
                   onClick={() => handleThumbnailClick(img, index)}
                   onMouseEnter={() => handleThumbnailClick(img, index)}
-                  className={`group relative w-14 h-14 sm:w-16 sm:h-16 aspect-square bg-white rounded-lg overflow-hidden p-1 transition-all focus:outline-none cursor-pointer shrink-0 ${
+                  className={`group relative w-18 h-18 sm:w-20 sm:h-20 aspect-square bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer shrink-0 ${
                     isActive
                       ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
                       : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
@@ -290,10 +290,10 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             type="button"
             onClick={handleScrollNext}
             aria-label="Next images"
-            className="w-8 h-8 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
             title="Xem ảnh kế tiếp"
           >
-            <span className="material-symbols-outlined text-[20px] select-none">chevron_right</span>
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
           </button>
         </div>
       )}
