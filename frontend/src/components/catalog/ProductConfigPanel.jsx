@@ -633,7 +633,7 @@ export const ProductConfigPanel = ({
                             key={val}
                             type="button"
                             onClick={() => handleSelectAttribute(group.name, val)}
-                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white ${
+                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
                               isSelected
                                 ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
                                 : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
@@ -666,7 +666,7 @@ export const ProductConfigPanel = ({
                           key={val}
                           type="button"
                           onClick={() => handleSelectAttribute(group.name, val)}
-                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded border text-xs sm:text-sm transition-all cursor-pointer bg-white ${
+                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
                             isSelected
                               ? 'border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
                               : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
@@ -803,12 +803,12 @@ export const ProductConfigPanel = ({
 
         {/* Quantity & Stock Notice */}
         <div className="flex items-center justify-between gap-4 pt-1">
-          <div className="flex items-center border border-line bg-white rounded-lg p-1 shadow-xs">
+          <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs">
             <button
               type="button"
               disabled={clampedQuantity <= 1 || isOutOfStock}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
@@ -819,7 +819,7 @@ export const ProductConfigPanel = ({
               type="button"
               disabled={isOutOfStock || quantity >= effectiveStock}
               onClick={() => setQuantity((q) => q + 1)}
-              className="w-8 h-8 flex items-center justify-center rounded text-ink hover:bg-surface transition-colors cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
@@ -827,22 +827,22 @@ export const ProductConfigPanel = ({
 
           {/* Real-time Stock Display */}
           {inventory.loading ? (
-            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-lg border border-line">
+            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-xl border border-line">
               <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
               <span>Checking inventory...</span>
             </div>
           ) : isOutOfStock ? (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-lg border border-rose-200">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-xl border border-rose-200">
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
               <span>Hết hàng (Out of Stock)</span>
             </div>
           ) : displayStock <= 10 ? (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-xl border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
               <span>Còn {displayStock} sản phẩm tại kho {inventory.warehouse || 'WH_MAIN'} ({displayStock} units available in stock)</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
               <span>In Stock</span>
             </div>
@@ -856,7 +856,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 disabled
-                className="w-full py-3.5 px-6 rounded-lg bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
+                className="w-full py-3.5 px-6 rounded-xl bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
                 <span>Hết hàng (Out of Stock)</span>
@@ -865,7 +865,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 disabled
-                className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-lg cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
+                className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-xl cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
                 <span>Tạm hết hàng (Temporarily Out of Stock)</span>
@@ -876,7 +876,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3.5 px-6 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold bg-primary-container hover:bg-primary active:scale-[0.99] text-white"
+                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold bg-primary-container hover:bg-primary active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
                 <span className="material-symbols-outlined text-[20px] fill">
                   shopping_bag
@@ -887,7 +887,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
+                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
                 <span className="material-symbols-outlined text-[18px]">bolt</span>
                 <span>Buy now</span>

@@ -22,6 +22,28 @@
 
 :root {
   font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Shadcn UI design tokens synchronized with Nexus brand */
+  --background: #faf9f5;
+  --foreground: #222222;
+  --card: #ffffff;
+  --card-foreground: #222222;
+  --popover: #ffffff;
+  --popover-foreground: #222222;
+  --primary: #e46e2e;
+  --primary-foreground: #ffffff;
+  --secondary: #faf9f5;
+  --secondary-foreground: #222222;
+  --muted: #f4f4f0;
+  --muted-foreground: #71717a;
+  --accent: #fff8f5;
+  --accent-foreground: #e46e2e;
+  --border: #e5e5e0;
+  --input: #e5e5e0;
+  --ring: #e46e2e;
+  --radius: 0.75rem;
 }
 
 @theme {
@@ -73,11 +95,11 @@ body {
 }
 
 input, button, select, textarea, optgroup {
-  font-family: inherit;
+  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+  font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 24px;
@@ -174,7 +196,7 @@ input, button, select, textarea, optgroup {
 
 /* Material Symbols Outlined font styling */
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+  font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 20px;

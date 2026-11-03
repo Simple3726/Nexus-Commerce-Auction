@@ -215,7 +215,7 @@ export const CartItemsList = ({
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, Math.max(1, item.quantity - 1))}
                       disabled={item.quantity <= 1}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-30"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-30 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       −
                     </button>
@@ -225,7 +225,7 @@ export const CartItemsList = ({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, item.quantity + 1)}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       +
                     </button>
