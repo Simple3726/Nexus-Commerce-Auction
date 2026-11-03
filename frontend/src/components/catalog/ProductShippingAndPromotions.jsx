@@ -204,6 +204,21 @@ function getEstimatedDelivery() {
 }
 
 /**
+ * Helper to calculate whether a dropdown should flip upwards when space below is insufficient
+ */
+export function calculateDropdownPlacement(anchorEl, estimatedHeight = 280) {
+  if (!anchorEl || typeof window === 'undefined') return 'bottom';
+  const rect = anchorEl.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const spaceAbove = rect.top;
+
+  if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+    return 'top';
+  }
+  return 'bottom';
+}
+
+/**
  * Helper to resolve the user's default address from DB/Profile
  */
 export function resolveUserDbDefaultAddress(profile, authUser) {
@@ -300,7 +315,7 @@ function getInitialUserAddress() {
 
 /**
  * Custom Redesigned Select Dropdown Component
- * Replaces native OS <select> with a sleek Nexus popover list.
+ * Replaces native OS <select> with a sleek Nexus popover list that flips up if overflowed.
  */
 export const CustomSelectDropdown = ({
   label,
@@ -314,34 +329,10 @@ export const CustomSelectDropdown = ({
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  // Calculate whether dropdown should flip upwards (Dropup) when space below is insufficient
   const updatePlacement = () => {
     if (!dropdownRef.current) return;
-    const rect = dropdownRef.current.getBoundingClientRect();
-    const dropdownHeight = 220; // Estimated max-h-52 (~208px) + padding
-
-    // 1. Check inside scroll container (e.g. Modal overflow-y-auto)
-    const scrollParent = dropdownRef.current.closest('.overflow-y-auto');
-    if (scrollParent) {
-      const parentRect = scrollParent.getBoundingClientRect();
-      const spaceBelowInParent = parentRect.bottom - rect.bottom;
-      const spaceAboveInParent = rect.top - parentRect.top;
-
-      if (spaceBelowInParent < dropdownHeight && spaceAboveInParent > spaceBelowInParent) {
-        setOpenUpward(true);
-        return;
-      }
-    }
-
-    // 2. Check viewport space
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-
-    if (spaceBelow < dropdownHeight && spaceAbove > spaceBelow) {
-      setOpenUpward(true);
-    } else {
-      setOpenUpward(false);
-    }
+    const placement = calculateDropdownPlacement(dropdownRef.current, 220);
+    setOpenUpward(placement === 'top');
   };
 
   const handleToggle = () => {
@@ -351,7 +342,6 @@ export const CustomSelectDropdown = ({
     setIsOpen((prev) => !prev);
   };
 
-  // Close on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -362,7 +352,6 @@ export const CustomSelectDropdown = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Update placement dynamically on scroll or resize when open
   useEffect(() => {
     if (isOpen) {
       updatePlacement();
@@ -375,7 +364,6 @@ export const CustomSelectDropdown = ({
     }
   }, [isOpen]);
 
-  // Close on Escape key
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen) {
@@ -411,14 +399,14 @@ export const CustomSelectDropdown = ({
         </span>
         <span
           className={`material-symbols-outlined text-[18px] text-neutral-400 transition-transform duration-200 ${
-            isOpen ? (openUpward ? 'rotate-180 text-[#E46E2E]' : 'rotate-180 text-[#E46E2E]') : ''
+            isOpen ? 'rotate-180 text-[#E46E2E]' : ''
           }`}
         >
           expand_more
         </span>
       </button>
 
-      {/* Dropdown Menu Popover (Opens upward when space below is insufficient) */}
+      {/* Dropdown Menu Popover */}
       {isOpen && (
         <div
           ref={menuRef}
@@ -464,6 +452,254 @@ export const CustomSelectDropdown = ({
 };
 
 /**
+ * Dropdown component for Shipping Address (Anchor inside Shipping Card, No full-screen popup modal)
+ */
+export const ShippingAddressDropdown = ({
+  currentAddress,
+  userDbAddress,
+  placement = 'bottom',
+  onClose,
+  onSelectAddress,
+}) => {
+  const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
+
+  const [province, setProvince] = useState('TP. Hồ Chí Minh');
+  const [district, setDistrict] = useState('Quận 5');
+  const [ward, setWard] = useState('Phường 2');
+
+  const handleProvinceChange = (newProv) => {
+    setProvince(newProv);
+    const availableDistricts = Object.keys(VIETNAM_LOCATIONS[newProv] || {});
+    const firstDistrict = availableDistricts[0] || '';
+    setDistrict(firstDistrict);
+    const availableWards = VIETNAM_LOCATIONS[newProv]?.[firstDistrict] || [];
+    setWard(availableWards[0] || '');
+  };
+
+  const handleDistrictChange = (newDist) => {
+    setDistrict(newDist);
+    const availableWards = VIETNAM_LOCATIONS[province]?.[newDist] || [];
+    setWard(availableWards[0] || '');
+  };
+
+  const handleConfirm = () => {
+    if (addressChoice === 'saved') {
+      onSelectAddress(userDbAddress?.fullAddress || currentAddress);
+    } else {
+      const formatted = `${ward}, ${district}, ${province}`;
+      onSelectAddress(formatted);
+    }
+  };
+
+  const availableDistricts = Object.keys(VIETNAM_LOCATIONS[province] || {});
+  const availableWards = VIETNAM_LOCATIONS[province]?.[district] || [];
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Địa chỉ giao hàng"
+      data-placement={placement}
+      className={`absolute z-40 right-0 w-[calc(100vw-2.5rem)] sm:w-96 max-w-md bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150 ${
+        placement === 'top'
+          ? 'bottom-full mb-2 origin-bottom-right shadow-[-0_8px_30px_rgba(0,0,0,0.15)]'
+          : 'top-full mt-2 origin-top-right shadow-2xl'
+      }`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3 border-b border-line">
+        <h3 className="text-sm sm:text-base font-bold text-ink">Địa chỉ giao hàng</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
+          aria-label="Đóng"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="space-y-3 text-xs sm:text-sm">
+        <p className="text-secondary text-xs leading-relaxed">
+          Hãy chọn địa chỉ nhận hàng để được dự báo thời gian giao hàng cùng phí đóng gói, vận
+          chuyển một cách chính xác nhất.
+        </p>
+
+        {/* Radio Options */}
+        <div className="space-y-2.5 pt-1">
+          {/* Option 1: Saved Default Address from User DB */}
+          <label className="flex items-start gap-3 p-3 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
+            <input
+              type="radio"
+              name="shipping_destination_option"
+              checked={addressChoice === 'saved'}
+              onChange={() => setAddressChoice('saved')}
+              className="mt-0.5 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
+            />
+            <div className="text-xs space-y-0.5">
+              <span className="font-bold text-ink block text-[13px] leading-snug">
+                {userDbAddress?.fullAddress || currentAddress}
+              </span>
+              <span className="text-[#E46E2E] text-[11px] font-semibold flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px]">verified</span>
+                Địa chỉ giao mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
+              </span>
+            </div>
+          </label>
+
+          {/* Option 2: Choose other custom region with redesigned dropdowns */}
+          <label className="flex items-start gap-3 p-3 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
+            <input
+              type="radio"
+              name="shipping_destination_option"
+              checked={addressChoice === 'custom'}
+              onChange={() => setAddressChoice('custom')}
+              className="mt-0.5 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
+            />
+            <div className="text-xs w-full">
+              <span className="font-bold text-ink block text-[13px] mb-1">
+                Chọn khu vực giao hàng khác
+              </span>
+
+              {addressChoice === 'custom' && (
+                <div
+                  className="space-y-2.5 mt-2.5 pt-2.5 border-t border-line/60 animate-in fade-in duration-150"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <CustomSelectDropdown
+                    label="Tỉnh/Thành phố"
+                    value={province}
+                    options={Object.keys(VIETNAM_LOCATIONS)}
+                    onChange={handleProvinceChange}
+                  />
+
+                  <CustomSelectDropdown
+                    label="Quận/Huyện"
+                    value={district}
+                    options={availableDistricts}
+                    onChange={handleDistrictChange}
+                  />
+
+                  <CustomSelectDropdown
+                    label="Phường/Xã"
+                    value={ward}
+                    options={availableWards}
+                    onChange={(newWard) => setWard(newWard)}
+                  />
+                </div>
+              )}
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {/* Footer CTA */}
+      <div className="pt-2 border-t border-line bg-white">
+        <button
+          type="button"
+          onClick={handleConfirm}
+          className="w-full py-3 px-5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
+        >
+          GIAO ĐẾN ĐỊA CHỈ NÀY
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Dropdown component for Freeship Promotion Details (Anchor right next to ⓘ, No full-screen popup modal)
+ */
+export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
+  return (
+    <div
+      role="dialog"
+      aria-label="Khuyến mãi vận chuyển"
+      data-placement={placement}
+      className={`absolute z-40 right-0 w-[calc(100vw-2.5rem)] sm:w-88 md:w-96 max-w-sm sm:max-w-md bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150 ${
+        placement === 'top'
+          ? 'bottom-full mb-3 origin-bottom-right shadow-[-0_8px_30px_rgba(0,0,0,0.15)]'
+          : 'top-full mt-3 origin-top-right shadow-2xl'
+      }`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Pointer Notch */}
+      <div
+        className={`absolute right-2.5 w-3 h-3 bg-white border-l border-t border-[#E5E5E0] transform rotate-45 ${
+          placement === 'top'
+            ? '-bottom-1.5 border-l-0 border-t-0 border-r border-b'
+            : '-top-1.5'
+        }`}
+      />
+
+      {/* Header */}
+      <div className="flex items-center justify-between pb-2 border-b border-line">
+        <h3 className="text-sm sm:text-base font-bold text-ink">Khuyến mãi vận chuyển</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
+          aria-label="Đóng"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="space-y-3 text-xs">
+        {/* Section 1: Sản phẩm thông thường */}
+        <div className="space-y-1">
+          <h4 className="font-bold text-ink text-xs sm:text-sm">
+            Sản phẩm thông thường
+          </h4>
+          <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
+            <li className="pl-1">
+              <span>Giảm 100% tối đa 10k cho đơn 45k</span>
+            </li>
+            <li className="pl-1">
+              <span>Giảm 100% tối đa 25k cho đơn 100k</span>
+            </li>
+          </ul>
+        </div>
+
+        {/* Section 2: Sản phẩm có nhãn FREESHIP XTRA */}
+        <div className="space-y-1 pt-2 border-t border-line/60">
+          <div className="font-bold text-ink text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
+            <span>Sản phẩm có nhãn</span>
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
+              FREESHIP XTRA
+            </span>
+          </div>
+          <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
+            <li className="pl-1">
+              <span>Giảm 100% tối đa 15k cho đơn 45k</span>
+            </li>
+            <li className="pl-1">
+              <span>Giảm 100% tối đa 30k cho đơn 100k</span>
+            </li>
+            <li className="pl-1">
+              <span>Giảm 100% tối đa 70k cho đơn 200k</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {/* Footer Action */}
+      <div className="pt-2 border-t border-line">
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
+        >
+          Đã hiểu
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/**
  * Main Shipping & Promotions Section Component
  */
 export const ProductShippingAndPromotions = () => {
@@ -475,11 +711,18 @@ export const ProductShippingAndPromotions = () => {
     resolveUserDbDefaultAddress(null, getStoredAuthUser())
   );
 
-  // Modal States
-  const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
+  // Dropdown States for Shipping Info Section (No full-screen popup modals!)
+  const [isAddressDropdownOpen, setIsAddressDropdownOpen] = useState(false);
+  const [addressPlacement, setAddressPlacement] = useState('bottom');
+  const addressAnchorRef = useRef(null);
+
+  const [isFreeshipDropdownOpen, setIsFreeshipDropdownOpen] = useState(false);
+  const [freeshipPlacement, setFreeshipPlacement] = useState('bottom');
+  const freeshipAnchorRef = useRef(null);
+
+  // Modal States for Other Promotions (Vouchers)
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
-  const [isFreeshipModalOpen, setIsFreeshipModalOpen] = useState(false);
 
   // Saved Vouchers State
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
@@ -507,7 +750,6 @@ export const ProductShippingAndPromotions = () => {
         const resolved = resolveUserDbDefaultAddress(profile, authUser);
         setUserDbAddress(resolved);
 
-        // If the user hasn't explicitly customized an address in this session, use DB address
         const storedCustom = localStorage.getItem('nexus_destination_address');
         if (!storedCustom && resolved.fullAddress) {
           setShippingAddress(resolved.fullAddress);
@@ -520,6 +762,76 @@ export const ProductShippingAndPromotions = () => {
       isMounted = false;
     };
   }, []);
+
+  // Toggle Address Dropdown with auto-flip
+  const handleToggleAddressDropdown = () => {
+    if (!isAddressDropdownOpen) {
+      setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
+      setIsFreeshipDropdownOpen(false);
+    }
+    setIsAddressDropdownOpen((prev) => !prev);
+  };
+
+  // Toggle Freeship Dropdown with auto-flip
+  const handleToggleFreeshipDropdown = () => {
+    if (!isFreeshipDropdownOpen) {
+      setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
+      setIsAddressDropdownOpen(false);
+    }
+    setIsFreeshipDropdownOpen((prev) => !prev);
+  };
+
+  // Close dropdowns on outside click or Escape
+  useEffect(() => {
+    const handleDocumentClick = (e) => {
+      if (
+        addressAnchorRef.current &&
+        !addressAnchorRef.current.contains(e.target)
+      ) {
+        setIsAddressDropdownOpen(false);
+      }
+      if (
+        freeshipAnchorRef.current &&
+        !freeshipAnchorRef.current.contains(e.target)
+      ) {
+        setIsFreeshipDropdownOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsAddressDropdownOpen(false);
+        setIsFreeshipDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleDocumentClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDocumentClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Update dropdown placements on scroll/resize
+  useEffect(() => {
+    if (isAddressDropdownOpen || isFreeshipDropdownOpen) {
+      const handleReposition = () => {
+        if (isAddressDropdownOpen && addressAnchorRef.current) {
+          setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
+        }
+        if (isFreeshipDropdownOpen && freeshipAnchorRef.current) {
+          setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
+        }
+      };
+      window.addEventListener('resize', handleReposition);
+      window.addEventListener('scroll', handleReposition, true);
+      return () => {
+        window.removeEventListener('resize', handleReposition);
+        window.removeEventListener('scroll', handleReposition, true);
+      };
+    }
+  }, [isAddressDropdownOpen, isFreeshipDropdownOpen]);
 
   // Save Voucher Handler
   const handleToggleSaveVoucher = (voucherId) => {
@@ -552,22 +864,46 @@ export const ProductShippingAndPromotions = () => {
 
   return (
     <div className="space-y-3 pt-1">
-      {/* 1. THÔNG TIN VẬN CHUYỂN CARD */}
-      <div className="bg-white border border-line rounded-xl p-4 sm:p-5 shadow-xs space-y-3">
+      {/* 1. THÔNG TIN VẬN CHUYỂN CARD (Anchors dropdowns directly, No full-screen popup modals) */}
+      <div className="bg-white border border-line rounded-xl p-4 sm:p-5 shadow-xs space-y-3 relative">
         {/* Header with Title and Address Row */}
         <div>
           <h4 className="text-sm font-bold text-ink">Thông tin vận chuyển</h4>
-          <div className="flex items-center justify-between gap-2 mt-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2 mt-1.5 text-xs relative">
             <span className="text-secondary line-clamp-1">
               Giao đến <strong className="text-ink font-semibold">{shippingAddress}</strong>
             </span>
-            <button
-              type="button"
-              onClick={() => setIsAddressModalOpen(true)}
-              className="text-[#E46E2E] hover:text-[#ce5e20] font-bold text-xs hover:underline cursor-pointer shrink-0 transition-colors"
-            >
-              Đổi
-            </button>
+
+            {/* Address Dropdown Anchor */}
+            <div className="relative shrink-0" ref={addressAnchorRef}>
+              <button
+                type="button"
+                onClick={handleToggleAddressDropdown}
+                className="text-[#E46E2E] hover:text-[#ce5e20] font-bold text-xs hover:underline cursor-pointer shrink-0 transition-colors"
+                aria-expanded={isAddressDropdownOpen}
+              >
+                {isAddressDropdownOpen ? 'Đóng' : 'Đổi'}
+              </button>
+
+              {/* DROPDOWN: ĐỊA CHỈ GIAO HÀNG (No Backdrop, Flips Upwards If Space Below Constrained) */}
+              {isAddressDropdownOpen && (
+                <ShippingAddressDropdown
+                  currentAddress={shippingAddress}
+                  userDbAddress={userDbAddress}
+                  placement={addressPlacement}
+                  onClose={() => setIsAddressDropdownOpen(false)}
+                  onSelectAddress={(addr) => {
+                    setShippingAddress(addr);
+                    try {
+                      localStorage.setItem('nexus_destination_address', addr);
+                    } catch {
+                      // Ignore
+                    }
+                    setIsAddressDropdownOpen(false);
+                  }}
+                />
+              )}
+            </div>
           </div>
         </div>
 
@@ -590,23 +926,40 @@ export const ProductShippingAndPromotions = () => {
 
         <hr className="border-line/70" />
 
-        {/* FreeShip Xtra Banner with interactive info popover */}
-        <div className="flex items-center gap-2 text-xs text-secondary flex-wrap">
+        {/* FreeShip Xtra Banner with interactive info dropdown */}
+        <div className="flex items-center gap-2 text-xs text-secondary flex-wrap relative">
           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
             FREESHIP XTRA
           </span>
           <span className="text-xs text-ink font-medium">
             Freeship 15k đơn từ 45k, Freeship 30k đơn từ 100k
           </span>
-          <button
-            type="button"
-            onClick={() => setIsFreeshipModalOpen(true)}
-            className="material-symbols-outlined text-[16px] text-neutral-400 hover:text-[#E46E2E] cursor-pointer ml-auto transition-colors p-0.5"
-            title="Xem chi tiết khuyến mãi vận chuyển"
-            aria-label="Xem chi tiết khuyến mãi vận chuyển"
-          >
-            info
-          </button>
+
+          {/* Freeship Dropdown Anchor */}
+          <div className="relative ml-auto shrink-0" ref={freeshipAnchorRef}>
+            <button
+              type="button"
+              onClick={handleToggleFreeshipDropdown}
+              className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                isFreeshipDropdownOpen
+                  ? 'text-[#E46E2E] bg-[#FFF8F5]'
+                  : 'text-neutral-400 hover:text-[#E46E2E]'
+              }`}
+              title="Xem chi tiết khuyến mãi vận chuyển"
+              aria-label="Xem chi tiết khuyến mãi vận chuyển"
+              aria-expanded={isFreeshipDropdownOpen}
+            >
+              <span className="material-symbols-outlined text-[16px]">info</span>
+            </button>
+
+            {/* DROPDOWN: KHUYẾN MÃI VẬN CHUYỂN (No Backdrop, Notch Pointer, Flips Upwards If Constrained) */}
+            {isFreeshipDropdownOpen && (
+              <FreeshipDropdown
+                placement={freeshipPlacement}
+                onClose={() => setIsFreeshipDropdownOpen(false)}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -653,7 +1006,7 @@ export const ProductShippingAndPromotions = () => {
         </span>
       </div>
 
-      {/* MODAL 1: MÃ GIẢM GIÁ LIST MODAL */}
+      {/* MODAL 1: MÃ GIẢM GIÁ LIST MODAL (From 'Ưu đãi khác') */}
       {isVoucherModalOpen && (
         <div
           role="dialog"
@@ -832,267 +1185,6 @@ export const ProductShippingAndPromotions = () => {
           </div>
         </div>
       )}
-
-      {/* MODAL 3: KHUYẾN MÃI VẬN CHUYỂN (FREESHIP XTRA DETAILS POPOVER) */}
-      {isFreeshipModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
-          onClick={() => setIsFreeshipModalOpen(false)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-sm sm:max-w-md w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-line">
-              <h3 className="text-base sm:text-lg font-bold text-ink">Khuyến mãi vận chuyển</h3>
-              <button
-                type="button"
-                onClick={() => setIsFreeshipModalOpen(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
-                aria-label="Đóng"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-4 sm:p-5 space-y-4 text-xs sm:text-sm">
-              {/* Section 1: Sản phẩm thông thường */}
-              <div className="space-y-1.5">
-                <h4 className="font-bold text-ink text-xs sm:text-sm">
-                  Sản phẩm thông thường
-                </h4>
-                <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
-                  <li className="pl-1">
-                    <span>Giảm 100% tối đa 10k cho đơn 45k</span>
-                  </li>
-                  <li className="pl-1">
-                    <span>Giảm 100% tối đa 25k cho đơn 100k</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Section 2: Sản phẩm có nhãn FREESHIP XTRA */}
-              <div className="space-y-1.5 pt-2 border-t border-line/60">
-                <div className="font-bold text-ink text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
-                  <span>Sản phẩm có nhãn</span>
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
-                    FREESHIP XTRA
-                  </span>
-                </div>
-                <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
-                  <li className="pl-1">
-                    <span>Giảm 100% tối đa 15k cho đơn 45k</span>
-                  </li>
-                  <li className="pl-1">
-                    <span>Giảm 100% tối đa 30k cho đơn 100k</span>
-                  </li>
-                  <li className="pl-1">
-                    <span>Giảm 100% tối đa 70k cho đơn 200k</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Footer Action */}
-            <div className="p-4 border-t border-line bg-white">
-              <button
-                type="button"
-                onClick={() => setIsFreeshipModalOpen(false)}
-                className="w-full py-3 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
-              >
-                Đã hiểu
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: ĐỊA CHỈ GIAO HÀNG MODAL */}
-      {isAddressModalOpen && (
-        <ShippingAddressModal
-          currentAddress={shippingAddress}
-          userDbAddress={userDbAddress}
-          onClose={() => setIsAddressModalOpen(false)}
-          onSelectAddress={(addr) => {
-            setShippingAddress(addr);
-            try {
-              localStorage.setItem('nexus_destination_address', addr);
-            } catch {
-              // Ignore
-            }
-            setIsAddressModalOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-};
-
-/**
- * Shipping Address Selection Modal Component
- * - Removed Login button and "HOẶC" divider per user request
- * - Displays user default address from DB
- * - Redesigned custom dropdowns
- */
-const ShippingAddressModal = ({
-  currentAddress,
-  userDbAddress,
-  onClose,
-  onSelectAddress,
-}) => {
-  const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
-
-  const [province, setProvince] = useState('TP. Hồ Chí Minh');
-  const [district, setDistrict] = useState('Quận 5');
-  const [ward, setWard] = useState('Phường 2');
-
-  // Handle Province Change
-  const handleProvinceChange = (newProv) => {
-    setProvince(newProv);
-    const availableDistricts = Object.keys(VIETNAM_LOCATIONS[newProv] || {});
-    const firstDistrict = availableDistricts[0] || '';
-    setDistrict(firstDistrict);
-    const availableWards = VIETNAM_LOCATIONS[newProv]?.[firstDistrict] || [];
-    setWard(availableWards[0] || '');
-  };
-
-  // Handle District Change
-  const handleDistrictChange = (newDist) => {
-    setDistrict(newDist);
-    const availableWards = VIETNAM_LOCATIONS[province]?.[newDist] || [];
-    setWard(availableWards[0] || '');
-  };
-
-  // Handle Submit
-  const handleConfirm = () => {
-    if (addressChoice === 'saved') {
-      onSelectAddress(userDbAddress?.fullAddress || currentAddress);
-    } else {
-      const formatted = `${ward}, ${district}, ${province}`;
-      onSelectAddress(formatted);
-    }
-  };
-
-  const availableDistricts = Object.keys(VIETNAM_LOCATIONS[province] || {});
-  const availableWards = VIETNAM_LOCATIONS[province]?.[district] || [];
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-line">
-          <h3 className="text-base sm:text-lg font-bold text-ink">Địa chỉ giao hàng</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
-            aria-label="Đóng"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="overflow-y-auto p-4 sm:p-6 space-y-4 text-xs sm:text-sm">
-          <p className="text-secondary text-xs leading-relaxed">
-            Hãy chọn địa chỉ nhận hàng để được dự báo thời gian giao hàng cùng phí đóng gói, vận
-            chuyển một cách chính xác nhất.
-          </p>
-
-          {/* Radio Options */}
-          <div className="space-y-3 pt-1">
-            {/* Option 1: Saved Default Address from User DB */}
-            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
-              <input
-                type="radio"
-                name="shipping_destination_option"
-                checked={addressChoice === 'saved'}
-                onChange={() => setAddressChoice('saved')}
-                className="mt-1 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
-              />
-              <div className="text-xs space-y-0.5">
-                <span className="font-bold text-ink block text-[13px] leading-snug">
-                  {userDbAddress?.fullAddress || currentAddress}
-                </span>
-                <span className="text-[#E46E2E] text-[11px] font-semibold flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px]">verified</span>
-                  Địa chỉ giao mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
-                </span>
-              </div>
-            </label>
-
-            {/* Option 2: Choose other custom region with redesigned dropdowns */}
-            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
-              <input
-                type="radio"
-                name="shipping_destination_option"
-                checked={addressChoice === 'custom'}
-                onChange={() => setAddressChoice('custom')}
-                className="mt-1 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
-              />
-              <div className="text-xs w-full">
-                <span className="font-bold text-ink block text-[13px] mb-1">
-                  Chọn khu vực giao hàng khác
-                </span>
-
-                {addressChoice === 'custom' && (
-                  <div
-                    className="space-y-3 mt-3 pt-3 border-t border-line/60 animate-in fade-in duration-150"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {/* Redesigned Custom Province Dropdown */}
-                    <CustomSelectDropdown
-                      label="Tỉnh/Thành phố"
-                      value={province}
-                      options={Object.keys(VIETNAM_LOCATIONS)}
-                      onChange={handleProvinceChange}
-                    />
-
-                    {/* Redesigned Custom District Dropdown */}
-                    <CustomSelectDropdown
-                      label="Quận/Huyện"
-                      value={district}
-                      options={availableDistricts}
-                      onChange={handleDistrictChange}
-                    />
-
-                    {/* Redesigned Custom Ward Dropdown */}
-                    <CustomSelectDropdown
-                      label="Phường/Xã"
-                      value={ward}
-                      options={availableWards}
-                      onChange={(newWard) => setWard(newWard)}
-                    />
-                  </div>
-                )}
-              </div>
-            </label>
-          </div>
-        </div>
-
-        {/* Footer CTA */}
-        <div className="p-4 sm:p-5 border-t border-line bg-white">
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="w-full py-3.5 px-6 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
-          >
-            GIAO ĐẾN ĐỊA CHỈ NÀY
-          </button>
-        </div>
-      </div>
     </div>
   );
 };
