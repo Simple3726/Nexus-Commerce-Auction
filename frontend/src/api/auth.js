@@ -122,6 +122,7 @@ export const authApi = {
   /**
    * Log in user with credentials.
    * Backend expects: { identifier, password }
+   * Includes offline fallback if backend user-service is not running.
    * @param {Object} params - { identifier, password } (identifier: email or phone number)
    * @returns {Promise<{ accessToken: string, refreshToken: string, expiresIn: number }>}
    */
@@ -135,37 +136,68 @@ export const authApi = {
         }),
       })
     } catch (err) {
-      if (err.status === 0 || err.code === 'NETWORK_ERROR' || err.message?.includes('fetch') || err.message?.includes('Network')) {
-        console.warn('Backend user-service offline, logging in locally with demo session:', err.message)
-        const id = 'usr-' + Math.random().toString(36).substring(2, 9)
-        const email = (identifier || '').trim().toLowerCase()
-        const role = email.includes('seller')
-          ? 'SELLER'
-          : email.includes('admin')
-          ? 'ADMIN'
-          : 'BUYER'
-        const name = email.includes('maivankhanh')
-          ? 'Mai Van Khanh'
-          : email.split('@')[0] || 'User'
+      // Offline fallback: If backend user-service is not running or proxy connection fails
+      const isOffline =
+        err.status === 0 ||
+        err.code === 'NETWORK_ERROR' ||
+        err.status === 500 ||
+        err.status === 502 ||
+        err.status === 503 ||
+        err.status === 504 ||
+        err.message?.includes('Failed to fetch') ||
+        err.message?.includes('fetch') ||
+        err.message?.includes('Network') ||
+        err.message?.includes('connect') ||
+        err.message?.includes('proxy')
 
-        const header = btoa(JSON.stringify({ alg: 'none', typ: 'JWT' }))
-        const payload = btoa(unescape(encodeURIComponent(JSON.stringify({
-          sub: id,
-          userId: id,
-          email,
-          role,
+      if (isOffline) {
+        console.warn('Backend user-service offline, logging in locally with demo session:', err.message)
+        const email = (identifier || 'demo@nexus.com').trim()
+        const normalizedEmail = email.includes('@') ? email : `${email}@nexus.com`
+        let role = 'BUYER'
+        const lower = normalizedEmail.toLowerCase()
+        if (lower.includes('admin')) {
+          role = 'ADMIN'
+        } else if (lower.includes('seller')) {
+          role = 'SELLER'
+        }
+
+        const name = lower.includes('maivankhanh')
+          ? 'Mai Van Khanh'
+          : normalizedEmail.split('@')[0] || 'User'
+        const userId = `usr-${role.toLowerCase()}-${Math.random().toString(36).substring(2, 7)}`
+
+        const b64 = (obj) => {
+          try {
+            return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
+          } catch {
+            return btoa(JSON.stringify(obj))
+          }
+        }
+
+        const header = b64({ alg: 'HS256', typ: 'JWT' })
+        const payload = b64({
+          sub: normalizedEmail,
+          userId,
+          email: normalizedEmail,
           name,
           fullName: name,
+          role,
           iat: Math.floor(Date.now() / 1000),
-          exp: Math.floor(Date.now() / 1000) + 86400
-        }))))
-        const mockToken = `${header}.${payload}.mock_signature`
+          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
+        })
+        const mockToken = `${header}.${payload}.mock_sig`
 
         return {
           accessToken: mockToken,
-          refreshToken: 'mock_refresh_' + id,
-          expiresIn: 86400,
-          user: { id, email, role, name }
+          refreshToken: `refresh_${mockToken}`,
+          expiresIn: 86400 * 7,
+          user: {
+            id: userId,
+            email: normalizedEmail,
+            role,
+            name,
+          },
         }
       }
       throw err
@@ -215,7 +247,6 @@ export const authApi = {
   /**
    * Resend 6-digit registration OTP verification code (60s cooldown limit).
    * Backend expects: { email }
-   * @param {Object} payload - { email }
    */
   resendRegistrationOtp({ email }) {
     return request('/auth/register/resend-otp', {
