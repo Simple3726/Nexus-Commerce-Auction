@@ -39,13 +39,13 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(screen.getAllByText('12.000 đ').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('allows incrementing quantity and updates storage', () => {
+  it('allows incrementing quantity and updates storage while item row price stays as unit price and total payment updates', () => {
     saveCartItems([
       {
         id: 'test-item',
         cartItemId: 'test-item',
         name: 'Studio Reference Headphones',
-        price: 250,
+        price: 250000,
         quantity: 1,
         isAuction: false,
       },
@@ -57,6 +57,12 @@ describe('ShoppingCartPage Integration Tests', () => {
 
     const items = getCartItems();
     expect(items[0].quantity).toBe(2);
+
+    // In Review Reserved Items row, the price does NOT change and remains 250.000 đ
+    expect(screen.getByText('250.000 đ')).toBeInTheDocument();
+
+    // In Total Payment (and Subtotal), the price updates to 500.000 đ
+    expect(screen.getAllByText('500.000 đ').length).toBeGreaterThanOrEqual(1);
   });
 
   it('allows selecting items to remove via Clear Cart tick selection', () => {
