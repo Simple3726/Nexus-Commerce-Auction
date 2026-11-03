@@ -42,6 +42,7 @@ const SellerProductsPage = lazy(() => import('./pages/seller/SellerProductsPage'
 const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPage'))
 const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
 const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
+const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
 
 // Admin Portal (Lazy loaded)
 const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
@@ -320,6 +321,15 @@ function App() {
     currentPath === '/seller/auctions-management'
   ) {
     return <SellerAuctionsPage />
+  }
+
+  if (
+    currentPath === '/seller/promotions' ||
+    currentPath === '/seller/vouchers' ||
+    currentPath === '/seller/coupons' ||
+    currentPath === '/seller/promotion-management'
+  ) {
+    return <SellerPromotionManagementPage />
   }
 
   if (
