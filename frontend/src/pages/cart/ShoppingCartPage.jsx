@@ -2,9 +2,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
+import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
 import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
 import { formatVND } from '../../utils/currency';
-import { MOCK_VOUCHERS } from '../../data/mockCheckoutData';
 
 export const ShoppingCartPage = () => {
   // Cart Items State initialized from persistent storage
@@ -24,7 +24,6 @@ export const ShoppingCartPage = () => {
   }, []);
 
   // Voucher State
-  const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -34,7 +33,6 @@ export const ShoppingCartPage = () => {
       return null;
     }
   });
-  const [voucherError, setVoucherError] = useState('');
 
   // Subtotal Calculation
   const subtotal = useMemo(() => {
@@ -45,9 +43,10 @@ export const ShoppingCartPage = () => {
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
     if (appliedVoucher.type === 'percentage') {
-      return subtotal * appliedVoucher.rate;
+      const raw = subtotal * (appliedVoucher.rate || 0);
+      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
     }
-    return Math.min(appliedVoucher.amount || appliedVoucher.discount || 0, subtotal);
+    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
   }, [appliedVoucher, subtotal]);
 
   // Total Payment Calculation
@@ -90,65 +89,8 @@ export const ShoppingCartPage = () => {
   };
 
   // Voucher handlers
-  const handleApplyVoucher = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    if (e?.stopPropagation) e.stopPropagation();
-    setVoucherError('');
-    const code = voucherCode.trim().toUpperCase();
-    if (!code) return;
-
-    if (MOCK_VOUCHERS && MOCK_VOUCHERS[code]) {
-      const found = MOCK_VOUCHERS[code];
-      const voucherData = {
-        code: found.code,
-        type: found.type,
-        rate: found.rate,
-        amount: found.amount,
-        description: found.description,
-      };
-      setAppliedVoucher(voucherData);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(voucherData));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else if (code === 'NEXUSVIP') {
-      const vipVoucher = {
-        code: 'NEXUSVIP',
-        type: 'fixed',
-        amount: 100000.0,
-        description: 'Nexus VIP Collector Privilege (100.000 đ off)',
-      };
-      setAppliedVoucher(vipVoucher);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(vipVoucher));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else if (code === 'SUMMER10') {
-      const summerVoucher = {
-        code: 'SUMMER10',
-        type: 'percentage',
-        rate: 0.1,
-        description: 'Summer Curated Event (10% off)',
-      };
-      setAppliedVoucher(summerVoucher);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(summerVoucher));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else {
-      setVoucherError('Invalid promo code. Try NEXUS10 or WELCOME');
-    }
-  };
-
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
-    setVoucherError('');
     try {
       sessionStorage.removeItem('nexus_applied_voucher');
     } catch {
@@ -304,37 +246,15 @@ export const ShoppingCartPage = () => {
                   </div>
                 </div>
 
-                {/* Voucher Code Input */}
-                <div className="pt-4 border-t border-[#E5E5E0] space-y-2">
-                  <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-                    Voucher / Promo Code
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleApplyVoucher(e);
-                        }
-                      }}
-                      placeholder="Promo code (e.g. NEXUS10)"
-                      className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyVoucher}
-                      className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {voucherError && (
-                    <p className="text-[11px] text-rose-600 font-medium">{voucherError}</p>
-                  )}
+                {/* Voucher Dropdown Selector */}
+                <div className="pt-4 border-t border-[#E5E5E0]">
+                  <VoucherDropdownSelector
+                    subtotal={subtotal}
+                    appliedVoucher={appliedVoucher}
+                    onApplyVoucher={(v) => setAppliedVoucher(v)}
+                    onRemoveVoucher={handleRemoveVoucher}
+                    showAppliedPill={false}
+                  />
                 </div>
 
                 {/* Total Payment Due */}

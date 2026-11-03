@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS, MOCK_VOUCHERS } from '../../data/mockCheckoutData';
+import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
+import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { formatVND } from '../../utils/currency';
 
@@ -60,7 +61,6 @@ export const CheckoutStepForm = ({
   }, [isKhanh, defaultPhone]);
 
   // Voucher state
-  const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -70,7 +70,6 @@ export const CheckoutStepForm = ({
       return null;
     }
   });
-  const [voucherError, setVoucherError] = useState('');
 
   // Handle Saved Address Selection
   const handleSelectAddress = (addr) => {
@@ -95,39 +94,18 @@ export const CheckoutStepForm = ({
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
     if (appliedVoucher.type === 'percentage') {
-      return subtotal * appliedVoucher.rate;
+      const raw = subtotal * (appliedVoucher.rate || 0);
+      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
     }
-    return Math.min(appliedVoucher.amount, subtotal);
+    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
   }, [appliedVoucher, subtotal]);
 
   const totalAmount = useMemo(() => {
     return Math.max(0, subtotal + shippingFee - discountAmount);
   }, [subtotal, shippingFee, discountAmount]);
 
-  const handleApplyVoucher = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    if (e?.stopPropagation) e.stopPropagation();
-    setVoucherError('');
-    const clean = voucherCode.trim().toUpperCase();
-    if (!clean) return;
-
-    if (MOCK_VOUCHERS && MOCK_VOUCHERS[clean]) {
-      const voucher = MOCK_VOUCHERS[clean];
-      setAppliedVoucher(voucher);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(voucher));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else {
-      setVoucherError('Invalid promo code. Try NEXUS10 or WELCOME.');
-    }
-  };
-
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
-    setVoucherError('');
     try {
       sessionStorage.removeItem('nexus_applied_voucher');
     } catch {
@@ -490,52 +468,15 @@ export const CheckoutStepForm = ({
               ))}
             </div>
 
-            {/* Voucher Promo Code Input */}
+            {/* Voucher Promo Code Dropdown Selector */}
             <div className="pt-3 border-t border-[#E5E5E0]">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={voucherCode}
-                  onChange={(e) => setVoucherCode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleApplyVoucher(e);
-                    }
-                  }}
-                  placeholder="Promo code (e.g. NEXUS10)"
-                  className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyVoucher}
-                  className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1"
-                >
-                  Apply
-                </button>
-              </div>
-
-              {voucherError && (
-                <p className="text-[11px] text-rose-500 font-medium mt-1.5">{voucherError}</p>
-              )}
-
-              {appliedVoucher && (
-                <div className="mt-2 flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
-                    <span className="font-bold">{appliedVoucher.code}</span>
-                    <span>({appliedVoucher.description})</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRemoveVoucher}
-                    className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
+              <VoucherDropdownSelector
+                subtotal={subtotal}
+                appliedVoucher={appliedVoucher}
+                onApplyVoucher={(v) => setAppliedVoucher(v)}
+                onRemoveVoucher={handleRemoveVoucher}
+                showAppliedPill={true}
+              />
             </div>
 
             {/* Cost Breakdown */}
