@@ -10,6 +10,11 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:../../.env[.properties]
       - optional:file:services/commerce-service/.env[.properties]
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
 
   datasource:
     url: ${COMMERCE_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}
@@ -33,7 +38,7 @@ spring:
 
   flyway:
     enabled: true
-    url: ${COMMERCE_FLYWAY_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}
+    url: ${COMMERCE_FLYWAY_URL:${COMMERCE_DB_URL:${FLYWAY_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${FLYWAY_DB_PORT:${DB_PORT:5432}}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}}
     user: ${COMMERCE_DB_USER:${DB_USER:${DB_USERNAME:commerce_app}}}
     password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
     schemas: commerce_svc
@@ -58,6 +63,10 @@ vnpay:
   curr-code: "VND"
 
 nexus:
+  catalog-service:
+    base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${CATALOG_READ_TIMEOUT_MS:5000}
   internal:
     token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
   services:
@@ -68,6 +77,12 @@ nexus:
   outbox:
     relay-ms: ${COMMERCE_OUTBOX_RELAY_MS:2000}
     relay-enabled: ${COMMERCE_OUTBOX_RELAY_ENABLED:true}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
 
 management:
   endpoints:

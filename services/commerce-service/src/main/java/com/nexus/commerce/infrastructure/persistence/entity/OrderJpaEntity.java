@@ -51,6 +51,7 @@ public class OrderJpaEntity {
     @Column(name = "status", length = 30, nullable = false)
     private String status;
 
+    @org.hibernate.annotations.JdbcTypeCode(java.sql.Types.CHAR)
     @Column(name = "currency", length = 3, nullable = false)
     private String currency;
 
