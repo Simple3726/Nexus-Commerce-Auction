@@ -20,12 +20,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/actuator/**",
-                                "/api/v1/admin/promotions/**",
-                                "/api/v1/admin/disputes/**"
+                                "/api/v1/admin/disputes/**",
+                                "/api/v1/admin/promotions/**"
                         ).permitAll()
                         .anyRequest().permitAll()
                 )
                 .build();
     }
 }
-

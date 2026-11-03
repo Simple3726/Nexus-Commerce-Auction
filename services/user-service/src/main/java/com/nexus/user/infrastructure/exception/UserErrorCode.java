@@ -46,6 +46,12 @@ public enum UserErrorCode implements ErrorCode {
             "Refresh token is invalid or expired"
     ),
 
+    USR_TICKET_NOT_FOUND(
+            "USR_TICKET_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Support ticket not found"
+    ),
+
     USR_USER_NOT_FOUND(
             "USR_USER_NOT_FOUND",
             HttpStatus.NOT_FOUND,

@@ -5,6 +5,12 @@ import org.springframework.http.HttpStatus;
 
 public enum CommerceErrorCode implements ErrorCode {
 
+    COM_DISPUTE_NOT_FOUND(
+            "COM_DISPUTE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Dispute case not found"
+    ),
+
     COM_PROMOTION_NOT_FOUND(
             "COM_PROMOTION_NOT_FOUND",
             HttpStatus.NOT_FOUND,
@@ -21,12 +27,6 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_INVALID_REQUEST",
             HttpStatus.BAD_REQUEST,
             "Invalid request parameters"
-    ),
-
-    COM_DISPUTE_NOT_FOUND(
-            "COM_DISPUTE_NOT_FOUND",
-            HttpStatus.NOT_FOUND,
-            "Dispute case not found"
     );
 
     private final String code;
@@ -54,4 +54,3 @@ public enum CommerceErrorCode implements ErrorCode {
         return defaultMessage;
     }
 }
-
