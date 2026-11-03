@@ -886,13 +886,18 @@ export const ProductConfigPanel = ({
         )}
 
         {/* Quantity & Stock Notice */}
-        <div className="flex items-center justify-between gap-4 pt-1">
-          <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs">
+        <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
+          <span className="text-xs sm:text-sm font-medium text-secondary shrink-0">
+            Số lượng
+          </span>
+
+          <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs shrink-0">
             <button
               type="button"
               disabled={clampedQuantity <= 1 || isOutOfStock}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+              aria-label="Giảm số lượng"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
@@ -904,6 +909,7 @@ export const ProductConfigPanel = ({
               disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
               onClick={() => setQuantity((q) => q + 1)}
               className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+              aria-label="Tăng số lượng"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
@@ -911,24 +917,24 @@ export const ProductConfigPanel = ({
 
           {/* Real-time Stock Display - Real data only */}
           {inventory.loading ? (
-            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-xl border border-line">
+            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-1.5 rounded-xl border border-line">
               <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
               <span>Checking inventory...</span>
             </div>
           ) : isOutOfStock ? (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-2 rounded-xl border border-rose-200">
+            <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-rose-600">
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
               <span>Hết hàng (Out of Stock)</span>
             </div>
           ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E46E2E] bg-[#FFF8F5] px-3 py-2 rounded-xl border border-[#E46E2E]/30">
-              <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
+            <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-red-600">
+              <span className="material-symbols-outlined text-[16px] text-red-600">local_fire_department</span>
               <span>
                 Còn {displayStock} sản phẩm
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
               <span>In Stock</span>
             </div>

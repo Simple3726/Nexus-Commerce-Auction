@@ -182,10 +182,16 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     const { rerender } = render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText('Còn 5 sản phẩm')
-      ).toBeInTheDocument();
+      const stockBadge = screen.getByText('Còn 5 sản phẩm');
+      expect(stockBadge).toBeInTheDocument();
+      // Verifies red text and no border/background container
+      expect(stockBadge.closest('div').className).toContain('text-red-600');
+      expect(stockBadge.closest('div').className).not.toContain('bg-[#FFF8F5]');
+      expect(stockBadge.closest('div').className).not.toContain('border');
     });
+
+    // Verifies "Số lượng" label in front of quantity counter
+    expect(screen.getByText('Số lượng')).toBeInTheDocument();
 
     const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
     expect(buyNowBtn).toBeInTheDocument();
