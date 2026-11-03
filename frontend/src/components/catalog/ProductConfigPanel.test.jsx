@@ -167,4 +167,40 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     expect(await screen.findByText('Added to Cart!')).toBeInTheDocument();
   });
+
+  it('renders Buy now button and only shows low-stock warning when stock <= 10', async () => {
+    // When stock is 5 (<= 10)
+    productsApi.getFulfillmentInventory.mockResolvedValueOnce({
+      quantity_available: 5,
+      warehouse: 'WH_MAIN',
+      status: 'IN_STOCK',
+    });
+
+    const { rerender } = render(<ProductConfigPanel product={mockProductWithVariants} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Còn 5 sản phẩm tại kho WH_MAIN (5 units available in stock)')
+      ).toBeInTheDocument();
+    });
+
+    const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
+    expect(buyNowBtn).toBeInTheDocument();
+    expect(buyNowBtn.className).toContain('border-[#E46E2E]');
+    expect(buyNowBtn.className).toContain('bg-white');
+
+    // When stock is 25 (> 10)
+    productsApi.getFulfillmentInventory.mockResolvedValueOnce({
+      quantity_available: 25,
+      warehouse: 'WH_MAIN',
+      status: 'IN_STOCK',
+    });
+
+    rerender(<ProductConfigPanel product={{ ...mockProductWithVariants, id: 'prod-variants-02' }} />);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Còn 25 sản phẩm/i)).not.toBeInTheDocument();
+      expect(screen.getByText('In Stock')).toBeInTheDocument();
+    });
+  });
 });

@@ -642,10 +642,15 @@ export const ProductConfigPanel = ({
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
               <span>Hết hàng (Out of Stock)</span>
             </div>
-          ) : (
+          ) : displayStock <= 10 ? (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-lg border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
               <span>Còn {displayStock} sản phẩm tại kho {inventory.warehouse || 'WH_MAIN'} ({displayStock} units available in stock)</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+              <span>In Stock</span>
             </div>
           )}
         </div>
@@ -708,10 +713,10 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="w-full bg-ink hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
+                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-lg transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs"
               >
                 <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span>Instant Escrow Buy Now</span>
+                <span>Buy now</span>
               </button>
             </>
           )}
