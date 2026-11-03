@@ -203,4 +203,55 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       expect(screen.getByText('In Stock')).toBeInTheDocument();
     });
   });
+
+  it('renders default Màu Sắc (10 colors) and Kích cỡ (M, L, XL, 2XL) for products without custom variants', async () => {
+    const generalProduct = {
+      id: 'prod-general-01',
+      name: 'Quần Suông Ống Rộng Premium',
+      sku: 'QS-01',
+      display_price: 350000,
+      currency: 'VND',
+      rating: 4.9,
+      warehouse: 'WH_MAIN',
+    };
+
+    render(<ProductConfigPanel product={generalProduct} />);
+
+    // Labels should be present
+    expect(screen.getByText('Màu Sắc')).toBeInTheDocument();
+    expect(screen.getByText('Kích cỡ')).toBeInTheDocument();
+
+    // Color options from screenshot should be rendered
+    expect(screen.getByRole('button', { name: 'Đen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xám trắng' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xám tiêu đậm' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hồng Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Be Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nâu Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ghi Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Beige Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ghi Sáng Premium' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xanh navy' })).toBeInTheDocument();
+
+    // Size options should be rendered
+    expect(screen.getByRole('button', { name: 'M' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'L' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'XL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2XL' })).toBeInTheDocument();
+
+    // Default "M" size button should be selected with active border style
+    const mBtn = screen.getByRole('button', { name: 'M' });
+    expect(mBtn.className).toContain('border-[#E46E2E]');
+    expect(mBtn.className).toContain('text-[#E46E2E]');
+
+    // Click "XL" size and "Xanh navy" color
+    fireEvent.click(screen.getByRole('button', { name: 'XL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xanh navy' }));
+
+    const xlBtn = screen.getByRole('button', { name: 'XL' });
+    expect(xlBtn.className).toContain('border-[#E46E2E]');
+
+    const navyBtn = screen.getByRole('button', { name: 'Xanh navy' });
+    expect(navyBtn.className).toContain('border-[#E46E2E]');
+  });
 });

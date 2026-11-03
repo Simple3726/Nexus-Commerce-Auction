@@ -2,6 +2,123 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { addToCart } from '../../utils/cart';
 import { getFulfillmentInventory } from '../../api/seller/products';
 
+// Default color palette from e-commerce design specs (Màu Sắc)
+export const DEFAULT_PRODUCT_COLORS = [
+  { id: 'den', name: 'Đen', color: '#18181b' },
+  { id: 'xam_trang', name: 'Xám trắng', color: '#e2e8f0' },
+  { id: 'xam_tieu_dam', name: 'Xám tiêu đậm', color: '#4b5563' },
+  { id: 'hong_premium', name: 'Hồng Premium', color: '#f9a8d4' },
+  { id: 'be_premium', name: 'Be Premium', color: '#f5f0e6' },
+  { id: 'nau_premium', name: 'Nâu Premium', color: '#785a3c' },
+  { id: 'ghi_premium', name: 'Ghi Premium', color: '#64748b' },
+  { id: 'beige_premium', name: 'Beige Premium', color: '#e5ded1' },
+  { id: 'ghi_sang_premium', name: 'Ghi Sáng Premium', color: '#94a3b8' },
+  { id: 'xanh_navy', name: 'Xanh navy', color: '#1e293b' },
+];
+
+export const DEFAULT_PRODUCT_SIZES = ['M', 'L', 'XL', '2XL'];
+
+// Helper to detect color and size attribute groups
+export const isColorGroup = (groupName = '') => {
+  const g = groupName.toLowerCase().trim();
+  return (
+    g.includes('màu') ||
+    g.includes('color') ||
+    g.includes('colour') ||
+    g.includes('sắc')
+  );
+};
+
+export const isSizeGroup = (groupName = '') => {
+  const g = groupName.toLowerCase().trim();
+  return (
+    g.includes('kích') ||
+    g.includes('size') ||
+    g.includes('cỡ')
+  );
+};
+
+// Miniature trouser apparel SVG swatch for fashion & garment color representation
+export const TrouserSwatch = ({ color = '#18181b' }) => (
+  <svg
+    className="w-5 h-6 shrink-0"
+    viewBox="0 0 20 24"
+    fill="none"
+    aria-hidden="true"
+  >
+    {/* Waistband */}
+    <rect x="3.5" y="2" width="13" height="3" rx="0.5" fill={color} />
+    {/* Trouser legs */}
+    <path
+      d="M3.5 5h13l-1.3 16h-4.2L9.5 11l-1.1 10H4.2L3.5 5z"
+      fill={color}
+    />
+    {/* Subtle crease highlight */}
+    <path
+      d="M6.5 6v13M12.5 6v13"
+      stroke="#ffffff"
+      strokeWidth="0.6"
+      strokeOpacity="0.3"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+// E-commerce right-bottom corner checkmark badge in triangle fold
+export const SelectionCornerBadge = () => (
+  <div className="absolute bottom-0 right-0 w-3.5 h-3.5 pointer-events-none overflow-hidden select-none">
+    <svg
+      viewBox="0 0 16 16"
+      className="w-full h-full text-[#E46E2E]"
+      fill="currentColor"
+    >
+      <polygon points="16,0 16,16 0,16" />
+      <path
+        d="M6 11l2.2 2.2 5.8-5.8"
+        stroke="#ffffff"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
+  </div>
+);
+
+// Helper to determine the visual thumbnail for a given color
+export const getThumbnailForColor = (groupName, val, variants = [], defaultThumbnail = null) => {
+  if (Array.isArray(variants) && variants.length > 0) {
+    const matched = variants.find((v) => {
+      if (!Array.isArray(v.attributes)) return false;
+      return v.attributes.some((a) => {
+        const aName = a.name || a.code || a.attribute_name;
+        const aVal = a.value || a.attribute_value;
+        return aName === groupName && String(aVal) === String(val);
+      });
+    });
+    if (matched) {
+      const img =
+        (Array.isArray(matched.images) && matched.images[0]) ||
+        matched.image_url ||
+        matched.thumbnail;
+      if (img) return { type: 'image', src: img };
+    }
+  }
+
+  const foundDefault = DEFAULT_PRODUCT_COLORS.find(
+    (c) => c.name.toLowerCase() === String(val).toLowerCase()
+  );
+  if (foundDefault) {
+    return { type: 'trouser', color: foundDefault.color };
+  }
+
+  if (defaultThumbnail) {
+    return { type: 'image', src: defaultThumbnail };
+  }
+
+  return { type: 'trouser', color: '#4b5563' };
+};
+
 export const ProductConfigPanel = ({
   product,
   selectedFinishId,
@@ -44,6 +161,25 @@ export const ProductConfigPanel = ({
     }));
   }
 
+  // If no dynamic variants and no legacy variant_types, provide default Màu Sắc & Kích cỡ
+  const hasLegacyVariantTypes =
+    !hasVariants &&
+    Array.isArray(product?.variant_types?.primary?.options) &&
+    product.variant_types.primary.options.length > 0;
+
+  if (!hasVariants && !hasLegacyVariantTypes) {
+    attributeGroups = [
+      {
+        name: 'Màu Sắc',
+        values: DEFAULT_PRODUCT_COLORS.map((c) => c.name),
+      },
+      {
+        name: 'Kích cỡ',
+        values: DEFAULT_PRODUCT_SIZES,
+      },
+    ];
+  }
+
   // Dynamic attribute selection: compute defaults from active variant
   let defaultAttributes = {};
   if (hasVariants) {
@@ -57,6 +193,14 @@ export const ProductConfigPanel = ({
         if (name) defaultAttributes[name] = String(val);
       });
     }
+  } else if (attributeGroups.length > 0) {
+    attributeGroups.forEach((g) => {
+      if (g.name === 'Kích cỡ') {
+        defaultAttributes[g.name] = g.values.includes('M') ? 'M' : g.values[0];
+      } else {
+        defaultAttributes[g.name] = g.values[0];
+      }
+    });
   }
 
   const [userSelectedAttributes, setUserSelectedAttributes] = useState({});
@@ -241,6 +385,14 @@ export const ProductConfigPanel = ({
       [attrName]: attrValue,
     };
 
+    if (!Array.isArray(variants) || variants.length === 0) {
+      setUserSelectedAttributes((prev) => ({
+        ...prev,
+        [attrName]: attrValue,
+      }));
+      return;
+    }
+
     // 1. Check if there is an exact variant matching all nextAttrs
     const exactMatch = variants.find((v) => {
       if (!Array.isArray(v.attributes)) return false;
@@ -323,16 +475,22 @@ export const ProductConfigPanel = ({
     e?.preventDefault();
     if (isOutOfStock) return;
 
+    const attrEntries = Object.entries(selectedAttributes);
+    const attrSummary = attrEntries.length > 0
+      ? attrEntries.map(([k, v]) => `${k}: ${v}`).join(' / ')
+      : '';
+
     const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
     const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
 
     const variantName =
       selectedVariant?.variantName ||
       selectedVariant?.variant_name ||
+      attrSummary ||
       selectedFinish?.name ||
       product?.variant_name;
 
-    const variantId = selectedVariant?.id || activeFinishId;
+    const variantId = selectedVariant?.id || activeFinishId || 'default-variant';
     const variantThumbnail =
       (Array.isArray(selectedVariant?.images) && selectedVariant.images[0]) ||
       selectedVariant?.image_url ||
@@ -351,6 +509,7 @@ export const ProductConfigPanel = ({
         selectedSecondary,
         variantName,
         variantId,
+        variantDescription: attrSummary || selectedFinish?.label || '',
         thumbnail: variantThumbnail,
         price,
         sku: selectedVariant?.sku || product?.sku,
@@ -447,34 +606,80 @@ export const ProductConfigPanel = ({
       </div>
 
       {/* Configuration Options */}
-      <div className="space-y-5">
-        {/* Case 1: Product has dynamic variants with attribute groups */}
-        {hasVariants && attributeGroups.length > 0 && (
-          <div className="space-y-4">
+      <div className="space-y-4 pt-1">
+        {/* Case 1: Dynamic variants attribute groups or default Màu Sắc & Kích cỡ */}
+        {attributeGroups.length > 0 && (
+          <div className="space-y-3.5">
             {attributeGroups.map((group) => {
               const currentVal = selectedAttributes[group.name];
+              const isColor = isColorGroup(group.name);
+
               return (
-                <div key={group.name} data-testid={`variant-group-${group.name}`}>
-                  <div className="flex items-center justify-between text-xs mb-2">
-                    <span className="text-secondary">
-                      {group.name}: <strong className="text-ink font-semibold">{currentVal || 'Select'}</strong>
-                    </span>
+                <div
+                  key={group.name}
+                  data-testid={`variant-group-${group.name}`}
+                  className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 py-1"
+                >
+                  {/* Left Label: Màu Sắc / Kích cỡ */}
+                  <div className="sm:w-24 shrink-0 text-sm text-[#757575] font-normal pt-2">
+                    <span>{group.name}</span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+
+                  {/* Options List */}
+                  <div className="flex-1 flex flex-wrap gap-2 sm:gap-2.5 items-center">
                     {group.values.map((val) => {
                       const isSelected = currentVal === val;
+                      const thumbnail = isColor
+                        ? getThumbnailForColor(group.name, val, variants, product?.thumbnail)
+                        : null;
+
+                      if (isColor) {
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => handleSelectAttribute(group.name, val)}
+                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white ${
+                              isSelected
+                                ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                                : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                            }`}
+                          >
+                            {/* Left Thumbnail (Image or TrouserSwatch) */}
+                            {thumbnail?.type === 'image' && thumbnail?.src ? (
+                              <img
+                                src={thumbnail.src}
+                                alt=""
+                                aria-hidden="true"
+                                className="w-5 h-6 sm:w-6 sm:h-7 object-cover rounded-xs border border-neutral-100"
+                              />
+                            ) : (
+                              <TrouserSwatch color={thumbnail?.color || '#333333'} />
+                            )}
+
+                            {/* Color Label */}
+                            <span className="font-normal select-none">{val}</span>
+
+                            {/* Selected Corner Badge with Checkmark */}
+                            {isSelected && <SelectionCornerBadge />}
+                          </button>
+                        );
+                      }
+
+                      // Size button (e.g. M, L, XL, 2XL) or other attribute values
                       return (
                         <button
                           key={val}
                           type="button"
                           onClick={() => handleSelectAttribute(group.name, val)}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded border text-xs sm:text-sm transition-all cursor-pointer bg-white ${
                             isSelected
-                              ? 'border-2 border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/20'
-                              : 'border border-line bg-white text-ink hover:border-outline-variant hover:bg-surface'
+                              ? 'border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
+                              : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
                           }`}
                         >
-                          {val}
+                          <span className="select-none">{val}</span>
+                          {isSelected && <SelectionCornerBadge />}
                         </button>
                       );
                     })}
@@ -505,13 +710,14 @@ export const ProductConfigPanel = ({
                       setDirectVariantId(v.id || v.sku);
                       if (onSelectVariant) onSelectVariant(v);
                     }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border ${
                       isSelected
-                        ? 'border-2 border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/20'
-                        : 'border border-line bg-white text-ink hover:border-outline-variant hover:bg-surface'
+                        ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                        : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
                     }`}
                   >
                     <span>{v.variantName || v.variant_name || v.sku}</span>
+                    {isSelected && <SelectionCornerBadge />}
                   </button>
                 );
               })}
@@ -520,9 +726,7 @@ export const ProductConfigPanel = ({
         )}
 
         {/* Case 3: Legacy product fallback using variant_types */}
-        {!hasVariants &&
-          Array.isArray(product?.variant_types?.primary?.options) &&
-          product.variant_types.primary.options.length > 0 && (
+        {hasLegacyVariantTypes && (
           <>
             {/* Primary Finish / Material */}
             <div>
@@ -546,23 +750,18 @@ export const ProductConfigPanel = ({
                       key={f.id}
                       type="button"
                       onClick={() => handleFinishClick(f)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all cursor-pointer ${
+                      className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded text-left transition-all cursor-pointer bg-white border ${
                         isSelected
-                          ? 'border-2 border-primary bg-white ring-2 ring-primary/20 shadow-xs'
-                          : 'border border-line bg-white hover:border-outline-variant opacity-85 hover:opacity-100'
+                          ? 'border-[#E46E2E] text-[#E46E2E] ring-1 ring-[#E46E2E]/20 shadow-xs'
+                          : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
                       }`}
                     >
                       <span
                         className="w-4 h-4 rounded-full border border-black/20 flex items-center justify-center shrink-0"
                         style={{ backgroundColor: f.color }}
-                      >
-                        {isSelected && (
-                          <span className="material-symbols-outlined text-[10px] text-white fill">
-                            check
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-xs font-semibold text-ink truncate">{f.name}</span>
+                      />
+                      <span className="text-xs font-semibold truncate">{f.name}</span>
+                      {isSelected && <SelectionCornerBadge />}
                     </button>
                   );
                 })}
@@ -576,7 +775,7 @@ export const ProductConfigPanel = ({
                 {secondaryType.guide_label && (
                   <a
                     href={secondaryType.guide_link || '#guide'}
-                    className="text-[11px] text-primary font-semibold hover:underline"
+                    className="text-[11px] text-[#E46E2E] font-semibold hover:underline"
                   >
                     {secondaryType.guide_label}
                   </a>
@@ -591,14 +790,15 @@ export const ProductConfigPanel = ({
                       key={c.id}
                       type="button"
                       onClick={() => handleSecondaryClick(c)}
-                      className={`px-3 py-2.5 rounded-lg text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                      className={`relative overflow-hidden px-3 py-2.5 rounded text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer bg-white border ${
                         isSelected
-                          ? 'border-2 border-primary bg-primary/5 text-primary font-semibold shadow-xs'
-                          : 'border border-line bg-white text-secondary hover:text-ink hover:border-outline-variant'
+                          ? 'border-[#E46E2E] text-[#E46E2E] font-semibold shadow-xs'
+                          : 'border-[#E5E5E0] text-[#71717A] hover:text-[#222222] hover:border-[#E46E2E]/60'
                       }`}
                     >
                       <span className="font-semibold">{c.name}</span>
                       <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
+                      {isSelected && <SelectionCornerBadge />}
                     </button>
                   );
                 })}
