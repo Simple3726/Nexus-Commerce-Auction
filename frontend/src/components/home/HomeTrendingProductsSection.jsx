@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
 import { searchProducts } from '../../api/catalog';
+import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&
@@ -106,7 +107,7 @@ const CATEGORY_TABS = [
 
 export const HomeTrendingProductsSection = () => {
   const [activeTab, setActiveTab] = useState('all');
-  const [toastMessage, setToastMessage] = useState(null);
+  const [animatingId, setAnimatingId] = useState(null);
   const [products, setProducts] = useState(DIRECT_BUY_PRODUCTS);
 
   useEffect(() => {
@@ -195,28 +196,16 @@ export const HomeTrendingProductsSection = () => {
       isAuction: false,
     });
 
-    setToastMessage(`Added "${product.name}" to your cart!`);
+    // Trigger in-card Add to Cart micro-animation
+    setAnimatingId(product.id);
     setTimeout(() => {
-      setToastMessage(null);
-    }, 3500);
+      setAnimatingId(null);
+    }, 1800);
   };
 
   return (
     <section className="py-16 sm:py-20 bg-surface-container-lowest border-b border-line relative">
-      {/* Toast Feedback */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-ink text-white px-5 py-3 rounded-xl shadow-xl border border-white/20 text-xs font-semibold flex items-center gap-2 animate-bounce">
-          <span className="material-symbols-outlined text-emerald-400 text-base">check_circle</span>
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => navigate('/cart')}
-            className="ml-2 underline text-primary-fixed hover:text-white cursor-pointer"
-          >
-            View Cart →
-          </button>
-        </div>
-      )}
+
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Heading & Category Tabs */}
@@ -267,7 +256,11 @@ export const HomeTrendingProductsSection = () => {
             <div
               key={product.id}
               onClick={() => navigate(`/products/${product.id}`)}
-              className="bg-white border border-line rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
+              className={`bg-white border rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer ${
+                animatingId === product.id
+                  ? 'border-emerald-500 ring-2 ring-emerald-500/30 scale-[1.01]'
+                  : 'border-line'
+              }`}
             >
               {/* Media */}
               <div className="relative aspect-[4/3] bg-surface-container-low overflow-hidden">
@@ -307,16 +300,30 @@ export const HomeTrendingProductsSection = () => {
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => handleQuickAdd(product, e)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">
-                      {product.isRealEstate || product.isJob ? 'visibility' : 'add_shopping_cart'}
-                    </span>
-                    <span>{product.isRealEstate || product.isJob ? 'View Details' : 'Add to Cart'}</span>
-                  </button>
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      aria-label={product.isRealEstate || product.isJob ? 'View Details' : 'Add to Cart'}
+                      onClick={(e) => handleQuickAdd(product, e)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 shadow-xs cursor-pointer shrink-0 ${
+                        animatingId === product.id
+                          ? 'bg-emerald-600 text-white scale-105 shadow-emerald-500/30 shadow-md ring-2 ring-emerald-400/40'
+                          : 'bg-primary hover:bg-primary-hover text-white'
+                      }`}
+                    >
+                      {product.isRealEstate || product.isJob ? (
+                        <>
+                          <span className="material-symbols-outlined text-[16px]">visibility</span>
+                          <span>View Details</span>
+                        </>
+                      ) : (
+                        <>
+                          <AnimatedCartIcon isAdded={animatingId === product.id} className="w-4 h-4" />
+                          <span>{animatingId === product.id ? 'Added!' : 'Add to Cart'}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

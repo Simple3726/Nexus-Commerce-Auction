@@ -3,6 +3,8 @@ import Icon from '../../common/Icon'
 import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
+  formatCategorySlug,
+  resolveCategorySlug,
 } from '../../../api/adminCategories'
 
 const MODAL_TAG_TRANSLATION_MAP = {
@@ -38,10 +40,14 @@ export default function CategoryMappingDetailModal({
       setActionError(null)
 
       // Payload JSON gửi qua service chứa đầy đủ dữ liệu từ form Add Category
+      const resolvedSlug = resolveCategorySlug(
+        mapping.slug,
+        mapping.name || mapping.storeCategoryName
+      )
       const categoryFormData = {
         name: mapping.name || mapping.storeCategoryName,
         storeCategoryName: mapping.storeCategoryName || mapping.name,
-        slug: mapping.slug,
+        slug: resolvedSlug,
         globalCategoryId: mapping.globalCategoryId,
         description: mapping.description,
         suggestedTypes: mapping.suggestedTypes || [],
@@ -75,10 +81,13 @@ export default function CategoryMappingDetailModal({
       setActionError(null)
 
       // Payload JSON gửi qua service chứa đầy đủ dữ liệu từ form Add Category
+      const resolvedSlug = formatCategorySlug(
+        mapping.slug || mapping.name || mapping.storeCategoryName
+      )
       const categoryFormData = {
         name: mapping.name || mapping.storeCategoryName,
         storeCategoryName: mapping.storeCategoryName || mapping.name,
-        slug: mapping.slug,
+        slug: resolvedSlug,
         globalCategoryId: mapping.globalCategoryId,
         description: mapping.description,
         suggestedTypes: mapping.suggestedTypes || [],
@@ -184,7 +193,7 @@ export default function CategoryMappingDetailModal({
               <div>
                 <span className="text-[#737373] block mb-0.5">Slug</span>
                 <code className="px-2 py-0.5 bg-neutral-100 border border-neutral-200 rounded text-neutral-700 font-mono text-xs">
-                  /{mapping.slug || 'slug'}
+                  /{resolveCategorySlug(mapping.slug, mapping.name || mapping.storeCategoryName)}
                 </code>
               </div>
 
@@ -194,7 +203,8 @@ export default function CategoryMappingDetailModal({
                   <Icon name="account_tree" className="size-4 text-[#E46E2E]" />
                   {(() => {
                     const nameLower = (mapping.name || mapping.storeCategoryName || '').toLowerCase()
-                    const isCandle = nameLower.includes('nến') || (mapping.slug || '').includes('nen-thom')
+                    const resolvedSlug = formatCategorySlug(mapping.slug || nameLower)
+                    const isCandle = nameLower.includes('nến') || resolvedSlug.includes('nen-thom')
                     const displayGlobal =
                       mapping.proposedCategoryPath ||
                       (isCandle
@@ -223,7 +233,7 @@ export default function CategoryMappingDetailModal({
                 <div className="flex flex-wrap gap-1.5">
                   {(() => {
                     const nameLower = (mapping.name || mapping.storeCategoryName || '').toLowerCase()
-                    const slugLower = (mapping.slug || '').toLowerCase()
+                    const slugLower = formatCategorySlug(mapping.slug || nameLower)
                     const isCandle = nameLower.includes('nến') || nameLower.includes('decor') || slugLower.includes('nen-thom')
                     const isCamera = nameLower.includes('máy ảnh') || nameLower.includes('sony') || slugLower.includes('may-anh')
                     const isFashion = nameLower.includes('thời trang') || nameLower.includes('quần áo') || slugLower.includes('fashion')

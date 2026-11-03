@@ -60,8 +60,15 @@ export default function AdminCategoryManagementPage() {
 
   const searchInputRef = useRef(null)
 
-  const showToast = (message) => {
-    setNotificationToast(message)
+  const showToast = (message, type = 'success') => {
+    const isError =
+      type === 'error' ||
+      String(message).toLowerCase().includes('failed') ||
+      String(message).toLowerCase().includes('error')
+    setNotificationToast({
+      message: typeof message === 'string' ? message : message?.message || 'Notification',
+      type: isError ? 'error' : 'success',
+    })
     setTimeout(() => {
       setNotificationToast(null)
     }, 3500)
@@ -137,22 +144,24 @@ export default function AdminCategoryManagementPage() {
     }
   }
 
-  const handleQuickRejectMapping = async (item) => {
+  const handleQuickRejectMapping = async (item, customReason) => {
     const defaultReason = 'Category does not meet platform catalog taxonomy guidelines.'
-    let reason = defaultReason
-    if (window.nexusPrompt) {
-      reason = await window.nexusPrompt({
-        title: 'Reject Store Category Mapping',
-        message: `Enter rejection reason for "${item.name || item.storeCategoryName}":`,
-        defaultValue: defaultReason,
-        confirmText: 'Reject Category',
-        required: true,
-      })
-    } else if (typeof window !== 'undefined' && window.prompt) {
-      reason = window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
-    }
-    if (!reason) return
+    let reason = customReason || defaultReason
 
+    if (!customReason) {
+      if (window.nexusPrompt) {
+        reason = await window.nexusPrompt({
+          title: 'Reject Store Category Mapping',
+          message: `Enter rejection reason for "${item.name || item.storeCategoryName}":`,
+          defaultValue: defaultReason,
+          confirmText: 'Reject Category',
+          required: true,
+        })
+      } else if (typeof window !== 'undefined' && window.prompt) {
+        reason = window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
+      }
+      if (!reason) return
+    }
     try {
       const id = item.id || item.storeCategoryId
       await rejectAdminCategoryMapping(id, {
@@ -165,11 +174,11 @@ export default function AdminCategoryManagementPage() {
         sellerId: item.sellerId,
         reason,
       })
-      showToast(`Rejected store category mapping: ${item.name || item.storeCategoryName}`)
+      showToast(`Rejected store category mapping: ${item.name || item.storeCategoryName}`, 'success')
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick reject mapping:', err)
-      showToast(`Rejection failed: ${err?.message || 'Error'}`)
+      showToast(`Rejection failed: ${err?.message || 'Error'}`, 'error')
     }
   }
 
@@ -633,11 +642,21 @@ export default function AdminCategoryManagementPage() {
     <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
-            check_circle
+        <div
+          className={`fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-semibold border backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+            notificationToast.type === 'error'
+              ? 'bg-rose-950/95 text-rose-100 border-rose-800 shadow-rose-950/30'
+              : 'bg-[#1b1c1a]/95 text-white border-neutral-700 shadow-black/40'
+          }`}
+        >
+          <span
+            className={`material-symbols-outlined text-[20px] ${
+              notificationToast.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
+            }`}
+          >
+            {notificationToast.type === 'error' ? 'error' : 'check_circle'}
           </span>
-          <span>{notificationToast}</span>
+          <span>{notificationToast.message || notificationToast}</span>
         </div>
       )}
 
