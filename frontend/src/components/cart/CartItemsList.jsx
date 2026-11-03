@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatVND } from '../../utils/currency';
 
 export const CartItemsList = ({
   items = [],
@@ -233,7 +234,7 @@ export const CartItemsList = ({
 
                 <div className="text-right shrink-0 min-w-[90px]">
                   <div className="text-base sm:text-lg font-bold text-[#222222] tabular-nums">
-                    ${(item.price * item.quantity).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND(item.price * item.quantity)}
                   </div>
                   {item.isAuction && (
                     <span className="text-[11px] font-semibold text-[#71717A] block mt-0.5">

@@ -36,7 +36,7 @@ describe('ShoppingCartPage Integration Tests', () => {
     render(<ShoppingCartPage />);
     expect(screen.getByText('Rolex Submariner Date')).toBeInTheDocument();
     expect(screen.getByText('Oystersteel / Black Dial')).toBeInTheDocument();
-    expect(screen.getAllByText('$12,000.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('12.000 đ').length).toBeGreaterThanOrEqual(1);
   });
 
   it('allows incrementing quantity and updates storage', () => {

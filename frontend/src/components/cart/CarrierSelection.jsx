@@ -1,3 +1,5 @@
+import { formatVND } from '../../utils/currency';
+
 export const CarrierSelection = ({
   carriers = [
     {
@@ -5,7 +7,7 @@ export const CarrierSelection = ({
       name: 'GHTK Express Priority Air',
       badge: 'RECOMMENDED FOR VALUABLES',
       deliveryTime: '24 – 48 Hours Guaranteed',
-      price: 25.0,
+      price: 25000,
       description: 'Armored air transit, live GPS telemetry, consignee PIN verification upon physical transfer.',
       icon: 'flight_takeoff',
     },
@@ -14,7 +16,7 @@ export const CarrierSelection = ({
       name: 'GHN Secured Standard Freight',
       badge: null,
       deliveryTime: '3 – 5 Business Days',
-      price: 12.0,
+      price: 15000,
       description: 'Climate-controlled ground courier, tamper-evident sealed packaging, standard tracking.',
       icon: 'local_shipping',
     },
@@ -92,7 +94,7 @@ export const CarrierSelection = ({
                   </span>
                 )}
                 <span className="text-sm font-bold text-[#222222] tabular-nums">
-                  ${carrier.price.toFixed(2)} USD
+                  {formatVND(carrier.price)}
                 </span>
               </div>
             </div>

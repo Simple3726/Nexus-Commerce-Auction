@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS, MOCK_VOUCHERS } from '../../data/mockCheckoutData';
 import { getAuthUser } from '../../utils/auth';
+import { formatVND } from '../../utils/currency';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -323,7 +324,7 @@ export const CheckoutStepForm = ({
                       </div>
                     </div>
                     <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
-                      ${opt.price.toFixed(2)}
+                      {formatVND(opt.price)}
                     </span>
                   </label>
                 );
@@ -515,12 +516,12 @@ export const CheckoutStepForm = ({
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
                       <p className="text-[11px] text-[#71717A]">
-                        Qty: {item.quantity} • ${(Number(item.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
                     </div>
                   </div>
                   <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
-                    ${((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
                   </span>
                 </div>
               ))}
@@ -572,21 +573,21 @@ export const CheckoutStepForm = ({
               <div className="flex justify-between text-[#71717A]">
                 <span>Items Subtotal</span>
                 <span className="font-medium text-[#222222]">
-                  ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  {formatVND(subtotal)}
                 </span>
               </div>
 
               <div className="flex justify-between text-[#71717A]">
                 <span>Insured Delivery</span>
                 <span className="font-medium text-[#222222]">
-                  ${shippingFee.toFixed(2)}
+                  {formatVND(shippingFee)}
                 </span>
               </div>
 
               {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-semibold">
                   <span>Voucher Discount</span>
-                  <span>-${discountAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  <span>-{formatVND(discountAmount)}</span>
                 </div>
               )}
 
@@ -597,10 +598,7 @@ export const CheckoutStepForm = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
-                    ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="block text-[11px] font-medium text-[#71717A]">
-                    ≈ {(totalAmount * 25000).toLocaleString('vi-VN')} đ
+                    {formatVND(totalAmount)}
                   </span>
                 </div>
               </div>
@@ -616,14 +614,14 @@ export const CheckoutStepForm = ({
                   <>
                     <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
                     <span>
-                      Payment • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      Payment • {formatVND(totalAmount)}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
                     <span>
-                      Place Order • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      Place Order • {formatVND(totalAmount)}
                     </span>
                   </>
                 )}

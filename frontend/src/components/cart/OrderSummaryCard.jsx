@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatVND } from '../../utils/currency';
 
 export const OrderSummaryCard = ({
   subtotal = 1650.0,
@@ -28,8 +29,8 @@ export const OrderSummaryCard = ({
     if (code === 'NEXUSVIP') {
       onApplyCoupon?.({
         code: 'NEXUSVIP',
-        discount: 100.0,
-        description: 'Nexus VIP Collector Privilege ($100.00 off)',
+        discount: 100000.0,
+        description: 'Nexus VIP Collector Privilege (100.000 đ off)',
       });
       setPromoInput('');
     } else if (code === 'SUMMER10') {
@@ -59,7 +60,7 @@ export const OrderSummaryCard = ({
         <div className="flex items-center justify-between text-[#71717A]">
           <span>Items Subtotal</span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            {formatVND(subtotal)}
           </span>
         </div>
 
@@ -74,14 +75,14 @@ export const OrderSummaryCard = ({
             </span>
           </span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${shippingFee.toFixed(2)}
+            {formatVND(shippingFee)}
           </span>
         </div>
 
         <div className="flex items-center justify-between text-[#71717A]">
           <span>Estimated Sales Tax / VAT ({(taxRate * 100).toFixed(0)}%)</span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${taxAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatVND(taxAmount)}
           </span>
         </div>
 
@@ -93,7 +94,7 @@ export const OrderSummaryCard = ({
             </div>
             <div className="flex items-center gap-2">
               <span className="font-bold tabular-nums">
-                -${appliedCoupon.discount.toFixed(2)}
+                -{formatVND(appliedCoupon.discount)}
               </span>
               <button
                 type="button"
@@ -145,9 +146,9 @@ export const OrderSummaryCard = ({
         </div>
         <div className="text-right">
           <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
-            ${finalTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatVND(finalTotal)}
           </div>
-          <span className="text-[11px] text-[#71717A] font-medium">USD Currency</span>
+          <span className="text-[11px] text-[#71717A] font-medium">VND</span>
         </div>
       </div>
 

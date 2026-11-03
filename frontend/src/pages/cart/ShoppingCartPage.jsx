@@ -9,6 +9,7 @@ import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
 import { CheckoutStepQrPayment } from '../../components/checkout/CheckoutStepQrPayment';
 import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
 import { getAuthUser } from '../../utils/auth';
+import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
   // Cart Items State initialized from persistent storage
@@ -64,7 +65,7 @@ export const ShoppingCartPage = () => {
   const [orderId, setOrderId] = useState('#ORD-2026-8829');
 
   // Shipping Fee Calculation
-  const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25.0 : 12.0;
+  const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25000 : 15000;
 
   // Subtotal Calculation
   const subtotal = useMemo(() => {
@@ -217,7 +218,7 @@ export const ShoppingCartPage = () => {
               <p className="text-sm text-[#71717A] leading-relaxed">
                 Your payment of{' '}
                 <strong className="text-[#222222]">
-                  ${escrowCertificate.totalLocked.toFixed(2)} USD
+                  {formatVND(escrowCertificate.totalLocked)}
                 </strong>{' '}
                 has been locked in the Nexus Escrow Smart Vault. Consignors have been notified for white-glove armored dispatch.
               </p>

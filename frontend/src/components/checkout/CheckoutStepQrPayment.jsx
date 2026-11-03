@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MOCK_BANK_DETAILS } from '../../data/mockCheckoutData';
+import { formatVND } from '../../utils/currency';
 
 export const CheckoutStepQrPayment = ({
   pricing,
@@ -184,10 +185,7 @@ export const CheckoutStepQrPayment = ({
               </span>
               <div className="flex items-baseline gap-3 mt-1.5 flex-wrap">
                 <span className="text-3xl font-extrabold text-[#E46E2E] font-sans">
-                  ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                </span>
-                <span className="text-sm font-bold bg-[#FFF8F5] border border-[#E46E2E]/30 text-[#E46E2E] px-2.5 py-1 rounded-xl">
-                  ≈ {vndAmount.toLocaleString('vi-VN')} đ
+                  {formatVND(totalAmount)}
                 </span>
               </div>
               <p className="text-[11px] text-[#71717A] mt-1">

@@ -105,8 +105,8 @@ export const MOCK_VOUCHERS = {
   WELCOME: {
     code: 'WELCOME',
     type: 'fixed',
-    amount: 150.0,
-    description: '$150.00 First Order Welcome Credit'
+    amount: 150000.0,
+    description: '150.000 đ First Order Welcome Credit'
   }
 };
 
