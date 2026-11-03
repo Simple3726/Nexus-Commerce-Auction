@@ -48,7 +48,7 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.name).toBe('Seller Auto');
   });
 
-  it('renders store banner with seller name, LazMall badge, verified badge, and metrics', () => {
+  it('renders store banner with seller name, LazMall badge, verified badge, and clear metrics grid', () => {
     const product = {
       id: 'prod-candle',
       name: 'Nến Thơm Organic Tinh Dầu Bưởi',
@@ -66,33 +66,28 @@ describe('ProductStoreBanner Component', () => {
     // Gian hàng chính hãng
     expect(screen.getByText('Gian hàng chính hãng')).toBeInTheDocument();
 
-    // Action Buttons
-    expect(screen.getByRole('button', { name: /Chat với Kiehl's/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i })).toBeInTheDocument();
+    // Online Status
+    expect(screen.getByText('Online 6 Giờ Trước')).toBeInTheDocument();
 
-    // Metrics
-    expect(screen.getByText(/Đánh giá tích cực/i)).toBeInTheDocument();
-    expect(screen.getByText(/Giao hàng nhanh/i)).toBeInTheDocument();
-  });
+    // Action Buttons in Light Blue
+    const chatBtn = screen.getByRole('button', { name: /Chat với Kiehl's/i });
+    const storeBtn = screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i });
+    expect(chatBtn).toBeInTheDocument();
+    expect(storeBtn).toBeInTheDocument();
 
-  it('shows tooltip on hover over metric pills', () => {
-    const product = {
-      id: 'prod-001',
-      name: 'Test Product',
-      seller_name: 'Test Store',
-    };
+    // Check light blue styling
+    expect(chatBtn.className).toContain('border-[#38bdf8]');
+    expect(chatBtn.className).toContain('text-[#0284c7]');
+    expect(storeBtn.className).toContain('border-[#38bdf8]');
+    expect(storeBtn.className).toContain('text-[#0284c7]');
 
-    render(<ProductStoreBanner product={product} />);
-
-    const fastDeliveryPill = screen.getByText('Giao hàng nhanh').closest('div');
-    fireEvent.mouseEnter(fastDeliveryPill);
-
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toBeInTheDocument();
-    expect(tooltip).toHaveTextContent(/Giao trong 48h/i);
-
-    fireEvent.mouseLeave(fastDeliveryPill);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    // Highly legible metrics grid matching Image 1
+    expect(screen.getByText('Đánh Giá')).toBeInTheDocument();
+    expect(screen.getByText('Sản Phẩm')).toBeInTheDocument();
+    expect(screen.getByText('Tỉ Lệ Phản Hồi')).toBeInTheDocument();
+    expect(screen.getByText('Thời Gian Phản Hồi')).toBeInTheDocument();
+    expect(screen.getByText('Tham Gia')).toBeInTheDocument();
+    expect(screen.getByText('Người Theo Dõi')).toBeInTheDocument();
   });
 
   it('triggers chat toast feedback when clicking Chat button', () => {
