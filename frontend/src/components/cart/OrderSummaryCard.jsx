@@ -21,7 +21,8 @@ export const OrderSummaryCard = ({
   const finalTotal = taxableBase + shippingFee + escrowFee + taxAmount;
 
   const handleApplyPromo = (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
+    if (e?.stopPropagation) e.stopPropagation();
     setPromoError('');
     const code = promoInput.trim().toUpperCase();
     if (!code) return;
@@ -111,7 +112,7 @@ export const OrderSummaryCard = ({
 
       {/* Promo Code Input */}
       {!appliedCoupon && (
-        <form onSubmit={handleApplyPromo} className="space-y-2 pt-2 border-t border-[#E5E5E0]">
+        <div className="space-y-2 pt-2 border-t border-[#E5E5E0]">
           <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
             Voucher / Promo Code
           </label>
@@ -120,11 +121,19 @@ export const OrderSummaryCard = ({
               type="text"
               value={promoInput}
               onChange={(e) => setPromoInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleApplyPromo(e);
+                }
+              }}
               placeholder="Enter promo code"
               className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
             />
             <button
-              type="submit"
+              type="button"
+              onClick={handleApplyPromo}
               className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs"
             >
               Apply
@@ -133,7 +142,7 @@ export const OrderSummaryCard = ({
           {promoError && (
             <p className="text-[11px] text-rose-600 font-medium">{promoError}</p>
           )}
-        </form>
+        </div>
       )}
 
       {/* Total Display */}

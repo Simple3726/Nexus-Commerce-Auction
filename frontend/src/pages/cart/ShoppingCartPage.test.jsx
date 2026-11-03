@@ -117,4 +117,33 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(checkoutBtn).toBeInTheDocument();
     fireEvent.click(checkoutBtn);
   });
+
+  it('checks and applies voucher on pressing Enter key in the input without navigating', () => {
+    saveCartItems([
+      {
+        id: 'test-enter-prod',
+        cartItemId: 'test-enter-prod',
+        name: 'Leica Rangefinder',
+        price: 500000,
+        quantity: 1,
+        isAuction: false,
+      },
+    ]);
+
+    const navigateSpy = vi.fn();
+    window.nexusNavigate = navigateSpy;
+
+    render(<ShoppingCartPage />);
+
+    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
+    fireEvent.change(voucherInput, { target: { value: 'NEXUS10' } });
+    fireEvent.keyDown(voucherInput, { key: 'Enter', code: 'Enter' });
+
+    expect(screen.getByText('NEXUS10')).toBeInTheDocument();
+    expect(screen.getByText('-50.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('450.000 đ')).toBeInTheDocument();
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    delete window.nexusNavigate;
+  });
 });

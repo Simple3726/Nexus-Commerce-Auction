@@ -105,7 +105,8 @@ export const CheckoutStepForm = ({
   }, [subtotal, shippingFee, discountAmount]);
 
   const handleApplyVoucher = (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
+    if (e?.stopPropagation) e.stopPropagation();
     setVoucherError('');
     const clean = voucherCode.trim().toUpperCase();
     if (!clean) return;
@@ -496,6 +497,13 @@ export const CheckoutStepForm = ({
                   type="text"
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleApplyVoucher(e);
+                    }
+                  }}
                   placeholder="Promo code (e.g. NEXUS10)"
                   className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
                 />

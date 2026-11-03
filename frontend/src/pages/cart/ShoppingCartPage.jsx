@@ -91,7 +91,8 @@ export const ShoppingCartPage = () => {
 
   // Voucher handlers
   const handleApplyVoucher = (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
+    if (e?.stopPropagation) e.stopPropagation();
     setVoucherError('');
     const code = voucherCode.trim().toUpperCase();
     if (!code) return;
@@ -308,21 +309,29 @@ export const ShoppingCartPage = () => {
                   <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
                     Voucher / Promo Code
                   </label>
-                  <form onSubmit={handleApplyVoucher} className="flex gap-2">
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={voucherCode}
                       onChange={(e) => setVoucherCode(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleApplyVoucher(e);
+                        }
+                      }}
                       placeholder="Promo code (e.g. NEXUS10)"
                       className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
                     />
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={handleApplyVoucher}
                       className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs"
                     >
                       Apply
                     </button>
-                  </form>
+                  </div>
                   {voucherError && (
                     <p className="text-[11px] text-rose-600 font-medium">{voucherError}</p>
                   )}
