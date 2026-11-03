@@ -189,8 +189,13 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
     expect(buyNowBtn).toBeInTheDocument();
-    expect(buyNowBtn.className).toContain('border-[#E46E2E]');
-    expect(buyNowBtn.className).toContain('bg-white');
+    expect(buyNowBtn.className).toContain('bg-[#E46E2E]');
+    expect(buyNowBtn.className).toContain('text-white');
+
+    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
+    expect(addBtn.className).toContain('bg-white');
+    expect(addBtn.className).toContain('border-[#E46E2E]');
+    expect(addBtn.className).toContain('text-[#E46E2E]');
 
     // When stock is 25 (> 10)
     productsApi.getFulfillmentInventory.mockResolvedValueOnce({

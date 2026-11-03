@@ -911,7 +911,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
                 <span className="material-symbols-outlined text-[20px] fill">
                   shopping_bag
@@ -922,7 +922,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
                 <span className="material-symbols-outlined text-[18px]">bolt</span>
                 <span>Buy now</span>
