@@ -421,6 +421,7 @@ export const ProductShippingAndPromotions = () => {
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
+  const [isFreeshipModalOpen, setIsFreeshipModalOpen] = useState(false);
 
   // Saved Vouchers State
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
@@ -531,7 +532,7 @@ export const ProductShippingAndPromotions = () => {
 
         <hr className="border-line/70" />
 
-        {/* FreeShip Xtra Banner */}
+        {/* FreeShip Xtra Banner with interactive info popover */}
         <div className="flex items-center gap-2 text-xs text-secondary flex-wrap">
           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
             FREESHIP XTRA
@@ -539,12 +540,15 @@ export const ProductShippingAndPromotions = () => {
           <span className="text-xs text-ink font-medium">
             Freeship 15k đơn từ 45k, Freeship 30k đơn từ 100k
           </span>
-          <span
-            className="material-symbols-outlined text-[15px] text-neutral-400 hover:text-ink cursor-pointer ml-auto"
-            title="Điều kiện áp dụng Freeship Xtra"
+          <button
+            type="button"
+            onClick={() => setIsFreeshipModalOpen(true)}
+            className="material-symbols-outlined text-[16px] text-neutral-400 hover:text-[#E46E2E] cursor-pointer ml-auto transition-colors p-0.5"
+            title="Xem chi tiết khuyến mãi vận chuyển"
+            aria-label="Xem chi tiết khuyến mãi vận chuyển"
           >
             info
-          </span>
+          </button>
         </div>
       </div>
 
@@ -571,6 +575,24 @@ export const ProductShippingAndPromotions = () => {
             </span>
           </div>
         </div>
+      </div>
+
+      {/* 3. DỊCH VỤ BỔ SUNG CARD */}
+      <div className="bg-white border border-line hover:border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 cursor-pointer transition-all group">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#E46E2E] to-[#ce5e20] text-white flex items-center justify-center shrink-0 shadow-2xs">
+            <span className="material-symbols-outlined text-[18px]">credit_card</span>
+          </div>
+          <div className="text-xs">
+            <span className="text-neutral-400 text-[11px] block font-medium">Dịch vụ bổ sung</span>
+            <span className="font-bold text-ink group-hover:text-[#E46E2E] transition-colors">
+              Ưu đãi đến 600k với thẻ NexusCard
+            </span>
+          </div>
+        </div>
+        <span className="material-symbols-outlined text-[18px] text-neutral-400 group-hover:text-[#E46E2E] transition-colors">
+          chevron_right
+        </span>
       </div>
 
       {/* MODAL 1: MÃ GIẢM GIÁ LIST MODAL */}
@@ -753,7 +775,85 @@ export const ProductShippingAndPromotions = () => {
         </div>
       )}
 
-      {/* MODAL 3: ĐỊA CHỈ GIAO HÀNG MODAL */}
+      {/* MODAL 3: KHUYẾN MÃI VẬN CHUYỂN (FREESHIP XTRA DETAILS POPOVER) */}
+      {isFreeshipModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setIsFreeshipModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-sm sm:max-w-md w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-line">
+              <h3 className="text-base sm:text-lg font-bold text-ink">Khuyến mãi vận chuyển</h3>
+              <button
+                type="button"
+                onClick={() => setIsFreeshipModalOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 sm:p-5 space-y-4 text-xs sm:text-sm">
+              {/* Section 1: Sản phẩm thông thường */}
+              <div className="space-y-1.5">
+                <h4 className="font-bold text-ink text-xs sm:text-sm">
+                  Sản phẩm thông thường
+                </h4>
+                <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
+                  <li className="pl-1">
+                    <span>Giảm 100% tối đa 10k cho đơn 45k</span>
+                  </li>
+                  <li className="pl-1">
+                    <span>Giảm 100% tối đa 25k cho đơn 100k</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Section 2: Sản phẩm có nhãn FREESHIP XTRA */}
+              <div className="space-y-1.5 pt-2 border-t border-line/60">
+                <div className="font-bold text-ink text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
+                  <span>Sản phẩm có nhãn</span>
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
+                    FREESHIP XTRA
+                  </span>
+                </div>
+                <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
+                  <li className="pl-1">
+                    <span>Giảm 100% tối đa 15k cho đơn 45k</span>
+                  </li>
+                  <li className="pl-1">
+                    <span>Giảm 100% tối đa 30k cho đơn 100k</span>
+                  </li>
+                  <li className="pl-1">
+                    <span>Giảm 100% tối đa 70k cho đơn 200k</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            {/* Footer Action */}
+            <div className="p-4 border-t border-line bg-white">
+              <button
+                type="button"
+                onClick={() => setIsFreeshipModalOpen(false)}
+                className="w-full py-3 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: ĐỊA CHỈ GIAO HÀNG MODAL */}
       {isAddressModalOpen && (
         <ShippingAddressModal
           currentAddress={shippingAddress}

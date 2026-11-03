@@ -126,4 +126,27 @@ describe('ProductShippingAndPromotions', () => {
     fireEvent.click(understoodBtn);
     expect(screen.queryByText('Điều kiện áp dụng')).not.toBeInTheDocument();
   });
+
+  it('renders additional services and opens Freeship Xtra promotion details popover', () => {
+    render(<ProductShippingAndPromotions />);
+
+    // Dịch vụ bổ sung card
+    expect(screen.getByText('Dịch vụ bổ sung')).toBeInTheDocument();
+    expect(screen.getByText(/Ưu đãi đến 600k với thẻ NexusCard/i)).toBeInTheDocument();
+
+    // Click Freeship info button
+    const freeshipInfoBtn = screen.getByTitle('Xem chi tiết khuyến mãi vận chuyển');
+    fireEvent.click(freeshipInfoBtn);
+
+    // Freeship promotion popover/modal appears
+    expect(screen.getByText('Khuyến mãi vận chuyển')).toBeInTheDocument();
+    expect(screen.getByText('Sản phẩm thông thường')).toBeInTheDocument();
+    expect(screen.getByText(/Giảm 100% tối đa 10k cho đơn 45k/i)).toBeInTheDocument();
+    expect(screen.getByText(/Giảm 100% tối đa 70k cho đơn 200k/i)).toBeInTheDocument();
+
+    // Close on clicking Đã hiểu
+    const closeBtn = screen.getByRole('button', { name: /Đã hiểu/i });
+    fireEvent.click(closeBtn);
+    expect(screen.queryByText('Khuyến mãi vận chuyển')).not.toBeInTheDocument();
+  });
 });
