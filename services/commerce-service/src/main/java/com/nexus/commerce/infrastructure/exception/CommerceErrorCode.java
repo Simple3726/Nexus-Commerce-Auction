@@ -17,6 +17,12 @@ public enum CommerceErrorCode implements ErrorCode {
             "Promotion campaign not found"
     ),
 
+    COM_PROMOTION_CODE_EXISTS(
+            "COM_PROMOTION_CODE_EXISTS",
+            HttpStatus.CONFLICT,
+            "Promotion code already exists"
+    ),
+
     COM_INVALID_REQUEST(
             "COM_INVALID_REQUEST",
             HttpStatus.BAD_REQUEST,
@@ -48,4 +54,3 @@ public enum CommerceErrorCode implements ErrorCode {
         return defaultMessage;
     }
 }
-
