@@ -924,7 +924,6 @@ export const ProductConfigPanel = ({
                 onClick={handleBuyNow}
                 className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
-                <span className="material-symbols-outlined text-[18px]">bolt</span>
                 <span>Buy now</span>
               </button>
             </>
