@@ -3,6 +3,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
+import { ProductStoreBanner } from '../../components/catalog/ProductStoreBanner';
 import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
@@ -143,6 +144,9 @@ export const ProductDetailContent = ({ product }) => {
             />
           </div>
         </div>
+
+        {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
+        <ProductStoreBanner product={product} />
 
         {/* Tabbed Specifications, Description & Reviews */}
         <ProductTabs product={product} />

@@ -34,7 +34,7 @@ export const ProductTabs = ({ product }) => {
   const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
 
   return (
-    <section className="mt-16 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
+    <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
       {/* Tab Headers */}
       <div className="border-b border-line flex items-center gap-8 text-sm">
         <button
