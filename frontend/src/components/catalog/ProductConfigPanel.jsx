@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { addToCart } from '../../utils/cart';
 import { getFulfillmentInventory } from '../../api/seller/products';
+import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 export const DEFAULT_PRODUCT_COLORS = [
@@ -637,6 +638,9 @@ export const ProductConfigPanel = ({
           </div>
         )}
       </div>
+
+      {/* Shipping Information & Other Promotions (Vouchers) */}
+      <ProductShippingAndPromotions />
 
       {/* Configuration Options */}
       <div className="space-y-4 pt-1">
