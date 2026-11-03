@@ -27,6 +27,12 @@ public enum CommerceErrorCode implements ErrorCode {
             "Order has been cancelled"
     ),
 
+    COMMERCE_ORDER_FORBIDDEN(
+            "COMMERCE_ORDER_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or pay for this order"
+    ),
+
     COMMERCE_PAYMENT_NOT_FOUND(
             "COMMERCE_PAYMENT_NOT_FOUND",
             HttpStatus.NOT_FOUND,

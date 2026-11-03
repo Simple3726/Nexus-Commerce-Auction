@@ -1,0 +1,360 @@
+package com.nexus.commerce.application.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.application.dto.PaymentReturnResponse;
+import com.nexus.commerce.application.dto.VnPayIpnResponse;
+import com.nexus.commerce.application.dto.WebhookVerificationResult;
+import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
+import com.nexus.commerce.domain.model.Invoice;
+import com.nexus.commerce.domain.model.InvoiceStatus;
+import com.nexus.commerce.domain.model.Order;
+import com.nexus.commerce.domain.model.OrderStatus;
+import com.nexus.commerce.domain.model.OrderStatusHistory;
+import com.nexus.commerce.domain.model.OutboxEvent;
+import com.nexus.commerce.domain.model.Payment;
+import com.nexus.commerce.domain.model.PaymentCallback;
+import com.nexus.commerce.domain.model.PaymentProvider;
+import com.nexus.commerce.domain.model.PaymentStatus;
+import com.nexus.commerce.domain.model.Refund;
+import com.nexus.commerce.domain.repository.InvoiceRepository;
+import com.nexus.commerce.domain.repository.OrderRepository;
+import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.commerce.domain.repository.OutboxEventRepository;
+import com.nexus.commerce.domain.repository.PaymentCallbackRepository;
+import com.nexus.commerce.domain.repository.PaymentRepository;
+import com.nexus.commerce.domain.repository.RefundRepository;
+import com.nexus.commerce.infrastructure.gateway.PaymentGatewayFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PaymentWebhookServiceImpl implements PaymentWebhookService {
+
+    private static final String VNPAY_PROVIDER = "VNPAY";
+    private static final Duration LOCK_TTL = Duration.ofSeconds(30);
+
+    private final PaymentRepository paymentRepository;
+    private final OrderRepository orderRepository;
+    private final PaymentCallbackRepository paymentCallbackRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final OutboxEventRepository outboxEventRepository;
+    private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+    private final RefundRepository refundRepository;
+    private final PaymentGatewayFactory paymentGatewayFactory;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final ObjectMapper objectMapper;
+
+    @Override
+    public VnPayIpnResponse handleVnPayIpn(Map<String, String> queryParams) {
+        log.info("Processing VNPAY IPN webhook with params: {}", queryParams.keySet());
+
+        // 1. Kiểm tra toàn vẹn chữ ký HMAC-SHA512
+        PaymentGatewayStrategy vnpay = paymentGatewayFactory.getGateway(PaymentProvider.VNPAY);
+        WebhookVerificationResult verifyResult = vnpay.verifyWebhook(queryParams);
+
+        if (!verifyResult.isValid()) {
+            log.warn("VNPAY IPN invalid checksum signature: params={}", queryParams);
+            recordCallbackAudit(null, queryParams.get("vnp_TransactionNo"), queryParams, "Invalid Checksum");
+            return VnPayIpnResponse.invalidChecksum();
+        }
+
+        String providerRef = queryParams.get("vnp_TxnRef");
+        String transactionNo = queryParams.get("vnp_TransactionNo");
+        String responseCode = queryParams.get("vnp_ResponseCode");
+        String transactionStatus = queryParams.get("vnp_TransactionStatus");
+        String amountStr = queryParams.get("vnp_Amount");
+
+        if (providerRef == null || providerRef.isBlank()) {
+            log.warn("VNPAY IPN missing vnp_TxnRef");
+            return VnPayIpnResponse.orderNotFound();
+        }
+
+        // 2. Khóa phân tán Redis ngắn hạn (SETNX, TTL 30s) chống Race Condition
+        String lockKey = "lock:payment:ipn:" + providerRef;
+        Boolean lockAcquired = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, "LOCKED", LOCK_TTL);
+        if (Boolean.FALSE.equals(lockAcquired)) {
+            log.warn("Concurrent IPN request detected for providerRef [{}], lock already held", providerRef);
+            return VnPayIpnResponse.orderAlreadyConfirmed();
+        }
+
+        try {
+            // 3. Tìm giao dịch Payment theo providerRef ({orderNumber}_A{attemptNo})
+            Optional<Payment> paymentOpt = paymentRepository.findByProviderAndProviderRef(VNPAY_PROVIDER, providerRef);
+            if (paymentOpt.isEmpty()) {
+                log.warn("Payment not found for VNPAY providerRef [{}]", providerRef);
+                recordCallbackAudit(null, transactionNo, queryParams, "Order Not Found for providerRef: " + providerRef);
+                return VnPayIpnResponse.orderNotFound();
+            }
+
+            Payment payment = paymentOpt.get();
+
+            // 4. Kiểm tra Idempotency: Nếu giao dịch đã SUCCEEDED trước đó
+            if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
+                log.info("Payment [{}] already succeeded. Idempotent IPN confirmed.", payment.getPaymentId());
+                return VnPayIpnResponse.orderAlreadyConfirmed();
+            }
+
+            // 5. Đối chiếu số tiền giao dịch: vnp_Amount / 100 == payment.amount
+            if (amountStr == null || !isValidAmount(amountStr, payment.getAmount())) {
+                log.warn("VNPAY IPN invalid amount for payment [{}]: expected [{}], received raw [{}]",
+                        payment.getPaymentId(), payment.getAmount(), amountStr);
+                recordCallbackAudit(payment.getPaymentId(), transactionNo, queryParams, "Invalid Amount: " + amountStr);
+                return VnPayIpnResponse.invalidAmount();
+            }
+
+            // 6. Thực thi cập nhật trạng thái trong Local ACID Transaction (< 15ms)
+            executeSynchronousIpnTransaction(payment, transactionNo, responseCode, transactionStatus, queryParams);
+
+            log.info("VNPAY IPN successfully processed for payment [{}]", payment.getPaymentId());
+            return VnPayIpnResponse.success();
+
+        } catch (Exception e) {
+            log.error("Error processing VNPAY IPN for providerRef [{}]: {}", providerRef, e.getMessage(), e);
+            // Catch-block eviction: Xóa khóa Redis để cho phép VNPAY có thể retry gửi lại sau khi DB rollback
+            stringRedisTemplate.delete(lockKey);
+            return VnPayIpnResponse.unknownError(e.getMessage());
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentReturnResponse handleVnPayReturn(Map<String, String> queryParams) {
+        log.info("Handling VNPAY browser return redirect: {}", queryParams.keySet());
+
+        PaymentGatewayStrategy vnpay = paymentGatewayFactory.getGateway(PaymentProvider.VNPAY);
+        WebhookVerificationResult verifyResult = vnpay.verifyWebhook(queryParams);
+
+        String providerRef = queryParams.get("vnp_TxnRef");
+        String responseCode = queryParams.get("vnp_ResponseCode");
+
+        if (!verifyResult.isValid()) {
+            log.warn("VNPAY Return URL invalid checksum for providerRef [{}]", providerRef);
+            return PaymentReturnResponse.builder()
+                    .providerRef(providerRef)
+                    .success(false)
+                    .responseCode(responseCode)
+                    .message("Invalid Checksum from VNPAY Return URL")
+                    .build();
+        }
+
+        Optional<Payment> paymentOpt = paymentRepository.findByProviderAndProviderRef(VNPAY_PROVIDER, providerRef);
+        if (paymentOpt.isEmpty()) {
+            return PaymentReturnResponse.builder()
+                    .providerRef(providerRef)
+                    .success(false)
+                    .responseCode(responseCode)
+                    .message("Order not found")
+                    .build();
+        }
+
+        Payment payment = paymentOpt.get();
+        Optional<Order> orderOpt = orderRepository.findById(payment.getOrderId());
+        String orderNumber = orderOpt.map(Order::getOrderNumber).orElse("UNKNOWN");
+
+        boolean isSuccess = "00".equals(responseCode) && payment.getStatus() == PaymentStatus.SUCCEEDED;
+
+        return PaymentReturnResponse.builder()
+                .orderId(payment.getOrderId())
+                .orderNumber(orderNumber)
+                .providerRef(providerRef)
+                .amount(payment.getAmount())
+                .status(payment.getStatus())
+                .success(isSuccess)
+                .responseCode(responseCode)
+                .message(isSuccess ? "Payment completed successfully" : "Payment failed or cancelled by user")
+                .build();
+    }
+
+    /**
+     * Thực thi cập nhật dữ liệu toàn vẹn trong 1 Local ACID Transaction duy nhất của PostgreSQL.
+     */
+    @Transactional
+    public void executeSynchronousIpnTransaction(
+            Payment payment,
+            String transactionNo,
+            String responseCode,
+            String transactionStatus,
+            Map<String, String> queryParams) {
+
+        // Lưu bản ghi kiểm toán payment_callback
+        recordCallbackAudit(payment.getPaymentId(), transactionNo, queryParams, null);
+
+        boolean isPaymentSuccess = "00".equals(responseCode) && "00".equals(transactionStatus);
+        Instant now = Instant.now();
+
+        if (isPaymentSuccess) {
+            Order order = orderRepository.findById(payment.getOrderId())
+                    .orElseThrow(() -> new IllegalStateException("Order not found for payment: " + payment.getPaymentId()));
+
+            // Trường hợp biên (Safeguard): Đơn hàng ĐÃ BỊ HỦY trước đó (ví dụ Worker quét hủy sau phút 17)
+            // nhưng khách đã thanh toán tiền bên ngân hàng ở giây cuối.
+            if (order.getStatus() == OrderStatus.CANCELLED) {
+                log.warn("Payment succeeded for already CANCELLED order [{}]. Auto-creating Refund record.",
+                        order.getOrderId());
+
+                payment.setStatus(PaymentStatus.SUCCEEDED);
+                payment.setPaidAt(now);
+                payment.setUpdatedAt(now);
+                paymentRepository.save(payment);
+
+                Refund refund = Refund.builder()
+                        .refundId(UUID.randomUUID())
+                        .paymentId(payment.getPaymentId())
+                        .orderId(order.getOrderId())
+                        .amount(payment.getAmount())
+                        .currency(payment.getCurrency())
+                        .reason("Auto-refund: Customer paid after order expiration/cancellation")
+                        .status("PENDING")
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                refundRepository.save(refund);
+                return;
+            }
+
+            // Trường hợp thông thường: Cập nhật Payment -> SUCCEEDED, Order -> PAID
+            payment.setStatus(PaymentStatus.SUCCEEDED);
+            payment.setPaidAt(now);
+            payment.setUpdatedAt(now);
+            paymentRepository.save(payment);
+
+            order.setStatus(OrderStatus.PAID);
+            order.setPaidAt(now);
+            order.setUpdatedAt(now);
+            orderRepository.save(order);
+
+            // Ghi nhật ký lịch sử trạng thái đơn hàng
+            OrderStatusHistory history = OrderStatusHistory.builder()
+                    .historyId(UUID.randomUUID())
+                    .orderId(order.getOrderId())
+                    .oldStatus(OrderStatus.PENDING_PAYMENT.name())
+                    .newStatus(OrderStatus.PAID.name())
+                    .changedAt(now)
+                    .note("Payment confirmed via VNPAY IPN (TxnNo: " + transactionNo + ")")
+                    .build();
+            orderStatusHistoryRepository.save(history);
+
+            // Sinh Hóa đơn điện tử (Invoice - ISSUED)
+            Invoice invoice = Invoice.builder()
+                    .invoiceId(UUID.randomUUID())
+                    .orderId(order.getOrderId())
+                    .invoiceNumber("INV-" + order.getOrderNumber())
+                    .amount(payment.getAmount())
+                    .currency(payment.getCurrency())
+                    .taxAmount(order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO)
+                    .billingInfo(serializeBillingInfo(order))
+                    .status(InvoiceStatus.ISSUED)
+                    .issuedAt(now)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            invoiceRepository.save(invoice);
+
+            // Ghi Transactional Outbox Event (order.paid.v1)
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .id(UUID.randomUUID())
+                    .eventType("order.paid.v1")
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getOrderId())
+                    .payload(serializeOrderPaidPayload(order, payment, transactionNo))
+                    .createdAt(now)
+                    .build();
+            outboxEventRepository.save(outboxEvent);
+
+            log.info("Local Transaction committed: Payment [{}], Order [{}] -> PAID, Invoice [{}], Outbox [{}]",
+                    payment.getPaymentId(), order.getOrderId(), invoice.getInvoiceNumber(), outboxEvent.getId());
+
+        } else {
+            // Khách bấm hủy hoặc nhập sai OTP thẻ trên cổng VNPAY
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setFailureCode(responseCode);
+            payment.setFailureReason("VNPAY transaction failed with response code: " + responseCode);
+            payment.setUpdatedAt(now);
+            paymentRepository.save(payment);
+
+            log.info("Payment [{}] marked as FAILED with code [{}]. Order remains PENDING_PAYMENT for retry.",
+                    payment.getPaymentId(), responseCode);
+        }
+    }
+
+    private boolean isValidAmount(String amountStr, BigDecimal expectedAmount) {
+        if (expectedAmount == null) {
+            return false;
+        }
+        try {
+            BigDecimal rawAmount = new BigDecimal(amountStr);
+            BigDecimal ipnAmount = rawAmount.divide(BigDecimal.valueOf(100));
+            return ipnAmount.compareTo(expectedAmount) == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void recordCallbackAudit(UUID paymentId, String providerEventId, Map<String, String> queryParams, String error) {
+        try {
+            String payloadJson = objectMapper.writeValueAsString(queryParams);
+            PaymentCallback callback = PaymentCallback.builder()
+                    .callbackId(UUID.randomUUID())
+                    .paymentId(paymentId)
+                    .provider(VNPAY_PROVIDER)
+                    .providerEventId(providerEventId != null ? providerEventId : UUID.randomUUID().toString())
+                    .eventType("IPN")
+                    .payload(payloadJson)
+                    .receivedAt(Instant.now())
+                    .processedAt(Instant.now())
+                    .processError(error)
+                    .build();
+            paymentCallbackRepository.save(callback);
+        } catch (Exception e) {
+            log.error("Failed to record callback audit log: {}", e.getMessage());
+        }
+    }
+
+    private String serializeBillingInfo(Order order) {
+        try {
+            Map<String, Object> info = new HashMap<>();
+            info.put("orderNumber", order.getOrderNumber());
+            info.put("userId", order.getUserId());
+            info.put("shippingAddress", order.getShippingAddress());
+            info.put("subtotal", order.getSubtotal());
+            info.put("taxAmount", order.getTaxAmount());
+            info.put("shippingFee", order.getShippingFee());
+            info.put("totalAmount", order.getTotalAmount());
+            return objectMapper.writeValueAsString(info);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private String serializeOrderPaidPayload(Order order, Payment payment, String transactionNo) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("orderId", order.getOrderId());
+            payload.put("orderNumber", order.getOrderNumber());
+            payload.put("userId", order.getUserId());
+            payload.put("paymentId", payment.getPaymentId());
+            payload.put("provider", VNPAY_PROVIDER);
+            payload.put("providerRef", payment.getProviderRef());
+            payload.put("transactionNo", transactionNo);
+            payload.put("totalAmount", payment.getAmount());
+            payload.put("currency", payment.getCurrency());
+            payload.put("paidAt", payment.getPaidAt());
+            return objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+}
