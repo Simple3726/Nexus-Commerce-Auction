@@ -13,6 +13,7 @@ const NAVIGATION_TABS = [
   { id: 'categories', label: 'Categories', iconType: 'categories' },
   { id: 'orders', label: 'Orders', iconType: 'orders' },
   { id: 'auctions', label: 'Auctions', iconType: 'auctions' },
+  { id: 'promotions', label: 'Vouchers', iconType: 'promotions' },
 ]
 
 function getTabIconName(iconType) {
@@ -51,6 +52,7 @@ const SELLER_TAB_ROUTES = {
   inventory: '/seller/inventory',
   orders: '/seller/orders',
   auctions: '/seller/auctions',
+  promotions: '/seller/promotions',
 }
 
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {

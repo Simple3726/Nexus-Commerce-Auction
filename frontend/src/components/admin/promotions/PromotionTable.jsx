@@ -20,21 +20,21 @@ export default function PromotionTable({
     switch (status) {
       case 'ACTIVE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
             <span>ACTIVE</span>
           </span>
         )
       case 'SCHEDULED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
             <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
             <span>SCHEDULED</span>
           </span>
         )
       case 'PAUSED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
             <span>PAUSED</span>
           </span>
@@ -42,12 +42,43 @@ export default function PromotionTable({
       case 'EXPIRED':
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-medium bg-neutral-100 text-neutral-600 border border-neutral-200">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-600 border border-neutral-200">
             <span className="w-1.5 h-1.5 rounded-full bg-neutral-400"></span>
             <span>EXPIRED</span>
           </span>
         )
     }
+  }
+
+  const getScopeBadge = (promo) => {
+    const scope = (promo.scope || '').toUpperCase()
+    if (scope === 'SHIPPING' || (promo.scopeBadge || '').toLowerCase().includes('ship')) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
+          <span className="material-symbols-outlined text-[13px] text-cyan-600">local_shipping</span>
+          <span>Vận chuyển (Shipping)</span>
+        </span>
+      )
+    }
+    if (scope === 'CATEGORY' || (promo.scopeBadge || '').toLowerCase().includes('cat')) {
+      const catCount = promo.categoryTargets?.categoryNames?.length || 1
+      const catName = promo.categoryTargets?.categoryNames?.[0] || 'Category Specific'
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-800 border border-purple-200"
+          title={promo.categoryTargets?.categoryNames?.join(', ') || catName}
+        >
+          <span className="material-symbols-outlined text-[13px] text-purple-600">category</span>
+          <span className="truncate max-w-[130px]">{catCount > 1 ? `${catName} (+${catCount - 1})` : catName}</span>
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-neutral-100 text-[#434343] border border-[#E5E5E0]">
+        <span className="material-symbols-outlined text-[13px] text-gray-500">public</span>
+        <span>Toàn sàn (Sitewide)</span>
+      </span>
+    )
   }
 
   const getProgressBarColor = (status, pct) => {
@@ -63,7 +94,7 @@ export default function PromotionTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-label-sm font-semibold uppercase tracking-wider text-[#434343]">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-semibold uppercase tracking-wider text-[#434343]">
               <th className="py-2.5 pl-4 pr-2 w-10 text-center">
                 <input
                   type="checkbox"
@@ -74,18 +105,19 @@ export default function PromotionTable({
                 />
               </th>
               <th className="py-2.5 px-3 min-w-[280px]">Campaign &amp; Promo Code</th>
-              <th className="py-2.5 px-3 min-w-[170px]">Discount Value</th>
-              <th className="py-2.5 px-3 min-w-[220px]">Usage Limit &amp; Velocity</th>
-              <th className="py-2.5 px-3 min-w-[180px]">Validity Period</th>
+              <th className="py-2.5 px-3 min-w-[150px]">Loại / Scope</th>
+              <th className="py-2.5 px-3 min-w-[160px]">Discount Value</th>
+              <th className="py-2.5 px-3 min-w-[200px]">Usage Limit &amp; Velocity</th>
+              <th className="py-2.5 px-3 min-w-[170px]">Validity Period</th>
               <th className="py-2.5 px-3 min-w-[110px]">Status</th>
               <th className="py-2.5 pl-3 pr-4 text-right min-w-[130px]">Actions</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#E5E5E0] text-xs font-body-md text-[#434343]">
+          <tbody className="divide-y divide-[#E5E5E0] text-xs text-[#434343]">
             {promotions.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-[#434343]">
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <span className="material-symbols-outlined text-[36px] text-gray-400">
                       confirmation_number
@@ -124,18 +156,9 @@ export default function PromotionTable({
                         <div className="flex items-center gap-2">
                           <span
                             onClick={() => onViewDetails(promo)}
-                            className="font-semibold text-sm font-label-sm text-[#222222] hover:text-[#E46E2E] cursor-pointer transition-colors"
+                            className="font-semibold text-sm text-[#222222] hover:text-[#E46E2E] cursor-pointer transition-colors"
                           >
                             {promo.name}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-label-sm ${
-                              promo.scopeBadge === 'Paused by Risk'
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'bg-neutral-100 text-[#434343]'
-                            }`}
-                          >
-                            {promo.scopeBadge}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -155,6 +178,11 @@ export default function PromotionTable({
                         </div>
                         <p className="text-[11px] text-[#434343] line-clamp-1">{promo.description}</p>
                       </div>
+                    </td>
+
+                    {/* Scope Badge */}
+                    <td className="py-3 px-3">
+                      {getScopeBadge(promo)}
                     </td>
 
                     {/* Discount Value */}
@@ -189,7 +217,7 @@ export default function PromotionTable({
                           ></div>
                         </div>
                         <span className="text-[10px] text-[#434343] truncate">
-                          {promo.usageRule}
+                          {promo.usageRule || '1 per account • Device fingerprinted'}
                         </span>
                       </div>
                     </td>
@@ -203,8 +231,8 @@ export default function PromotionTable({
                           </span>
                           <span className="truncate">{promo.dateRange}</span>
                         </div>
-                        <span className={`text-[10px] ${promo.timeColor}`}>
-                          {promo.timeStatus}
+                        <span className={`text-[10px] ${promo.timeColor || 'text-emerald-700 font-medium'}`}>
+                          {promo.timeStatus || 'Active campaign'}
                         </span>
                       </div>
                     </td>
@@ -270,84 +298,44 @@ export default function PromotionTable({
         </table>
       </div>
 
-      {/* Pagination & Table Controls Footer */}
-      <div className="p-3 bg-[#FAF9F5] border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-label-sm text-[#434343]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span>
-            Showing <strong className="text-[#222222]">1 to {promotions.length}</strong> of{' '}
-            <strong className="text-[#222222]">42</strong> promotions
-          </span>
-          <span className="text-outline-variant">•</span>
-          <span>
-            Selected: <strong className="text-[#222222]">{selectedPromoIds.length}</strong> items
-          </span>
-          <span className="text-outline-variant">•</span>
-          <div className="flex items-center gap-1.5">
-            <span>Rows per page:</span>
+      {/* Pagination Footer */}
+      {promotions.length > 0 && (
+        <div className="px-4 py-3 border-t border-[#E5E5E0] bg-[#FAF9F5] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#434343]">
+          <div className="flex items-center gap-2">
+            <span>Hiển thị</span>
             <select
               value={rowsPerPage}
-              onChange={(e) => onRowsPerPageChange && onRowsPerPageChange(Number(e.target.value))}
-              className="bg-white border border-[#E5E5E0] rounded px-1.5 py-0.5 text-xs text-[#222222] focus:outline-none cursor-pointer"
+              onChange={(e) => onRowsPerPageChange?.(Number(e.target.value))}
+              className="bg-white border border-[#E5E5E0] rounded px-2 py-1 text-xs focus:outline-none"
             >
+              <option value={5}>5</option>
               <option value={10}>10</option>
-              <option value={25}>25</option>
+              <option value={20}>20</option>
               <option value={50}>50</option>
-              <option value={100}>100</option>
             </select>
+            <span>chiến dịch / trang</span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => onPageChange?.(currentPage - 1)}
+              className="px-2.5 py-1 rounded bg-white border border-[#E5E5E0] hover:bg-gray-100 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Trước
+            </button>
+            <span className="px-2 font-semibold">Trang {currentPage}</span>
+            <button
+              type="button"
+              onClick={() => onPageChange?.(currentPage + 1)}
+              className="px-2.5 py-1 rounded bg-white border border-[#E5E5E0] hover:bg-gray-100 cursor-pointer"
+            >
+              Sau
+            </button>
           </div>
         </div>
-
-        {/* Pagination Buttons */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => onPageChange && onPageChange(currentPage - 1)}
-            className="px-2.5 py-1 rounded border border-[#E5E5E0] bg-white text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[14px]">arrow_back</span>
-            <span>Previous</span>
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded bg-[#E46E2E] text-white font-semibold flex items-center justify-center shadow-2xs cursor-pointer"
-          >
-            1
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded bg-white border border-[#E5E5E0] text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            2
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded bg-white border border-[#E5E5E0] text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            3
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded bg-white border border-[#E5E5E0] text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            4
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded bg-white border border-[#E5E5E0] text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            5
-          </button>
-          <button
-            type="button"
-            onClick={() => onPageChange && onPageChange(currentPage + 1)}
-            className="px-2.5 py-1 rounded border border-[#E5E5E0] bg-white text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] inline-flex items-center gap-1 transition-colors cursor-pointer"
-          >
-            <span>Next</span>
-            <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   )
 }

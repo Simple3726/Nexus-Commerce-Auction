@@ -113,6 +113,34 @@ export const LiveBiddingCockpit = ({
           </div>
         </div>
 
+        {/* Anti-Sniping Alert Banner */}
+        {isExtended && (
+          <div className="my-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2.5 shadow-xs animate-in fade-in slide-in-from-top-1">
+            <span className="material-symbols-outlined text-[20px] text-[#E46E2E] shrink-0 animate-spin">
+              history
+            </span>
+            <div className="leading-snug">
+              <span className="font-bold uppercase tracking-wider text-[#E46E2E] block">
+                ⚡ Cảnh báo gia hạn Anti-sniping
+              </span>
+              <span>
+                Lượt đấu giá hợp lệ trong 60 giây cuối đã kích hoạt cơ chế gia hạn tự động thêm 2 phút!
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isCritical && !isExtended && (
+          <div className="my-3 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-center gap-2 shadow-xs animate-pulse">
+            <span className="material-symbols-outlined text-[20px] text-rose-600 shrink-0">
+              warning
+            </span>
+            <div className="leading-snug">
+              <span className="font-bold text-rose-700">60 giây quyết định:</span> Bất kỳ lượt đặt thầu nào lúc này sẽ tự động gia hạn thêm 2 phút để chống giật thầu (Anti-sniping).
+            </div>
+          </div>
+        )}
+
         {/* 2. Digital Countdown Display */}
         <div className="py-4 text-center">
           <div

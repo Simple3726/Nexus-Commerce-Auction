@@ -45,6 +45,7 @@ public class PaymentJpaEntity {
     @Column(name = "amount", precision = 19, scale = 2, nullable = false)
     private BigDecimal amount;
 
+    @org.hibernate.annotations.JdbcTypeCode(java.sql.Types.CHAR)
     @Column(name = "currency", length = 3, nullable = false)
     private String currency;
 

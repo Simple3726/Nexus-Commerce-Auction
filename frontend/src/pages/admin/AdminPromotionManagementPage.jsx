@@ -4,12 +4,38 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import PromotionTable from '../../components/admin/promotions/PromotionTable'
 import CreatePromotionModal from '../../components/admin/promotions/CreatePromotionModal'
 import PromotionDetailDrawer from '../../components/admin/promotions/PromotionDetailDrawer'
-import { createAdminPromotion } from '../../api/adminPromotions'
+import {
+  fetchAdminPromotions,
+  createAdminPromotion,
+  updateAdminPromotion,
+  deleteAdminPromotion,
+  toggleAdminPromotionStatus,
+} from '../../api/adminPromotions'
+
 export default function AdminPromotionManagementPage() {
   const [promotions, setPromotions] = useState([])
 
+  // Load promotions on mount
+  useEffect(() => {
+    let isMounted = true
+    fetchAdminPromotions()
+      .then((data) => {
+        if (isMounted && Array.isArray(data)) {
+          setPromotions(data)
+        }
+      })
+      .catch((err) => {
+        console.warn('Failed to fetch promotions:', err)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   const metrics = useMemo(() => {
     const active = promotions.filter((p) => p.status === 'ACTIVE').length
+    const totalRedeemed = promotions.reduce((acc, p) => acc + (Number(p.used) || 0), 0)
     return {
       quickChips: {
         activeCampaigns: `${active} Running`,
@@ -23,7 +49,7 @@ export default function AdminPromotionManagementPage() {
         },
         totalDiscountsClaimed: {
           amount: '$0.00',
-          subtext: '0 Vouchers Redeemed',
+          subtext: `${totalRedeemed.toLocaleString()} Vouchers Redeemed`,
           growthPct: '+0.0%',
         },
         gmvMarginImpact: {
@@ -40,6 +66,7 @@ export default function AdminPromotionManagementPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
+  const [scopeFilter, setScopeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [discountTypeFilter, setDiscountTypeFilter] = useState('all')
   const [audienceFilter, setAudienceFilter] = useState('all')
@@ -85,26 +112,35 @@ export default function AdminPromotionManagementPage() {
       // Search Query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim()
-        const matchCode = promo.code.toLowerCase().includes(query)
-        const matchName = promo.name.toLowerCase().includes(query)
-        const matchDesc = promo.description.toLowerCase().includes(query)
+        const matchCode = (promo.code || '').toLowerCase().includes(query)
+        const matchName = (promo.name || '').toLowerCase().includes(query)
+        const matchDesc = (promo.description || '').toLowerCase().includes(query)
         if (!matchCode && !matchName && !matchDesc) {
           return false
         }
       }
 
+      // Scope Filter (Shipping, Category, Global)
+      if (scopeFilter !== 'all') {
+        const promoScope = (promo.scope || '').toLowerCase()
+        if (scopeFilter === 'shipping' && promoScope !== 'shipping') return false
+        if (scopeFilter === 'category' && promoScope !== 'category') return false
+        if (scopeFilter === 'global' && promoScope !== 'global') return false
+      }
+
       // Status Filter
       if (statusFilter !== 'all') {
-        if (promo.status.toLowerCase() !== statusFilter.toLowerCase()) {
+        if ((promo.status || '').toLowerCase() !== statusFilter.toLowerCase()) {
           return false
         }
       }
 
       // Discount Type Filter
       if (discountTypeFilter !== 'all') {
-        if (promo.discountType !== discountTypeFilter) {
-          return false
-        }
+        const dType = (promo.discountType || '').toLowerCase()
+        if (discountTypeFilter === 'shipping' && !dType.includes('ship')) return false
+        if (discountTypeFilter === 'percent' && !dType.includes('percent')) return false
+        if (discountTypeFilter === 'fixed' && !dType.includes('fix')) return false
       }
 
       // Target Audience Filter
@@ -116,7 +152,7 @@ export default function AdminPromotionManagementPage() {
 
       return true
     })
-  }, [promotions, searchQuery, statusFilter, discountTypeFilter, audienceFilter])
+  }, [promotions, searchQuery, scopeFilter, statusFilter, discountTypeFilter, audienceFilter])
 
   // Selection Handlers
   const handleToggleSelectAll = () => {
@@ -138,13 +174,19 @@ export default function AdminPromotionManagementPage() {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(code)
     }
-    showToast(`Copied promo code "${code}" to clipboard`)
+    showToast(`Đã sao chép mã voucher "${code}" vào bộ nhớ tạm`)
   }
 
   // Toggle Pause / Resume
-  const handleTogglePause = (promo) => {
+  const handleTogglePause = async (promo) => {
     const isNowPaused = promo.status === 'PAUSED'
     const newStatus = isNowPaused ? 'ACTIVE' : 'PAUSED'
+
+    try {
+      await toggleAdminPromotionStatus(promo.id, newStatus)
+    } catch (err) {
+      console.warn('toggleAdminPromotionStatus error:', err)
+    }
 
     setPromotions((prev) =>
       prev.map((p) =>
@@ -170,15 +212,20 @@ export default function AdminPromotionManagementPage() {
 
     showToast(
       isNowPaused
-        ? `Resumed promotion: ${promo.code}`
-        : `Paused promotion: ${promo.code}`
+        ? `Đã kích hoạt lại voucher: ${promo.code}`
+        : `Đã tạm dừng voucher: ${promo.code}`
     )
   }
 
   // Deactivate / Delete
-  const handleDeactivatePromotion = (promo) => {
+  const handleDeactivatePromotion = async (promo) => {
+    try {
+      await deleteAdminPromotion(promo.id)
+    } catch (err) {
+      console.warn('deleteAdminPromotion error:', err)
+    }
     setPromotions((prev) => prev.filter((p) => p.id !== promo.id))
-    showToast(`Deactivated promotion campaign: ${promo.code}`)
+    showToast(`Đã xóa / vô hiệu hóa chiến dịch voucher: ${promo.code}`)
   }
 
   // View Details
@@ -196,22 +243,26 @@ export default function AdminPromotionManagementPage() {
   // Save (Create or Edit)
   const handleSavePromotion = async (newPromo, isEdit) => {
     let savedPromo = newPromo
-    if (!isEdit) {
+    if (isEdit) {
+      try {
+        savedPromo = await updateAdminPromotion(newPromo.id, newPromo)
+      } catch (err) {
+        console.warn('updateAdminPromotion failed:', err)
+      }
+      setPromotions((prev) =>
+        prev.map((p) => (p.id === newPromo.id ? { ...p, ...savedPromo } : p))
+      )
+      showToast(`Đã cập nhật voucher: ${savedPromo.code}`)
+    } else {
       try {
         savedPromo = await createAdminPromotion(newPromo)
       } catch (err) {
-        console.warn('createAdminPromotion API call failed, falling back:', err)
+        console.warn('createAdminPromotion failed:', err)
       }
-    }
-    if (isEdit) {
-      setPromotions((prev) =>
-        prev.map((p) => (p.id === newPromo.id ? { ...p, ...newPromo } : p))
-      )
-      showToast(`Updated campaign: ${savedPromo.code}`)
-    } else {
       setPromotions((prev) => [savedPromo, ...prev])
-      showToast(`Created promotion campaign: ${savedPromo.code}`)
+      showToast(`Đã tạo mới voucher: ${savedPromo.code}`)
     }
+    setPromoToEdit(null)
   }
 
   // Export CSV
@@ -219,6 +270,7 @@ export default function AdminPromotionManagementPage() {
     const headers = [
       'Promo Code',
       'Campaign Name',
+      'Scope',
       'Discount Type',
       'Discount Value',
       'Min Spend',
@@ -232,7 +284,8 @@ export default function AdminPromotionManagementPage() {
 
     const rows = filteredPromotions.map((p) => [
       p.code,
-      `"${p.name.replace(/"/g, '""')}"`,
+      `"${(p.name || '').replace(/"/g, '""')}"`,
+      p.scope || 'GLOBAL',
       p.discountType,
       `"${p.discountLabel}"`,
       `"${p.minSpend}"`,
@@ -255,7 +308,7 @@ export default function AdminPromotionManagementPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast(`Exported ${filteredPromotions.length} promotions to CSV`)
+    showToast(`Đã xuất ${filteredPromotions.length} voucher ra file CSV`)
   }
 
   return (
@@ -296,57 +349,34 @@ export default function AdminPromotionManagementPage() {
               <span className="material-symbols-outlined text-[13px] text-[#7e7576]">
                 chevron_right
               </span>
-              <span className="font-semibold text-[#222222]">Promotion Management</span>
+              <span className="font-semibold text-[#222222]">Promotion &amp; Voucher Management</span>
             </nav>
 
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-col">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
                 <h1 className="text-2xl font-bold tracking-tight text-[#222222]">
-                  Promotion Management
+                  Promotion &amp; Voucher Engine
                 </h1>
-                <p className="text-sm text-[#434343] mt-0.5">
-                  Manage platform-wide promotional campaigns, discount codes, vouchers, and marketing rules
+                <p className="text-xs text-[#434343] mt-1">
+                  Quản lý chiến dịch khuyến mãi toàn sàn, voucher miễn giảm vận chuyển và giảm giá theo danh mục sản phẩm
                 </p>
               </div>
 
-              {/* Quick Metrics Chips */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E5E5E0] text-xs font-label-sm text-[#434343] shadow-xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>
-                    Active Campaigns:{' '}
-                    <strong className="text-[#222222] font-semibold">
-                      {metrics.quickChips.activeCampaigns}
-                    </strong>
-                  </span>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E5E5E0] text-xs font-label-sm text-[#434343] shadow-xs">
-                  <span className="material-symbols-outlined text-[15px] text-[#434343]">
-                    account_balance_wallet
-                  </span>
-                  <span>
-                    Budget Allocated:{' '}
-                    <strong className="text-[#222222] font-semibold">
-                      {metrics.quickChips.budgetAllocated}
-                    </strong>
-                  </span>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E5E5E0] text-xs font-label-sm text-[#434343] shadow-xs">
-                  <span className="material-symbols-outlined text-[15px] text-[#434343]">
-                    trending_up
-                  </span>
-                  <span>
-                    Redemption Rate:{' '}
-                    <strong className="text-[#222222] font-semibold">
-                      {metrics.quickChips.redemptionRate}
-                    </strong>
-                  </span>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPromoToEdit(null)
+                  setIsCreateModalOpen(true)
+                }}
+                className="h-10 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D25E1F] rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-[18px]">add</span>
+                <span>Tạo Mới Voucher Khuyến Mãi</span>
+              </button>
             </div>
           </div>
 
-          {/* Metrics Overview Cards (4 Column Grid) */}
+          {/* Metric Cards Overview */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Total Active Campaigns */}
             <div className="bg-white border border-[#E5E5E0] rounded-xl p-4 flex flex-col justify-between hover:border-[#cfc4c5] transition-colors shadow-xs">
@@ -452,17 +482,34 @@ export default function AdminPromotionManagementPage() {
                 ref={searchInputRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search promotions by promo code or campaign name..."
-                className="w-full h-9 pl-9 pr-14 text-xs font-body-md text-[#222222] placeholder-[#434343]/60 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] focus:bg-white transition-all"
+                placeholder="Tìm voucher theo mã code hoặc tên chiến dịch..."
+                className="w-full h-9 pl-9 pr-14 text-xs text-[#222222] placeholder-[#434343]/60 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] focus:bg-white transition-all"
                 type="text"
               />
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-label-sm text-[#434343] bg-white border border-[#E5E5E0] rounded shadow-2xs">
+              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] text-[#434343] bg-white border border-[#E5E5E0] rounded shadow-2xs">
                 ⌘K
               </kbd>
             </div>
 
             {/* Middle: Filters */}
             <div className="flex flex-wrap items-center gap-2">
+              {/* Scope Dropdown */}
+              <div className="relative">
+                <select
+                  value={scopeFilter}
+                  onChange={(e) => setScopeFilter(e.target.value)}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
+                >
+                  <option value="all">Phạm vi: Tất cả (All Scopes)</option>
+                  <option value="shipping">Vận chuyển (Shipping)</option>
+                  <option value="category">Theo Danh mục (Category)</option>
+                  <option value="global">Toàn sàn (Sitewide)</option>
+                </select>
+                <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
+                  expand_more
+                </span>
+              </div>
+
               {/* Status Dropdown */}
               <div className="relative">
                 <select
@@ -470,11 +517,10 @@ export default function AdminPromotionManagementPage() {
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
-                  <option value="all">Status: All Statuses</option>
-                  <option value="active">Active (12)</option>
-                  <option value="scheduled">Scheduled (4)</option>
-                  <option value="expired">Expired (24)</option>
-                  <option value="paused">Paused (2)</option>
+                  <option value="all">Trạng thái: Tất cả</option>
+                  <option value="active">Đang hoạt động (ACTIVE)</option>
+                  <option value="paused">Đã tạm dừng (PAUSED)</option>
+                  <option value="expired">Đã hết hạn (EXPIRED)</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
@@ -488,11 +534,10 @@ export default function AdminPromotionManagementPage() {
                   onChange={(e) => setDiscountTypeFilter(e.target.value)}
                   className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
-                  <option value="all">Type: All Discount Types</option>
-                  <option value="percent">Percentage Off</option>
-                  <option value="fixed">Fixed Dollar Amount</option>
-                  <option value="shipping">Free Shipping</option>
-                  <option value="tiered">Tiered Basket GMV</option>
+                  <option value="all">Kiểu giảm: Tất cả</option>
+                  <option value="shipping">Miễn phí ship (Free Shipping)</option>
+                  <option value="percent">Giảm theo % (% OFF)</option>
+                  <option value="fixed">Giảm số tiền cố định ($ Flat)</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
@@ -506,11 +551,10 @@ export default function AdminPromotionManagementPage() {
                   onChange={(e) => setAudienceFilter(e.target.value)}
                   className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
-                  <option value="all">Audience: All Audiences</option>
-                  <option value="first_time">First-Time Buyers</option>
-                  <option value="vip">VIP Merchants &amp; Curators</option>
-                  <option value="reengage">Inactive User Win-Back</option>
-                  <option value="high_ltv">High-LTV Bidders</option>
+                  <option value="all">Đối tượng: Tất cả</option>
+                  <option value="first_time">Khách hàng mới</option>
+                  <option value="vip">Khách VIP &amp; Thương nhân</option>
+                  <option value="high_ltv">Người tham gia Đấu giá</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
@@ -526,18 +570,7 @@ export default function AdminPromotionManagementPage() {
                 className="h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#434343] bg-white hover:bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">file_download</span>
-                <span>Export CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPromoToEdit(null)
-                  setIsCreateModalOpen(true)
-                }}
-                className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D25E1F] rounded-lg shadow-xs transition-colors cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">add</span>
-                <span>Create New Promotion</span>
+                <span>Xuất CSV</span>
               </button>
             </div>
           </div>
@@ -575,7 +608,7 @@ export default function AdminPromotionManagementPage() {
                   </span>
                 </div>
                 <p className="text-xs text-[#434343] mt-1 max-w-4xl leading-relaxed">
-                  All promotional vouchers require automated algorithmic fraud screening against sybil attacks, duplicate device IDs, and disposable email domains. Discounts applied to Live Auction winning bids are strictly escrow-backed by promotional budget reserves.
+                  Tất cả các voucher khuyến mãi đều được bảo vệ bởi thuật toán giám sát phòng chống Sybil attacks, trùng lặp device ID và email rác. Đối với đơn hàng thắng đấu giá (Auction Won), chỉ cho phép áp dụng Voucher Vận chuyển (Shipping Voucher) nhằm bảo toàn giá trị khớp lệnh phòng đấu giá.
                 </p>
               </div>
             </div>
@@ -611,7 +644,10 @@ export default function AdminPromotionManagementPage() {
       {/* Create / Edit Promotion Modal */}
       <CreatePromotionModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() => {
+          setIsCreateModalOpen(false)
+          setPromoToEdit(null)
+        }}
         onSavePromotion={handleSavePromotion}
         promoToEdit={promoToEdit}
       />

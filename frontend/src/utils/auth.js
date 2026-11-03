@@ -159,6 +159,7 @@ export function getRouteRequirement(pathname) {
     path === '/cart' ||
     path === '/checkout' ||
     path.startsWith('/support') ||
+    path.startsWith('/notification') ||
     path === '/profile' ||
     path === '/account' ||
     path === '/user/profile' ||

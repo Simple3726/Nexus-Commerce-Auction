@@ -1,3 +1,4 @@
+import NotificationPreferencesModal from './NotificationPreferencesModal'
 import { useState, useRef, useEffect } from 'react'
 import { useNotifications } from '../../context/NotificationContext'
 
@@ -70,6 +71,7 @@ export function NotificationBell() {
   } = useNotifications()
 
   const [isOpen, setIsOpen] = useState(false)
+  const [isPrefsModalOpen, setIsPrefsModalOpen] = useState(false)
   const [filter, setFilter] = useState('ALL') // 'ALL' | 'UNREAD'
   const dropdownRef = useRef(null)
 
@@ -269,24 +271,39 @@ export function NotificationBell() {
           </div>
 
           {/* Footer */}
-          <div className="p-2.5 bg-slate-50 border-t border-slate-100 text-center">
+          <div className="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-3">
             <button
               type="button"
               onClick={() => {
                 setIsOpen(false)
                 if (window.nexusNavigate) {
-                  window.nexusNavigate('/profile')
+                  window.nexusNavigate('/notifications')
                 } else {
-                  window.location.assign('/profile')
+                  window.location.assign('/notifications')
                 }
               }}
               className="text-xs font-semibold text-primary hover:text-primary-hover transition-colors cursor-pointer"
             >
-              Cài đặt thông báo & tùy chọn →
+              Xem tất cả thông báo →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                setIsPrefsModalOpen(true)
+              }}
+              className="text-xs text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              Cài đặt
             </button>
           </div>
         </div>
       )}
+
+      <NotificationPreferencesModal
+        isOpen={isPrefsModalOpen}
+        onClose={() => setIsPrefsModalOpen(false)}
+      />
     </div>
   )
 }
