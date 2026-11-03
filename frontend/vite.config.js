@@ -682,6 +682,10 @@ export default defineConfig({
         target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
         changeOrigin: true,
       },
+      '/api/v1/admin/disputes': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
       '/api/v1/fulfillment': {
         target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
         changeOrigin: true,
