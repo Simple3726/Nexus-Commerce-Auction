@@ -611,9 +611,19 @@ export const ProductConfigPanel = ({
             )}
           </div>
           {discountPercent > 0 && (
-            <span className="bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/20 text-xs font-bold px-2.5 py-1 rounded">
-              Save {discountAmount.toLocaleString('en-US')} {currency} ({discountPercent}%)
-            </span>
+            <div className="relative inline-flex items-center px-3.5 py-1 bg-red-50 text-red-600 border border-dashed border-red-300 text-xs font-bold rounded-sm shadow-2xs">
+              <span
+                aria-hidden="true"
+                className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-r border-red-300 rounded-full"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-l border-red-300 rounded-full"
+              />
+              <span>
+                Save {discountAmount.toLocaleString('en-US')} {currency} ({discountPercent}%)
+              </span>
+            </div>
           )}
         </div>
 
