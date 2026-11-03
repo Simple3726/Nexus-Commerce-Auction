@@ -21,17 +21,8 @@ backend:test:
   tags:
     - backend
   image: maven:3.9.6-eclipse-temurin-21
-  services:
-    - name: postgres:16-alpine
-      alias: postgres
   variables:
     MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
-    POSTGRES_DB: commerce_test
-    POSTGRES_USER: postgres
-    POSTGRES_PASSWORD: local_commerce_pw
-    COMMERCE_DB_URL: "jdbc:postgresql://postgres:5432/commerce_test?sslmode=disable&currentSchema=commerce_svc"
-    COMMERCE_DB_USER: "postgres"
-    COMMERCE_DB_PASSWORD: "local_commerce_pw"
   cache:
     key: "maven-${CI_COMMIT_REF_SLUG}"
     paths:

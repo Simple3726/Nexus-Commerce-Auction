@@ -27,7 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-class CartPostgresConcurrencyIntegrationTest {
+class CartPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private CartApplicationService cartApplicationService;

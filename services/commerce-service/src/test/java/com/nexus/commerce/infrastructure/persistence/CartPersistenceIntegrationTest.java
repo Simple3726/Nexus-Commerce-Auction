@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
-class CartPersistenceIntegrationTest {
+class CartPersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private SpringDataCartRepository cartRepository;
