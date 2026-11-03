@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ProductBuyerReviews } from './ProductBuyerReviews';
 
 export const ProductTabs = ({ product }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
@@ -190,57 +191,7 @@ export const ProductTabs = ({ product }) => {
 
       {/* Tab 3: Reviews */}
       {activeTab === 'reviews' && (
-        <div className="pt-8 space-y-4 max-w-4xl">
-          <div className="flex items-center justify-between pb-4 border-b border-line">
-            <div>
-              <span className="text-2xl font-bold text-ink">{product?.rating || 4.9} / 5.0</span>
-              <p className="text-xs text-secondary mt-0.5">
-                Based on {product?.review_count || 148} verified collector reviews
-              </p>
-            </div>
-            <button
-              type="button"
-              className="px-4 py-2 bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-            >
-              Write a Review
-            </button>
-          </div>
-
-          {[
-            {
-              author: 'Michael R.',
-              role: 'Verified Buyer',
-              date: '2 days ago',
-              rating: 5,
-              comment: 'Great quality and fast delivery. Exactly as described.',
-            },
-            {
-              author: 'Elena Rostova',
-              role: 'Verified Collector',
-              date: '1 week ago',
-              rating: 5,
-              comment: 'Flawless escrow settlement and insured delivery. Highly recommended!',
-            },
-          ].map((rev, i) => (
-            <div key={i} className="p-4 rounded-lg bg-surface border border-line space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-xs text-ink">{rev.author}</span>
-                  <span className="text-[11px] text-secondary">• {rev.role}</span>
-                </div>
-                <span className="text-[11px] text-secondary">{rev.date}</span>
-              </div>
-              <div className="flex text-[#E46E2E] text-xs">
-                {[...Array(rev.rating)].map((_, idx) => (
-                  <span key={idx} className="material-symbols-outlined text-[14px] fill">
-                    star
-                  </span>
-                ))}
-              </div>
-              <p className="text-xs text-muted">{rev.comment}</p>
-            </div>
-          ))}
-        </div>
+        <ProductBuyerReviews product={product} />
       )}
     </section>
   );
