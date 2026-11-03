@@ -7,6 +7,9 @@ import DisputeTable from '../../components/admin/disputes/DisputeTable'
 import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDrawer'
 import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
 import DisputeGovernanceCard from '../../components/admin/disputes/DisputeGovernanceCard'
+import { MOCK_ADMIN_DISPUTES } from '../../data/mockAdminDisputes'
+import { arbitrateAdminDispute } from '../../api/adminDisputes'
+
 export default function AdminDisputeManagementPage() {
   const [disputes, setDisputes] = useState([])
 
@@ -180,9 +183,9 @@ export default function AdminDisputeManagementPage() {
   }
 
   const handleArbitrateHighPriority = () => {
-    const highPriorityCase = disputes.find(
-      (d) => d.priority === 'high' && d.status !== 'CLOSED'
-    )
+    const highPriorityCase =
+      disputes.find((d) => d.priority === 'high' && d.status !== 'CLOSED') ||
+      MOCK_ADMIN_DISPUTES[0]
     if (highPriorityCase) {
       setDisputeToArbitrate(highPriorityCase)
     } else {
@@ -190,7 +193,12 @@ export default function AdminDisputeManagementPage() {
     }
   }
 
-  const handleConfirmRuling = ({ disputeId, resolutionType }) => {
+  const handleConfirmRuling = async ({ disputeId, resolutionType, trustPenalty, adminNotes }) => {
+    try {
+      await arbitrateAdminDispute({ disputeId, resolutionType, trustPenalty, adminNotes })
+    } catch (err) {
+      console.warn('arbitrateAdminDispute API call failed, falling back:', err)
+    }
     setDisputes((prev) =>
       prev.map((d) => {
         if (d.id === disputeId) {

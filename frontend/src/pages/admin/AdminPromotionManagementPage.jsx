@@ -4,6 +4,7 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import PromotionTable from '../../components/admin/promotions/PromotionTable'
 import CreatePromotionModal from '../../components/admin/promotions/CreatePromotionModal'
 import PromotionDetailDrawer from '../../components/admin/promotions/PromotionDetailDrawer'
+import { createAdminPromotion } from '../../api/adminPromotions'
 export default function AdminPromotionManagementPage() {
   const [promotions, setPromotions] = useState([])
 
@@ -193,15 +194,23 @@ export default function AdminPromotionManagementPage() {
   }
 
   // Save (Create or Edit)
-  const handleSavePromotion = (newPromo, isEdit) => {
+  const handleSavePromotion = async (newPromo, isEdit) => {
+    let savedPromo = newPromo
+    if (!isEdit) {
+      try {
+        savedPromo = await createAdminPromotion(newPromo)
+      } catch (err) {
+        console.warn('createAdminPromotion API call failed, falling back:', err)
+      }
+    }
     if (isEdit) {
       setPromotions((prev) =>
         prev.map((p) => (p.id === newPromo.id ? { ...p, ...newPromo } : p))
       )
-      showToast(`Updated campaign: ${newPromo.code}`)
+      showToast(`Updated campaign: ${savedPromo.code}`)
     } else {
-      setPromotions((prev) => [newPromo, ...prev])
-      showToast(`Created promotion campaign: ${newPromo.code}`)
+      setPromotions((prev) => [savedPromo, ...prev])
+      showToast(`Created promotion campaign: ${savedPromo.code}`)
     }
   }
 

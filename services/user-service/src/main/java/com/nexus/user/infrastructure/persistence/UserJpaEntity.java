@@ -75,6 +75,9 @@ public class UserJpaEntity {
     @Column(name = "bio", columnDefinition = "TEXT")
     private String bio;
 
+    @Column(name = "alias", length = 60)
+    private String alias;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

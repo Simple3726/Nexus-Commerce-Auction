@@ -20,11 +20,17 @@ export const CatalogHeader = ({
   onSearchChange,
   cartCount: propCartCount,
   user = null,
+  disableCartAnimation = false,
 }) => {
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isCartBouncing, setIsCartBouncing] = useState(false);
   const dropdownRef = useRef(null);
+  const disableCartAnimationRef = useRef(disableCartAnimation);
+  useEffect(() => {
+    disableCartAnimationRef.current = disableCartAnimation;
+  }, [disableCartAnimation]);
 
   const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
@@ -66,6 +72,11 @@ export const CatalogHeader = ({
         setLiveCartCount(e.detail.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
       } else {
         setLiveCartCount(getCartCount());
+      }
+      const isCartPage = disableCartAnimationRef.current || (typeof window !== 'undefined' && (window.location.pathname === '/cart' || window.location.pathname.startsWith('/cart')));
+      if (!isCartPage) {
+        setIsCartBouncing(true);
+        setTimeout(() => setIsCartBouncing(false), 900);
       }
     };
 
@@ -305,12 +316,20 @@ export const CatalogHeader = ({
           <button
             type="button"
             onClick={handleNavigateCart}
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 relative cursor-pointer"
+            className={`w-10 h-10 flex items-center justify-center rounded-lg transition-all duration-300 relative cursor-pointer ${
+              isCartBouncing
+                ? 'scale-125 ring-2 ring-emerald-500 bg-emerald-50 text-emerald-700'
+                : 'text-secondary hover:bg-surface-container-low'
+            }`}
             title="Shopping Cart"
           >
-            <span className="material-symbols-outlined text-[1.35rem]">shopping_bag</span>
+            <span className={`material-symbols-outlined text-[1.35rem] ${isCartBouncing ? 'text-emerald-600' : ''}`}>
+              shopping_bag
+            </span>
             {displayCartCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums">
+              <span className={`absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums transition-transform ${
+                isCartBouncing ? 'scale-125 bg-emerald-600 animate-pulse' : ''
+              }`}>
                 {displayCartCount}
               </span>
             )}

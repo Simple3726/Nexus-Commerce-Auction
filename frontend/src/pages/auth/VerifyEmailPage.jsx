@@ -67,8 +67,20 @@ function VerifyEmailPage() {
     }
   }
 
-  const handleChangeEmail = () => {
-    const updated = prompt('Enter new email address:', currentEmail)
+  const handleChangeEmail = async () => {
+    let updated = null
+    if (window.nexusPrompt) {
+      updated = await window.nexusPrompt({
+        title: 'Change Target Email',
+        message: 'Enter new email address for verification code:',
+        defaultValue: currentEmail,
+        placeholder: 'user@example.com',
+        confirmText: 'Update Email',
+        required: true,
+      })
+    } else if (typeof window !== 'undefined' && window.prompt) {
+      updated = window.prompt('Enter new email address:', currentEmail)
+    }
     if (updated && updated.includes('@')) {
       const cleanEmail = updated.trim().toLowerCase()
       setCurrentEmail(cleanEmail)

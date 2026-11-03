@@ -1,16 +1,17 @@
 package com.nexus.commerce;
 
 import jakarta.annotation.PostConstruct;
+import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-
-import java.util.TimeZone;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(scanBasePackages = {"com.nexus.commerce", "com.nexus.common"})
+@EnableScheduling
 public class CommerceServiceApplication {
 
     static {
-        // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối
+        // Fix timezone issue on Windows/PostgreSQL
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 

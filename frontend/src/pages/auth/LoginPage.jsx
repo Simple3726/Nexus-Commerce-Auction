@@ -1,13 +1,18 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
 import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
-import { authApi, setAuthCookies } from '../../api/auth'
+import { authApi, setAuthCookies, clearAuthCookies } from '../../api/auth'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Clear stale auth credentials on mount
+  useEffect(() => {
+    clearAuthCookies()
+  }, [])
   const [errorMessage, setErrorMessage] = useState(null)
 
   const handleLogin = async ({ identifier, email, password, remember }) => {
@@ -17,7 +22,7 @@ function LoginPage() {
     try {
       const result = await authApi.login({
         identifier: (identifier || email || '').trim(),
-        password,
+        password: (password || '').trim(),
       })
 
       // Store tokens into cookies matching backend TokenResponse DTO
