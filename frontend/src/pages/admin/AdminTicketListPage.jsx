@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { fetchAdminTickets } from '../../api/adminTickets'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
@@ -8,7 +9,23 @@ import TicketListPagination from '../../components/admin/tickets/TicketListPagin
 import TicketSlaComplianceBanner from '../../components/admin/tickets/TicketSlaComplianceBanner'
 import TicketDetailModal from '../../components/admin/tickets/TicketDetailModal'
 export default function AdminTicketListPage({ initialTickets = [] }) {
-  const [tickets] = useState(initialTickets)
+  const [tickets, setTickets] = useState(initialTickets)
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchAdminTickets()
+      .then((data) => {
+        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+          setTickets(data)
+        }
+      })
+      .catch((err) => {
+        console.warn('fetchAdminTickets failed:', err)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   const queueSummary = useMemo(() => {
     const unassignedCount = tickets.filter((t) => !t.agent || t.agent.name === 'Unassigned').length

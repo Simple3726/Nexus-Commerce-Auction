@@ -26,7 +26,7 @@
             <artifactId>nexus-common</artifactId>
         </dependency>
 
-        <!-- Web & Validation -->
+        <!-- Web, Validation & Security -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -73,7 +73,7 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- Dev tools -->
+        <!-- Dev tools & Docs -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
