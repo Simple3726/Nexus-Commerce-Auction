@@ -75,13 +75,13 @@
   --color-outline: #8b7267;
   --color-outline-variant: #dec0b4;
 
-  --color-primary: #9d3f00;
-  --color-primary-container: #c05413;
+  --color-primary: #e46e2e;
+  --color-primary-container: #ce5e20;
   --color-on-primary: #ffffff;
-  --color-primary-fixed: #ffdbcc;
-  --color-primary-fixed-dim: #ffb694;
+  --color-primary-fixed: #fff8f5;
+  --color-primary-fixed-dim: #ffd1b3;
   --color-on-primary-fixed: #351000;
-  --color-on-primary-fixed-variant: #7b2f00;
+  --color-on-primary-fixed-variant: #e46e2e;
 
   --color-inverse-surface: #2f312e;
   --color-inverse-on-surface: #f2f1ed;

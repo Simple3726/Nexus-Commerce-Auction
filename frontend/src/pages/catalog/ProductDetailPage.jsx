@@ -165,7 +165,7 @@ export const ProductDetailContent = ({ product }) => {
             <div className="flex flex-col sm:flex-row items-center gap-4 mt-8 w-full sm:w-auto">
               <a
                 href="/products"
-                className="w-full sm:w-auto inline-flex items-center justify-center bg-primary-container hover:bg-primary text-white font-semibold px-8 py-3.5 rounded-lg transition-all shadow-sm text-sm tracking-wide cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-semibold px-8 py-3.5 rounded-lg transition-all shadow-sm text-sm tracking-wide cursor-pointer"
               >
                 Start Shopping
               </a>

@@ -42,7 +42,7 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('specs')}
           className={`pb-3 px-1 transition-all cursor-pointer font-bold ${
             activeTab === 'specs'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
@@ -54,7 +54,7 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('desc')}
           className={`pb-3 px-1 transition-all cursor-pointer font-medium ${
             activeTab === 'desc'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
@@ -66,7 +66,7 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('reviews')}
           className={`pb-3 px-1 transition-all cursor-pointer font-medium flex items-center gap-1.5 ${
             activeTab === 'reviews'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
@@ -112,13 +112,13 @@ export const ProductTabs = ({ product }) => {
           <div className="lg:col-span-4 flex flex-col justify-between gap-6 bg-surface border border-line rounded-xl p-6 shadow-2xs">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-line pb-3">
-                <span className="text-[11px] uppercase tracking-wider text-primary font-bold">
+                <span className="text-[11px] uppercase tracking-wider text-[#E46E2E] font-bold">
                   Collector Endorsement
                 </span>
                 <span className="text-[11px] text-secondary">Verified Lot Inspection</span>
               </div>
 
-              <div className="flex items-center gap-1 text-primary">
+              <div className="flex items-center gap-1 text-[#E46E2E]">
                 {[...Array(5)].map((_, i) => (
                   <span key={i} className="material-symbols-outlined text-[16px] fill">
                     star
@@ -154,7 +154,7 @@ export const ProductTabs = ({ product }) => {
               </p>
               <button
                 type="button"
-                className="mt-1 text-xs font-bold text-primary hover:underline cursor-pointer"
+                className="mt-1 text-xs font-bold text-[#E46E2E] hover:underline cursor-pointer"
               >
                 Contact Nexus Authentication Specialist
               </button>
@@ -200,7 +200,7 @@ export const ProductTabs = ({ product }) => {
             </div>
             <button
               type="button"
-              className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
               Write a Review
             </button>
@@ -230,7 +230,7 @@ export const ProductTabs = ({ product }) => {
                 </div>
                 <span className="text-[11px] text-secondary">{rev.date}</span>
               </div>
-              <div className="flex text-primary text-xs">
+              <div className="flex text-[#E46E2E] text-xs">
                 {[...Array(rev.rating)].map((_, idx) => (
                   <span key={idx} className="material-symbols-outlined text-[14px] fill">
                     star

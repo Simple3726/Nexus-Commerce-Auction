@@ -103,7 +103,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             In Stock
           </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
-            <span className="material-symbols-outlined text-[14px] text-primary">verified_user</span>
+            <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
             100% Insured Transit
           </span>
         </div>
@@ -116,8 +116,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={() => setIsWishlisted(!isWishlisted)}
-            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-outline-variant flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
-              isWishlisted ? 'text-primary' : 'text-ink hover:text-primary'
+            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
+              isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
             }`}
             title="Save to Watchlist"
           >
@@ -132,8 +132,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             onClick={toggleZoom}
             className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-all cursor-pointer ${
               isZoomed
-                ? 'bg-primary border-primary text-white ring-2 ring-primary/20 scale-105'
-                : 'bg-white border-line hover:border-outline-variant text-ink hover:text-primary'
+                ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
+                : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
             }`}
             title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
           >
@@ -152,7 +152,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             <button
               type="button"
               onClick={handleZoomOut}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
               title="Zoom Out (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
@@ -166,7 +166,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
               title="Zoom In (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
@@ -211,8 +211,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                 onClick={() => handleThumbnailClick(img, index)} onMouseEnter={() => handleThumbnailClick(img, index)}
                 className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
                   isActive
-                    ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'
-                    : 'border border-line hover:border-outline-variant opacity-80 hover:opacity-100'
+                    ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
+                    : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
                 }`}
               >
                 <img

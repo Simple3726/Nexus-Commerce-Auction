@@ -552,7 +552,7 @@ export const ProductConfigPanel = ({
       {/* Category & Title Block */}
       <div>
         {product?.category?.name && (
-          <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
+          <span className="text-[11px] font-bold tracking-wider text-[#E46E2E] uppercase">
             {product.category.name}
           </span>
         )}
@@ -564,7 +564,7 @@ export const ProductConfigPanel = ({
         {(product?.rating || product?.review_count || product?.badge) ? (
           <div className="flex flex-wrap items-center gap-3 mt-3">
             {product?.rating && (
-              <div className="flex items-center gap-1 text-primary">
+              <div className="flex items-center gap-1 text-[#E46E2E]">
                 {[...Array(Math.min(5, Math.floor(Number(product.rating) || 5)))].map((_, i) => (
                   <span key={i} className="material-symbols-outlined text-[18px] fill">
                     star
@@ -611,7 +611,7 @@ export const ProductConfigPanel = ({
             )}
           </div>
           {discountPercent > 0 && (
-            <span className="bg-primary/10 text-primary text-xs font-bold px-2.5 py-1 rounded">
+            <span className="bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/20 text-xs font-bold px-2.5 py-1 rounded">
               Save {discountAmount.toLocaleString('en-US')} {currency} ({discountPercent}%)
             </span>
           )}
@@ -620,7 +620,7 @@ export const ProductConfigPanel = ({
         {/* Product Location / Address from real data only */}
         {productAddress && (
           <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
-            <span className="material-symbols-outlined text-[16px] text-emerald-600">location_on</span>
+            <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">location_on</span>
             <span>
               Địa chỉ: <strong className="text-ink font-medium">{productAddress}</strong>
             </span>
@@ -870,7 +870,7 @@ export const ProductConfigPanel = ({
               <span>Hết hàng (Out of Stock)</span>
             </div>
           ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-xl border border-outline-variant/40">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E46E2E] bg-[#FFF8F5] px-3 py-2 rounded-xl border border-[#E46E2E]/30">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
               <span>
                 Còn {displayStock} sản phẩm{inventory.warehouse ? ` tại kho ${inventory.warehouse}` : ''} ({displayStock} units available in stock)
@@ -911,7 +911,7 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold bg-primary-container hover:bg-primary active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-semibold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
                 <span className="material-symbols-outlined text-[20px] fill">
                   shopping_bag
