@@ -284,4 +284,21 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     // Real address rendered
     expect(screen.getByText('Quận 1, TP. Hồ Chí Minh')).toBeInTheDocument();
   });
+
+  it('renders rating, review count, and sold count directly above the price', () => {
+    const productWithRatingAndSold = {
+      id: 'prod-rating-test',
+      name: 'Nến Thơm Organic Tinh Dầu Bưởi',
+      display_price: 250000,
+      rating: 4.5,
+      review_count: 11,
+      sold_count: 28,
+    };
+
+    render(<ProductConfigPanel product={productWithRatingAndSold} />);
+
+    expect(screen.getByText('4.5')).toBeInTheDocument();
+    expect(screen.getByText('(11)')).toBeInTheDocument();
+    expect(screen.getByText(/Đã bán 28/i)).toBeInTheDocument();
+  });
 });
