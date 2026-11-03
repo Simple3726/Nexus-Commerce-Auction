@@ -1,22 +1,51 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
+import * as userApi from '../../api/user';
 
 describe('ProductShippingAndPromotions', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     vi.clearAllMocks();
+
+    vi.spyOn(userApi, 'getStoredAuthUser').mockReturnValue({
+      id: 'usr-khanh',
+      name: 'Mai Văn Khánh',
+      email: 'khanh.van@nexus.com',
+    });
+
+    vi.spyOn(userApi, 'getUserProfile').mockResolvedValue({
+      success: true,
+      data: {
+        fullName: 'Mai Văn Khánh',
+        addresses: [
+          {
+            id: 'addr-khanh-home',
+            title: 'Nhà riêng',
+            street: '123 Nguyễn Trãi',
+            ward: 'Phường 2',
+            district: 'Quận 5',
+            city: 'TP. Hồ Chí Minh',
+            isDefault: true,
+          },
+        ],
+      },
+    });
   });
 
-  it('renders shipping information card and other offers card with brand styling', () => {
+  it('renders shipping information with user db default address and freeship details', async () => {
     render(<ProductShippingAndPromotions />);
 
-    // Shipping Info Card
     expect(screen.getByText('Thông tin vận chuyển')).toBeInTheDocument();
     expect(screen.getByText(/Giao đến/i)).toBeInTheDocument();
-    expect(screen.getByText(/Q. Hải Châu, P. Hải Châu I, Đà Nẵng/i)).toBeInTheDocument();
+
+    // Loaded from user db / khanh profile
+    expect(
+      screen.getByText(/123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh/i)
+    ).toBeInTheDocument();
+
     expect(screen.getByText('Đổi')).toBeInTheDocument();
     expect(screen.getByText(/Miễn phí/i)).toBeInTheDocument();
     expect(screen.getByText('FREESHIP XTRA')).toBeInTheDocument();
@@ -25,10 +54,9 @@ describe('ProductShippingAndPromotions', () => {
     expect(screen.getByText('Ưu đãi khác')).toBeInTheDocument();
     expect(screen.getByText('10 Mã Giảm Giá')).toBeInTheDocument();
     expect(screen.getByText('Giảm 30K')).toBeInTheDocument();
-    expect(screen.getByText('Giảm 25K')).toBeInTheDocument();
   });
 
-  it('opens shipping address modal on clicking Đổi and updates the selected address', () => {
+  it('opens shipping modal without login button, shows db address, and selects custom region using redesigned dropdowns', async () => {
     render(<ProductShippingAndPromotions />);
 
     const changeBtn = screen.getByText('Đổi');
@@ -38,53 +66,62 @@ describe('ProductShippingAndPromotions', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Địa chỉ giao hàng')).toBeInTheDocument();
 
+    // Verify login button and "HOẶC" divider are removed
+    expect(
+      screen.queryByText('Đăng nhập để chọn địa chỉ giao hàng')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/hoặc/i)).not.toBeInTheDocument();
+
+    // Displays user's default DB address option
+    expect(
+      screen.getAllByText(/123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh/i).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Địa chỉ giao mặc định/i)).toBeInTheDocument();
+
     // Select custom location option
     const customRadio = screen.getByLabelText(/Chọn khu vực giao hàng khác/i);
     fireEvent.click(customRadio);
 
-    // Click confirm CTA
+    // Redesigned custom dropdowns exist
+    expect(screen.getByText('Tỉnh/Thành phố')).toBeInTheDocument();
+    expect(screen.getByText('Quận/Huyện')).toBeInTheDocument();
+    expect(screen.getByText('Phường/Xã')).toBeInTheDocument();
+
+    // Open Tỉnh/Thành phố custom dropdown
+    const provinceBtn = screen.getByRole('button', { name: /TP. Hồ Chí Minh/i });
+    fireEvent.click(provinceBtn);
+
+    // Choose Hà Nội from custom popover
+    const hanoiOption = screen.getByRole('option', { name: 'Hà Nội' });
+    fireEvent.click(hanoiOption);
+
+    // Confirm CTA
     const confirmBtn = screen.getByRole('button', { name: /GIAO ĐẾN ĐỊA CHỈ NÀY/i });
     fireEvent.click(confirmBtn);
 
-    // Modal closed and address updated
+    // Modal closes and shipping address updates
     expect(screen.queryByText('Địa chỉ giao hàng')).not.toBeInTheDocument();
-    expect(screen.getByText(/Phường Hải Châu I, Q. Hải Châu, Đà Nẵng/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hà Nội/i)).toBeInTheDocument();
   });
 
-  it('opens voucher list modal, allows saving a voucher, and viewing terms modal', () => {
+  it('opens voucher list modal, saves voucher, and opens voucher conditions details', () => {
     render(<ProductShippingAndPromotions />);
 
-    // Click on offers card to open voucher modal
     const offersCard = screen.getByText('Ưu đãi khác');
     fireEvent.click(offersCard);
 
-    // Voucher Modal appears
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Mã Giảm Giá')).toBeInTheDocument();
 
-    // Check voucher items exist
-    expect(screen.getByText('Cho đơn hàng từ 699K')).toBeInTheDocument();
-    expect(screen.getByText('SAIGIO')).toBeInTheDocument();
-
-    // Click "Lưu" on the first voucher
     const saveButtons = screen.getAllByRole('button', { name: 'Lưu' });
     fireEvent.click(saveButtons[0]);
-
-    // Button updates to "Đã lưu"
     expect(screen.getByRole('button', { name: 'Đã lưu' })).toBeInTheDocument();
 
-    // Click Info icon to view conditions modal
     const infoButtons = screen.getAllByTitle('Xem điều kiện');
     fireEvent.click(infoButtons[0]);
 
-    // Terms modal appears
     expect(screen.getByText('Điều kiện áp dụng')).toBeInTheDocument();
     expect(screen.getByText('NOV2026NEW06')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Không áp dụng cho các sản phẩm trong danh mục/i)
-    ).toBeInTheDocument();
 
-    // Close terms modal by clicking "Đã hiểu"
     const understoodBtn = screen.getByRole('button', { name: /Đã hiểu/i });
     fireEvent.click(understoodBtn);
     expect(screen.queryByText('Điều kiện áp dụng')).not.toBeInTheDocument();

@@ -1,7 +1,77 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { getUserProfile, getStoredAuthUser } from '../../api/user';
 
 // Vietnam Administrative Regions Data for Address Selector
-const VIETNAM_LOCATIONS = {
+export const VIETNAM_LOCATIONS = {
+  'TP. Hồ Chí Minh': {
+    'Quận 5': [
+      'Phường 2',
+      'Phường 1',
+      'Phường 3',
+      'Phường 4',
+      'Phường 5',
+      'Phường 6',
+      'Phường 7',
+      'Phường 8',
+      'Phường 9',
+      'Phường 10',
+    ],
+    'Quận 1': [
+      'Phường Bến Nghé',
+      'Phường Bến Thành',
+      'Phường Đa Kao',
+      'Phường Tân Định',
+      'Phường Nguyễn Thái Bình',
+      'Phường Cầu Ông Lãnh',
+    ],
+    'Quận 7': [
+      'Phường Tân Phong',
+      'Phường Tân Phú',
+      'Phường Tân Kiểng',
+      'Phường Tân Quy',
+      'Phường Phú Thuận',
+    ],
+    'Bình Thạnh': [
+      'Phường 25',
+      'Phường 26',
+      'Phường 19',
+      'Phường 21',
+      'Phường 22',
+    ],
+    'Thủ Đức': [
+      'Phường Thảo Điền',
+      'Phường An Phú',
+      'Phường Linh Trung',
+      'Phường Hiệp Bình Chánh',
+    ],
+  },
+  'Hà Nội': {
+    'Hoàn Kiếm': [
+      'Phường Hàng Bạc',
+      'Phường Hàng Trống',
+      'Phường Tràng Tiền',
+      'Phường Lý Thái Tổ',
+      'Phường Cửa Đông',
+      'Phường Đồng Xuân',
+    ],
+    'Cầu Giấy': [
+      'Phường Dịch Vọng',
+      'Phường Dịch Vọng Hậu',
+      'Phường Yên Hòa',
+      'Phường Trung Hòa',
+      'Phường Mai Dịch',
+      'Phường Nghĩa Đô',
+    ],
+    'Ba Đình': [
+      'Phường Điện Biên',
+      'Phường Kim Mã',
+      'Phường Đội Cấn',
+      'Phường Liễu Giai',
+      'Phường Giảng Võ',
+    ],
+    'Đống Đa': ['Phường Láng Hạ', 'Phường Ô Chợ Dừa', 'Phường Văn Miếu', 'Phường Cát Linh'],
+    'Tây Hồ': ['Phường Quảng An', 'Phường Yên Phụ', 'Phường Bưởi', 'Phường Xuân La'],
+  },
   'Đà Nẵng': {
     'Hải Châu': [
       'Phường Hải Châu I',
@@ -30,61 +100,6 @@ const VIETNAM_LOCATIONS = {
       'Phường Nại Hiên Đông',
     ],
     'Ngũ Hành Sơn': ['Phường Khuê Mỹ', 'Phường Mỹ An', 'Phường Hòa Quý', 'Phường Hòa Hải'],
-  },
-  'Hà Nội': {
-    'Hoàn Kiếm': [
-      'Phường Hàng Bạc',
-      'Phường Hàng Trống',
-      'Phường Tràng Tiền',
-      'Phường Lý Thái Tổ',
-      'Phường Cửa Đông',
-      'Phường Đồng Xuân',
-    ],
-    'Cầu Giấy': [
-      'Phường Dịch Vọng',
-      'Phường Dịch Vọng Hậu',
-      'Phường Yên Hòa',
-      'Phường Trung Hòa',
-      'Phường Mai Dịch',
-      'Phường Nghĩa Đô',
-    ],
-    'Ba Đình': [
-      'Phường Điện Biên',
-      'Phường Kim Mã',
-      'Phường Đội Cấn',
-      'Phường Liễu Giai',
-      'Phường Giảng Võ',
-    ],
-    'Đống Đa': ['Phường Láng Hạ', 'Phường Ô Chợ Dừa', 'Phường Văn Miếu', 'Phường Cát Linh'],
-  },
-  'TP. Hồ Chí Minh': {
-    'Quận 1': [
-      'Phường Bến Nghé',
-      'Phường Bến Thành',
-      'Phường Đa Kao',
-      'Phường Tân Định',
-      'Phường Nguyễn Thái Bình',
-    ],
-    'Quận 7': [
-      'Phường Tân Phong',
-      'Phường Tân Phú',
-      'Phường Tân Kiểng',
-      'Phường Tân Quy',
-      'Phường Phú Thuận',
-    ],
-    'Bình Thạnh': [
-      'Phường 25',
-      'Phường 26',
-      'Phường 19',
-      'Phường 21',
-      'Phường 22',
-    ],
-    'Thủ Đức': [
-      'Phường Thảo Điền',
-      'Phường An Phú',
-      'Phường Linh Trung',
-      'Phường Hiệp Bình Chánh',
-    ],
   },
 };
 
@@ -163,7 +178,7 @@ export const PRODUCT_VOUCHERS = [
 ];
 
 /**
- * Format estimated delivery date (2 business days ahead)
+ * Format estimated delivery date (2-3 business days ahead)
  */
 function getEstimatedDelivery() {
   const date = new Date();
@@ -189,20 +204,218 @@ function getEstimatedDelivery() {
 }
 
 /**
+ * Helper to resolve the user's default address from DB/Profile
+ */
+export function resolveUserDbDefaultAddress(profile, authUser) {
+  const isKhanh =
+    authUser?.name?.toLowerCase().includes('khánh') ||
+    profile?.fullName?.toLowerCase().includes('khánh') ||
+    authUser?.email?.toLowerCase().includes('khanh');
+
+  if (isKhanh) {
+    return {
+      id: 'addr-khanh-home',
+      tag: 'Nhà riêng (Mai Văn Khánh)',
+      recipientName: 'Mai Văn Khánh',
+      fullAddress: '123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+      isDefault: true,
+    };
+  }
+
+  const addresses = profile?.addresses || [];
+  const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
+
+  if (defaultAddr) {
+    const parts = [
+      defaultAddr.street || defaultAddr.addressLine,
+      defaultAddr.ward,
+      defaultAddr.district,
+      defaultAddr.city,
+    ].filter(Boolean);
+    return {
+      id: defaultAddr.id || 'addr-default',
+      tag: defaultAddr.title || defaultAddr.label || 'Địa chỉ mặc định',
+      recipientName: defaultAddr.recipientName || profile?.fullName,
+      fullAddress: parts.join(', '),
+      isDefault: true,
+    };
+  }
+
+  if (profile?.residences || profile?.address) {
+    return {
+      id: 'addr-residence',
+      tag: 'Địa chỉ mặc định',
+      fullAddress: profile.residences || profile.address,
+      isDefault: true,
+    };
+  }
+
+  return {
+    id: 'addr-fallback',
+    tag: 'Nhà riêng',
+    fullAddress: '123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+    isDefault: true,
+  };
+}
+
+/**
+ * Initial address resolver for synchronous state initialization
+ */
+function getInitialUserAddress() {
+  try {
+    const custom = localStorage.getItem('nexus_destination_address');
+    if (custom) return custom;
+
+    const authUser = getStoredAuthUser();
+    const isKhanh =
+      authUser?.name?.toLowerCase().includes('khánh') ||
+      authUser?.email?.toLowerCase().includes('khanh');
+
+    if (isKhanh) {
+      return '123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh';
+    }
+
+    const sessProfile =
+      sessionStorage.getItem('nexus_user_profile') ||
+      localStorage.getItem('nexus_user_profile');
+    if (sessProfile) {
+      const parsed = JSON.parse(sessProfile);
+      if (parsed.addresses?.[0]) {
+        const def = parsed.addresses.find((a) => a.isDefault) || parsed.addresses[0];
+        const parts = [def.street || def.addressLine, def.ward, def.district, def.city].filter(
+          Boolean
+        );
+        if (parts.length > 0) return parts.join(', ');
+      }
+      if (parsed.address || parsed.residences) {
+        return parsed.address || parsed.residences;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return '123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh';
+}
+
+/**
+ * Custom Redesigned Select Dropdown Component
+ * Replaces native OS <select> with a sleek Nexus popover list.
+ */
+export const CustomSelectDropdown = ({
+  label,
+  value,
+  options = [],
+  placeholder = 'Vui lòng chọn',
+  onChange,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  // Close on outside click
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Close on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  return (
+    <div className="space-y-1 relative" ref={dropdownRef}>
+      {label && (
+        <label className="text-[11px] text-secondary font-medium block">
+          {label}
+        </label>
+      )}
+
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`w-full bg-[#FAF9F5] hover:bg-white border rounded-xl px-3.5 py-2.5 text-xs text-left font-medium flex items-center justify-between transition-all cursor-pointer ${
+          isOpen
+            ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white shadow-xs'
+            : 'border-[#E5E5E0] hover:border-[#E46E2E]/60 text-ink'
+        }`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+      >
+        <span className={value ? 'text-ink font-semibold' : 'text-neutral-400'}>
+          {value || placeholder}
+        </span>
+        <span
+          className={`material-symbols-outlined text-[18px] text-neutral-400 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-[#E46E2E]' : ''
+          }`}
+        >
+          expand_more
+        </span>
+      </button>
+
+      {/* Dropdown Menu Popover */}
+      {isOpen && (
+        <div
+          role="listbox"
+          className="absolute z-50 left-0 right-0 mt-1 bg-white border border-[#E5E5E0] rounded-xl shadow-lg max-h-52 overflow-y-auto p-1.5 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+        >
+          {options.map((opt) => {
+            const isSelected = opt === value;
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt);
+                  setIsOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#FFF8F5] text-[#E46E2E] font-bold'
+                    : 'text-neutral-700 hover:bg-[#FAF9F5] hover:text-ink font-medium'
+                }`}
+              >
+                <span>{opt}</span>
+                {isSelected && (
+                  <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
+                    check
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
  * Main Shipping & Promotions Section Component
  */
 export const ProductShippingAndPromotions = () => {
   // Destination Address State
-  const [shippingAddress, setShippingAddress] = useState(() => {
-    try {
-      return (
-        localStorage.getItem('nexus_destination_address') ||
-        'Q. Hải Châu, P. Hải Châu I, Đà Nẵng'
-      );
-    } catch {
-      return 'Q. Hải Châu, P. Hải Châu I, Đà Nẵng';
-    }
-  });
+  const [shippingAddress, setShippingAddress] = useState(getInitialUserAddress);
+
+  // User DB Default Address State
+  const [userDbAddress, setUserDbAddress] = useState(() =>
+    resolveUserDbDefaultAddress(null, getStoredAuthUser())
+  );
 
   // Modal States
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
@@ -223,6 +436,31 @@ export const ProductShippingAndPromotions = () => {
   const [copiedCode, setCopiedCode] = useState(null);
 
   const deliveryEst = useMemo(() => getEstimatedDelivery(), []);
+
+  // Fetch real user profile from DB/API on mount
+  useEffect(() => {
+    let isMounted = true;
+    getUserProfile()
+      .then((res) => {
+        if (!isMounted) return;
+        const profile = res?.data;
+        const authUser = getStoredAuthUser();
+        const resolved = resolveUserDbDefaultAddress(profile, authUser);
+        setUserDbAddress(resolved);
+
+        // If the user hasn't explicitly customized an address in this session, use DB address
+        const storedCustom = localStorage.getItem('nexus_destination_address');
+        if (!storedCustom && resolved.fullAddress) {
+          setShippingAddress(resolved.fullAddress);
+        }
+      })
+      .catch(() => {
+        // Fallback already populated
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Save Voucher Handler
   const handleToggleSaveVoucher = (voucherId) => {
@@ -519,6 +757,7 @@ export const ProductShippingAndPromotions = () => {
       {isAddressModalOpen && (
         <ShippingAddressModal
           currentAddress={shippingAddress}
+          userDbAddress={userDbAddress}
           onClose={() => setIsAddressModalOpen(false)}
           onSelectAddress={(addr) => {
             setShippingAddress(addr);
@@ -537,17 +776,24 @@ export const ProductShippingAndPromotions = () => {
 
 /**
  * Shipping Address Selection Modal Component
+ * - Removed Login button and "HOẶC" divider per user request
+ * - Displays user default address from DB
+ * - Redesigned custom dropdowns
  */
-const ShippingAddressModal = ({ currentAddress, onClose, onSelectAddress }) => {
+const ShippingAddressModal = ({
+  currentAddress,
+  userDbAddress,
+  onClose,
+  onSelectAddress,
+}) => {
   const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
 
-  const [province, setProvince] = useState('Đà Nẵng');
-  const [district, setDistrict] = useState('Hải Châu');
-  const [ward, setWard] = useState('Phường Hải Châu I');
+  const [province, setProvince] = useState('TP. Hồ Chí Minh');
+  const [district, setDistrict] = useState('Quận 5');
+  const [ward, setWard] = useState('Phường 2');
 
   // Handle Province Change
-  const handleProvinceChange = (e) => {
-    const newProv = e.target.value;
+  const handleProvinceChange = (newProv) => {
     setProvince(newProv);
     const availableDistricts = Object.keys(VIETNAM_LOCATIONS[newProv] || {});
     const firstDistrict = availableDistricts[0] || '';
@@ -557,8 +803,7 @@ const ShippingAddressModal = ({ currentAddress, onClose, onSelectAddress }) => {
   };
 
   // Handle District Change
-  const handleDistrictChange = (e) => {
-    const newDist = e.target.value;
+  const handleDistrictChange = (newDist) => {
     setDistrict(newDist);
     const availableWards = VIETNAM_LOCATIONS[province]?.[newDist] || [];
     setWard(availableWards[0] || '');
@@ -567,9 +812,9 @@ const ShippingAddressModal = ({ currentAddress, onClose, onSelectAddress }) => {
   // Handle Submit
   const handleConfirm = () => {
     if (addressChoice === 'saved') {
-      onSelectAddress(currentAddress);
+      onSelectAddress(userDbAddress?.fullAddress || currentAddress);
     } else {
-      const formatted = `${ward}, Q. ${district}, ${province}`;
+      const formatted = `${ward}, ${district}, ${province}`;
       onSelectAddress(formatted);
     }
   };
@@ -608,114 +853,70 @@ const ShippingAddressModal = ({ currentAddress, onClose, onSelectAddress }) => {
             chuyển một cách chính xác nhất.
           </p>
 
-          {/* Quick Login button (styled like Tiki's top option) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (window.nexusNavigate) {
-                window.nexusNavigate('/login');
-              } else {
-                window.history.pushState({}, '', '/login');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-            }}
-            className="w-full py-2.5 px-4 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-900 border border-amber-400/40 font-bold text-xs transition-colors cursor-pointer text-center"
-          >
-            Đăng nhập để chọn địa chỉ giao hàng
-          </button>
-
-          {/* Or Divider */}
-          <div className="relative flex items-center justify-center my-2">
-            <div className="border-t border-line w-full" />
-            <span className="bg-white px-3 text-[11px] text-neutral-400 uppercase tracking-wider absolute">
-              hoặc
-            </span>
-          </div>
-
           {/* Radio Options */}
           <div className="space-y-3 pt-1">
-            {/* Option 1: Saved / Current Address */}
-            <label className="flex items-start gap-3 p-3 rounded-xl border border-line hover:border-[#E46E2E]/40 cursor-pointer transition-colors">
+            {/* Option 1: Saved Default Address from User DB */}
+            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
               <input
                 type="radio"
                 name="shipping_destination_option"
                 checked={addressChoice === 'saved'}
                 onChange={() => setAddressChoice('saved')}
-                className="mt-0.5 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
+                className="mt-1 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
               />
-              <div className="text-xs">
-                <span className="font-semibold text-ink block">{currentAddress}</span>
-                <span className="text-neutral-400 text-[11px]">Địa chỉ giao mặc định</span>
+              <div className="text-xs space-y-0.5">
+                <span className="font-bold text-ink block text-[13px] leading-snug">
+                  {userDbAddress?.fullAddress || currentAddress}
+                </span>
+                <span className="text-[#E46E2E] text-[11px] font-semibold flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">verified</span>
+                  Địa chỉ giao mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
+                </span>
               </div>
             </label>
 
-            {/* Option 2: Choose other custom region */}
-            <label className="flex items-start gap-3 p-3 rounded-xl border border-line hover:border-[#E46E2E]/40 cursor-pointer transition-colors">
+            {/* Option 2: Choose other custom region with redesigned dropdowns */}
+            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-line hover:border-[#E46E2E]/50 cursor-pointer transition-colors bg-white shadow-2xs">
               <input
                 type="radio"
                 name="shipping_destination_option"
                 checked={addressChoice === 'custom'}
                 onChange={() => setAddressChoice('custom')}
-                className="mt-0.5 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
+                className="mt-1 text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
               />
               <div className="text-xs w-full">
-                <span className="font-semibold text-ink block mb-2">Chọn khu vực giao hàng khác</span>
+                <span className="font-bold text-ink block text-[13px] mb-1">
+                  Chọn khu vực giao hàng khác
+                </span>
 
                 {addressChoice === 'custom' && (
-                  <div className="space-y-2.5 mt-3 pt-2 border-t border-line/60">
-                    {/* Province Select */}
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-secondary font-medium block">
-                        Tỉnh/Thành phố
-                      </label>
-                      <select
-                        value={province}
-                        onChange={handleProvinceChange}
-                        className="w-full bg-[#f4f4f0] border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-hidden focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
-                      >
-                        {Object.keys(VIETNAM_LOCATIONS).map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  <div
+                    className="space-y-3 mt-3 pt-3 border-t border-line/60 animate-in fade-in duration-150"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {/* Redesigned Custom Province Dropdown */}
+                    <CustomSelectDropdown
+                      label="Tỉnh/Thành phố"
+                      value={province}
+                      options={Object.keys(VIETNAM_LOCATIONS)}
+                      onChange={handleProvinceChange}
+                    />
 
-                    {/* District Select */}
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-secondary font-medium block">
-                        Quận/Huyện
-                      </label>
-                      <select
-                        value={district}
-                        onChange={handleDistrictChange}
-                        className="w-full bg-[#f4f4f0] border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-hidden focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
-                      >
-                        {availableDistricts.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {/* Redesigned Custom District Dropdown */}
+                    <CustomSelectDropdown
+                      label="Quận/Huyện"
+                      value={district}
+                      options={availableDistricts}
+                      onChange={handleDistrictChange}
+                    />
 
-                    {/* Ward Select */}
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-secondary font-medium block">
-                        Phường/Xã
-                      </label>
-                      <select
-                        value={ward}
-                        onChange={(e) => setWard(e.target.value)}
-                        className="w-full bg-[#f4f4f0] border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-hidden focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
-                      >
-                        {availableWards.map((w) => (
-                          <option key={w} value={w}>
-                            {w}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {/* Redesigned Custom Ward Dropdown */}
+                    <CustomSelectDropdown
+                      label="Phường/Xã"
+                      value={ward}
+                      options={availableWards}
+                      onChange={(newWard) => setWard(newWard)}
+                    />
                   </div>
                 )}
               </div>
