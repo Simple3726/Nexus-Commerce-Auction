@@ -341,26 +341,6 @@ export const CheckoutStepForm = ({
                 );
               })}
             </div>
-
-            {/* Payment Button directly under Delivery Method */}
-            <div className="pt-4 border-t border-[#E5E5E0] mt-4">
-              <button
-                type="submit"
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99]"
-              >
-                {paymentMethod === 'QR_PAY' ? (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
-                    <span>Tiến hành thanh toán QR • {formatVND(totalAmount)}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">check_circle</span>
-                    <span>Xác nhận đặt hàng (COD) • {formatVND(totalAmount)}</span>
-                  </>
-                )}
-              </button>
-            </div>
           </section>
 
           {/* Card 3: Payment Method */}
@@ -458,15 +438,19 @@ export const CheckoutStepForm = ({
                 {paymentMethod === 'QR_PAY' ? (
                   <>
                     <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
-                    <span>Thanh toán VietQR • {formatVND(totalAmount)}</span>
+                    <span>Payment • {formatVND(totalAmount)}</span>
                   </>
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[20px]">check_circle</span>
-                    <span>Xác nhận đặt hàng (COD) • {formatVND(totalAmount)}</span>
+                    <span>Place Order • {formatVND(totalAmount)}</span>
                   </>
                 )}
               </button>
+              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+                <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
+              </div>
             </div>
           </section>
         </div>
@@ -582,33 +566,9 @@ export const CheckoutStepForm = ({
               </div>
             </div>
 
-            {/* Dynamic Primary CTA Button */}
-            <div className="mt-6">
-              <button
-                type="submit"
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer"
-              >
-                {paymentMethod === 'QR_PAY' ? (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
-                    <span>
-                      Payment • {formatVND(totalAmount)}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
-                    <span>
-                      Place Order • {formatVND(totalAmount)}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
-                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
-                <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
-              </div>
+            <div className="mt-4 pt-3 border-t border-[#E5E5E0] flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+              <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+              <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
             </div>
           </div>
         </aside>
