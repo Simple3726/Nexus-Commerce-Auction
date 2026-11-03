@@ -601,7 +601,7 @@ export const ProductConfigPanel = ({
       <div className="bg-white border border-line rounded-xl p-5 shadow-xs flex flex-col gap-2.5">
         <div className="flex items-baseline justify-between flex-wrap gap-2">
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-extrabold text-ink tracking-tight tabular-nums">
+            <span className="text-3xl font-extrabold text-red-600 tracking-tight tabular-nums">
               {price.toLocaleString('en-US')} {currency}
             </span>
             {originalPrice > price && (
