@@ -367,9 +367,9 @@ export const ProductConfigPanel = ({
     if (isOutOfStock) return;
     handleAddToCart(e);
     if (window.nexusNavigate) {
-      window.nexusNavigate('/checkout');
+      window.nexusNavigate('/cart');
     } else {
-      window.history.pushState({}, '', '/checkout');
+      window.history.pushState({}, '', '/cart');
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };

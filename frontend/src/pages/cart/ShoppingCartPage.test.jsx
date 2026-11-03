@@ -85,13 +85,13 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(getCartItems()).toHaveLength(0);
   });
 
-  it('renders VietQR payment screen with amount and recipient details when clicking Payment button', () => {
+  it('renders order summary, applies promo voucher, and navigates with confirm order button', () => {
     saveCartItems([
       {
         id: 'test-qr-prod',
         cartItemId: 'test-qr-prod',
         name: 'Leica Rangefinder',
-        price: 5000,
+        price: 500000,
         quantity: 1,
         isAuction: false,
       },
@@ -99,18 +99,22 @@ describe('ShoppingCartPage Integration Tests', () => {
 
     render(<ShoppingCartPage />);
 
-    // Click "Payment" button
-    const paymentBtn = screen.getByRole('button', { name: /^Payment/i });
-    expect(paymentBtn).toBeInTheDocument();
-    fireEvent.click(paymentBtn);
+    expect(screen.getByText('Order Summary')).toBeInTheDocument();
+    expect(screen.getAllByText('500.000 đ').length).toBeGreaterThanOrEqual(1);
 
-    // QR Payment screen should now be visible
-    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
-    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
-    expect(screen.getByText(/Số tiền cần thanh toán \/ Total Payment Due/i)).toBeInTheDocument();
-    expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
-    expect(screen.getByText('19038472910028')).toBeInTheDocument();
-    expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+    // Apply voucher NEXUS10
+    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+    fireEvent.change(voucherInput, { target: { value: 'NEXUS10' } });
+    fireEvent.click(applyBtn);
+
+    expect(screen.getByText('NEXUS10')).toBeInTheDocument();
+    expect(screen.getByText('-50.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('450.000 đ')).toBeInTheDocument();
+
+    // Confirm order / Proceed to checkout button
+    const checkoutBtn = screen.getByRole('button', { name: /Xác nhận đặt hàng/i });
+    expect(checkoutBtn).toBeInTheDocument();
+    fireEvent.click(checkoutBtn);
   });
 });

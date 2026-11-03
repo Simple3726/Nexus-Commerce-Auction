@@ -61,7 +61,15 @@ export const CheckoutStepForm = ({
 
   // Voucher state
   const [voucherCode, setVoucherCode] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_voucher');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [voucherError, setVoucherError] = useState('');
 
   // Handle Saved Address Selection
@@ -102,8 +110,14 @@ export const CheckoutStepForm = ({
     const clean = voucherCode.trim().toUpperCase();
     if (!clean) return;
 
-    if (MOCK_VOUCHERS[clean]) {
-      setAppliedVoucher(MOCK_VOUCHERS[clean]);
+    if (MOCK_VOUCHERS && MOCK_VOUCHERS[clean]) {
+      const voucher = MOCK_VOUCHERS[clean];
+      setAppliedVoucher(voucher);
+      try {
+        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(voucher));
+      } catch {
+        // ignore
+      }
       setVoucherCode('');
     } else {
       setVoucherError('Invalid promo code. Try NEXUS10 or WELCOME.');
@@ -113,6 +127,11 @@ export const CheckoutStepForm = ({
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
     setVoucherError('');
+    try {
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
+    }
   };
 
   const handleSubmit = (e) => {
@@ -322,6 +341,26 @@ export const CheckoutStepForm = ({
                 );
               })}
             </div>
+
+            {/* Payment Button directly under Delivery Method */}
+            <div className="pt-4 border-t border-[#E5E5E0] mt-4">
+              <button
+                type="submit"
+                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99]"
+              >
+                {paymentMethod === 'QR_PAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+                    <span>Tiến hành thanh toán QR • {formatVND(totalAmount)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                    <span>Xác nhận đặt hàng (COD) • {formatVND(totalAmount)}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </section>
 
           {/* Card 3: Payment Method */}
@@ -408,6 +447,26 @@ export const CheckoutStepForm = ({
                   </span>
                 </div>
               </div>
+            </div>
+
+            {/* Payment Button directly under Payment Method */}
+            <div className="pt-4 border-t border-[#E5E5E0] mt-4">
+              <button
+                type="submit"
+                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99]"
+              >
+                {paymentMethod === 'QR_PAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+                    <span>Thanh toán VietQR • {formatVND(totalAmount)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                    <span>Xác nhận đặt hàng (COD) • {formatVND(totalAmount)}</span>
+                  </>
+                )}
+              </button>
             </div>
           </section>
         </div>
