@@ -936,13 +936,13 @@ export const ProductConfigPanel = ({
         </div>
 
         {/* CTAs */}
-        <div className="flex flex-col gap-3 pt-2">
+        <div className="pt-2">
           {isOutOfStock ? (
-            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
               <button
                 type="button"
                 disabled
-                className="w-full py-3.5 px-6 rounded-xl bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
+                className="w-full py-3.5 px-4 rounded-xl bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
                 <span>Hết hàng (Out of Stock)</span>
@@ -951,33 +951,33 @@ export const ProductConfigPanel = ({
               <button
                 type="button"
                 disabled
-                className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-6 rounded-xl cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
+                className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-4 rounded-xl cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Tạm hết hàng (Temporarily Out of Stock)</span>
+                <span>Tạm hết hàng</span>
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="grid grid-cols-2 gap-3 w-full">
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-6 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full bg-white hover:bg-[#FFF8F5] active:scale-[0.99] border-2 border-[#E46E2E] text-[#E46E2E] font-bold py-3.5 px-2 sm:px-6 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide cursor-pointer shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
-                <span className="material-symbols-outlined text-[20px] fill">
+                <span className="material-symbols-outlined text-[18px] sm:text-[20px] fill shrink-0">
                   shopping_bag
                 </span>
-                <span>Add to Cart</span>
+                <span className="whitespace-nowrap">Add to Cart</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="w-full py-3.5 px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full py-3.5 px-2 sm:px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 whitespace-nowrap"
               >
                 <span>Buy now</span>
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>
