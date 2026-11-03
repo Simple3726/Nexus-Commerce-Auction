@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
-import { getAuthUser, checkRouteAccess } from './utils/auth'
+import { getAuthUser, checkRouteAccess, ROLES } from './utils/auth'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -57,8 +57,10 @@ const AdminDisputeManagementPage = lazy(() => import('./pages/admin/AdminDispute
 const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'))
 const AdminEventLogsPage = lazy(() => import('./pages/admin/AdminEventLogsPage'))
 const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicketPage'))
+const CustomerSupportCreatePage = lazy(() => import('./pages/support/CustomerSupportCreatePage'))
 const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
 // Loading Fallback Component
 function PageFallback() {
@@ -244,6 +246,14 @@ function App() {
   }
 
   if (
+    currentPath === '/support/create' ||
+    currentPath === '/support/new' ||
+    currentPath === '/support/tickets/create'
+  ) {
+    return <CustomerSupportCreatePage />
+  }
+
+  if (
     currentPath.startsWith('/admin/tickets/') &&
     currentPath !== '/admin/tickets'
   ) {
@@ -267,11 +277,18 @@ function App() {
   }
 
   if (
-    currentPath === '/support/tickets' ||
-    currentPath === '/support' ||
-    currentPath === '/admin/tickets'
+    currentPath === '/admin/tickets' ||
+    (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
+    (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
   ) {
     return <AdminTicketListPage />
+  }
+
+  if (
+    currentPath === '/support/tickets' ||
+    currentPath === '/support'
+  ) {
+    return <CustomerSupportCreatePage />
   }
 
   if (
@@ -354,6 +371,15 @@ function App() {
 
   if (currentPath === '/verify-email') {
     return <VerifyEmailPage />
+  }
+
+  // Notification Center Route
+  if (
+    currentPath === '/notifications' ||
+    currentPath === '/notification-center' ||
+    currentPath === '/notification'
+  ) {
+    return <NotificationCenterPage />
   }
 
   // User Profile & Reputation Center Route

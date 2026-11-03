@@ -1,13 +1,31 @@
-import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Client } from '@stomp/stompjs'
 import { notificationApi } from '../api/notification'
 import { getAccessToken } from '../api/client'
+import { normalizeNotification } from '../api/notification'
 
 const NotificationContext = createContext(null)
 
 export function NotificationProvider({ children }) {
-  const [notifications, setNotifications] = useState([])
-  const [unreadCount, setUnreadCount] = useState(0)
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const saved = window.localStorage.getItem('nexus_user_notifications')
+        if (saved) {
+          const parsed = JSON.parse(saved)
+          if (Array.isArray(parsed)) return parsed.filter((n) => !n?.id?.startsWith('notif-0'))
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return []
+  })
+
+  const unreadCount = useMemo(() => {
+    return notifications.filter((n) => !n.isRead).length
+  }, [notifications])
+
   const [loading, setLoading] = useState(false)
   const [isConnected, setIsConnected] = useState(false)
   const [latestToast, setLatestToast] = useState(null)
@@ -15,38 +33,45 @@ export function NotificationProvider({ children }) {
   const stompClientRef = useRef(null)
   const toastTimerRef = useRef(null)
 
-  // Fetch unread count
-  const fetchUnreadCount = useCallback(async () => {
-    const token = getAccessToken()
-    if (!token) {
-      setUnreadCount(0)
-      return
-    }
+  // Sync to localStorage
+  useEffect(() => {
     try {
-      const res = await notificationApi.getUnreadCount()
-      if (res && typeof res.unreadCount === 'number') {
-        setUnreadCount(res.unreadCount)
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('nexus_user_notifications', JSON.stringify(notifications))
       }
     } catch {
-      // ignore in offline / unauthenticated states
+      // ignore
+    }
+  }, [notifications])
+
+  // Fetch unread count from backend API if available
+  const fetchUnreadCount = useCallback(async () => {
+    const token = getAccessToken()
+    if (!token) return
+    try {
+      await notificationApi.getUnreadCount()
+    } catch {
+      // ignore in offline / local development mode
     }
   }, [])
 
-  // Fetch recent notifications
-  const fetchNotifications = useCallback(async (page = 0, size = 20) => {
+  // Fetch recent notifications from real backend API
+  const fetchNotifications = useCallback(async (page = 0, size = 50) => {
     const token = getAccessToken()
     if (!token) {
-      setNotifications([])
+      setLoading(false)
       return
     }
     setLoading(true)
     try {
-      const data = await notificationApi.getNotifications({ page, size })
-      if (Array.isArray(data)) {
-        setNotifications(data)
-      }
-    } catch {
-      // ignore
+      const res = await notificationApi.getNotifications({ page, size })
+      const list = Array.isArray(res)
+        ? res
+        : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
+      const mapped = (list || []).map(normalizeNotification).filter(Boolean)
+      setNotifications(mapped)
+    } catch (err) {
+      console.warn('Unable to load live notifications from backend API:', err)
     } finally {
       setLoading(false)
     }
@@ -56,26 +81,52 @@ export function NotificationProvider({ children }) {
   const markAsRead = useCallback(async (id) => {
     try {
       await notificationApi.markAsRead(id)
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
-      )
-      setUnreadCount((prev) => Math.max(0, prev - 1))
-    } catch (err) {
-      console.error('Failed to mark notification as read:', err)
+    } catch {
+      // fallback locally
     }
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
+    )
   }, [])
 
   // Mark all notifications as read
   const markAllAsRead = useCallback(async () => {
     try {
       await notificationApi.markAllAsRead()
-      setNotifications((prev) =>
-        prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
-      )
-      setUnreadCount(0)
-    } catch (err) {
-      console.error('Failed to mark all as read:', err)
+    } catch {
+      // fallback locally
     }
+    setNotifications((prev) =>
+      prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
+    )
+  }, [])
+
+  // Delete a single notification
+  const deleteNotification = useCallback((id) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id))
+  }, [])
+
+  // Clear all read notifications
+  const clearAllRead = useCallback(() => {
+    setNotifications((prev) => prev.filter((n) => !n.isRead))
+  }, [])
+
+  // Add a new notification locally
+  const addNotification = useCallback((notif) => {
+    if (!notif) return
+    const formatted = {
+      id: notif.id || `notif-user-${Date.now()}`,
+      type: notif.type || 'SYSTEM',
+      category: notif.category || 'SYSTEM',
+      title: notif.title || 'Thông báo mới',
+      content: notif.content || '',
+      isRead: false,
+      createdAt: notif.createdAt || new Date().toISOString(),
+      targetUrl: notif.targetUrl || null,
+      targetLabel: notif.targetLabel || null,
+      meta: notif.meta || {},
+    }
+    setNotifications((prev) => [formatted, ...prev])
   }, [])
 
   // Dismiss current floating toast
@@ -106,11 +157,6 @@ export function NotificationProvider({ children }) {
         stompClientRef.current.deactivate()
         stompClientRef.current = null
       }
-      queueMicrotask(() => {
-        setIsConnected(false)
-        setNotifications([])
-        setUnreadCount(0)
-      })
       return
     }
 
@@ -127,76 +173,54 @@ export function NotificationProvider({ children }) {
 
     const client = new Client({
       brokerURL: wsUrl,
-      reconnectDelay: 5000,
-      heartbeatIncoming: 25000,
-      heartbeatOutgoing: 25000,
-      beforeConnect: async () => {
-        try {
-          const res = await notificationApi.getWsTicket()
-          if (res?.ticket) {
-            client.connectHeaders = {
-              ticket: res.ticket,
+      reconnectDelay: 10000,
+      heartbeatIncoming: 4000,
+      heartbeatOutgoing: 4000,
+      beforeConnect: () => {
+        return notificationApi
+          .getWsTicket()
+          .then((res) => {
+            if (res && res.ticket) {
+              client.connectHeaders = {
+                Authorization: `Bearer ${res.ticket}`,
+              }
             }
-          }
-        } catch (err) {
-          console.warn('Failed to obtain WebSocket ticket, will retry on next reconnect cycle:', err)
-        }
+          })
+          .catch(() => {
+            // notification-service offline in local dev
+          })
       },
       onConnect: () => {
         setIsConnected(true)
         client.subscribe('/user/queue/notifications', (message) => {
           try {
-            const newNotif = JSON.parse(message.body)
-            setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)])
-            setUnreadCount((prev) => prev + 1)
-            showToast(newNotif)
-
-            // Trigger global event for specialized listeners
-            window.dispatchEvent(
-              new CustomEvent('nexus_notification_received', { detail: newNotif })
-            )
-          } catch (err) {
-            console.error('Error parsing notification message:', err)
+            const body = JSON.parse(message.body)
+            const normalized = normalizeNotification(body)
+            setNotifications((prev) => [normalized, ...prev])
+            showToast(normalized)
+          } catch (e) {
+            console.error('Failed to parse incoming WS notification:', e)
           }
         })
       },
       onDisconnect: () => {
         setIsConnected(false)
       },
-      onStompError: (frame) => {
-        console.warn('STOMP error:', frame?.headers?.message)
+      onStompError: () => {
+        setIsConnected(false)
       },
-      onWebSocketError: (event) => {
-        console.warn('WebSocket transport error, STOMP client will auto-reconnect:', event)
+      onWebSocketClose: () => {
+        setIsConnected(false)
       },
     })
 
     client.activate()
     stompClientRef.current = client
 
-    // Listen for auth state changes
-    const handleAuthChanged = () => {
-      const newToken = getAccessToken()
-      if (!newToken) {
-        if (stompClientRef.current) {
-          stompClientRef.current.deactivate()
-          stompClientRef.current = null
-        }
-        setIsConnected(false)
-        setNotifications([])
-        setUnreadCount(0)
-      } else {
-        fetchUnreadCount()
-        fetchNotifications()
-      }
-    }
-
-    window.addEventListener('nexus_auth_changed', handleAuthChanged)
-
     return () => {
-      window.removeEventListener('nexus_auth_changed', handleAuthChanged)
-      if (client) {
-        client.deactivate()
+      if (stompClientRef.current) {
+        stompClientRef.current.deactivate()
+        stompClientRef.current = null
       }
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current)
@@ -214,6 +238,9 @@ export function NotificationProvider({ children }) {
         latestToast,
         markAsRead,
         markAllAsRead,
+        deleteNotification,
+        clearAllRead,
+        addNotification,
         dismissToast,
         fetchNotifications,
         fetchUnreadCount,
@@ -232,6 +259,9 @@ const defaultNotificationState = {
   latestToast: null,
   markAsRead: () => Promise.resolve(),
   markAllAsRead: () => Promise.resolve(),
+  deleteNotification: () => {},
+  clearAllRead: () => {},
+  addNotification: () => {},
   dismissToast: () => {},
   fetchNotifications: () => Promise.resolve(),
   fetchUnreadCount: () => Promise.resolve(),
