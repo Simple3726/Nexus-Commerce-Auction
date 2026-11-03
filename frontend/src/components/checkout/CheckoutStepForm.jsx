@@ -59,14 +59,6 @@ export const CheckoutStepForm = ({
     return MOCK_SAVED_ADDRESSES;
   }, [isKhanh, defaultPhone]);
 
-  // Credit Card Form State
-  const [cardForm, setCardForm] = useState({
-    cardNumber: '4242 •••• •••• 4242',
-    cardName: 'ALEXANDER VANCE',
-    expiry: '12/28',
-    cvv: '•••'
-  });
-
   // Voucher state
   const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null);
@@ -131,7 +123,7 @@ export const CheckoutStepForm = ({
         deliveryMethod: activeDelivery,
       },
       paymentMethod,
-      cardDetails: paymentMethod === 'CARD' ? cardForm : null,
+      cardDetails: null,
       pricing: {
         subtotal,
         shippingFee,
@@ -340,7 +332,7 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select instant QR scan, credit card, or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select instant QR scan or cash on delivery.</p>
               </div>
             </div>
 
@@ -387,80 +379,7 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              {/* Option 2: CARD */}
-              <div
-                onClick={() => setPaymentMethod('CARD')}
-                className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  paymentMethod === 'CARD'
-                    ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                    : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3.5">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="CARD"
-                      checked={paymentMethod === 'CARD'}
-                      onChange={() => setPaymentMethod('CARD')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-[#222222]">Credit / Debit Card</span>
-                      <p className="text-xs text-[#71717A] mt-0.5">Visa, Mastercard, JCB, or Amex with 3D-Secure.</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-neutral-400">
-                    <span className="material-symbols-outlined text-[24px]">credit_card</span>
-                  </div>
-                </div>
-
-                {/* Inline Card Input when selected */}
-                {paymentMethod === 'CARD' && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="mt-4 pt-4 border-t border-[#E5E5E0] grid grid-cols-1 sm:grid-cols-2 gap-3"
-                  >
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Card Number
-                      </label>
-                      <input
-                        type="text"
-                        value={cardForm.cardNumber}
-                        onChange={(e) => setCardForm({ ...cardForm, cardNumber: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Expiry Date
-                      </label>
-                      <input
-                        type="text"
-                        value={cardForm.expiry}
-                        onChange={(e) => setCardForm({ ...cardForm, expiry: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Security CVC / CVV
-                      </label>
-                      <input
-                        type="password"
-                        maxLength={4}
-                        value={cardForm.cvv}
-                        onChange={(e) => setCardForm({ ...cardForm, cvv: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Option 3: COD */}
+              {/* Option 2: COD */}
               <div
                 onClick={() => setPaymentMethod('COD')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${

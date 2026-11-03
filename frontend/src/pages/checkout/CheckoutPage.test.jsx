@@ -25,7 +25,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Payment Methods
     expect(screen.getByText('VietQR / E-Wallet Instant QR Scan')).toBeInTheDocument();
-    expect(screen.getByText('Credit / Debit Card')).toBeInTheDocument();
+    expect(screen.queryByText('Credit / Debit Card')).not.toBeInTheDocument();
     expect(screen.getByText('Cash on Delivery (COD)')).toBeInTheDocument();
 
     // Order Summary
@@ -34,15 +34,12 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByRole('button', { name: /Payment/i })).toBeInTheDocument();
   });
 
-  it('switches payment method to Credit Card and reveals inline card fields', () => {
+  it('switches payment method to Cash on Delivery (COD) and updates action button', () => {
     render(<CheckoutPage />);
 
-    const cardOption = screen.getByText('Credit / Debit Card');
-    fireEvent.click(cardOption);
+    const codOption = screen.getByText('Cash on Delivery (COD)');
+    fireEvent.click(codOption);
 
-    expect(screen.getByText('Card Number')).toBeInTheDocument();
-    expect(screen.getByText('Expiry Date')).toBeInTheDocument();
-    expect(screen.getByText('Security CVC / CVV')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Place Order/i })).toBeInTheDocument();
   });
 
