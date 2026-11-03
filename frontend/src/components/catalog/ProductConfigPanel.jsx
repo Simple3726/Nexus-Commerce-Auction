@@ -716,31 +716,6 @@ export const ProductConfigPanel = ({
             </>
           )}
         </div>
-
-        {/* Escrow & Logistics Trust Card */}
-        <div className="border border-line bg-white rounded-lg p-4 grid grid-cols-3 gap-2 text-center text-xs text-secondary shadow-xs">
-          <div className="flex flex-col items-center gap-1 border-r border-line/70 pr-2">
-            <span className="material-symbols-outlined text-[20px] text-primary">verified</span>
-            <span className="font-bold text-ink">Verified Seller</span>
-            <span className="text-[10px] leading-tight text-secondary">
-              100% Provenance Authenticated
-            </span>
-          </div>
-          <div className="flex flex-col items-center gap-1 border-r border-line/70 px-2">
-            <span className="material-symbols-outlined text-[20px] text-primary">local_shipping</span>
-            <span className="font-bold text-ink">Priority Courier</span>
-            <span className="text-[10px] leading-tight text-secondary">
-              24-48h Insured Priority Express
-            </span>
-          </div>
-          <div className="flex flex-col items-center gap-1 pl-2">
-            <span className="material-symbols-outlined text-[20px] text-primary">lock_clock</span>
-            <span className="font-bold text-ink">30-Day Escrow</span>
-            <span className="text-[10px] leading-tight text-secondary">
-              Zero-Risk Buyer Inspection Window
-            </span>
-          </div>
-        </div>
       </div>
     </div>
   );

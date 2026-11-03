@@ -225,29 +225,6 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           })}
         </div>
       )}
-
-      {/* Curated Lot Assurance Banner */}
-      <div className="bg-white border border-line rounded-xl p-4 flex items-center justify-between mt-2 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-surface border border-line flex items-center justify-center text-primary shrink-0">
-            <span className="material-symbols-outlined text-[20px] fill">shield_with_heart</span>
-          </div>
-          <div>
-            <p className="text-[13px] font-bold text-ink leading-tight">
-              Nexus Vault Authentication Guarantee
-            </p>
-            <p className="text-xs text-secondary mt-0.5">
-              Inspected and verified with encrypted authenticity protocol before shipping.
-            </p>
-          </div>
-        </div>
-        <a
-          href="#protocol"
-          className="text-xs text-primary hover:underline font-semibold whitespace-nowrap hidden sm:inline ml-4"
-        >
-          View Protocol
-        </a>
-      </div>
     </div>
   );
 };
