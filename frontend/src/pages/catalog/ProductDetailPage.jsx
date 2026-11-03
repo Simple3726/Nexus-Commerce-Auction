@@ -294,6 +294,12 @@ export const ProductDetailPage = ({ productId }) => {
     };
   }, [productId]);
 
+  useEffect(() => {
+    if (product?.name && typeof document !== 'undefined') {
+      document.title = `${product.name} | NEXUS`;
+    }
+  }, [product?.name]);
+
   const isRealEstate = useMemo(() => {
     const catId = product?.category?.id?.toLowerCase() || '';
     const catName = product?.category?.name?.toLowerCase() || '';

@@ -556,7 +556,7 @@ export const ProductConfigPanel = ({
             {product.category.name}
           </span>
         )}
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight mt-1.5 leading-snug font-sans">
           {product?.name || ''}
         </h1>
 

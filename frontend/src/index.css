@@ -21,9 +21,9 @@
 }
 
 :root {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
-  --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
-  --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-nimbus: 'Nimbus Sans', 'Plus Jakarta Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;
 
   /* Shadcn UI design tokens synchronized with Nexus brand */
   --background: #faf9f5;
@@ -47,8 +47,8 @@
 }
 
 @theme {
-  --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
-  --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-nimbus: 'Nimbus Sans', 'Plus Jakarta Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;
 
   --color-brand: #e46e2e;
   --color-brand-dark: #ce5e20;
@@ -90,12 +90,12 @@
 body {
   background-color: #faf9f5;
   color: #1b1c1a;
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 input, button, select, textarea, optgroup {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .material-symbols-outlined {
