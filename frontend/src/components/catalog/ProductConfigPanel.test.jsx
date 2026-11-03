@@ -66,8 +66,8 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       />
     );
 
-    // Attribute group names should be displayed
-    expect(screen.getByText(/Màu sắc/i)).toBeInTheDocument();
+    // Attribute group names should be displayed (Màu sắc normalized to Color)
+    expect(screen.getByText(/Color/i)).toBeInTheDocument();
     expect(screen.getByText(/Dung lượng/i)).toBeInTheDocument();
 
     // Attribute option buttons should be rendered
@@ -207,54 +207,76 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     });
   });
 
-  it('renders default Màu Sắc (10 colors) and Kích cỡ (M, L, XL, 2XL) for products without custom variants', async () => {
-    const generalProduct = {
-      id: 'prod-general-01',
-      name: 'Quần Suông Ống Rộng Premium',
-      sku: 'QS-01',
-      display_price: 350000,
+  it('does not render mock variant options when product has no variants, and renders real product address', async () => {
+    const singleProduct = {
+      id: 'prod-single-candle-01',
+      name: 'Nến Thơm Organic Tinh Dầu Bưởi',
+      display_price: 250000,
       currency: 'VND',
-      rating: 4.9,
-      warehouse: 'WH_MAIN',
+      address: '208 Nguyen Huu Canh, Binh Thanh, TP.HCM',
     };
 
-    render(<ProductConfigPanel product={generalProduct} />);
+    render(<ProductConfigPanel product={singleProduct} />);
 
-    // Labels should be present
-    expect(screen.getByText('Màu Sắc')).toBeInTheDocument();
-    expect(screen.getByText('Kích cỡ')).toBeInTheDocument();
+    // Mock color & size buttons should NOT be in the document
+    expect(screen.queryByText('Color')).not.toBeInTheDocument();
+    expect(screen.queryByText('Size')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'M' })).not.toBeInTheDocument();
 
-    // Color options from screenshot should be rendered
+    // Mock inventory line "In Stock at WH_MAIN" should NOT be present
+    expect(screen.queryByText(/WH_MAIN/i)).not.toBeInTheDocument();
+
+    // Real product address should be rendered with location icon
+    expect(screen.getByText('208 Nguyen Huu Canh, Binh Thanh, TP.HCM')).toBeInTheDocument();
+    expect(screen.getByText('location_on')).toBeInTheDocument();
+  });
+
+  it('renders Color and Size labels for products with real apparel variants', async () => {
+    const apparelProductWithRealVariants = {
+      id: 'prod-apparel-01',
+      name: 'Quần Suông Ống Rộng Premium',
+      display_price: 350000,
+      currency: 'VND',
+      address: 'Quận 1, TP. Hồ Chí Minh',
+      variants: [
+        {
+          id: 'v-black-m',
+          sku: 'QS-BLK-M',
+          variantName: 'Đen - M',
+          price: 350000,
+          status: 'ACTIVE',
+          attributes: [
+            { name: 'Màu Sắc', value: 'Đen' },
+            { name: 'Kích cỡ', value: 'M' },
+          ],
+        },
+        {
+          id: 'v-black-l',
+          sku: 'QS-BLK-L',
+          variantName: 'Đen - L',
+          price: 350000,
+          status: 'ACTIVE',
+          attributes: [
+            { name: 'Màu Sắc', value: 'Đen' },
+            { name: 'Kích cỡ', value: 'L' },
+          ],
+        },
+      ],
+    };
+
+    render(<ProductConfigPanel product={apparelProductWithRealVariants} />);
+
+    // Labels should be normalized to Color and Size
+    expect(screen.getByText('Color')).toBeInTheDocument();
+    expect(screen.getByText('Size')).toBeInTheDocument();
+
+    // Real options should be rendered
     expect(screen.getByRole('button', { name: 'Đen' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xám trắng' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xám tiêu đậm' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hồng Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Be Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nâu Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ghi Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Beige Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ghi Sáng Premium' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xanh navy' })).toBeInTheDocument();
-
-    // Size options should be rendered
     expect(screen.getByRole('button', { name: 'M' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'L' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'XL' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '2XL' })).toBeInTheDocument();
 
-    // Default "M" size button should be selected with active border style
-    const mBtn = screen.getByRole('button', { name: 'M' });
-    expect(mBtn.className).toContain('border-[#E46E2E]');
-    expect(mBtn.className).toContain('text-[#E46E2E]');
-
-    // Click "XL" size and "Xanh navy" color
-    fireEvent.click(screen.getByRole('button', { name: 'XL' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xanh navy' }));
-
-    const xlBtn = screen.getByRole('button', { name: 'XL' });
-    expect(xlBtn.className).toContain('border-[#E46E2E]');
-
-    const navyBtn = screen.getByRole('button', { name: 'Xanh navy' });
-    expect(navyBtn.className).toContain('border-[#E46E2E]');
+    // Real address rendered
+    expect(screen.getByText('Quận 1, TP. Hồ Chí Minh')).toBeInTheDocument();
   });
 });

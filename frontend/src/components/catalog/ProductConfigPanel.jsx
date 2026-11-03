@@ -38,6 +38,30 @@ export const isSizeGroup = (groupName = '') => {
   );
 };
 
+// Helper to normalize and translate attribute group names for display (màu sắc -> Color, kích cỡ -> Size)
+export const formatAttributeLabel = (name = '') => {
+  if (!name) return '';
+  const lower = name.toLowerCase().trim();
+  if (
+    lower === 'màu sắc' ||
+    lower === 'màu' ||
+    lower === 'mau sac' ||
+    lower === 'color' ||
+    lower === 'colour'
+  ) {
+    return 'Color';
+  }
+  if (
+    lower === 'kích cỡ' ||
+    lower === 'cỡ' ||
+    lower === 'kich co' ||
+    lower === 'size'
+  ) {
+    return 'Size';
+  }
+  return name;
+};
+
 // Miniature trouser apparel SVG swatch for fashion & garment color representation
 export const TrouserSwatch = ({ color = '#18181b' }) => (
   <svg
@@ -109,14 +133,14 @@ export const getThumbnailForColor = (groupName, val, variants = [], defaultThumb
     (c) => c.name.toLowerCase() === String(val).toLowerCase()
   );
   if (foundDefault) {
-    return { type: 'trouser', color: foundDefault.color };
+    return { type: 'color', color: foundDefault.color };
   }
 
   if (defaultThumbnail) {
     return { type: 'image', src: defaultThumbnail };
   }
 
-  return { type: 'trouser', color: '#4b5563' };
+  return { type: 'color', color: '#4b5563' };
 };
 
 export const ProductConfigPanel = ({
@@ -160,24 +184,11 @@ export const ProductConfigPanel = ({
     }));
   }
 
-  // If no dynamic variants and no legacy variant_types, provide default Màu Sắc & Kích cỡ
+  // Check legacy variant_types
   const hasLegacyVariantTypes =
     !hasVariants &&
     Array.isArray(product?.variant_types?.primary?.options) &&
     product.variant_types.primary.options.length > 0;
-
-  if (!hasVariants && !hasLegacyVariantTypes) {
-    attributeGroups = [
-      {
-        name: 'Màu Sắc',
-        values: DEFAULT_PRODUCT_COLORS.map((c) => c.name),
-      },
-      {
-        name: 'Kích cỡ',
-        values: DEFAULT_PRODUCT_SIZES,
-      },
-    ];
-  }
 
   // Dynamic attribute selection: compute defaults from active variant
   let defaultAttributes = {};
@@ -192,14 +203,6 @@ export const ProductConfigPanel = ({
         if (name) defaultAttributes[name] = String(val);
       });
     }
-  } else if (attributeGroups.length > 0) {
-    attributeGroups.forEach((g) => {
-      if (g.name === 'Kích cỡ') {
-        defaultAttributes[g.name] = g.values.includes('M') ? 'M' : g.values[0];
-      } else {
-        defaultAttributes[g.name] = g.values[0];
-      }
-    });
   }
 
   const [userSelectedAttributes, setUserSelectedAttributes] = useState({});
@@ -272,7 +275,21 @@ export const ProductConfigPanel = ({
     }
   }, [selectedVariant, onSelectVariant]);
 
-  // Effective variant stock declared by seller or tracked in inventory
+  // Product address resolution from real product data only
+  const productAddress =
+    product?.address ||
+    product?.location ||
+    product?.origin ||
+    product?.warehouse_address ||
+    product?.warehouseAddress ||
+    product?.seller_address ||
+    product?.sellerAddress ||
+    product?.seller_info?.address ||
+    product?.seller_info?.location ||
+    product?.property_details?.address ||
+    (product?.warehouse && product.warehouse !== 'WH_MAIN' ? product.warehouse : null);
+
+  // Effective variant stock declared by seller or tracked in inventory (no fake fallback)
   const selectedVariantStock = selectedVariant?.stock ?? selectedVariant?.initialStock ?? selectedVariant?.quantity;
   const productStock = product?.stock;
   const effectiveStock = useMemo(() => {
@@ -282,20 +299,20 @@ export const ProductConfigPanel = ({
     if (productStock !== undefined && productStock !== null && !isNaN(Number(productStock))) {
       return Math.max(0, Number(productStock));
     }
-    return 10;
+    return null;
   }, [selectedVariantStock, productStock]);
 
   // Real-time fulfillment inventory tracking
   const [inventory, setInventory] = useState({
     quantity_available: effectiveStock,
-    warehouse: product?.warehouse || 'WH_MAIN',
-    status: effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    warehouse: product?.warehouse || null,
+    status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
     loading: false,
   });
 
   const displayStock = inventory.quantity_available ?? effectiveStock;
-  const isOutOfStock = displayStock === 0;
-  const clampedQuantity = displayStock > 0 ? Math.min(quantity, displayStock) : quantity;
+  const isOutOfStock = displayStock !== null && displayStock === 0;
+  const clampedQuantity = (displayStock !== null && displayStock > 0) ? Math.min(quantity, displayStock) : quantity;
 
   useEffect(() => {
     let isMounted = true;
@@ -306,10 +323,13 @@ export const ProductConfigPanel = ({
       try {
         const res = await getFulfillmentInventory(targetKey);
         if (isMounted) {
+          const fetchedStock = res?.quantity_available !== undefined && res?.quantity_available !== null
+            ? Number(res.quantity_available)
+            : effectiveStock;
           setInventory({
-            quantity_available: Number(res.quantity_available ?? effectiveStock),
-            warehouse: res.warehouse || product?.warehouse || 'WH_MAIN',
-            status: res.status || (effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
+            quantity_available: fetchedStock,
+            warehouse: res?.warehouse || product?.warehouse || null,
+            status: res?.status || (fetchedStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
             loading: false,
           });
         }
@@ -317,8 +337,8 @@ export const ProductConfigPanel = ({
         if (isMounted) {
           setInventory({
             quantity_available: effectiveStock,
-            warehouse: product?.warehouse || 'WH_MAIN',
-            status: effectiveStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+            warehouse: product?.warehouse || null,
+            status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
             loading: false,
           });
         }
@@ -531,40 +551,50 @@ export const ProductConfigPanel = ({
     <div className="flex flex-col gap-6">
       {/* Category & Title Block */}
       <div>
-        <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-          {product?.category?.name && product.category.name.toLowerCase().includes('tai nghe')
-            ? 'Planar Magnetic Headphones'
-            : product?.category?.name || 'Aether Acoustics • Professional Studio Series'}
-        </span>
+        {product?.category?.name && (
+          <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
+            {product.category.name}
+          </span>
+        )}
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1.5 leading-snug">
-          {product?.name || 'Studio Reference Planar Magnetic Headphones (Gen-2)'}
+          {product?.name || ''}
         </h1>
 
-        {/* Rating & Badge */}
-        <div className="flex flex-wrap items-center gap-3 mt-3">
-          <div className="flex items-center gap-1 text-primary">
-            {[...Array(4)].map((_, i) => (
-              <span key={i} className="material-symbols-outlined text-[18px] fill">
-                star
+        {/* Rating & Badge - only shown if real data exists */}
+        {(product?.rating || product?.review_count || product?.badge) ? (
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            {product?.rating && (
+              <div className="flex items-center gap-1 text-primary">
+                {[...Array(Math.min(5, Math.floor(Number(product.rating) || 5)))].map((_, i) => (
+                  <span key={i} className="material-symbols-outlined text-[18px] fill">
+                    star
+                  </span>
+                ))}
+                {Number(product.rating) % 1 !== 0 && (
+                  <span className="material-symbols-outlined text-[18px] fill">star_half</span>
+                )}
+                <span className="text-sm font-bold text-ink ml-1">
+                  {product.rating}
+                </span>
+              </div>
+            )}
+
+            {product?.review_count !== undefined && product?.review_count !== null && (
+              <a
+                href="#reviews"
+                className="text-xs text-secondary hover:text-ink transition-colors"
+              >
+                ({product.review_count} verified reviews)
+              </a>
+            )}
+
+            {product?.badge && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface border border-line text-secondary">
+                {product.badge}
               </span>
-            ))}
-            <span className="material-symbols-outlined text-[18px] fill">star_half</span>
-            <span className="text-sm font-bold text-ink ml-1">
-              {product?.rating || 4.9}
-            </span>
+            )}
           </div>
-
-          <a
-            href="#reviews"
-            className="text-xs text-secondary hover:text-ink transition-colors"
-          >
-            ({product?.review_count || 148} verified reviews)
-          </a>
-
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface border border-line text-secondary">
-            Top Rated Studio Gear
-          </span>
-        </div>
+        ) : null}
       </div>
 
       {/* Pricing & Inventory Section */}
@@ -587,21 +617,20 @@ export const ProductConfigPanel = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
-          <span className="material-symbols-outlined text-[16px] text-emerald-600">inventory_2</span>
-          <span>
-            SKU: <strong className="text-ink font-semibold">{selectedVariant?.sku || product?.sku || 'NX-AUDIO-01'}</strong>
-          </span>
-          <span className="text-outline-variant">•</span>
-          <span>
-            In Stock at <strong className="text-ink font-medium">{inventory.warehouse}</strong>
-          </span>
-        </div>
+        {/* Product Location / Address from real data only */}
+        {productAddress && (
+          <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
+            <span className="material-symbols-outlined text-[16px] text-emerald-600">location_on</span>
+            <span>
+              Địa chỉ: <strong className="text-ink font-medium">{productAddress}</strong>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Configuration Options */}
       <div className="space-y-4 pt-1">
-        {/* Case 1: Dynamic variants attribute groups or default Màu Sắc & Kích cỡ */}
+        {/* Case 1: Dynamic variants attribute groups */}
         {attributeGroups.length > 0 && (
           <div className="space-y-3.5">
             {attributeGroups.map((group) => {
@@ -614,9 +643,9 @@ export const ProductConfigPanel = ({
                   data-testid={`variant-group-${group.name}`}
                   className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 py-1"
                 >
-                  {/* Left Label: Màu Sắc / Kích cỡ */}
+                  {/* Left Label: Color / Size */}
                   <div className="sm:w-24 shrink-0 text-sm text-[#757575] font-normal pt-2">
-                    <span>{group.name}</span>
+                    <span>{formatAttributeLabel(group.name)}</span>
                   </div>
 
                   {/* Options List */}
@@ -639,7 +668,7 @@ export const ProductConfigPanel = ({
                                 : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
                             }`}
                           >
-                            {/* Left Thumbnail (Image or TrouserSwatch) */}
+                            {/* Left Thumbnail (Image or Color Swatch Circle) */}
                             {thumbnail?.type === 'image' && thumbnail?.src ? (
                               <img
                                 src={thumbnail.src}
@@ -647,9 +676,13 @@ export const ProductConfigPanel = ({
                                 aria-hidden="true"
                                 className="w-5 h-6 sm:w-6 sm:h-7 object-cover rounded-xs border border-neutral-100"
                               />
-                            ) : (
-                              <TrouserSwatch color={thumbnail?.color || '#333333'} />
-                            )}
+                            ) : thumbnail?.color ? (
+                              <span
+                                aria-hidden="true"
+                                className="w-4 h-4 rounded-full border border-black/15 shadow-2xs shrink-0 inline-block"
+                                style={{ backgroundColor: thumbnail.color }}
+                              />
+                            ) : null}
 
                             {/* Color Label */}
                             <span className="font-normal select-none">{val}</span>
@@ -817,7 +850,7 @@ export const ProductConfigPanel = ({
             </span>
             <button
               type="button"
-              disabled={isOutOfStock || quantity >= effectiveStock}
+              disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
               onClick={() => setQuantity((q) => q + 1)}
               className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
             >
@@ -825,7 +858,7 @@ export const ProductConfigPanel = ({
             </button>
           </div>
 
-          {/* Real-time Stock Display */}
+          {/* Real-time Stock Display - Real data only */}
           {inventory.loading ? (
             <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-2 rounded-xl border border-line">
               <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
@@ -836,10 +869,12 @@ export const ProductConfigPanel = ({
               <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
               <span>Hết hàng (Out of Stock)</span>
             </div>
-          ) : displayStock <= 10 ? (
+          ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary-fixed/40 px-3 py-2 rounded-xl border border-outline-variant/40">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
-              <span>Còn {displayStock} sản phẩm tại kho {inventory.warehouse || 'WH_MAIN'} ({displayStock} units available in stock)</span>
+              <span>
+                Còn {displayStock} sản phẩm{inventory.warehouse ? ` tại kho ${inventory.warehouse}` : ''} ({displayStock} units available in stock)
+              </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">

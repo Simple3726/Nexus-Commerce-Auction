@@ -2107,6 +2107,23 @@ export const getProductById = async (id) => {
         job_details: productData.job_details,
         seller_info: productData.seller_info,
         company_info: productData.company_info,
+        address:
+          productData.address ||
+          productData.location ||
+          productData.warehouse_address ||
+          productData.warehouseAddress ||
+          productData.seller_address ||
+          productData.sellerAddress ||
+          productData.seller_info?.address ||
+          productData.seller_info?.location ||
+          productData.property_details?.address ||
+          productData.origin ||
+          null,
+        location:
+          productData.location ||
+          productData.address ||
+          productData.seller_info?.location ||
+          null,
       };
     }
   } catch (err) {
