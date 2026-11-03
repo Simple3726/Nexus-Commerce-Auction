@@ -344,7 +344,7 @@ export const ShoppingCartPage = () => {
                 </div>
 
                 {/* Confirm Order / Proceed to Checkout CTA Button */}
-                <div className="space-y-3">
+                <div>
                   <button
                     type="button"
                     onClick={handleProceedToCheckout}
@@ -353,11 +353,6 @@ export const ShoppingCartPage = () => {
                     <span>Xác nhận đặt hàng</span>
                     <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                   </button>
-
-                  <div className="flex items-center justify-center gap-2 text-[11px] text-[#71717A]">
-                    <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
-                    <span>Insured Escrow Custody Guarantee</span>
-                  </div>
                 </div>
               </div>
             </div>
