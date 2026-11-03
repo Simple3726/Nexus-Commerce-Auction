@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.config;
+package com.nexus.commerce.infrastructure.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

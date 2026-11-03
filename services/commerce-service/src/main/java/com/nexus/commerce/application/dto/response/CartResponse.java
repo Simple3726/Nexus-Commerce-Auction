@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.application.dto.response;
+package com.nexus.commerce.application.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;

@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.persistence.entity;
+package com.nexus.commerce.infrastructure.persistence.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;

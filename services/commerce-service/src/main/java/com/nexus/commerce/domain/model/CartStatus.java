@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.domain.model;
+package com.nexus.commerce.domain.model;
 
 public enum CartStatus {
     ACTIVE,

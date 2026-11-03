@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.client.catalog;
+package com.nexus.commerce.infrastructure.client.catalog;
 
 import com.nexus.commerce.application.port.out.CatalogVariantDetails;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;

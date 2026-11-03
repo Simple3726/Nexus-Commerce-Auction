@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.application.dto.request;
+package com.nexus.commerce.application.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Min;

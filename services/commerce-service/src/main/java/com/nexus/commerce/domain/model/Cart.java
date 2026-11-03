@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.domain.model;
+package com.nexus.commerce.domain.model;
 
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.common.exception.BusinessException;

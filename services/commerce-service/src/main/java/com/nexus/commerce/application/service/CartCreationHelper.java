@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.application.service;
+package com.nexus.commerce.application.service;
 
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
 import com.nexus.commerce.domain.model.Cart;

@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.security;
+package com.nexus.commerce.infrastructure.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.persistence.adapter;
+package com.nexus.commerce.infrastructure.persistence.adapter;
 
 import com.nexus.commerce.domain.model.Cart;
 import com.nexus.commerce.domain.model.CartItem;

@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.client.catalog.dto;
+package com.nexus.commerce.infrastructure.client.catalog.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.math.BigDecimal;

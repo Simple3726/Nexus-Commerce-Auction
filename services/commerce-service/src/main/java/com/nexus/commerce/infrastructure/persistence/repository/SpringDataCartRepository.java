@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.infrastructure.persistence.repository;
+package com.nexus.commerce.infrastructure.persistence.repository;
 
 import com.nexus.commerce.domain.model.CartStatus;
 import com.nexus.commerce.infrastructure.persistence.entity.CartJpaEntity;

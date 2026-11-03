@@ -1,4 +1,4 @@
-﻿package com.nexus.commerce.application.port.out;
+package com.nexus.commerce.application.port.out;
 
 import java.math.BigDecimal;
 import java.util.UUID;
