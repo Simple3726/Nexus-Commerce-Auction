@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
-import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
+import { ProductShippingAndPromotions, CustomSelectDropdown } from './ProductShippingAndPromotions';
 import * as userApi from '../../api/user';
 
 describe('ProductShippingAndPromotions', () => {
@@ -148,5 +148,33 @@ describe('ProductShippingAndPromotions', () => {
     const closeBtn = screen.getByRole('button', { name: /Đã hiểu/i });
     fireEvent.click(closeBtn);
     expect(screen.queryByText('Khuyến mãi vận chuyển')).not.toBeInTheDocument();
+  });
+
+  it('flips dropdown upwards when space below is insufficient (dropup placement)', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      bottom: 800,
+      top: 500,
+      left: 100,
+      right: 300,
+      width: 200,
+      height: 40,
+    });
+    window.innerHeight = 850;
+
+    render(
+      <CustomSelectDropdown
+        label="Tỉnh/Thành phố"
+        value="Đà Nẵng"
+        options={['Đà Nẵng', 'Hà Nội', 'TP. Hồ Chí Minh']}
+        onChange={() => {}}
+      />
+    );
+
+    const triggerBtn = screen.getByRole('button', { name: /Đà Nẵng/i });
+    fireEvent.click(triggerBtn);
+
+    const listbox = screen.getByRole('listbox');
+    expect(listbox).toHaveAttribute('data-placement', 'top');
+    expect(listbox.className).toContain('bottom-full');
   });
 });

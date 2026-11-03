@@ -310,7 +310,46 @@ export const CustomSelectDropdown = ({
   onChange,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const dropdownRef = useRef(null);
+  const menuRef = useRef(null);
+
+  // Calculate whether dropdown should flip upwards (Dropup) when space below is insufficient
+  const updatePlacement = () => {
+    if (!dropdownRef.current) return;
+    const rect = dropdownRef.current.getBoundingClientRect();
+    const dropdownHeight = 220; // Estimated max-h-52 (~208px) + padding
+
+    // 1. Check inside scroll container (e.g. Modal overflow-y-auto)
+    const scrollParent = dropdownRef.current.closest('.overflow-y-auto');
+    if (scrollParent) {
+      const parentRect = scrollParent.getBoundingClientRect();
+      const spaceBelowInParent = parentRect.bottom - rect.bottom;
+      const spaceAboveInParent = rect.top - parentRect.top;
+
+      if (spaceBelowInParent < dropdownHeight && spaceAboveInParent > spaceBelowInParent) {
+        setOpenUpward(true);
+        return;
+      }
+    }
+
+    // 2. Check viewport space
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    if (spaceBelow < dropdownHeight && spaceAbove > spaceBelow) {
+      setOpenUpward(true);
+    } else {
+      setOpenUpward(false);
+    }
+  };
+
+  const handleToggle = () => {
+    if (!isOpen) {
+      updatePlacement();
+    }
+    setIsOpen((prev) => !prev);
+  };
 
   // Close on outside click
   useEffect(() => {
@@ -322,6 +361,19 @@ export const CustomSelectDropdown = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Update placement dynamically on scroll or resize when open
+  useEffect(() => {
+    if (isOpen) {
+      updatePlacement();
+      window.addEventListener('resize', updatePlacement);
+      window.addEventListener('scroll', updatePlacement, true);
+      return () => {
+        window.removeEventListener('resize', updatePlacement);
+        window.removeEventListener('scroll', updatePlacement, true);
+      };
+    }
+  }, [isOpen]);
 
   // Close on Escape key
   useEffect(() => {
@@ -345,7 +397,7 @@ export const CustomSelectDropdown = ({
       {/* Trigger Button */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={handleToggle}
         className={`w-full bg-[#FAF9F5] hover:bg-white border rounded-xl px-3.5 py-2.5 text-xs text-left font-medium flex items-center justify-between transition-all cursor-pointer ${
           isOpen
             ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white shadow-xs'
@@ -359,18 +411,24 @@ export const CustomSelectDropdown = ({
         </span>
         <span
           className={`material-symbols-outlined text-[18px] text-neutral-400 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-[#E46E2E]' : ''
+            isOpen ? (openUpward ? 'rotate-180 text-[#E46E2E]' : 'rotate-180 text-[#E46E2E]') : ''
           }`}
         >
           expand_more
         </span>
       </button>
 
-      {/* Dropdown Menu Popover */}
+      {/* Dropdown Menu Popover (Opens upward when space below is insufficient) */}
       {isOpen && (
         <div
+          ref={menuRef}
           role="listbox"
-          className="absolute z-50 left-0 right-0 mt-1 bg-white border border-[#E5E5E0] rounded-xl shadow-lg max-h-52 overflow-y-auto p-1.5 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+          data-placement={openUpward ? 'top' : 'bottom'}
+          className={`absolute z-50 left-0 right-0 bg-white border border-[#E5E5E0] rounded-xl shadow-lg max-h-52 overflow-y-auto p-1.5 space-y-0.5 animate-in fade-in zoom-in-95 duration-100 ${
+            openUpward
+              ? 'bottom-full mb-1.5 origin-bottom shadow-[-0_4px_20px_rgba(0,0,0,0.12)]'
+              : 'top-full mt-1.5 origin-top shadow-lg'
+          }`}
         >
           {options.map((opt) => {
             const isSelected = opt === value;
