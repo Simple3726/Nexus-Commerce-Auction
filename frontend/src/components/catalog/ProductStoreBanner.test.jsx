@@ -48,7 +48,7 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.name).toBe('Seller Auto');
   });
 
-  it('renders store banner with seller name, LazMall badge, verified badge, and 2x2 metrics grid without Người theo dõi and thời gian hoạt động', () => {
+  it('renders store banner with seller name, light blue action buttons, and 2x2 metrics grid without LazMall, verified Gian hàng chính hãng, Người theo dõi and thời gian hoạt động', () => {
     const product = {
       id: 'prod-candle',
       name: 'Nến Thơm Organic Tinh Dầu Bưởi',
@@ -60,11 +60,9 @@ describe('ProductStoreBanner Component', () => {
     // Seller Name
     expect(screen.getByText("Kiehl's")).toBeInTheDocument();
 
-    // LazMall Badge
-    expect(screen.getByText('LazMall')).toBeInTheDocument();
-
-    // Gian hàng chính hãng
-    expect(screen.getByText('Gian hàng chính hãng')).toBeInTheDocument();
+    // Ensure LazMall and Gian hàng chính hãng are removed
+    expect(screen.queryByText('LazMall')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument();
 
     // Ensure "Người theo dõi" and "thời gian hoạt động" (onlineStatus / Tham Gia) are removed
     expect(screen.queryByText(/Người Theo Dõi/i)).not.toBeInTheDocument();

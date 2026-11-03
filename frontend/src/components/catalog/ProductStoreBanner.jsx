@@ -184,32 +184,15 @@ export const ProductStoreBanner = ({ product }) => {
             </span>
           </div>
 
-          {/* Seller Name & Verified Mall Info */}
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3
-                onClick={handleVisitStore}
-                className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
-                title={seller.name}
-              >
-                {seller.name}
-              </h3>
-
-              {/* Mall Badge */}
-              <span className="bg-[#d0011b] text-white text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded tracking-tight inline-flex items-center shadow-2xs">
-                LazMall
-              </span>
-            </div>
-
-            {/* Verified badge */}
-            <div className="flex items-center gap-2 text-xs text-secondary flex-wrap">
-              <span className="text-[#d0011b] font-semibold text-xs inline-flex items-center gap-0.5">
-                <span className="material-symbols-outlined text-[14px] text-[#d0011b] fill-current">
-                  verified
-                </span>
-                Gian hàng chính hãng
-              </span>
-            </div>
+          {/* Seller Name */}
+          <div className="min-w-0">
+            <h3
+              onClick={handleVisitStore}
+              className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
+              title={seller.name}
+            >
+              {seller.name}
+            </h3>
           </div>
         </div>
 

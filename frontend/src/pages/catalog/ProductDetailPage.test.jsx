@@ -193,8 +193,8 @@ describe('ProductDetailPage', () => {
 
     // Store banner with seller name
     expect(screen.getByText("Kiehl's")).toBeInTheDocument()
-    expect(screen.getByText('LazMall')).toBeInTheDocument()
-    expect(screen.getByText('Gian hàng chính hãng')).toBeInTheDocument()
+    expect(screen.queryByText('LazMall')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Chat với Kiehl's/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i })).toBeInTheDocument()
 
