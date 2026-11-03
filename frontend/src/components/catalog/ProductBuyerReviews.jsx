@@ -1,213 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
 
-export const INITIAL_MOCK_REVIEWS = [
-  {
-    id: 'rev-01',
-    author: 'Nguyễn Văn An',
-    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-28 14:22',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Nến thơm mùi dễ chịu, tự nhiên không bị gắt hóa chất. Đóng gói rất cẩn thận, có chống sốc dày dặn. Giao hàng nhanh!',
-    media: [
-      'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=300&q=80',
-      'https://images.unsplash.com/photo-1572726729437-3732efc7429c?auto=format&fit=crop&w=300&q=80',
-    ],
-    sellerResponse: 'Nexus Store cảm ơn bạn An đã tin tưởng và ủng hộ sản phẩm nến thơm bưởi thiên nhiên ạ! Chúc bạn có những phút giây thư giãn tuyệt vời.',
-  },
-  {
-    id: 'rev-02',
-    author: 'Trần Thị Mai',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-25 09:15',
-    rating: 5,
-    variant: 'Tinh Dầu Bưởi 50ml',
-    comment: 'Mùi hương thanh mát, đốt trong phòng làm việc rất thư giãn và dễ chịu. Sẽ tiếp tục ủng hộ shop!',
-    media: [
-      'https://images.unsplash.com/photo-1508746829417-e6f548d8d6ed?auto=format&fit=crop&w=300&q=80',
-    ],
-  },
-  {
-    id: 'rev-03',
-    author: 'Lê Hoàng Long',
-    avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-22 18:40',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Sản phẩm chính hãng chất lượng cao. Thời gian lưu hương lâu, bấc nến cotton cháy êm không khói đen.',
-  },
-  {
-    id: 'rev-04',
-    author: 'Phạm Minh Tuấn',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-20 11:05',
-    rating: 5,
-    variant: 'Set Quà Tặng Cao Cấp',
-    comment: 'Mua làm quà tặng tân gia bạn bè, hộp quà rất sang xịn mịn. Bạn mình khen nức nở.',
-    sellerResponse: 'Dạ shop rất vui vì món quà đã làm hài lòng người nhận ạ. Cảm ơn bạn Tuấn nhiều!',
-  },
-  {
-    id: 'rev-05',
-    author: 'Hoàng Thùy Linh',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-18 20:30',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Thơm xuất sắc luôn ạ! Nắp gỗ nhìn mộc mạc tinh tế, để trang trí phòng khách cũng xinh xắn.',
-    media: [
-      'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=300&q=80',
-      'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=300&q=80',
-    ],
-  },
-  {
-    id: 'rev-06',
-    author: 'Đỗ Quốc Bảo',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-15 16:12',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Đã mua lần thứ 3 tại shop, chất lượng luôn đồng đều. Nhân viên tư vấn nhiệt tình.',
-  },
-  {
-    id: 'rev-07',
-    author: 'Vũ Thu Trang',
-    avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-12 10:45',
-    rating: 5,
-    variant: 'Tinh Dầu Bưởi 50ml',
-    comment: 'Mùi bưởi ngọt nhẹ, giảm stress hiệu quả sau ngày làm việc mệt mỏi. Cho shop 10 điểm phục vụ.',
-    media: [
-      'https://images.unsplash.com/photo-1572726729437-3732efc7429c?auto=format&fit=crop&w=300&q=80',
-    ],
-  },
-  {
-    id: 'rev-08',
-    author: 'Ngô Thanh Sơn',
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-09 13:50',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Giao hàng siêu tốc trong 24h, sản phẩm nguyên seal nguyên tem. Rất an tâm khi mua trên Nexus.',
-  },
-  {
-    id: 'rev-09',
-    author: 'Bùi Phương Thảo',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-05 08:20',
-    rating: 5,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Mùi thơm tự nhiên chuẩn organic. Dùng thử thấy phòng thơm thoảng thoảng suốt cả ngày.',
-    sellerResponse: 'Cảm ơn bạn Thảo đã dành thời gian đánh giá 5 sao cho shop ạ!',
-  },
-  {
-    id: 'rev-10',
-    author: 'Đinh Quang Hải',
-    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-10-01 17:15',
-    rating: 5,
-    variant: 'Set Quà Tặng Cao Cấp',
-    comment: 'Sản phẩm đóng gói đẹp, sang trọng, tinh dầu bưởi thơm thanh khiết.',
-    media: [
-      'https://images.unsplash.com/photo-1508746829417-e6f548d8d6ed?auto=format&fit=crop&w=300&q=80',
-    ],
-  },
-  {
-    id: 'rev-11',
-    author: 'Trịnh Khánh Vy',
-    avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-28 15:40',
-    rating: 4,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Mùi hương rất dễ chịu nhưng hũ hơi nhỏ hơn mình tưởng tượng một chút. Nhìn chung vẫn rất đáng tiền.',
-  },
-  {
-    id: 'rev-12',
-    author: 'Lâm Gia Huy',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-24 12:10',
-    rating: 4,
-    variant: 'Tinh Dầu Bưởi 50ml',
-    comment: 'Chất lượng tốt, mùi thơm chuẩn bưởi tự nhiên. Shipper giao hơi chậm nửa ngày nhưng thông cảm được.',
-  },
-  {
-    id: 'rev-13',
-    author: 'Hồ Cẩm Nhung',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-20 19:25',
-    rating: 4,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Nến cháy đều, không bị lõm tim nến. Thiết kế hũ thủy tinh cầm đầm tay và chắc chắn.',
-    media: [
-      'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=300&q=80',
-    ],
-  },
-  {
-    id: 'rev-14',
-    author: 'Võ Minh Trí',
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-15 14:05',
-    rating: 3,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Mùi bưởi dịu, phù hợp phòng nhỏ khoảng 15-20m2. Phòng to hơn thì hương hơi loãng.',
-  },
-  {
-    id: 'rev-15',
-    author: 'Dương Thị Loan',
-    avatar: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-10 11:30',
-    rating: 3,
-    variant: 'Tinh Dầu Bưởi 50ml',
-    comment: 'Hương thơm ổn, đóng gói tạm được. Mong shop cải thiện tốc độ xử lý đơn hàng.',
-    sellerResponse: 'Shop xin ghi nhận đóng góp của bạn Loan và sẽ nâng cấp quy trình đóng gói vận chuyển nhanh hơn ạ.',
-  },
-  {
-    id: 'rev-16',
-    author: 'Trương Vĩnh Kỳ',
-    avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-09-05 16:50',
-    rating: 2,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Giao hàng bị trễ 2 ngày so với dự kiến. Vỏ hộp bên ngoài hơi móp méo dù sản phẩm bên trong không sao.',
-  },
-  {
-    id: 'rev-17',
-    author: 'Phan Tấn Lộc',
-    avatar: 'https://images.unsplash.com/photo-1513956589380-bad6acb9b9d4?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-08-30 09:40',
-    rating: 1,
-    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
-    comment: 'Hộp carton bên ngoài bị ướt do trời mưa, may mà bên trong có túi zip chống thấm bảo vệ.',
-    sellerResponse: 'Shop thành thật xin lỗi bạn Lộc vì sự cố thời tiết của đơn vị vận chuyển. Shop đã gửi tặng bạn voucher bù đắp qua tin nhắn ạ.',
-  },
-  {
-    id: 'rev-18',
-    author: 'Nguyễn Thảo Nguyên',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
-    role: 'Người mua đã xác thực',
-    date: '2026-08-25 14:15',
-    rating: 1,
-    variant: 'Tinh Dầu Bưởi 50ml',
-    comment: 'Mùi hương cá nhân mình thấy hơi nhẹ, mình thích mùi nồng đậm hơn. Đóng gói cẩn thận.',
-  },
-];
-
 export const ProductBuyerReviews = ({ product }) => {
   const reviewsContainerRef = useRef(null);
   const [selectedFilter, setSelectedFilter] = useState('ALL'); // 'ALL' | 5 | 4 | 3 | 2 | 1 | 'WITH_COMMENT' | 'WITH_MEDIA'
@@ -216,9 +8,13 @@ export const ProductBuyerReviews = ({ product }) => {
 
   const PAGE_SIZE = 5;
 
-  const rawReviews = Array.isArray(product?.reviews) && product.reviews.length > 0
+  const rawReviews = Array.isArray(product?.reviews)
     ? product.reviews
-    : INITIAL_MOCK_REVIEWS;
+    : Array.isArray(product?.buyer_reviews)
+    ? product.buyer_reviews
+    : Array.isArray(product?.reviews_list)
+    ? product.reviews_list
+    : [];
 
   // Calculate filter counts
   const counts = useMemo(() => {
@@ -251,7 +47,11 @@ export const ProductBuyerReviews = ({ product }) => {
   const startIndex = (currentPage - 1) * PAGE_SIZE;
   const currentReviews = filteredReviews.slice(startIndex, startIndex + PAGE_SIZE);
 
-  const ratingScore = product?.rating || 4.4;
+  const ratingScore = product?.rating
+    ? Number(product.rating).toFixed(1)
+    : rawReviews.length > 0
+    ? (rawReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / rawReviews.length).toFixed(1)
+    : '5.0';
 
   const handleSelectFilter = (filterKey) => {
     setSelectedFilter(filterKey);
@@ -278,7 +78,7 @@ export const ProductBuyerReviews = ({ product }) => {
 
   return (
     <div ref={reviewsContainerRef} className="pt-6 space-y-6">
-      {/* Redesigned Buyer Review Summary Header (matching image specifications) */}
+      {/* Redesigned Buyer Review Summary Header */}
       <div className="bg-[#fffbf8] border border-[#f8ece5] rounded-xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-6">
         {/* Left Rating Block */}
         <div className="flex flex-col items-center justify-center min-w-[150px] sm:min-w-[180px] shrink-0 text-center">
@@ -292,7 +92,7 @@ export const ProductBuyerReviews = ({ product }) => {
           {/* Star rating representation */}
           <div className="flex items-center gap-0.5 text-[#E46E2E] mt-2">
             {[1, 2, 3, 4, 5].map((star) => {
-              const diff = ratingScore - star + 1;
+              const diff = Number(ratingScore) - star + 1;
               const isFilled = diff >= 0.8;
               const isHalf = diff >= 0.3 && diff < 0.8;
               return (
@@ -333,22 +133,34 @@ export const ProductBuyerReviews = ({ product }) => {
             <span className="material-symbols-outlined text-4xl text-outline-variant mb-2">
               rate_review
             </span>
-            <p className="text-sm font-medium">Chưa có đánh giá nào cho bộ lọc này.</p>
+            <p className="text-sm font-medium">
+              {rawReviews.length === 0
+                ? 'Chưa có đánh giá nào cho sản phẩm này.'
+                : 'Chưa có đánh giá nào cho bộ lọc này.'}
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-line">
             {currentReviews.map((rev) => (
-              <div key={rev.id} className="py-5 first:pt-0 space-y-3">
+              <div key={rev.id || rev._id || Math.random()} className="py-5 first:pt-0 space-y-3">
                 {/* Reviewer Header */}
                 <div className="flex items-start gap-3">
-                  <img
-                    src={rev.avatar}
-                    alt={rev.author}
-                    className="w-10 h-10 rounded-full object-cover border border-line shrink-0"
-                  />
+                  {rev.avatar ? (
+                    <img
+                      src={rev.avatar}
+                      alt={rev.author || 'User'}
+                      className="w-10 h-10 rounded-full object-cover border border-line shrink-0"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-[#E46E2E]/10 border border-[#E46E2E]/20 text-[#E46E2E] font-bold text-sm flex items-center justify-center shrink-0">
+                      {String(rev.author || 'U').charAt(0).toUpperCase()}
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-bold text-ink">{rev.author}</span>
+                      <span className="text-xs sm:text-sm font-bold text-ink">
+                        {rev.author || 'Người mua ẩn danh'}
+                      </span>
                       {rev.role && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded-full">
                           <span className="material-symbols-outlined text-[12px] fill">verified</span>
@@ -363,7 +175,7 @@ export const ProductBuyerReviews = ({ product }) => {
                         <span
                           key={idx}
                           className={`material-symbols-outlined text-[15px] ${
-                            idx < rev.rating ? 'fill' : 'text-line'
+                            idx < (rev.rating || 5) ? 'fill' : 'text-line'
                           }`}
                         >
                           star
@@ -373,10 +185,10 @@ export const ProductBuyerReviews = ({ product }) => {
 
                     {/* Timestamp & Variant */}
                     <div className="flex items-center gap-2 text-[11px] text-secondary mt-1 flex-wrap">
-                      <span>{rev.date}</span>
+                      {rev.date && <span>{rev.date}</span>}
                       {rev.variant && (
                         <>
-                          <span>|</span>
+                          {rev.date && <span>|</span>}
                           <span>Phân loại hàng: {rev.variant}</span>
                         </>
                       )}

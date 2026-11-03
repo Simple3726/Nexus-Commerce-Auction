@@ -1,6 +1,86 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductBuyerReviews, INITIAL_MOCK_REVIEWS } from './ProductBuyerReviews';
+import { ProductBuyerReviews } from './ProductBuyerReviews';
+
+const testReviews = [
+  {
+    id: 'rev-01',
+    author: 'Nguyễn Văn An',
+    avatar: 'https://example.com/avatar1.jpg',
+    role: 'Người mua đã xác thực',
+    date: '2026-10-28 14:22',
+    rating: 5,
+    variant: 'Hương Bưởi Tự Nhiên, Hũ 200g',
+    comment: 'Nến thơm mùi dễ chịu, tự nhiên không bị gắt hóa chất.',
+    media: ['https://example.com/photo1.jpg'],
+  },
+  {
+    id: 'rev-02',
+    author: 'Trần Thị Mai',
+    avatar: 'https://example.com/avatar2.jpg',
+    role: 'Người mua đã xác thực',
+    date: '2026-10-25 09:15',
+    rating: 5,
+    variant: 'Tinh Dầu Bưởi 50ml',
+    comment: 'Mùi hương thanh mát, đốt trong phòng làm việc rất thư giãn.',
+  },
+  {
+    id: 'rev-03',
+    author: 'Lê Hoàng Long',
+    date: '2026-10-22 18:40',
+    rating: 5,
+    comment: 'Sản phẩm chính hãng chất lượng cao.',
+  },
+  {
+    id: 'rev-04',
+    author: 'Phạm Minh Tuấn',
+    date: '2026-10-20 11:05',
+    rating: 5,
+    comment: 'Mua làm quà tặng tân gia bạn bè.',
+  },
+  {
+    id: 'rev-05',
+    author: 'Hoàng Thùy Linh',
+    date: '2026-10-18 20:30',
+    rating: 5,
+    comment: 'Thơm xuất sắc luôn ạ!',
+  },
+  {
+    id: 'rev-06',
+    author: 'Đỗ Quốc Bảo',
+    date: '2026-10-15 16:12',
+    rating: 5,
+    comment: 'Đã mua lần thứ 3 tại shop, chất lượng luôn đồng đều.',
+  },
+  {
+    id: 'rev-07',
+    author: 'Vũ Thu Trang',
+    date: '2026-10-12 10:45',
+    rating: 5,
+    comment: 'Mùi bưởi ngọt nhẹ, giảm stress hiệu quả.',
+  },
+  {
+    id: 'rev-08',
+    author: 'Trịnh Khánh Vy',
+    date: '2026-09-28 15:40',
+    rating: 4,
+    comment: 'Mùi hương rất dễ chịu nhưng hũ hơi nhỏ một chút.',
+  },
+  {
+    id: 'rev-09',
+    author: 'Lâm Gia Huy',
+    date: '2026-09-24 12:10',
+    rating: 4,
+    comment: 'Chất lượng tốt, mùi thơm chuẩn bưởi tự nhiên.',
+  },
+  {
+    id: 'rev-10',
+    author: 'Hồ Cẩm Nhung',
+    date: '2026-09-20 19:25',
+    rating: 4,
+    comment: 'Nến cháy đều, không bị lõm tim nến.',
+  },
+];
 
 describe('ProductBuyerReviews Component', () => {
   beforeEach(() => {
@@ -11,24 +91,23 @@ describe('ProductBuyerReviews Component', () => {
     id: 'prod-candle',
     name: 'Nến Thơm Organic Tinh Dầu Bưởi',
     rating: 4.4,
+    reviews: testReviews,
   };
 
-  it('renders redesigned header with rating score 4.4 trên 5 and filter tabs', () => {
+  it('renders redesigned header with rating score 4.4 trên 5 and filter tabs with real counts', () => {
     render(<ProductBuyerReviews product={mockProduct} />);
 
     // Rating score
     expect(screen.getByText('4.4')).toBeInTheDocument();
     expect(screen.getByText('trên 5')).toBeInTheDocument();
 
-    // Filter pills
+    // Filter pills with exact counts
     expect(screen.getByRole('button', { name: /^tất cả$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /5 sao/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /4 sao/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /3 sao/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /2 sao/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /1 sao/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /có bình luận/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /có hình ảnh \/ video/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /5 sao \(7\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /4 sao \(3\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /3 sao \(0\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /có bình luận \(10\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /có hình ảnh \/ video \(1\)/i })).toBeInTheDocument();
   });
 
   it('renders exactly 5 reviews per page on initial load (page 1)', () => {
@@ -93,5 +172,10 @@ describe('ProductBuyerReviews Component', () => {
     fireEvent.click(closeBtn);
     expect(screen.queryByAltText('Review attachment preview')).not.toBeInTheDocument();
   });
-});
 
+  it('renders clean empty state when product has no reviews', () => {
+    render(<ProductBuyerReviews product={{ id: 'empty-prod', rating: 0 }} />);
+
+    expect(screen.getByText('Chưa có đánh giá nào cho sản phẩm này.')).toBeInTheDocument();
+  });
+});

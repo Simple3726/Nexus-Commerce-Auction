@@ -73,7 +73,7 @@ export const ProductTabs = ({ product }) => {
         >
           <span>Buyer Reviews</span>
           <span className="bg-surface border border-line text-secondary text-[11px] px-2 py-0.5 rounded-full font-semibold">
-            {product?.review_count || 148}
+            {product?.review_count ?? (Array.isArray(product?.reviews) ? product.reviews.length : 0)}
           </span>
         </button>
       </div>
