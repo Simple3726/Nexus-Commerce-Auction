@@ -59,7 +59,7 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(items[0].quantity).toBe(2);
   });
 
-  it('removes item when clicking Remove button', () => {
+  it('allows selecting items to remove via Clear Cart tick selection', () => {
     saveCartItems([
       {
         id: 'remove-me',
@@ -72,10 +72,45 @@ describe('ShoppingCartPage Integration Tests', () => {
     ]);
 
     render(<ShoppingCartPage />);
+    const clearCartBtn = screen.getByRole('button', { name: /Clear Cart/i });
+    fireEvent.click(clearCartBtn);
+
+    const tickCheckbox = screen.getByRole('checkbox', { name: /Select Item to be removed/i });
+    fireEvent.click(tickCheckbox);
+
     const removeBtn = screen.getByRole('button', { name: /Remove/i });
     fireEvent.click(removeBtn);
 
     expect(screen.getByText('Your cart is currently empty.')).toBeInTheDocument();
     expect(getCartItems()).toHaveLength(0);
+  });
+
+  it('renders VietQR payment screen with amount and recipient details when clicking Payment button', () => {
+    saveCartItems([
+      {
+        id: 'test-qr-prod',
+        cartItemId: 'test-qr-prod',
+        name: 'Leica Rangefinder',
+        price: 5000,
+        quantity: 1,
+        isAuction: false,
+      },
+    ]);
+
+    render(<ShoppingCartPage />);
+
+    // Click "Payment" button
+    const paymentBtn = screen.getByRole('button', { name: /^Payment/i });
+    expect(paymentBtn).toBeInTheDocument();
+    fireEvent.click(paymentBtn);
+
+    // QR Payment screen should now be visible
+    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
+    expect(screen.getByText(/Số tiền cần thanh toán \/ Total Payment Due/i)).toBeInTheDocument();
+    expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
+    expect(screen.getByText('19038472910028')).toBeInTheDocument();
+    expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
   });
 });

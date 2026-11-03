@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import CategoryMappingDetailModal from './CategoryMappingDetailModal'
+import QuickRejectModal from './QuickRejectModal'
+import { formatCategorySlug, resolveCategorySlug } from '../../../api/adminCategories'
 
 const ADMIN_TAG_TRANSLATION_MAP = {
   'Sáp Đậu Nành': 'Soy Wax',
@@ -22,6 +24,8 @@ export default function CategoryMappingTable({
   onRejectQuick,
 }) {
   const [selectedMapping, setSelectedMapping] = useState(null)
+  const [rejectModalItem, setRejectModalItem] = useState(null)
+  const [isRejecting, setIsRejecting] = useState(false)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -135,7 +139,7 @@ export default function CategoryMappingTable({
                         <div className="flex flex-col">
                           <span>{item.name || item.storeCategoryName || 'Untitled'}</span>
                           <span className="font-mono text-[11px] text-[#888888]">
-                            /{item.slug || 'slug'}
+                            /store/categories/{resolveCategorySlug(item.slug, item.name || item.storeCategoryName)}
                           </span>
                         </div>
                       </td>
@@ -145,7 +149,8 @@ export default function CategoryMappingTable({
                           <Icon name="folder_open" className="size-3.5 text-[#E46E2E] shrink-0" />
                           {(() => {
                             const nameLower = (item.name || item.storeCategoryName || '').toLowerCase()
-                            const isCandle = nameLower.includes('nến') || (item.slug || '').includes('nen-thom')
+                            const resolvedSlug = formatCategorySlug(item.slug || nameLower)
+                            const isCandle = nameLower.includes('nến') || resolvedSlug.includes('nen-thom')
                             const displayGlobal =
                               item.proposedCategoryPath ||
                               (isCandle
@@ -167,7 +172,7 @@ export default function CategoryMappingTable({
                       <td className="py-3.5 px-4">
                         {(() => {
                           const nameLower = (item.name || item.storeCategoryName || '').toLowerCase()
-                          const slugLower = (item.slug || '').toLowerCase()
+                          const slugLower = formatCategorySlug(item.slug || nameLower)
                           const isCandle = nameLower.includes('nến') || nameLower.includes('decor') || slugLower.includes('nen-thom')
                           const isCamera = nameLower.includes('máy ảnh') || nameLower.includes('sony') || slugLower.includes('may-anh')
                           const isFashion = nameLower.includes('thời trang') || nameLower.includes('quần áo') || slugLower.includes('fashion')
@@ -251,7 +256,7 @@ export default function CategoryMappingTable({
                           {isPending && onRejectQuick && (
                             <button
                               type="button"
-                              onClick={() => onRejectQuick(item)}
+                              onClick={() => setRejectModalItem(item)}
                               className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                               title="Quick Reject"
                             >
@@ -292,6 +297,23 @@ export default function CategoryMappingTable({
           }}
         />
       )}
+          {/* Quick Reject Modal */}
+      {rejectModalItem && (
+        <QuickRejectModal
+          mapping={rejectModalItem}
+          isSubmitting={isRejecting}
+          onClose={() => setRejectModalItem(null)}
+          onConfirm={async (reason) => {
+            try {
+              setIsRejecting(true);
+              await onRejectQuick?.(rejectModalItem, reason);
+              setRejectModalItem(null);
+            } finally {
+              setIsRejecting(false);
+            }
+          }}
+        />
+      )}
     </div>
-  )
+  );
 }

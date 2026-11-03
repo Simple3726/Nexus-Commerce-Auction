@@ -108,6 +108,7 @@ async function performTokenRefresh() {
 }
 
 function isAuthBypassEndpoint(endpoint) {
+  if (endpoint.includes('/auth/')) return true;
   return (
     endpoint.includes('/auth/login') ||
     endpoint.includes('/auth/register') ||
@@ -143,7 +144,8 @@ export async function request(endpoint, options = {}) {
   }
 
   // Attach Bearer token from tab session (or cookie fallback)
-  const token = getAccessToken()
+  const isAuthBypass = isAuthBypassEndpoint(endpoint)
+  const token = isAuthBypass ? null : getAccessToken()
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 

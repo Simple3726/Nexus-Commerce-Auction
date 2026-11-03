@@ -145,6 +145,22 @@ export function removeCartItem(itemId) {
 }
 
 /**
+ * Removes multiple items from the cart by their ids or cartItemIds
+ * @param {Array<string>} itemIds
+ * @returns {Array} Updated cart items
+ */
+export function removeCartItems(itemIds = []) {
+  if (!Array.isArray(itemIds) || itemIds.length === 0) return getCartItems();
+  const idSet = new Set(itemIds);
+  const currentItems = getCartItems();
+  const updatedItems = currentItems.filter(
+    (item) => !idSet.has(item.cartItemId) && !idSet.has(item.id)
+  );
+  saveCartItems(updatedItems);
+  return updatedItems;
+}
+
+/**
  * Clears all items in the cart
  */
 export function clearCart() {
