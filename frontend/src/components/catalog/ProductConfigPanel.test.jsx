@@ -146,7 +146,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Còn 8 sản phẩm tại kho WH_HANOI/i)).toBeInTheDocument();
+      expect(screen.getByText(/Còn 8 sản phẩm/i)).toBeInTheDocument();
     });
 
     const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
@@ -183,7 +183,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     await waitFor(() => {
       expect(
-        screen.getByText('Còn 5 sản phẩm tại kho WH_MAIN (5 units available in stock)')
+        screen.getByText('Còn 5 sản phẩm')
       ).toBeInTheDocument();
     });
 

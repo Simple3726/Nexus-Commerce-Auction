@@ -883,7 +883,7 @@ export const ProductConfigPanel = ({
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E46E2E] bg-[#FFF8F5] px-3 py-2 rounded-xl border border-[#E46E2E]/30">
               <span className="material-symbols-outlined text-[16px]">local_fire_department</span>
               <span>
-                Còn {displayStock} sản phẩm{inventory.warehouse ? ` tại kho ${inventory.warehouse}` : ''} ({displayStock} units available in stock)
+                Còn {displayStock} sản phẩm
               </span>
             </div>
           ) : (
