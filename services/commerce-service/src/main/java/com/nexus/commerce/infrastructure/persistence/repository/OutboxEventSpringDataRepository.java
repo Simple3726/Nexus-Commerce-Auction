@@ -12,6 +12,6 @@ import java.util.UUID;
 @Repository
 public interface OutboxEventSpringDataRepository extends JpaRepository<OutboxEventJpaEntity, UUID> {
 
-    @Query(value = "SELECT * FROM commerce_svc.outbox_event WHERE published_at IS NULL ORDER BY created_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    @Query(value = "SELECT * FROM commerce_svc.outbox_event WHERE published_at IS NULL AND retry_count < 10 ORDER BY created_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<OutboxEventJpaEntity> findPendingEventsForUpdate(@Param("limit") int limit);
 }

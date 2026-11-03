@@ -21,6 +21,6 @@ public interface PaymentSpringDataRepository extends JpaRepository<PaymentJpaEnt
     @Query("SELECT p FROM PaymentJpaEntity p WHERE p.orderId = :orderId ORDER BY p.attemptNo DESC LIMIT 1")
     Optional<PaymentJpaEntity> findLatestByOrderId(@Param("orderId") UUID orderId);
 
-    @Query("SELECT p FROM PaymentJpaEntity p WHERE p.status = 'PENDING' AND p.expiresAt < :threshold")
+    @Query(value = "SELECT * FROM commerce_svc.payment WHERE status = 'PENDING' AND expires_at < :threshold ORDER BY expires_at ASC LIMIT 50 FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<PaymentJpaEntity> findPendingExpired(@Param("threshold") Instant threshold);
 }

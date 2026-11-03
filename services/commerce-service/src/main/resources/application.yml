@@ -68,6 +68,11 @@ nexus:
   outbox:
     relay-ms: ${COMMERCE_OUTBOX_RELAY_MS:2000}
     relay-enabled: ${COMMERCE_OUTBOX_RELAY_ENABLED:true}
+  payment:
+    expiry-ms: ${COMMERCE_PAYMENT_EXPIRY_MS:60000}
+    expiry-enabled: ${COMMERCE_PAYMENT_EXPIRY_ENABLED:true}
+    grace-period-minutes: ${COMMERCE_PAYMENT_GRACE_PERIOD_MINUTES:2}
+    max-attempts: ${COMMERCE_PAYMENT_MAX_ATTEMPTS:3}
 
 management:
   endpoints:
