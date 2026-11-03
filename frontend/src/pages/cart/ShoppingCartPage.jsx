@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { CheckoutStepper } from '../../components/cart/CheckoutStepper';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
 import { CarrierSelection } from '../../components/cart/CarrierSelection';
@@ -176,9 +175,6 @@ export const ShoppingCartPage = () => {
     <div className="min-h-screen bg-[#FAF9F5] text-[#222222] font-sans antialiased flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       {/* Top App Bar Header */}
       <CatalogHeader disableCartAnimation />
-
-      {/* Stepper Banner - only display when checkout has items and is not completed */}
-      {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
 
       {/* Main Checkout Workspace */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
