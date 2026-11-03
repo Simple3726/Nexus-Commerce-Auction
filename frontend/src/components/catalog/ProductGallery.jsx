@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const rawImages = Array.isArray(product?.images) && product.images.length > 0
@@ -86,6 +86,48 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     setIsZoomed(false);
     setZoomScale(2);
   };
+
+  const thumbnailsRef = useRef(null);
+  const thumbnailRefs = useRef([]);
+
+  const handleScrollPrev = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: -140, behavior: 'smooth' });
+    } else {
+      const prevIdx = activeIdx > 0 ? activeIdx - 1 : images.length - 1;
+      handleThumbnailClick(images[prevIdx], prevIdx);
+    }
+  };
+
+  const handleScrollNext = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: 140, behavior: 'smooth' });
+    } else {
+      const nextIdx = activeIdx < images.length - 1 ? activeIdx + 1 : 0;
+      handleThumbnailClick(images[nextIdx], nextIdx);
+    }
+  };
+
+  useEffect(() => {
+    const activeEl = thumbnailRefs.current[activeIdx];
+    const container = thumbnailsRef.current;
+    if (activeEl && container) {
+      const elLeft = activeEl.offsetLeft;
+      const elRight = elLeft + activeEl.offsetWidth;
+      const contLeft = container.scrollLeft;
+      const contRight = contLeft + container.clientWidth;
+
+      if (elLeft < contLeft) {
+        container.scrollTo({ left: Math.max(0, elLeft - 8), behavior: 'smooth' });
+      } else if (elRight > contRight) {
+        container.scrollTo({ left: elRight - container.clientWidth + 8, behavior: 'smooth' });
+      }
+    }
+  }, [activeIdx]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -199,31 +241,60 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
         />
       </div>
 
-      {/* Thumbnail Strip Gallery - only render if > 1 image */}
+      {/* Thumbnail Strip Gallery with Prev / Next Navigation Controls */}
       {images.length > 1 && (
-        <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-none py-1">
-          {images.map((img, index) => {
-            const isActive = index === activeIdx;
-            return (
-              <button
-                key={index}
-                type="button"
-                onClick={() => handleThumbnailClick(img, index)}
-                onMouseEnter={() => handleThumbnailClick(img, index)}
-                className={`group relative w-14 h-14 sm:w-16 sm:h-16 aspect-square bg-white rounded-lg overflow-hidden p-1 transition-all focus:outline-none cursor-pointer shrink-0 ${
-                  isActive
-                    ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
-                    : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
-                }`}
-              >
-                <img
-                  src={img.url}
-                  alt={img.alt}
-                  className="w-full h-full object-contain rounded"
-                />
-              </button>
-            );
-          })}
+        <div className="relative flex items-center w-full">
+          {/* Prev Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollPrev}
+            aria-label="Previous images"
+            className="w-8 h-8 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Xem ảnh trước"
+          >
+            <span className="material-symbols-outlined text-[20px] select-none">chevron_left</span>
+          </button>
+
+          {/* Scrollable Thumbnails Track */}
+          <div
+            ref={thumbnailsRef}
+            className="relative flex items-center gap-2.5 overflow-x-auto scrollbar-none py-1 scroll-smooth flex-1 min-w-0"
+          >
+            {images.map((img, index) => {
+              const isActive = index === activeIdx;
+              return (
+                <button
+                  key={index}
+                  ref={(el) => (thumbnailRefs.current[index] = el)}
+                  type="button"
+                  onClick={() => handleThumbnailClick(img, index)}
+                  onMouseEnter={() => handleThumbnailClick(img, index)}
+                  className={`group relative w-14 h-14 sm:w-16 sm:h-16 aspect-square bg-white rounded-lg overflow-hidden p-1 transition-all focus:outline-none cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
+                      : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={img.url}
+                    alt={img.alt}
+                    className="w-full h-full object-contain rounded"
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Next Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollNext}
+            aria-label="Next images"
+            className="w-8 h-8 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Xem ảnh kế tiếp"
+          >
+            <span className="material-symbols-outlined text-[20px] select-none">chevron_right</span>
+          </button>
         </div>
       )}
     </div>
