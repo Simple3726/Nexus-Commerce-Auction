@@ -303,26 +303,24 @@ export async function getUserProfile() {
                 isDefault: true,
               }),
             ]),
-    paymentMethods: Array.isArray(data?.payment_methods) && data.payment_methods.length > 0
-      ? data.payment_methods.map(normalizePaymentMethodItem)
-      : (Array.isArray(data?.paymentMethods) && data.paymentMethods.length > 0
-          ? data.paymentMethods.map(normalizePaymentMethodItem)
-          : (Array.isArray(localSavedProfile.paymentMethods) && localSavedProfile.paymentMethods.length > 0
-              ? localSavedProfile.paymentMethods.map(normalizePaymentMethodItem)
-              : [
-                  normalizePaymentMethodItem({
-                    id: 'pm-1',
-                    paymentType: 'BANK_ACCOUNT',
-                    label: 'Tài khoản nhận hoàn cọc & giải ngân',
-                    bankCode: 'VCB',
-                    bankName: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam',
-                    accountNumber: '1029384756',
-                    accountHolderName: (fullName || 'NGUYEN VAN A').toUpperCase(),
-                    branchName: 'Chi nhánh TP. Hồ Chí Minh',
-                    isDefault: true,
-                    isVerified: true,
-                  }),
-                ])),
+    paymentMethods: Array.isArray(data?.payment_methods || data?.paymentMethods) && (data?.payment_methods || data?.paymentMethods || []).length > 0
+      ? (data.payment_methods || data.paymentMethods).map(normalizePaymentMethodItem)
+      : (Array.isArray(localSavedProfile.paymentMethods) && (localSavedProfile.paymentMethods || []).length > 0
+          ? localSavedProfile.paymentMethods.map(normalizePaymentMethodItem)
+          : [
+              normalizePaymentMethodItem({
+                id: 'pm-1',
+                paymentType: 'BANK_ACCOUNT',
+                label: 'Tài khoản nhận hoàn cọc & giải ngân',
+                bankCode: 'VCB',
+                bankName: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam',
+                accountNumber: '1029384756',
+                accountHolderName: (fullName || 'NGUYEN VAN A').toUpperCase(),
+                branchName: 'Chi nhánh TP. Hồ Chí Minh',
+                isDefault: true,
+                isVerified: true,
+              }),
+            ]),
     activeSessions: data?.active_sessions || localSavedProfile.activeSessions || [
       {
         id: 'sess-1',
@@ -539,6 +537,35 @@ export function normalizeAddressItem(raw = {}) {
     mapProvider: raw.mapProvider || raw.map_provider || 'GOONG',
     isDefault: Boolean(raw.isDefault ?? raw.is_default),
   };
+}
+
+export function persistAddressesToLocalProfile(addresses = [], primaryFullAddress = null) {
+  if (typeof window === 'undefined') return;
+  try {
+    const sess = window.sessionStorage?.getItem('nexus_user_profile');
+    const base = sess
+      ? JSON.parse(sess)
+      : window.localStorage
+        ? JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}')
+        : {};
+    const next = {
+      ...base,
+      addresses: Array.isArray(addresses) ? addresses.map(normalizeAddressItem) : [],
+    };
+    if (primaryFullAddress && String(primaryFullAddress).trim()) {
+      const cleanFull = String(primaryFullAddress).trim();
+      next.residences = cleanFull;
+      next.address = cleanFull;
+    }
+    if (window.sessionStorage) {
+      window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(next));
+    }
+    if (window.localStorage) {
+      window.localStorage.setItem('nexus_user_profile', JSON.stringify(next));
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function buildAddressPayload(addressData = {}) {
@@ -843,13 +870,126 @@ const FALLBACK_VN_PLACES = [
   },
 ];
 
+const autocompleteMemCache = new Map();
+const reverseMemCache = new Map();
+
+const STATIC_FALLBACK_ADDRESSES = new Set(
+  FALLBACK_VN_PLACES.map((p) => p.description.toLowerCase())
+);
+
+function isBackendCuratedSuggestion(item) {
+  const pid = String(item?.placeId || item?.place_id || '');
+  return pid.startsWith('vn-');
+}
+
+function stripDiacritics(str = '') {
+  return String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+export function normalizeVietnamAdminName(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const key = stripDiacritics(trimmed)
+    .toLowerCase()
+    .replace(/[-_.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (
+    key === 'ho chi minh' ||
+    key === 'ho chi minh city' ||
+    key === 'ho chi minh ville' ||
+    key === 'thanh pho ho chi minh' ||
+    key === 'tp ho chi minh' ||
+    key === 'tphcm' ||
+    key === 'saigon' ||
+    key === 'sai gon'
+  ) {
+    return 'Thành phố Hồ Chí Minh';
+  }
+  if (
+    key === 'hanoi' ||
+    key === 'ha noi' ||
+    key === 'hanoi city' ||
+    key === 'thanh pho ha noi'
+  ) {
+    return 'Thành phố Hà Nội';
+  }
+  if (key === 'da nang' || key === 'danang' || key === 'thanh pho da nang') {
+    return 'Thành phố Đà Nẵng';
+  }
+  if (key === 'hai phong' || key === 'haiphong' || key === 'thanh pho hai phong') {
+    return 'Thành phố Hải Phòng';
+  }
+  if (key === 'can tho' || key === 'cantho' || key === 'thanh pho can tho') {
+    return 'Thành phố Cần Thơ';
+  }
+  if (key === 'hue' || key === 'thua thien hue' || key === 'thanh pho hue') {
+    return 'Thành phố Huế';
+  }
+  if (
+    key === 'parc technologique de saigon' ||
+    key === 'saigon hi tech park' ||
+    key === 'saigon high tech park'
+  ) {
+    return 'Khu Công nghệ cao';
+  }
+  return trimmed;
+}
+
+const PURE_ADMIN_OR_ROAD_PREFIX =
+  /^(đường|phố|hẻm|ngõ|ngách|quốc lộ|tỉnh lộ|đại lộ|xa lộ|cao tốc|cầu|hầm|khu phố|ấp|thôn|xóm|tổ|phường|xã|thị trấn|quận|huyện|thị xã|thành phố|tỉnh|street|st\.?|road|rd\.?|ward|district|province|city)\b/i;
+
+const HOUSE_NUMBER_ONLY_PREFIX = /^(số\s+|lô\s+)?\d+[a-z0-9/-]*(\s|$)/i;
+
+const POI_KEYWORD_REGEX =
+  /\b(công ty|cty|company|corp|corporation|ltd|llc|inc|group|tập đoàn|chi nhánh|văn phòng|office|tòa nhà|toà nhà|building|tower|plaza|center|centre|mall|complex|campus|f-town|park|khu công nghệ|kcn|nhà máy|factory|kho|warehouse|trường|đại học|university|college|school|học viện|bệnh viện|hospital|clinic|phòng khám|chợ|market|siêu thị|supermarket|mart|vincom|aeon|lottemart|coopmart|ngân hàng|bank|khách sạn|hotel|resort|chung cư|apartment|residence|vinhomes|landmark|bitexco|sân bay|airport|nhà ga|station|bến xe|chùa|nhà thờ|bảo tàng|museum|cafe|coffee|nhà hàng|restaurant|shop|store|cửa hàng|showroom|salon|spa|gym)\b/i;
+
+/**
+ * Extract a clean company / building / landmark label if the text represents a specific POI
+ * rather than a bare street or administrative division.
+ */
+export function extractSuggestedAddressLabel(rawText = '', osmKey = '') {
+  if (!rawText || typeof rawText !== 'string') return '';
+  if (osmKey && ['highway', 'place', 'boundary', 'waterway', 'natural'].includes(osmKey)) {
+    return '';
+  }
+
+  const cleaned = rawText
+    .trim()
+    .replace(/\s*\((?:đường|phố|hẻm|ngõ|quốc lộ|tỉnh lộ|số|lô)\b[^)]*\)\s*$/i, '')
+    .trim();
+
+  if (!cleaned || cleaned.length < 2) return '';
+  if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(cleaned)) return '';
+
+  if (PURE_ADMIN_OR_ROAD_PREFIX.test(cleaned) && !POI_KEYWORD_REGEX.test(cleaned)) {
+    return '';
+  }
+  if (HOUSE_NUMBER_ONLY_PREFIX.test(cleaned) && !POI_KEYWORD_REGEX.test(cleaned)) {
+    return '';
+  }
+
+  return cleaned.length > 80 ? cleaned.slice(0, 80).trim() : cleaned;
+}
+
 /**
  * Autocomplete Vietnam addresses as user types.
- * Calls Backend proxy: GET /api/v1/users/geocoding/autocomplete
+ * Uses in-memory cache + AbortSignal + Photon Vietnam OSM / Goong / ArcGIS for fast real results.
  */
-export async function autocompleteAddress(query, { lat, lng, limit = 5 } = {}) {
+export async function autocompleteAddress(query, { lat, lng, limit = 5, signal } = {}) {
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
+  const cacheKey = `${q.toLowerCase()}:${limit}`;
+  if (autocompleteMemCache.has(cacheKey)) {
+    return autocompleteMemCache.get(cacheKey);
+  }
+
+  // 1. Try Backend proxy first ONLY if it returns real Goong / live OSM results (not static vn-* fallbacks)
   try {
     const params = new URLSearchParams({ q, limit: String(limit) });
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
@@ -858,121 +998,146 @@ export async function autocompleteAddress(query, { lat, lng, limit = 5 } = {}) {
     }
     const data = await request(`/users/geocoding/autocomplete?${params.toString()}`, {
       method: 'GET',
+      signal,
     });
     const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-    if (list.length > 0) return list;
-  } catch {
-    // Fallback to client-side Nominatim or curated list if backend is offline
+    if (list.length > 0 && !list.every(isBackendCuratedSuggestion)) {
+      const enriched = list.map((item) => {
+        const main = item.mainText || item.main_text || '';
+        const poiLabel = extractSuggestedAddressLabel(item.placeName || main);
+        return {
+          ...item,
+          placeName: poiLabel || item.placeName || '',
+          suggestedLabel: poiLabel,
+          province: normalizeVietnamAdminName(item.province || ''),
+          ward: normalizeVietnamAdminName(item.ward || ''),
+        };
+      });
+      autocompleteMemCache.set(cacheKey, enriched);
+      return enriched;
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
-  // 1. Photon Komoot OSM (Not blocked by Vietnam ISP DNS, no API key required)
+  // 2. Fast Photon Komoot OSM Search scoped to Vietnam bounding box (~300-500ms, full street/POI data)
   try {
-    const refLat = Number.isFinite(lat) ? lat : 10.7769;
-    const refLng = Number.isFinite(lng) ? lng : 106.7009;
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q + ', Vietnam')}&lat=${refLat}&lon=${refLng}&limit=${limit}`;
-    const resp = await fetch(photonUrl);
+    const photonParams = new URLSearchParams({
+      q,
+      limit: String(limit),
+      bbox: '102.14,8.18,109.46,23.39',
+    });
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      photonParams.set('lat', String(lat));
+      photonParams.set('lon', String(lng));
+    }
+    const resp = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, {
+      signal,
+    });
     if (resp.ok) {
-      const data = await resp.json();
-      const features = Array.isArray(data?.features) ? data.features : [];
+      const json = await resp.json();
+      const features = Array.isArray(json?.features) ? json.features : [];
       if (features.length > 0) {
-        return features.map((f) => {
-          const coords = f?.geometry?.coordinates || [refLng, refLat];
-          const itemLng = Number(Number(coords[0]).toFixed(7));
-          const itemLat = Number(Number(coords[1]).toFixed(7));
-          const props = f?.properties || {};
-          const province = props.city || props.state || props.county || '';
-          const ward = props.district || props.locality || props.suburb || '';
-          const street =
-            [props.housenumber, props.street].filter(Boolean).join(' ') ||
-            props.name ||
-            q;
-          const description = [street, ward, province, 'Việt Nam']
-            .filter(Boolean)
-            .join(', ');
-          return {
-            placeId: `osm:${itemLat},${itemLng}`,
-            description,
-            mainText: street,
-            secondaryText: [ward, province].filter(Boolean).join(', ') || description,
-            province,
-            ward,
-            streetAddress: street,
-            latitude: itemLat,
-            longitude: itemLng,
-            provider: 'PHOTON',
-          };
-        });
+        const mapped = features
+          .filter((f) => Array.isArray(f?.geometry?.coordinates) && f.geometry.coordinates.length >= 2)
+          .map((f) => {
+            const props = f.properties || {};
+            const [lonVal, latVal] = f.geometry.coordinates;
+            const rawName = (props.name || '').trim();
+            const poiLabel = extractSuggestedAddressLabel(rawName, props.osm_key);
+            const streetPart = [props.housenumber, props.street].filter(Boolean).join(' ').trim();
+            const mainText = rawName
+              ? streetPart && !rawName.toLowerCase().includes(streetPart.toLowerCase())
+                ? `${rawName} (${streetPart})`
+                : rawName
+              : streetPart || q;
+
+            const rawWard = normalizeVietnamAdminName(
+              props.locality || props.district || props.suburb || ''
+            );
+            const province = normalizeVietnamAdminName(props.city || props.state || '');
+
+            // Keep both POI/company name and street name in streetAddress so full preview never drops the building/company
+            const streetSegments = [];
+            if (rawName) streetSegments.push(rawName);
+            if (streetPart && !rawName.toLowerCase().includes(streetPart.toLowerCase())) {
+              streetSegments.push(streetPart);
+            }
+            const streetAddress = streetSegments.join(', ') || mainText;
+
+            const secondaryText = [rawWard, province].filter(Boolean).join(', ');
+            const description = [streetAddress, rawWard, province].filter(Boolean).join(', ');
+            return {
+              placeId: `photon:${Number(latVal).toFixed(7)},${Number(lonVal).toFixed(7)}`,
+              description,
+              mainText,
+              secondaryText: secondaryText || description,
+              placeName: poiLabel,
+              suggestedLabel: poiLabel,
+              province,
+              ward: rawWard,
+              streetAddress,
+              latitude: Number(Number(latVal).toFixed(7)),
+              longitude: Number(Number(lonVal).toFixed(7)),
+              provider: 'OSM',
+            };
+          });
+        if (mapped.length > 0) {
+          autocompleteMemCache.set(cacheKey, mapped);
+          return mapped;
+        }
       }
     }
-  } catch {
-    // ignore
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
-  // 2. ArcGIS World Geocoder (Not blocked by Vietnam ISP DNS, no API key required)
+  // 3. ArcGIS World Geocoder scoped to Vietnam (VNM)
   try {
-    const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(q)}&countryCode=VNM&outFields=Match_addr,StAddr,Nbrhd,District,City,Region&maxLocations=${limit}&f=pjson`;
-    const resp = await fetch(arcUrl);
+    const arcGisUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&outFields=PlaceName,Place_addr,StAddr,District,City,Region&maxLocations=${limit}&SingleLine=${encodeURIComponent(q)}`;
+    const resp = await fetch(arcGisUrl, { signal });
     if (resp.ok) {
-      const data = await resp.json();
-      const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
-      if (candidates.length > 0) {
-        return candidates.map((c) => {
-          const itemLat = Number(Number(c?.location?.y || 10.7769).toFixed(7));
-          const itemLng = Number(Number(c?.location?.x || 106.7009).toFixed(7));
-          const attrs = c?.attributes || {};
-          const province = attrs.Region || attrs.City || '';
-          const ward = attrs.Nbrhd || attrs.District || '';
-          const street = attrs.StAddr || c.address?.split(',')[0]?.trim() || q;
+      const json = await resp.json();
+      if (Array.isArray(json.candidates) && json.candidates.length > 0) {
+        const mapped = json.candidates.map((c) => {
+          const attr = c.attributes || {};
+          const fullAddr = attr.Place_addr || c.address || q;
+          const main = attr.PlaceName || attr.StAddr || fullAddr.split(',')[0]?.trim() || q;
+          const poiLabel = extractSuggestedAddressLabel(attr.PlaceName || main);
+          const province = normalizeVietnamAdminName(attr.Region || attr.City || '');
+          const ward = normalizeVietnamAdminName(
+            attr.District || (attr.City && attr.City !== attr.Region ? attr.City : '') || ''
+          );
+          const streetSegments = [];
+          if (attr.PlaceName) streetSegments.push(attr.PlaceName.trim());
+          if (
+            attr.StAddr &&
+            (!attr.PlaceName || !attr.PlaceName.toLowerCase().includes(attr.StAddr.toLowerCase()))
+          ) {
+            streetSegments.push(attr.StAddr.trim());
+          }
+          const streetAddress = streetSegments.join(', ') || main;
           return {
-            placeId: `osm:${itemLat},${itemLng}`,
-            description: c.address || [street, ward, province].filter(Boolean).join(', '),
-            mainText: street,
-            secondaryText: [ward, province].filter(Boolean).join(', ') || c.address,
+            placeId: `geo:${Number(c.location.y).toFixed(7)},${Number(c.location.x).toFixed(7)}`,
+            description: fullAddr.includes(main) ? fullAddr : `${main}, ${fullAddr}`,
+            mainText: main,
+            secondaryText: fullAddr,
+            placeName: poiLabel,
+            suggestedLabel: poiLabel,
             province,
             ward,
-            streetAddress: street,
-            latitude: itemLat,
-            longitude: itemLng,
+            streetAddress,
+            latitude: Number(Number(c.location.y).toFixed(7)),
+            longitude: Number(Number(c.location.x).toFixed(7)),
             provider: 'ARCGIS',
           };
         });
+        autocompleteMemCache.set(cacheKey, mapped);
+        return mapped;
       }
     }
-  } catch {
-    // ignore
-  }
-
-  // 3. Nominatim OpenStreetMap fallback
-  try {
-    const osmUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=vn&limit=${limit}&q=${encodeURIComponent(q)}`;
-    const resp = await fetch(osmUrl, {
-      headers: { 'Accept-Language': 'vi,en;q=0.8' },
-    });
-    if (resp.ok) {
-      const items = await resp.json();
-      if (Array.isArray(items) && items.length > 0) {
-        return items.map((item) => {
-          const addr = item.address || {};
-          const province = addr.city || addr.state || addr.province || '';
-          const ward = addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district || '';
-          const street = [addr.house_number, addr.road].filter(Boolean).join(' ') || item.name || item.display_name?.split(',')[0] || q;
-          return {
-            placeId: `osm:${Number(item.lat).toFixed(7)},${Number(item.lon).toFixed(7)}`,
-            description: item.display_name,
-            mainText: street,
-            secondaryText: [ward, province].filter(Boolean).join(', ') || item.display_name,
-            province,
-            ward,
-            streetAddress: street,
-            latitude: Number(Number(item.lat).toFixed(7)),
-            longitude: Number(Number(item.lon).toFixed(7)),
-            provider: 'OSM',
-          };
-        });
-      }
-    }
-  } catch {
-    // ignore
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
   const lower = q.toLowerCase();
@@ -981,8 +1146,16 @@ export async function autocompleteAddress(query, { lat, lng, limit = 5 } = {}) {
       p.description.toLowerCase().includes(lower) ||
       p.mainText.toLowerCase().includes(lower) ||
       p.province.toLowerCase().includes(lower)
-  );
-  return matched.length > 0 ? matched.slice(0, limit) : FALLBACK_VN_PLACES.slice(0, 3);
+  ).map((p) => {
+    const poiLabel = extractSuggestedAddressLabel(p.mainText);
+    return { ...p, placeName: poiLabel, suggestedLabel: poiLabel };
+  });
+  return matched.length > 0
+    ? matched.slice(0, limit)
+    : FALLBACK_VN_PLACES.slice(0, 3).map((p) => {
+        const poiLabel = extractSuggestedAddressLabel(p.mainText);
+        return { ...p, placeName: poiLabel, suggestedLabel: poiLabel };
+      });
 }
 
 /**
@@ -1001,7 +1174,7 @@ export async function getPlaceDetail(placeId, { lat, lng } = {}) {
       method: 'GET',
     });
     const detail = data?.data || data;
-    if (detail && (detail.latitude !== undefined || detail.formattedAddress || detail.formatted_address)) {
+    if (detail && detail.provider === 'GOONG') {
       return detail;
     }
   } catch {
@@ -1024,15 +1197,26 @@ export async function getPlaceDetail(placeId, { lat, lng } = {}) {
 
 /**
  * Reverse geocode GPS coordinates (latitude, longitude) to a structured Vietnam address.
- * Calls Backend proxy: GET /api/v1/users/geocoding/reverse
+ * Supports AbortSignal + in-memory cache + real street-level ArcGIS Vietnam resolution.
  */
-export async function reverseGeocode(lat, lng) {
+export async function reverseGeocode(lat, lng, { signal } = {}) {
   const numLat = Number(lat);
   const numLng = Number(lng);
   if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
     return null;
   }
 
+  const cacheKey = `${numLat.toFixed(4)},${numLng.toFixed(4)}`;
+  if (reverseMemCache.has(cacheKey)) {
+    const cached = reverseMemCache.get(cacheKey);
+    return {
+      ...cached,
+      latitude: Number(numLat.toFixed(7)),
+      longitude: Number(numLng.toFixed(7)),
+    };
+  }
+
+  // 1. Try Backend proxy if Goong key is active (skip if backend only echoes static fallback far from pin)
   try {
     const params = new URLSearchParams({
       lat: String(numLat),
@@ -1040,108 +1224,60 @@ export async function reverseGeocode(lat, lng) {
     });
     const data = await request(`/users/geocoding/reverse?${params.toString()}`, {
       method: 'GET',
+      signal,
     });
     const loc = data?.data || data;
-    if (loc && (loc.formattedAddress || loc.formatted_address || loc.province)) {
+    const formatted = String(loc?.formattedAddress || loc?.formatted_address || '').trim();
+    const isStaticEcho =
+      loc?.provider !== 'GOONG' && STATIC_FALLBACK_ADDRESSES.has(formatted.toLowerCase());
+    if (loc && formatted && !isStaticEcho) {
+      reverseMemCache.set(cacheKey, loc);
       return loc;
     }
-  } catch {
-    // Fallback to client-side Nominatim or nearest curated location
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
-  // 1. Photon Komoot OSM Reverse Geocode
+  // 2. Real street-level reverse geocoding via ArcGIS World Geocode Server (Vietnamese language)
   try {
-    const photonRevUrl = `https://photon.komoot.io/reverse?lat=${numLat}&lon=${numLng}`;
-    const resp = await fetch(photonRevUrl);
+    const arcGisUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&langCode=vi&location=${numLng},${numLat}`;
+    const resp = await fetch(arcGisUrl, { signal });
     if (resp.ok) {
-      const data = await resp.json();
-      const first = data?.features?.[0];
-      if (first) {
-        const props = first.properties || {};
-        const province = props.city || props.state || props.county || '';
-        const ward = props.district || props.locality || props.suburb || '';
-        const street =
-          [props.housenumber, props.street].filter(Boolean).join(' ') ||
-          props.name ||
-          '';
-        const formattedAddress = [street, ward, province].filter(Boolean).join(', ');
-        if (formattedAddress) {
-          return {
-            placeId: `osm:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
-            formattedAddress,
-            streetAddress: street,
-            ward,
-            province,
-            country: 'Vietnam',
-            latitude: Number(numLat.toFixed(7)),
-            longitude: Number(numLng.toFixed(7)),
-            provider: 'PHOTON',
-          };
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  // 2. ArcGIS Reverse Geocode
-  try {
-    const arcRevUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${numLng},${numLat}&langCode=vi&f=pjson`;
-    const resp = await fetch(arcRevUrl);
-    if (resp.ok) {
-      const data = await resp.json();
-      const addr = data?.address;
-      if (addr) {
-        const province = addr.Region || addr.City || '';
-        const ward = addr.Neighborhood || addr.District || '';
-        const street = addr.Address || addr.ShortLabel || '';
-        const formattedAddress =
-          addr.LongLabel || addr.Match_addr || [street, ward, province].filter(Boolean).join(', ');
-        if (formattedAddress) {
-          return {
-            placeId: `osm:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
-            formattedAddress,
-            streetAddress: street,
-            ward,
-            province,
-            country: 'Vietnam',
-            latitude: Number(numLat.toFixed(7)),
-            longitude: Number(numLng.toFixed(7)),
-            provider: 'ARCGIS',
-          };
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  // 3. Nominatim OpenStreetMap Reverse Geocode fallback
-  try {
-    const osmUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${numLat}&lon=${numLng}`;
-    const resp = await fetch(osmUrl, {
-      headers: { 'Accept-Language': 'vi,en;q=0.8' },
-    });
-    if (resp.ok) {
-      const item = await resp.json();
-      const addr = item.address || {};
-      const province = addr.city || addr.state || addr.province || '';
-      const ward = addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district || '';
-      const street = [addr.house_number, addr.road].filter(Boolean).join(' ') || item.name || '';
-      return {
-        placeId: `osm:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
-        formattedAddress: item.display_name || [street, ward, province].filter(Boolean).join(', '),
+      const json = await resp.json();
+      const addr = json.address || {};
+      const cleanedLabel = String(addr.LongLabel || addr.Match_addr || '')
+        .replace(/,\s*VNM$/i, '')
+        .replace(/,\s*\d{5,6}(?=,|$)/g, '')
+        .trim();
+      const full = cleanedLabel || addr.PlaceName || `${numLat.toFixed(6)}, ${numLng.toFixed(6)}`;
+      const street =
+        [addr.AddNum, addr.Address].filter(Boolean).join(' ') ||
+        addr.PlaceName ||
+        full.split(',')[0]?.trim() ||
+        '';
+      const ward = normalizeVietnamAdminName(addr.Neighborhood || addr.District || '');
+      const province = normalizeVietnamAdminName(
+        addr.Region || addr.Subregion || addr.City || ''
+      );
+      const poiLabel = extractSuggestedAddressLabel(addr.PlaceName || '');
+      const resolved = {
+        placeId: `geo:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
+        formattedAddress: full,
+        placeName: poiLabel,
+        suggestedLabel: poiLabel,
         streetAddress: street,
         ward,
         province,
-        country: 'Vietnam',
+        country: addr.CntryName || 'Vietnam',
         latitude: Number(numLat.toFixed(7)),
         longitude: Number(numLng.toFixed(7)),
-        provider: 'OSM',
+        provider: 'ARCGIS',
       };
+      reverseMemCache.set(cacheKey, resolved);
+      return resolved;
     }
-  } catch {
-    // ignore
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
   let best = FALLBACK_VN_PLACES[0];

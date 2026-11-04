@@ -147,17 +147,17 @@ export const OrdersBidsHistoryPage = () => {
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #faf9f5; color: #1b1c1a; padding: 32px 16px; margin: 0; }
     .invoice-card { max-width: 760px; margin: 0 auto; background: #ffffff; border: 1px solid #dec0b4; border-radius: 16px; padding: 36px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
-    .brand-row { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #9d3f00; padding-bottom: 20px; margin-bottom: 24px; }
+    .brand-row { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e46e2e; padding-bottom: 20px; margin-bottom: 24px; }
     .brand-name { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; color: #1b1c1a; }
-    .brand-name span { color: #9d3f00; }
+    .brand-name span { color: #e46e2e; }
     .badge { display: inline-flex; align-items: center; padding: 4px 12px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 9999px; font-size: 11px; font-weight: 700; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
     .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: #5f5e5e; margin-bottom: 4px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
     th { text-align: left; padding: 10px 14px; background: #f4f4f0; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #5f5e5e; border-top: 1px solid #e9e8e4; border-bottom: 1px solid #e9e8e4; }
     td { padding: 14px; border-bottom: 1px solid #efeeea; font-size: 13px; }
-    .total-row td { font-size: 17px; font-weight: 800; color: #9d3f00; border-top: 2px solid #dec0b4; }
-    .escrow-box { background: #f4f4f0; border-left: 4px solid #9d3f00; padding: 14px 18px; border-radius: 8px; font-size: 12px; line-height: 1.6; margin-bottom: 24px; }
+    .total-row td { font-size: 17px; font-weight: 800; color: #e46e2e; border-top: 2px solid #dec0b4; }
+    .escrow-box { background: #f4f4f0; border-left: 4px solid #e46e2e; padding: 14px 18px; border-radius: 8px; font-size: 12px; line-height: 1.6; margin-bottom: 24px; }
     .footer { text-align: center; font-size: 11px; color: #8b7267; border-top: 1px dashed #dec0b4; padding-top: 16px; }
     @media print { body { background: #fff; padding: 0; } .invoice-card { border: none; box-shadow: none; padding: 0; } }
   </style>
