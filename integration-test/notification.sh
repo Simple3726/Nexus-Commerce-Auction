@@ -45,6 +45,12 @@ verify_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/register/verify" \
   }")
 echo "Verify registration response: $verify_res"
 
+# Cập nhật userId chính thức từ kết quả xác thực bước 2 (DB chính thức)
+verified_userId=$(echo "$verify_res" | grep -o '"userId":"[^"]*' | cut -d'"' -f4)
+if [ -n "$verified_userId" ]; then
+  userId="$verified_userId"
+fi
+
 login_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/login" \
   -H "Content-Type: application/json" \
   -d "{
