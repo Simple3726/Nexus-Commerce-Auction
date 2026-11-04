@@ -303,24 +303,11 @@ export async function getUserProfile() {
                 isDefault: true,
               }),
             ]),
-    paymentMethods: Array.isArray(data?.payment_methods || data?.paymentMethods) && (data?.payment_methods || data?.paymentMethods || []).length > 0
+    paymentMethods: Array.isArray(data?.payment_methods || data?.paymentMethods)
       ? (data.payment_methods || data.paymentMethods).map(normalizePaymentMethodItem)
-      : (Array.isArray(localSavedProfile.paymentMethods) && (localSavedProfile.paymentMethods || []).length > 0
+      : (Array.isArray(localSavedProfile.paymentMethods)
           ? localSavedProfile.paymentMethods.map(normalizePaymentMethodItem)
-          : [
-              normalizePaymentMethodItem({
-                id: 'pm-1',
-                paymentType: 'BANK_ACCOUNT',
-                label: 'Tài khoản nhận hoàn cọc & giải ngân',
-                bankCode: 'VCB',
-                bankName: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam',
-                accountNumber: '1029384756',
-                accountHolderName: (fullName || 'NGUYEN VAN A').toUpperCase(),
-                branchName: 'Chi nhánh TP. Hồ Chí Minh',
-                isDefault: true,
-                isVerified: true,
-              }),
-            ]),
+          : []),
     activeSessions: data?.active_sessions || localSavedProfile.activeSessions || [
       {
         id: 'sess-1',
