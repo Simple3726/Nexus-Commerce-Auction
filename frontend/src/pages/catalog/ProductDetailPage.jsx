@@ -238,20 +238,13 @@ export const ProductDetailPage = ({ productId }) => {
   }, [productId]);
 
   const [product, setProduct] = useState(initialProduct);
-  const [loading, setLoading] = useState(!initialProduct);
+  const [loading, setLoading] = useState(!initialProduct && Boolean(productId));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let isCancelled = false;
 
-    if (!productId) {
-      setLoading(false);
-      return;
-    }
-
-    if (isTestEnv && initialProduct) {
-      setProduct(initialProduct);
-      setLoading(false);
+    if (!productId || (isTestEnv && initialProduct)) {
       return;
     }
 
@@ -296,7 +289,7 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [productId]);
+  }, [productId, initialProduct]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {

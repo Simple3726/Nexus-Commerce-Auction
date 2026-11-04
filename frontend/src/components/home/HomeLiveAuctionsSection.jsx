@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getProducts, searchProducts } from '../../api/catalog';
+import { getProducts } from '../../api/catalog';
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
-import { getProducts, searchProducts } from '../../api/catalog';
+import { getProducts } from '../../api/catalog';
 import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 
 const isTestEnv =

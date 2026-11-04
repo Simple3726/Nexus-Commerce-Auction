@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser } from '../../api/user';
 
 // Vietnam Administrative Regions Data for Address Selector
-export const VIETNAM_LOCATIONS = {
+const VIETNAM_LOCATIONS = {
   'TP. Hồ Chí Minh': {
     'Quận 5': [
       'Phường 2',
@@ -104,7 +104,7 @@ export const VIETNAM_LOCATIONS = {
 };
 
 // Vouchers list matching Tiki layout adapted to Nexus style
-export const PRODUCT_VOUCHERS = [
+const PRODUCT_VOUCHERS = [
   {
     id: 'v-30k',
     code: 'NOV2026NEW06',
@@ -206,7 +206,7 @@ function getEstimatedDelivery() {
 /**
  * Helper to calculate whether a dropdown should flip upwards when space below is insufficient
  */
-export function calculateDropdownPlacement(anchorEl, estimatedHeight = 280) {
+function calculateDropdownPlacement(anchorEl, estimatedHeight = 280) {
   if (!anchorEl || typeof window === 'undefined') return 'bottom';
   const rect = anchorEl.getBoundingClientRect();
   const spaceBelow = window.innerHeight - rect.bottom;
@@ -221,7 +221,7 @@ export function calculateDropdownPlacement(anchorEl, estimatedHeight = 280) {
 /**
  * Helper to resolve the user's default address from DB/Profile
  */
-export function resolveUserDbDefaultAddress(profile, authUser) {
+function resolveUserDbDefaultAddress(profile, authUser) {
   const isKhanh =
     authUser?.name?.toLowerCase().includes('khánh') ||
     profile?.fullName?.toLowerCase().includes('khánh') ||

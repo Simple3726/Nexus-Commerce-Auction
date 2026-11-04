@@ -4,7 +4,7 @@ import { getFulfillmentInventory } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
-export const DEFAULT_PRODUCT_COLORS = [
+const DEFAULT_PRODUCT_COLORS = [
   { id: 'den', name: 'Đen', color: '#18181b' },
   { id: 'xam_trang', name: 'Xám trắng', color: '#e2e8f0' },
   { id: 'xam_tieu_dam', name: 'Xám tiêu đậm', color: '#4b5563' },
@@ -17,10 +17,8 @@ export const DEFAULT_PRODUCT_COLORS = [
   { id: 'xanh_navy', name: 'Xanh navy', color: '#1e293b' },
 ];
 
-export const DEFAULT_PRODUCT_SIZES = ['M', 'L', 'XL', '2XL'];
-
-// Helper to detect color and size attribute groups
-export const isColorGroup = (groupName = '') => {
+// Helper to detect color attribute groups
+const isColorGroup = (groupName = '') => {
   const g = groupName.toLowerCase().trim();
   return (
     g.includes('màu') ||
@@ -30,17 +28,8 @@ export const isColorGroup = (groupName = '') => {
   );
 };
 
-export const isSizeGroup = (groupName = '') => {
-  const g = groupName.toLowerCase().trim();
-  return (
-    g.includes('kích') ||
-    g.includes('size') ||
-    g.includes('cỡ')
-  );
-};
-
 // Helper to normalize and translate attribute group names for display (màu sắc -> Color, kích cỡ -> Size)
-export const formatAttributeLabel = (name = '') => {
+const formatAttributeLabel = (name = '') => {
   if (!name) return '';
   const lower = name.toLowerCase().trim();
   if (
@@ -111,7 +100,7 @@ export const SelectionCornerBadge = () => (
 );
 
 // Helper to determine the visual thumbnail for a given color
-export const getThumbnailForColor = (groupName, val, variants = [], defaultThumbnail = null) => {
+const getThumbnailForColor = (groupName, val, variants = [], defaultThumbnail = null) => {
   if (Array.isArray(variants) && variants.length > 0) {
     const matched = variants.find((v) => {
       if (!Array.isArray(v.attributes)) return false;

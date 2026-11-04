@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { VoucherDropdownSelector } from './VoucherDropdownSelector';
-import { PRODUCT_VOUCHERS } from '../../data/vouchers';
 
 describe('VoucherDropdownSelector Component Tests', () => {
   beforeEach(() => {

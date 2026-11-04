@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductStoreBanner, resolveSellerInfo } from './ProductStoreBanner';
+import { ProductStoreBanner } from './ProductStoreBanner';
+import { resolveSellerInfo } from '../../utils/seller';
 
 describe('ProductStoreBanner Component', () => {
   beforeEach(() => {

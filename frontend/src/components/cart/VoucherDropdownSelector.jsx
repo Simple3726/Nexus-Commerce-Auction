@@ -32,14 +32,12 @@ export const VoucherDropdownSelector = ({
   }, []);
 
   // Sync input with applied voucher if exists
-  useEffect(() => {
-    if (appliedVoucher?.code) {
-      setVoucherCode(appliedVoucher.code);
-      setVoucherError('');
-    } else {
-      setVoucherCode('');
-    }
-  }, [appliedVoucher]);
+  const [prevAppliedVoucher, setPrevAppliedVoucher] = useState(appliedVoucher);
+  if (appliedVoucher !== prevAppliedVoucher) {
+    setPrevAppliedVoucher(appliedVoucher);
+    setVoucherCode(appliedVoucher?.code || '');
+    setVoucherError('');
+  }
 
   const applyVoucherPayload = (voucher) => {
     const discount = calculateVoucherDiscount(voucher, subtotal);
