@@ -16,7 +16,6 @@ export const CheckoutStepQrPayment = ({
   const [noticeMessage, setNoticeMessage] = useState('');
 
   const totalAmount = pricing?.totalAmount || 17489;
-  const vndAmount = Math.round(totalAmount * 25000);
 
   // Manual or automatic QR reset handler
   const handleResetQr = useCallback((isAuto = false) => {

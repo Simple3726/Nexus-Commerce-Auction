@@ -8,13 +8,12 @@ export const ProductBuyerReviews = ({ product }) => {
 
   const PAGE_SIZE = 5;
 
-  const rawReviews = Array.isArray(product?.reviews)
-    ? product.reviews
-    : Array.isArray(product?.buyer_reviews)
-    ? product.buyer_reviews
-    : Array.isArray(product?.reviews_list)
-    ? product.reviews_list
-    : [];
+  const rawReviews = useMemo(() => {
+    if (Array.isArray(product?.reviews)) return product.reviews;
+    if (Array.isArray(product?.buyer_reviews)) return product.buyer_reviews;
+    if (Array.isArray(product?.reviews_list)) return product.reviews_list;
+    return [];
+  }, [product?.reviews, product?.buyer_reviews, product?.reviews_list]);
 
   // Calculate filter counts
   const counts = useMemo(() => {
@@ -141,8 +140,8 @@ export const ProductBuyerReviews = ({ product }) => {
           </div>
         ) : (
           <div className="divide-y divide-line">
-            {currentReviews.map((rev) => (
-              <div key={rev.id || rev._id || Math.random()} className="py-5 first:pt-0 space-y-3">
+            {currentReviews.map((rev, idx) => (
+              <div key={rev.id || rev._id || `rev-${idx}`} className="py-5 first:pt-0 space-y-3">
                 {/* Reviewer Header */}
                 <div className="flex items-start gap-3">
                   {rev.avatar ? (

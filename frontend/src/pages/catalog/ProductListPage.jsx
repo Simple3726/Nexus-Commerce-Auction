@@ -5,7 +5,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 
-export const SORT_OPTIONS = [
+const SORT_OPTIONS = [
   { value: 'relevance', label: 'Sort by: Best Match (Relevance)', icon: 'auto_awesome' },
   { value: 'newest', label: 'Sort by: Newest Arrivals', icon: 'schedule' },
   { value: 'price_asc', label: 'Price: Low to High', icon: 'arrow_upward' },
