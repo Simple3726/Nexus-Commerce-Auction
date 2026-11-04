@@ -1,0 +1,192 @@
+package com.nexus.commerce.infrastructure.worker;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.domain.model.OutboxEvent;
+import com.nexus.commerce.domain.repository.OutboxEventRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Transactional Outbox Relay Worker (kèm Exponential Backoff & Dead Letter Queue - DLQ).
+ * Quét định kỳ bảng outbox_event và chuyển tiếp các sự kiện miền (order.paid.v1, order.cancelled.v1, order.refunded.v1)
+ * sang notification-service và fulfillment-service (đối với order.cancelled.v1 để giải phóng tồn kho).
+ * Áp dụng cơ chế Exponential Backoff khi downstream service lỗi để tránh quá tải CPU/Log,
+ * và tự động chuyển sang trạng thái Dead Letter Queue (DLQ) khi vượt quá ngưỡng retry tối đa (10 lần).
+ */
+@Slf4j
+@Component
+public class CommerceOutboxRelayWorker {
+
+    private static final String SOURCE_SERVICE = "commerce-service";
+    private static final int BATCH_SIZE = 50;
+    public static final int MAX_RETRIES = 10;
+    public static final long MAX_BACKOFF_SECONDS = 300L;
+    public static final String DLQ_PREFIX = "[DLQ_MAX_RETRIES_EXCEEDED] ";
+
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
+    private final RestClient notificationRestClient;
+    private final RestClient fulfillmentRestClient;
+    private final String internalToken;
+    private final boolean relayEnabled;
+    private final Map<UUID, Instant> nextRetryAtMap = new ConcurrentHashMap<>();
+
+    @Autowired
+    public CommerceOutboxRelayWorker(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            @Value("${nexus.services.notification.url:http://localhost:8085}") String notificationUrl,
+            @Value("${nexus.services.fulfillment.url:http://localhost:8086}") String fulfillmentUrl,
+            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
+            @Value("${nexus.outbox.relay-enabled:true}") boolean relayEnabled) {
+        this(
+                outboxEventRepository,
+                objectMapper,
+                RestClient.builder().baseUrl(notificationUrl).build(),
+                RestClient.builder().baseUrl(fulfillmentUrl).build(),
+                internalToken,
+                relayEnabled
+        );
+    }
+
+    public CommerceOutboxRelayWorker(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            String internalToken,
+            boolean relayEnabled) {
+        this(
+                outboxEventRepository,
+                objectMapper,
+                notificationRestClient,
+                null,
+                internalToken,
+                relayEnabled
+        );
+    }
+
+    public CommerceOutboxRelayWorker(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            RestClient fulfillmentRestClient,
+            String internalToken,
+            boolean relayEnabled) {
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
+        this.notificationRestClient = notificationRestClient;
+        this.fulfillmentRestClient = fulfillmentRestClient;
+        this.internalToken = internalToken;
+        this.relayEnabled = relayEnabled;
+    }
+
+    @Scheduled(fixedDelayString = "${nexus.outbox.relay-ms:2000}")
+    public void relayPendingEvents() {
+        if (!relayEnabled) {
+            return;
+        }
+
+        List<OutboxEvent> pending = outboxEventRepository.findPendingEvents(BATCH_SIZE);
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+
+        Instant now = Instant.now();
+        for (OutboxEvent event : pending) {
+            if (!isReadyForRetry(event, now)) {
+                continue;
+            }
+            relaySingleEvent(event);
+        }
+    }
+
+    public void relaySingleEvent(OutboxEvent event) {
+        try {
+            Map<String, Object> payloadMap = objectMapper.readValue(
+                    event.getPayload(),
+                    new TypeReference<>() {}
+            );
+
+            Map<String, Object> body = new HashMap<>();
+            body.put("eventId", event.getId());
+            body.put("eventType", event.getEventType());
+            body.put("sourceService", SOURCE_SERVICE);
+            body.put("payload", payloadMap);
+            if (event.getTraceId() != null) {
+                body.put("traceId", event.getTraceId());
+            }
+
+            // 1. Chuyển tiếp tới notification-service
+            postToInternalEvents(notificationRestClient, body);
+
+            // 2. Nếu là sự kiện hủy đơn (order.cancelled.v1), chuyển tiếp thêm tới fulfillment-service để nhả tồn kho
+            if ("order.cancelled.v1".equals(event.getEventType()) && fulfillmentRestClient != null) {
+                postToInternalEvents(fulfillmentRestClient, body);
+            }
+
+            event.setPublishedAt(Instant.now());
+            event.setLastError(null);
+            outboxEventRepository.save(event);
+            nextRetryAtMap.remove(event.getId());
+
+            log.info("Successfully relayed outbox event [{}] of type [{}]",
+                    event.getId(), event.getEventType());
+
+        } catch (Exception e) {
+            int newRetryCount = event.getRetryCount() + 1;
+            event.setRetryCount(newRetryCount);
+
+            if (newRetryCount >= MAX_RETRIES) {
+                event.setLastError(DLQ_PREFIX + e.getMessage());
+                nextRetryAtMap.remove(event.getId());
+                log.error("ALERT [DLQ]: Outbox event [{}] of type [{}] exhausted max retries ({}) and moved to Dead Letter Queue. Last error: {}",
+                        event.getId(), event.getEventType(), MAX_RETRIES, e.getMessage());
+            } else {
+                long backoffSeconds = calculateBackoffSeconds(newRetryCount);
+                Instant nextRetryAt = Instant.now().plusSeconds(backoffSeconds);
+                nextRetryAtMap.put(event.getId(), nextRetryAt);
+                event.setLastError(e.getMessage());
+                log.warn("Failed to relay outbox event [{}] of type [{}] (attempt {}/{}). Next retry in {}s: {}",
+                        event.getId(), event.getEventType(), newRetryCount, MAX_RETRIES, backoffSeconds, e.getMessage());
+            }
+
+            outboxEventRepository.save(event);
+        }
+    }
+
+    boolean isReadyForRetry(OutboxEvent event, Instant now) {
+        if (event.getRetryCount() >= MAX_RETRIES) {
+            return false;
+        }
+        Instant nextRetryAt = nextRetryAtMap.get(event.getId());
+        return nextRetryAt == null || !now.isBefore(nextRetryAt);
+    }
+
+    static long calculateBackoffSeconds(int retryCount) {
+        long delay = (1L << Math.min(retryCount, 10)) * 2L;
+        return Math.min(MAX_BACKOFF_SECONDS, delay);
+    }
+
+    private void postToInternalEvents(RestClient client, Map<String, Object> body) {
+        client.post()
+                .uri("/api/v1/internal/events")
+                .header("X-Internal-Token", internalToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity();
+    }
+}

@@ -165,12 +165,13 @@ public class CartApplicationService {
 
     private Cart getOrCreateActiveCartWithLock(UUID userId) {
         Optional<Cart> existing = cartRepositoryPort.findActiveByUserIdWithLock(userId);
-        if (existing.isEmpty()) {
-            try {
-                cartCreationHelper.createCartInNewTransaction(userId);
-            } catch (DataIntegrityViolationException ex) {
-                log.info("Concurrent cart creation detected for user {}", userId);
-            }
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        try {
+            cartCreationHelper.createCartInNewTransaction(userId);
+        } catch (DataIntegrityViolationException ex) {
+            log.info("Concurrent cart creation detected for user {}", userId);
         }
 
         return cartRepositoryPort.findActiveByUserIdWithLock(userId)

@@ -29,7 +29,7 @@ public class CouponJpaEntity {
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "discount_type", nullable = false, length = 20)
+    @Column(name = "discount_type", nullable = false, length = 30)
     private String discountType;
 
     @Column(name = "discount_value", nullable = false, precision = 19, scale = 2)
@@ -82,4 +82,3 @@ public class CouponJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }
-

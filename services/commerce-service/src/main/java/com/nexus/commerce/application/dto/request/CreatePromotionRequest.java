@@ -1,5 +1,6 @@
 package com.nexus.commerce.application.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -14,6 +15,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class CreatePromotionRequest {
 
     @NotBlank(message = "Promotion code is required")
@@ -57,7 +59,17 @@ public class CreatePromotionRequest {
     private BigDecimal parseMoney(Object val) {
         if (val == null) return null;
         if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
-        String s = val.toString().replaceAll("[^0-9.]", "").trim();
+        String raw = val.toString().trim();
+        if (raw.isEmpty() || raw.toLowerCase().contains("no") || raw.toLowerCase().contains("không")) {
+            return null;
+        }
+        // Handle Vietnamese currency formatting where '.' is thousands separator (e.g., "100.000 ₫" or "1.000.000")
+        if (raw.contains("₫") || raw.toUpperCase().contains("VND") || raw.matches(".*\\.\\d{3}($|\\D.*)")
+                || raw.indexOf('.') != raw.lastIndexOf('.')) {
+            String digitsOnly = raw.replaceAll("[^0-9]", "");
+            return digitsOnly.isEmpty() ? BigDecimal.ZERO : new BigDecimal(digitsOnly);
+        }
+        String s = raw.replaceAll("[^0-9.]", "").trim();
         if (s.isEmpty()) return BigDecimal.ZERO;
         try {
             return new BigDecimal(s);
@@ -66,4 +78,3 @@ public class CreatePromotionRequest {
         }
     }
 }
-

@@ -49,6 +49,13 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
     }
 
     @Override
+    public List<Payment> findAllByOrderId(UUID orderId) {
+        return repository.findAllByOrderIdOrderByAttemptNoAsc(orderId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Payment> findPendingExpired(Instant threshold) {
         return repository.findPendingExpired(threshold).stream()
                 .map(this::toDomain)
