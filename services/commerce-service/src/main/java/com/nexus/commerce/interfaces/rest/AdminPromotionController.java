@@ -50,6 +50,15 @@ public class AdminPromotionController {
         return ApiResponse.ok("Promotion updated successfully", updated, traceId());
     }
 
+    @PatchMapping("/{id}/status")
+    public ApiResponse<PromotionResponse> updatePromotionStatus(
+            @PathVariable UUID id,
+            @RequestBody UpdatePromotionRequest request
+    ) {
+        PromotionResponse updated = promotionService.updatePromotion(id, request);
+        return ApiResponse.ok("Promotion status updated successfully", updated, traceId());
+    }
+
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deletePromotion(@PathVariable UUID id) {
         promotionService.deletePromotion(id);
@@ -61,4 +70,3 @@ public class AdminPromotionController {
         return traceId != null ? traceId : UUID.randomUUID().toString();
     }
 }
-
