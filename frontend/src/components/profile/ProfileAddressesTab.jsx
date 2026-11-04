@@ -45,12 +45,6 @@ export const ProfileAddressesTab = ({
   const [touched, setTouched] = useState({});
 
   useEffect(() => {
-    if (Array.isArray(profile?.addresses)) {
-      setAddresses(profile.addresses);
-    }
-  }, [profile?.addresses]);
-
-  useEffect(() => {
     let isMounted = true;
     const loadProvinces = async () => {
       setIsLoadingProvinces(true);

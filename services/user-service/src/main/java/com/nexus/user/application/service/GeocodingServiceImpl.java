@@ -46,6 +46,12 @@ public class GeocodingServiceImpl implements GeocodingService {
     @Value("${nexus.geocoding.nominatim-base-url:https://nominatim.openstreetmap.org}")
     private String nominatimBaseUrl = "https://nominatim.openstreetmap.org";
 
+    @Value("${nexus.geocoding.photon-base-url:https://photon.komoot.io}")
+    private String photonBaseUrl = "https://photon.komoot.io";
+
+    @Value("${nexus.geocoding.arcgis-base-url:https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer}")
+    private String arcgisBaseUrl = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer";
+
     @Value("${nexus.geocoding.cache-ttl-seconds:86400}")
     private long cacheTtlSeconds = 86400L;
 
@@ -152,6 +158,22 @@ public class GeocodingServiceImpl implements GeocodingService {
 
         if (results.isEmpty()) {
             try {
+                results = autocompleteWithPhoton(cleanQuery, lat, lng, safeLimit);
+            } catch (Exception e) {
+                log.warn("Photon Autocomplete failed for query '{}', falling back to ArcGIS: {}", cleanQuery, e.getMessage());
+            }
+        }
+
+        if (results.isEmpty()) {
+            try {
+                results = autocompleteWithArcGis(cleanQuery, lat, lng, safeLimit);
+            } catch (Exception e) {
+                log.warn("ArcGIS Autocomplete failed for query '{}', falling back to Nominatim: {}", cleanQuery, e.getMessage());
+            }
+        }
+
+        if (results.isEmpty()) {
+            try {
                 results = autocompleteWithNominatim(cleanQuery, safeLimit);
             } catch (Exception e) {
                 log.warn("Nominatim Autocomplete failed for query '{}', using curated fallback: {}", cleanQuery, e.getMessage());
@@ -247,6 +269,22 @@ public class GeocodingServiceImpl implements GeocodingService {
                 result = reverseWithGoong(lat, lng);
             } catch (Exception e) {
                 log.warn("Goong Reverse Geocoding failed for ({}, {}), falling back to Nominatim: {}", lat, lng, e.getMessage());
+            }
+        }
+
+        if (result == null) {
+            try {
+                result = reverseWithPhoton(lat, lng);
+            } catch (Exception e) {
+                log.warn("Photon Reverse Geocoding failed for ({}, {}), falling back to ArcGIS: {}", lat, lng, e.getMessage());
+            }
+        }
+
+        if (result == null) {
+            try {
+                result = reverseWithArcGis(lat, lng);
+            } catch (Exception e) {
+                log.warn("ArcGIS Reverse Geocoding failed for ({}, {}), falling back to Nominatim: {}", lat, lng, e.getMessage());
             }
         }
 
@@ -414,6 +452,236 @@ public class GeocodingServiceImpl implements GeocodingService {
                 .latitude(BigDecimal.valueOf(lat).setScale(7, RoundingMode.HALF_UP))
                 .longitude(BigDecimal.valueOf(lng).setScale(7, RoundingMode.HALF_UP))
                 .provider("GOONG")
+                .build();
+    }
+
+    private List<GeocodeSuggestionResponse> autocompleteWithPhoton(String query, Double lat, Double lng, int limit) throws Exception {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(photonBaseUrl + "/api/")
+                .queryParam("q", query + ", Vietnam")
+                .queryParam("limit", limit);
+        if (lat != null && lng != null) {
+            builder.queryParam("lat", lat).queryParam("lon", lng);
+        } else {
+            builder.queryParam("lat", 10.7769).queryParam("lon", 106.7009);
+        }
+
+        URI uri = builder.encode(StandardCharsets.UTF_8).build().toUri();
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.USER_AGENT, "NexusEcommerceAuction/1.0 (contact@nexus.com)");
+        ResponseEntity<String> response = restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        String body = response.getBody();
+        if (body == null || body.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        JsonNode root = objectMapper.readTree(body);
+        JsonNode features = root.path("features");
+        if (!features.isArray() || features.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<GeocodeSuggestionResponse> suggestions = new ArrayList<>();
+        for (JsonNode feature : features) {
+            JsonNode coords = feature.path("geometry").path("coordinates");
+            if (!coords.isArray() || coords.size() < 2) continue;
+
+            double itemLng = coords.get(0).asDouble(0.0);
+            double itemLat = coords.get(1).asDouble(0.0);
+            JsonNode props = feature.path("properties");
+
+            String name = props.path("name").asText("");
+            String houseNumber = props.path("housenumber").asText("");
+            String streetName = props.path("street").asText("");
+            String district = firstNonBlank(props.path("district").asText(""), props.path("locality").asText(""), props.path("suburb").asText(""));
+            String city = firstNonBlank(props.path("city").asText(""), props.path("state").asText(""), props.path("county").asText(""));
+            String province = normalizeProvinceName(city);
+
+            String street = (!houseNumber.isBlank() && !streetName.isBlank())
+                    ? houseNumber + " " + streetName
+                    : firstNonBlank(streetName, name, query);
+            String fullDesc = String.join(", ",
+                    List.of(street, district, province, "Việt Nam").stream().filter(s -> s != null && !s.isBlank()).toList());
+
+            BigDecimal latBd = BigDecimal.valueOf(itemLat).setScale(7, RoundingMode.HALF_UP);
+            BigDecimal lngBd = BigDecimal.valueOf(itemLng).setScale(7, RoundingMode.HALF_UP);
+
+            suggestions.add(GeocodeSuggestionResponse.builder()
+                    .placeId("osm:" + latBd.toPlainString() + "," + lngBd.toPlainString())
+                    .description(fullDesc)
+                    .mainText(street)
+                    .secondaryText(firstNonBlank(String.join(", ", List.of(district, province).stream().filter(s -> !s.isBlank()).toList()), fullDesc))
+                    .province(province)
+                    .ward(district)
+                    .streetAddress(street)
+                    .latitude(latBd)
+                    .longitude(lngBd)
+                    .provider("PHOTON")
+                    .build());
+        }
+        return suggestions;
+    }
+
+    private GeocodeLocationResponse reverseWithPhoton(double lat, double lng) throws Exception {
+        URI uri = UriComponentsBuilder.fromHttpUrl(photonBaseUrl + "/reverse")
+                .queryParam("lat", lat)
+                .queryParam("lon", lng)
+                .encode(StandardCharsets.UTF_8)
+                .build()
+                .toUri();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.USER_AGENT, "NexusEcommerceAuction/1.0 (contact@nexus.com)");
+        ResponseEntity<String> response = restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        String body = response.getBody();
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+
+        JsonNode root = objectMapper.readTree(body);
+        JsonNode features = root.path("features");
+        if (!features.isArray() || features.isEmpty()) {
+            return null;
+        }
+
+        JsonNode props = features.get(0).path("properties");
+        String name = props.path("name").asText("");
+        String houseNumber = props.path("housenumber").asText("");
+        String streetName = props.path("street").asText("");
+        String ward = firstNonBlank(props.path("district").asText(""), props.path("locality").asText(""), props.path("suburb").asText(""));
+        String province = normalizeProvinceName(firstNonBlank(props.path("city").asText(""), props.path("state").asText(""), props.path("county").asText("")));
+        String street = (!houseNumber.isBlank() && !streetName.isBlank())
+                ? houseNumber + " " + streetName
+                : firstNonBlank(streetName, name);
+        String formatted = String.join(", ",
+                List.of(street, ward, province).stream().filter(s -> s != null && !s.isBlank()).toList());
+
+        BigDecimal latBd = BigDecimal.valueOf(lat).setScale(7, RoundingMode.HALF_UP);
+        BigDecimal lngBd = BigDecimal.valueOf(lng).setScale(7, RoundingMode.HALF_UP);
+
+        return GeocodeLocationResponse.builder()
+                .placeId("osm:" + latBd.toPlainString() + "," + lngBd.toPlainString())
+                .formattedAddress(formatted)
+                .streetAddress(street)
+                .ward(ward)
+                .province(province)
+                .country("Vietnam")
+                .latitude(latBd)
+                .longitude(lngBd)
+                .provider("PHOTON")
+                .build();
+    }
+
+    private List<GeocodeSuggestionResponse> autocompleteWithArcGis(String query, Double lat, Double lng, int limit) throws Exception {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(arcgisBaseUrl + "/findAddressCandidates")
+                .queryParam("SingleLine", query)
+                .queryParam("countryCode", "VNM")
+                .queryParam("outFields", "Match_addr,StAddr,Nbrhd,District,City,Region")
+                .queryParam("maxLocations", limit)
+                .queryParam("f", "pjson");
+        if (lat != null && lng != null) {
+            builder.queryParam("location", lng + "," + lat);
+        }
+
+        URI uri = builder.encode(StandardCharsets.UTF_8).build().toUri();
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.USER_AGENT, "NexusEcommerceAuction/1.0 (contact@nexus.com)");
+        ResponseEntity<String> response = restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        String body = response.getBody();
+        if (body == null || body.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        JsonNode root = objectMapper.readTree(body);
+        JsonNode candidates = root.path("candidates");
+        if (!candidates.isArray() || candidates.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<GeocodeSuggestionResponse> list = new ArrayList<>();
+        for (JsonNode cand : candidates) {
+            String address = cand.path("address").asText("");
+            JsonNode loc = cand.path("location");
+            double itemLng = loc.path("x").asDouble(0.0);
+            double itemLat = loc.path("y").asDouble(0.0);
+            JsonNode attrs = cand.path("attributes");
+
+            String province = normalizeProvinceName(firstNonBlank(attrs.path("Region").asText(""), attrs.path("City").asText("")));
+            String ward = firstNonBlank(attrs.path("Nbrhd").asText(""), attrs.path("District").asText(""));
+            String street = firstNonBlank(attrs.path("StAddr").asText(""), address.split(",")[0].trim());
+
+            ParsedAddressParts parsed = parseVietnameseAddress(address);
+            if (province.isBlank()) province = parsed.province();
+            if (ward.isBlank()) ward = parsed.ward();
+
+            BigDecimal latBd = BigDecimal.valueOf(itemLat).setScale(7, RoundingMode.HALF_UP);
+            BigDecimal lngBd = BigDecimal.valueOf(itemLng).setScale(7, RoundingMode.HALF_UP);
+
+            list.add(GeocodeSuggestionResponse.builder()
+                    .placeId("osm:" + latBd.toPlainString() + "," + lngBd.toPlainString())
+                    .description(address)
+                    .mainText(street)
+                    .secondaryText(firstNonBlank(String.join(", ", List.of(ward, province).stream().filter(s -> !s.isBlank()).toList()), address))
+                    .province(province)
+                    .ward(ward)
+                    .streetAddress(street)
+                    .latitude(latBd)
+                    .longitude(lngBd)
+                    .provider("ARCGIS")
+                    .build());
+        }
+        return list;
+    }
+
+    private GeocodeLocationResponse reverseWithArcGis(double lat, double lng) throws Exception {
+        URI uri = UriComponentsBuilder.fromHttpUrl(arcgisBaseUrl + "/reverseGeocode")
+                .queryParam("location", lng + "," + lat)
+                .queryParam("langCode", "vi")
+                .queryParam("f", "pjson")
+                .encode(StandardCharsets.UTF_8)
+                .build()
+                .toUri();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.USER_AGENT, "NexusEcommerceAuction/1.0 (contact@nexus.com)");
+        ResponseEntity<String> response = restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        String body = response.getBody();
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+
+        JsonNode root = objectMapper.readTree(body);
+        JsonNode addr = root.path("address");
+        if (addr.isMissingNode() || addr.isNull()) {
+            return null;
+        }
+
+        String fullAddr = firstNonBlank(addr.path("LongLabel").asText(""), addr.path("Match_addr").asText(""));
+        String province = normalizeProvinceName(firstNonBlank(addr.path("Region").asText(""), addr.path("City").asText("")));
+        String ward = firstNonBlank(addr.path("Neighborhood").asText(""), addr.path("District").asText(""));
+        String street = firstNonBlank(addr.path("Address").asText(""), addr.path("ShortLabel").asText(""));
+
+        ParsedAddressParts parsed = parseVietnameseAddress(fullAddr);
+        if (province.isBlank()) province = parsed.province();
+        if (ward.isBlank()) ward = parsed.ward();
+        if (street.isBlank()) street = parsed.streetAddress();
+
+        BigDecimal latBd = BigDecimal.valueOf(lat).setScale(7, RoundingMode.HALF_UP);
+        BigDecimal lngBd = BigDecimal.valueOf(lng).setScale(7, RoundingMode.HALF_UP);
+
+        return GeocodeLocationResponse.builder()
+                .placeId("osm:" + latBd.toPlainString() + "," + lngBd.toPlainString())
+                .formattedAddress(!fullAddr.isBlank() ? fullAddr : String.join(", ", street, ward, province))
+                .streetAddress(street)
+                .ward(ward)
+                .province(province)
+                .country("Vietnam")
+                .latitude(latBd)
+                .longitude(lngBd)
+                .provider("ARCGIS")
                 .build();
     }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import {
   autocompleteAddress,
   getPlaceDetail,
@@ -78,26 +78,6 @@ export const InteractiveAddressMapPicker = ({
 
   const mapContainerRef = useRef(null);
   const debounceTimerRef = useRef(null);
-
-  // Sync external latitude/longitude props if changed
-  useEffect(() => {
-    if (
-      latitude !== null &&
-      latitude !== undefined &&
-      latitude !== '' &&
-      longitude !== null &&
-      longitude !== undefined &&
-      longitude !== '' &&
-      Number.isFinite(Number(latitude)) &&
-      Number.isFinite(Number(longitude))
-    ) {
-      const nextLat = Number(latitude);
-      const nextLng = Number(longitude);
-      setMarkerPos({ lat: nextLat, lng: nextLng });
-      setMapCenter({ lat: nextLat, lng: nextLng });
-      setHasPickedLocation(true);
-    }
-  }, [latitude, longitude]);
 
   const performReverseGeocode = useCallback(
     async (lat, lng, sourceLabel = 'Map') => {
@@ -346,6 +326,7 @@ export const InteractiveAddressMapPicker = ({
     const centerTileY = Math.floor(centerWorldY / TILE_SIZE);
     const maxTile = Math.pow(2, zoom);
 
+    const subdomains = ['a', 'b', 'c', 'd'];
     const tiles = [];
     for (let dx = -2; dx <= 2; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -358,10 +339,12 @@ export const InteractiveAddressMapPicker = ({
         const tileWorldY = tileY * TILE_SIZE;
         const left = Math.round(width / 2 + (tileWorldX - centerWorldX));
         const top = Math.round(height / 2 + (tileWorldY - centerWorldY));
+        const sub = subdomains[Math.abs(tileX + tileY) % subdomains.length];
 
         tiles.push({
           key: `${zoom}-${rawX}-${tileY}`,
-          url: `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`,
+          url: `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tileX}/${tileY}.png`,
+          fallbackUrl: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${tileY}/${tileX}`,
           left,
           top,
         });
@@ -506,6 +489,11 @@ export const InteractiveAddressMapPicker = ({
               src={t.url}
               alt=""
               draggable={false}
+              onError={(e) => {
+                if (t.fallbackUrl && e.currentTarget.src !== t.fallbackUrl) {
+                  e.currentTarget.src = t.fallbackUrl;
+                }
+              }}
               className="absolute w-[256px] h-[256px] max-w-none pointer-events-none"
               style={{ left: `${t.left}px`, top: `${t.top}px` }}
             />
