@@ -14,7 +14,13 @@ public record VariantAttributeRequest(
 
     @NotBlank(message = "Attribute value is required")
     @Size(max = 255, message = "Attribute value must be at most 255 characters")
-    String value
-) {
-}
+    String value,
 
+    String code,
+
+    String name
+) {
+    public VariantAttributeRequest(UUID attributeId, String value) {
+        this(attributeId, value, null, null);
+    }
+}

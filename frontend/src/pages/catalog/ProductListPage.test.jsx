@@ -86,4 +86,61 @@ describe('ProductListPage', () => {
       expect(screen.getByText('Sort by: Best Match (Relevance)')).toBeInTheDocument();
     });
   });
+
+  it('hides pagination on All Products / All Categories and shows pagination when searching or selecting a category', async () => {
+    render(<ProductListPage />);
+
+    // In All Products & All Categories mode: pagination nav bar should NOT exist
+    await waitFor(() => {
+      expect(screen.getByText('All Products')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
+
+    // Type a specific search keyword
+    const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
+    fireEvent.change(searchInput, { target: { value: 'vintage' } });
+
+    // Pagination nav bar SHOULD now be displayed for specific search
+    await waitFor(() => {
+      expect(screen.getByRole('navigation', { name: /pagination/i })).toBeInTheDocument();
+    });
+
+    // Clear search and select a specific category
+    fireEvent.change(searchInput, { target: { value: '' } });
+    const categoryBtn = screen.getByRole('button', { name: /Haute Horology & Timepieces/i });
+    fireEvent.click(categoryBtn);
+
+    // Pagination nav bar SHOULD be displayed for a specific category
+    await waitFor(() => {
+      expect(screen.getByRole('navigation', { name: /pagination/i })).toBeInTheDocument();
+    });
+
+    // Return to All Categories
+    const allCategoriesBtn = screen.getByRole('button', { name: /^All Categories/i });
+    fireEvent.click(allCategoriesBtn);
+
+    // Pagination nav bar should be removed again
+    await waitFor(() => {
+      expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('toggles custom styled sort dropdown and selects a sort option', async () => {
+    render(<ProductListPage />);
+
+    const sortBtn = screen.getByRole('button', { name: /Sort products/i });
+    expect(sortBtn).toBeInTheDocument();
+
+    // Click to open dropdown
+    fireEvent.click(sortBtn);
+    expect(sortBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Click "Price: Low to High" option
+    const priceAscOption = screen.getByRole('option', { name: /Price: Low to High/i });
+    fireEvent.click(priceAscOption);
+
+    // Dropdown closes and trigger button reflects selected sort option
+    expect(sortBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getAllByText('Price: Low to High').length).toBeGreaterThanOrEqual(1);
+  });
 });

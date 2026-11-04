@@ -15,10 +15,13 @@ import {
   normalizeCondition,
   getStoredSellerProducts,
   getSellerProducts,
+  getProductVariants,
   getActiveSellerId,
   isUuid,
   getProductPricingCache,
   saveProductPricingCache,
+  saveVariantImagesCache,
+  extractVariantImagesFromProductImages,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
 import { getStoredSellerCategories, translateViToEn } from '../../api/seller/categories'
@@ -160,7 +163,23 @@ function SellerCreateProductPage() {
               category_name: translateViToEn(categoryName),
               images: Array.isArray(found?.images) && found.images.length > 0 ? found.images : [],
               variants: Array.isArray(found?.variants) && found.variants.length > 0
-                ? found.variants
+                ? found.variants.map((v) => ({
+                    id: v.id,
+                    sku: v.sku || '',
+                    variant_name: v.variant_name || v.variantName || 'Standard',
+                    variantName: v.variant_name || v.variantName || 'Standard',
+                    price: v.price ?? displayPrice ?? '',
+                    stock: v.stock ?? v.initialStock ?? 10,
+                    initialStock: v.stock ?? v.initialStock ?? 10,
+                    status: v.status || 'ACTIVE',
+                    image_url: v.image_url || v.thumbnail || '',
+                    images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                    attributes: (v.attributes || []).map((a) => ({
+                      ...a,
+                      attribute_id: a.attributeId || a.attribute_id,
+                      attributeId: a.attributeId || a.attribute_id,
+                    })),
+                  }))
                 : [
                     {
                       sku: found?.sku || '',
@@ -205,6 +224,51 @@ function SellerCreateProductPage() {
           }
         }
 
+        if (found?.id) {
+          try {
+            const vars = await getProductVariants(found.id, { productImages: found.images });
+            if (Array.isArray(vars) && vars.length > 0) {
+              const prevVarMap = new Map();
+              if (Array.isArray(found.variants)) {
+                found.variants.forEach((pv) => {
+                  if (pv.id) prevVarMap.set(String(pv.id), pv);
+                  if (pv.sku) prevVarMap.set(String(pv.sku).trim().toUpperCase(), pv);
+                });
+              }
+
+              found.variants = vars.map((v) => {
+                const skuUpper = (v.sku || '').trim().toUpperCase();
+                const prevV = (v.id && prevVarMap.get(String(v.id))) || (skuUpper && prevVarMap.get(skuUpper));
+                const resolvedImages =
+                  Array.isArray(v.images) && v.images.length > 0
+                    ? v.images
+                    : Array.isArray(prevV?.images) && prevV.images.length > 0
+                    ? prevV.images
+                    : v.image_url
+                    ? [v.image_url]
+                    : prevV?.image_url
+                    ? [prevV.image_url]
+                    : [];
+
+                return {
+                  ...v,
+                  images: resolvedImages,
+                  image_url: resolvedImages[0] || v.image_url || '',
+                  stock: v.stock ?? v.initialStock ?? prevV?.stock ?? 10,
+                  initialStock: v.stock ?? v.initialStock ?? prevV?.initialStock ?? 10,
+                  attributes: (v.attributes || []).map((a) => ({
+                    ...a,
+                    attribute_id: a.attributeId || a.attribute_id,
+                    attributeId: a.attributeId || a.attribute_id,
+                  })),
+                };
+              });
+            }
+          } catch {
+            // ignore
+          }
+        }
+
         if (!found || (!found.categoryId && !found.category_id) || found.status === 'DRAFT' || found.status === 'INACTIVE') {
           try {
             const sellerList = await getSellerProducts({ status: 'ALL' })
@@ -220,6 +284,7 @@ function SellerCreateProductPage() {
         }
 
         const cachedPricing = getProductPricingCache(editId)
+        const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(found?.images || [])
 
         if ((found || cachedPricing) && !isCancelled) {
           const displayPrice =
@@ -234,6 +299,7 @@ function SellerCreateProductPage() {
           const comparePrice =
             cachedPricing?.compare_at_price ??
             cachedPricing?.compareAtPrice ??
+            imgPricingMeta?.compare_at_price ??
             found?.compare_at_price ??
             found?.compareAtPrice ??
             found?.original_price ??
@@ -243,6 +309,7 @@ function SellerCreateProductPage() {
           const costPrice =
             cachedPricing?.cost_per_item ??
             cachedPricing?.costPerItem ??
+            imgPricingMeta?.cost_per_item ??
             found?.cost_per_item ??
             found?.costPerItem ??
             ''
@@ -272,7 +339,7 @@ function SellerCreateProductPage() {
             category_id: resolvedCategoryId || prev.category_id,
             category_name: translateViToEn(found?.category?.name || (typeof found?.category === 'string' ? found.category : '') || prev.category_name),
             images: Array.isArray(found?.images) && found.images.length > 0
-              ? found.images.map((img, idx) => ({
+              ? extractVariantImagesFromProductImages(found.images).mainImages.map((img, idx) => ({
                   id: img.id || ('img-' + idx),
                   media_id: img.mediaId || img.media_id,
                   mediaId: img.mediaId || img.media_id,
@@ -295,7 +362,18 @@ function SellerCreateProductPage() {
                 ]
               : prev.images,
             variants: Array.isArray(found?.variants) && found.variants.length > 0
-              ? found.variants
+              ? found.variants.map((v) => ({
+                  ...v,
+                  variant_name: v.variant_name || v.variantName || 'Standard',
+                  variantName: v.variant_name || v.variantName || 'Standard',
+                  images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                  image_url: (Array.isArray(v.images) && v.images[0]) || v.image_url || '',
+                  attributes: (v.attributes || []).map((a) => ({
+                    ...a,
+                    attribute_id: a.attributeId || a.attribute_id,
+                    attributeId: a.attributeId || a.attribute_id,
+                  })),
+                }))
               : [
                   {
                     sku: found?.sku || prev.variants?.[0]?.sku || '',
@@ -448,9 +526,13 @@ function SellerCreateProductPage() {
           thumbnail: primaryImg,
           images: formData.images || [],
           ...(categoryName ? { category: categoryName, categoryName } : {}),
+          variants: formData.variants || [],
         }
 
         saveProductPricingCache(editId, updates)
+        if (Array.isArray(formData.variants)) {
+          saveVariantImagesCache(editId, formData.variants)
+        }
         if (typeof window !== 'undefined') {
           try {
             window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
@@ -473,6 +555,9 @@ function SellerCreateProductPage() {
           displayPrice: price,
           display_price: price,
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 0),
           lowStockThreshold: 5,
           status: 'DRAFT',
@@ -550,9 +635,13 @@ function SellerCreateProductPage() {
           thumbnail: primaryImg,
           images: formData.images || [],
           ...(categoryName ? { category: categoryName, categoryName } : {}),
+          variants: formData.variants || [],
         }
 
         saveProductPricingCache(editId, updates)
+        if (Array.isArray(formData.variants)) {
+          saveVariantImagesCache(editId, formData.variants)
+        }
         if (typeof window !== 'undefined') {
           try {
             window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
@@ -575,6 +664,9 @@ function SellerCreateProductPage() {
           displayPrice: price,
           display_price: price,
           compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
           stock: Number(formData.variants?.[0]?.stock || 15),
           lowStockThreshold: 5,
           status: formData.status || 'ACTIVE',

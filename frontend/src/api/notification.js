@@ -1,6 +1,66 @@
 import { request } from './client'
 
 /**
+ * Normalizes backend NotificationResponse into standardized frontend notification shape.
+ */
+export function normalizeNotification(item) {
+  if (!item) return null
+  const type = (item.type || 'SYSTEM').toUpperCase()
+
+  let category = 'SYSTEM'
+  let targetUrl = item.targetUrl || null
+  let targetLabel = item.targetLabel || null
+
+  if (type.includes('AUCTION') || type === 'OUTBID') {
+    category = 'AUCTIONS'
+    if (!targetUrl) {
+      targetUrl = '/auctions'
+      targetLabel = 'Vào phòng đấu giá →'
+    }
+  } else if (type.includes('ORDER') || type.includes('SHIPMENT')) {
+    category = 'ORDERS'
+    if (!targetUrl) {
+      targetUrl = item.orderId ? `/orders/${item.orderId}` : '/orders'
+      targetLabel = 'Xem chi tiết đơn hàng →'
+    }
+  } else if (type.includes('ESCROW')) {
+    category = 'ESCROW'
+    if (!targetUrl) {
+      targetUrl = item.orderId ? `/orders/${item.orderId}` : '/orders'
+      targetLabel = 'Xem chi tiết ký quỹ →'
+    }
+  } else if (type === 'PASSWORD_CHANGED' || type === 'PASSWORD_RESET') {
+    category = 'SYSTEM'
+    if (!targetUrl) {
+      targetUrl = '/support/create'
+      targetLabel = 'Báo cáo hỗ trợ khẩn cấp →'
+    }
+  } else if (type === 'KYC_VERIFIED' || type === 'REPUTATION_UPDATE' || type.includes('TRUST')) {
+    category = 'SYSTEM'
+    if (!targetUrl) {
+      targetUrl = '/profile'
+      targetLabel = 'Xem hồ sơ uy tín →'
+    }
+  }
+
+  return {
+    id: String(item.id || `notif-${Date.now()}`),
+    userId: item.userId || null,
+    type,
+    category,
+    title: item.title || 'Thông báo hệ thống',
+    content: item.content || '',
+    isMandatory: Boolean(item.isMandatory),
+    isRead: Boolean(item.isRead),
+    createdAt: item.createdAt || new Date().toISOString(),
+    readAt: item.readAt || null,
+    targetUrl,
+    targetLabel,
+    meta: item.meta || {},
+  }
+}
+
+/**
  * Notification API client for Nexus E-Commerce & Auction Platform
  */
 export const notificationApi = {

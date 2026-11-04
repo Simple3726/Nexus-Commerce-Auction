@@ -46,6 +46,12 @@ public enum UserErrorCode implements ErrorCode {
             "Refresh token is invalid or expired"
     ),
 
+    USR_TICKET_NOT_FOUND(
+            "USR_TICKET_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Support ticket not found"
+    ),
+
     USR_USER_NOT_FOUND(
             "USR_USER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
@@ -176,6 +182,48 @@ public enum UserErrorCode implements ErrorCode {
             "USR_REGISTRATION_OTP_COOLDOWN",
             HttpStatus.TOO_MANY_REQUESTS,
             "Please wait 60 seconds before requesting a new verification code."
+    ),
+
+    USR_ADDRESS_NOT_FOUND(
+            "USR_ADDRESS_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Shipping address not found"
+    ),
+
+    USR_ADDRESS_LIMIT_EXCEEDED(
+            "USR_ADDRESS_LIMIT_EXCEEDED",
+            HttpStatus.BAD_REQUEST,
+            "Maximum number of saved addresses (20) reached"
+    ),
+
+    USR_INVALID_COORDINATES(
+            "USR_INVALID_COORDINATES",
+            HttpStatus.BAD_REQUEST,
+            "Invalid GPS coordinates (latitude must be between -90 and 90, longitude between -180 and 180)"
+    ),
+
+    USR_GEOCODING_ERROR(
+            "USR_GEOCODING_ERROR",
+            HttpStatus.BAD_GATEWAY,
+            "Unable to resolve location from map provider"
+    ),
+
+    USR_PAYMENT_METHOD_NOT_FOUND(
+            "USR_PAYMENT_METHOD_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Payment method not found"
+    ),
+
+    USR_PAYMENT_METHOD_LIMIT_EXCEEDED(
+            "USR_PAYMENT_METHOD_LIMIT_EXCEEDED",
+            HttpStatus.BAD_REQUEST,
+            "Maximum number of saved payment methods (10) reached"
+    ),
+
+    USR_PAYMENT_ACCOUNT_ALREADY_EXISTS(
+            "USR_PAYMENT_ACCOUNT_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "This bank account is already linked to your profile"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

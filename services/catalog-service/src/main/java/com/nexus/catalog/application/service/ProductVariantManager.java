@@ -8,7 +8,6 @@ import com.nexus.catalog.application.dto.request.VariantAttributeRequest;
 import com.nexus.catalog.application.dto.response.ProductVariantResponse;
 import com.nexus.catalog.application.dto.response.VariantAttributeResponse;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
-import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.*;
@@ -41,6 +40,11 @@ public class ProductVariantManager {
 
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_INACTIVE = "INACTIVE";
+
+    public static final UUID SHARED_GENERAL_CATEGORY_ID =
+            UUID.fromString("00000000-0000-0000-0000-000000000001");
+    public static final UUID SHARED_DEFAULT_CATEGORY_ID =
+            UUID.fromString("22222222-2222-4222-8222-222222222222");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -83,25 +87,31 @@ public class ProductVariantManager {
         boolean hasAttributes = requests.stream().anyMatch(r -> r.attributes() != null && !r.attributes().isEmpty());
         Map<UUID, CategoryAttributeJpaEntity> variantAttributes = loadVariantAttributeDefinitions(product);
         Set<String> combinations = new HashSet<>(hasAttributes ? existingCombinations(product.getId(), null) : Set.of());
+        List<List<VariantAttributeRequest>> resolvedAttrLists = new ArrayList<>(requests.size());
+
         for (CreateProductVariantRequest request : requests) {
-            validateAttributes(request.attributes(), variantAttributes);
-            String combination = combinationKey(request.attributes());
+            List<VariantAttributeRequest> resolvedAttrs =
+                    validateAndResolveAttributes(product, request.attributes(), variantAttributes);
+            String combination = combinationKey(resolvedAttrs);
             if (!combination.isEmpty() && !combinations.add(combination)) {
                 throw new BusinessException(CatalogErrorCode.VARIANT_COMBINATION_DUPLICATE,
                         "Variant '" + request.variantName() + "' duplicates the attribute combination of another variant");
             }
+            resolvedAttrLists.add(resolvedAttrs);
         }
 
         // 3. Persist + outbox.
         List<ProductVariantResponse> responses = new ArrayList<>(requests.size());
-        for (CreateProductVariantRequest request : requests) {
-            responses.add(persistNewVariant(product, request));
+        for (int i = 0; i < requests.size(); i++) {
+            responses.add(persistNewVariant(product, requests.get(i), resolvedAttrLists.get(i)));
         }
         log.info("Created {} variant(s) for product {}", responses.size(), product.getId());
         return responses;
     }
 
-    private ProductVariantResponse persistNewVariant(ProductJpaEntity product, CreateProductVariantRequest request) {
+    private ProductVariantResponse persistNewVariant(ProductJpaEntity product,
+                                                     CreateProductVariantRequest request,
+                                                     List<VariantAttributeRequest> resolvedAttributes) {
         Instant now = Instant.now();
         ProductVariantJpaEntity variant = variantRepository.save(ProductVariantJpaEntity.builder()
                 .productId(product.getId())
@@ -113,7 +123,7 @@ public class ProductVariantManager {
                 .updatedAt(now)
                 .build());
 
-        List<VariantAttributeValueJpaEntity> attributes = saveAttributes(variant.getId(), request.attributes());
+        List<VariantAttributeValueJpaEntity> attributes = saveAttributes(variant.getId(), resolvedAttributes);
         int initialStock = request.initialStock() != null ? request.initialStock() : 0;
         if (initialStock < 0) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "initialStock must be non-negative");
@@ -175,15 +185,16 @@ public class ProductVariantManager {
 
         List<VariantAttributeValueJpaEntity> attributes;
         if (request.attributes() != null) {
-            validateAttributes(request.attributes(), loadVariantAttributeDefinitions(product));
-            String combination = combinationKey(request.attributes());
+            List<VariantAttributeRequest> resolvedAttrs = validateAndResolveAttributes(
+                    product, request.attributes(), loadVariantAttributeDefinitions(product));
+            String combination = combinationKey(resolvedAttrs);
             if (!combination.isEmpty() && existingCombinations(product.getId(), variant.getId()).contains(combination)) {
                 throw new BusinessException(CatalogErrorCode.VARIANT_COMBINATION_DUPLICATE);
             }
             if (variantAttributeRepository != null) {
                 variantAttributeRepository.deleteByVariantId(variant.getId());
             }
-            attributes = saveAttributes(variant.getId(), request.attributes());
+            attributes = saveAttributes(variant.getId(), resolvedAttrs);
         } else {
             attributes = variantAttributeRepository == null
                     ? List.of()
@@ -276,30 +287,42 @@ public class ProductVariantManager {
 
     /**
      * Validates variant attributes against the VARIANT-scoped attribute definitions of the
-     * product's category tree (store categories, their approved global mapping and ancestors).
+     * product's category tree (store categories, global mapping, ancestors, and shared base categories),
+     * dynamically registering custom seller attributes when needed.
      */
-    private void validateAttributes(List<VariantAttributeRequest> attributes,
-                                    Map<UUID, CategoryAttributeJpaEntity> definitions) {
+    private List<VariantAttributeRequest> validateAndResolveAttributes(
+            ProductJpaEntity product,
+            List<VariantAttributeRequest> attributes,
+            Map<UUID, CategoryAttributeJpaEntity> definitions) {
         List<VariantAttributeRequest> safeAttributes = attributes == null ? List.of() : attributes;
+        List<VariantAttributeRequest> resolved = new ArrayList<>(safeAttributes.size());
         Set<UUID> seen = new HashSet<>();
+
         for (VariantAttributeRequest attribute : safeAttributes) {
             if (attribute == null || attribute.attributeId() == null) {
                 throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID, "attributeId is required");
             }
-            if (!seen.add(attribute.attributeId())) {
-                throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID,
-                        "Attribute '" + attribute.attributeId() + "' is duplicated in the variant");
-            }
-            CategoryAttributeJpaEntity definition = definitions.get(attribute.attributeId());
+            CategoryAttributeJpaEntity definition = resolveAttributeDefinition(product, attribute, definitions);
             if (definition == null) {
                 throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID,
                         "Attribute '" + attribute.attributeId() + "' does not belong to the product category tree");
+            }
+            UUID canonicalAttrId = definition.getId();
+            if (!seen.add(canonicalAttrId)) {
+                throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID,
+                        "Attribute '" + canonicalAttrId + "' is duplicated in the variant");
             }
             if (!CategoryAttributeJpaEntity.SCOPE_VARIANT.equalsIgnoreCase(definition.getScope())) {
                 throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID,
                         "Attribute '" + definition.getCode() + "' is not a VARIANT attribute");
             }
             validateAttributeValue(definition, attribute.value());
+            resolved.add(new VariantAttributeRequest(
+                    canonicalAttrId,
+                    attribute.value(),
+                    definition.getCode(),
+                    definition.getName()
+            ));
         }
 
         definitions.values().stream()
@@ -311,6 +334,85 @@ public class ProductVariantManager {
                     throw new BusinessException(CatalogErrorCode.ATTRIBUTE_INVALID,
                             "Required variant attribute '" + d.getCode() + "' is missing");
                 });
+
+        return resolved;
+    }
+
+    private CategoryAttributeJpaEntity resolveAttributeDefinition(
+            ProductJpaEntity product,
+            VariantAttributeRequest attribute,
+            Map<UUID, CategoryAttributeJpaEntity> definitions) {
+        CategoryAttributeJpaEntity definition = definitions.get(attribute.attributeId());
+        if (definition != null) {
+            return definition;
+        }
+        if (categoryAttributeRepository == null) {
+            return null;
+        }
+
+        // 1. Check by direct attribute UUID in the database
+        Optional<CategoryAttributeJpaEntity> byId = categoryAttributeRepository.findById(attribute.attributeId());
+        if (byId.isPresent()) {
+            definition = byId.get();
+            definitions.put(definition.getId(), definition);
+            return definition;
+        }
+
+        // 2. Check if code/name matches an already loaded definition
+        String reqCode = attribute.code() != null ? attribute.code().trim() : null;
+        String reqName = attribute.name() != null ? attribute.name().trim() : null;
+        if ((reqCode != null && !reqCode.isEmpty()) || (reqName != null && !reqName.isEmpty())) {
+            for (CategoryAttributeJpaEntity existing : definitions.values()) {
+                if (reqCode != null && existing.getCode() != null && existing.getCode().equalsIgnoreCase(reqCode)) {
+                    return existing;
+                }
+                if (reqName != null && existing.getName() != null && existing.getName().equalsIgnoreCase(reqName)) {
+                    return existing;
+                }
+            }
+        }
+
+        // 3. Dynamically register custom attribute for the product's category
+        UUID targetCatId = (product != null && product.getCategoryId() != null)
+                ? product.getCategoryId()
+                : SHARED_GENERAL_CATEGORY_ID;
+        String attrName = (reqName != null && !reqName.isEmpty())
+                ? reqName
+                : (reqCode != null && !reqCode.isEmpty() ? reqCode : "Custom Attribute");
+        String attrCode = (reqCode != null && !reqCode.isEmpty())
+                ? reqCode.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_")
+                : attrName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+        if (attrCode.isEmpty()) {
+            attrCode = "custom_" + attribute.attributeId().toString().substring(0, 8);
+        }
+        if (attrCode.length() > 50) {
+            attrCode = attrCode.substring(0, 50);
+        }
+
+        Optional<CategoryAttributeJpaEntity> byCatAndCode =
+                categoryAttributeRepository.findByCategoryIdAndCodeIgnoreCase(targetCatId, attrCode);
+        if (byCatAndCode.isPresent()) {
+            definition = byCatAndCode.get();
+            definitions.put(definition.getId(), definition);
+            return definition;
+        }
+
+        Instant now = Instant.now();
+        CategoryAttributeJpaEntity created = CategoryAttributeJpaEntity.builder()
+                .id(attribute.attributeId())
+                .categoryId(targetCatId)
+                .code(attrCode)
+                .name(attrName)
+                .scope(CategoryAttributeJpaEntity.SCOPE_VARIANT)
+                .dataType(CategoryAttributeJpaEntity.TYPE_TEXT)
+                .required(false)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        CategoryAttributeJpaEntity saved = categoryAttributeRepository.save(created);
+        definition = saved != null ? saved : created;
+        definitions.put(definition.getId(), definition);
+        return definition;
     }
 
     private void validateAttributeValue(CategoryAttributeJpaEntity definition, String rawValue) {
@@ -375,11 +477,12 @@ public class ProductVariantManager {
 
     /**
      * Loads attribute definitions of every category reachable from the product: its current
-     * memberships, their ancestors, and the approved GLOBAL mapping (with ancestors).
+     * memberships, their ancestors, the global mapping (with ancestors), and the shared
+     * general variant attribute categories.
      */
     private Map<UUID, CategoryAttributeJpaEntity> loadVariantAttributeDefinitions(ProductJpaEntity product) {
         if (categoryAttributeRepository == null) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         Set<UUID> roots = new LinkedHashSet<>();
         if (product.getCategoryId() != null) {
@@ -395,15 +498,19 @@ public class ProductVariantManager {
             collectWithAncestors(root, categoryIds);
             if (mappingRepository != null) {
                 mappingRepository.findById(root)
-                        .filter(mapping -> mapping.getStatus() == StoreCategoryGlobalMappingStatus.APPROVED)
                         .ifPresent(mapping -> collectWithAncestors(mapping.getGlobalCategoryId(), categoryIds));
             }
         }
-        if (categoryIds.isEmpty()) {
-            return Map.of();
-        }
+        categoryIds.add(SHARED_GENERAL_CATEGORY_ID);
+        categoryIds.add(SHARED_DEFAULT_CATEGORY_ID);
+
         return categoryAttributeRepository.findByCategoryIdIn(categoryIds).stream()
-                .collect(Collectors.toMap(CategoryAttributeJpaEntity::getId, a -> a, (a, b) -> a));
+                .collect(Collectors.toMap(
+                        CategoryAttributeJpaEntity::getId,
+                        a -> a,
+                        (a, b) -> a,
+                        LinkedHashMap::new
+                ));
     }
 
     private void collectWithAncestors(UUID categoryId, Set<UUID> sink) {
@@ -490,4 +597,3 @@ public class ProductVariantManager {
         );
     }
 }
-

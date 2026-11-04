@@ -36,6 +36,21 @@ if [ -z "$userId" ]; then
   exit 1
 fi
 
+# Xác thực OTP bước 2 để lưu người dùng chính thức vào cơ sở dữ liệu
+verify_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/register/verify" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"email\": \"$email\",
+    \"otpCode\": \"123456\"
+  }")
+echo "Verify registration response: $verify_res"
+
+# Cập nhật userId chính thức từ kết quả xác thực bước 2 (DB chính thức)
+verified_userId=$(echo "$verify_res" | grep -o '"userId":"[^"]*' | cut -d'"' -f4)
+if [ -n "$verified_userId" ]; then
+  userId="$verified_userId"
+fi
+
 login_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/login" \
   -H "Content-Type: application/json" \
   -d "{

@@ -90,7 +90,9 @@ describe('SellerCreateProductPage', () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText(/Phân loại & Biến thể/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Configure unique SKU, pricing, category attributes/i)
+    ).toBeInTheDocument()
 
     // Condition options
     expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
@@ -112,15 +114,51 @@ describe('SellerCreateProductPage', () => {
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
     expect(screen.getByText(/Initial Stock/i)).toBeInTheDocument()
-    expect(screen.getByText(/Thuộc tính biến thể/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Variant Attributes/i).length).toBeGreaterThan(0)
 
-    const skuInput = screen.getByPlaceholderText('VD: NX-WHXM5-BLK')
+    const skuInput = screen.getByPlaceholderText('e.g., NX-WHXM5-BLK')
     expect(skuInput.value).toBe('')
 
-    const nameInput = screen.getByPlaceholderText('VD: Màu Đen, Bản 128GB...')
+    const nameInput = screen.getByPlaceholderText('e.g., Black, 128GB...')
     expect(nameInput.value).toBe('')
 
-    fireEvent.change(nameInput, { target: { value: 'Màu Đen Nhám' } })
-    expect(screen.getByDisplayValue('Màu Đen Nhám')).toBeInTheDocument()
+    fireEvent.change(nameInput, { target: { value: 'Matte Black' } })
+    expect(screen.getByDisplayValue('Matte Black')).toBeInTheDocument()
+  })
+
+  it('opens variant attribute dropdown to select common suggested options and add custom values', () => {
+    render(<SellerCreateProductPage />)
+
+    // Click the Color dropdown trigger
+    const colorTrigger = screen.getByText('Select color from dropdown...')
+    fireEvent.click(colorTrigger)
+
+    expect(screen.getByText('AVAILABLE COLOR OPTIONS:')).toBeInTheDocument()
+
+    // Select a common suggested color
+    const blackOption = screen.getByRole('button', { name: 'Black' })
+    fireEvent.click(blackOption)
+
+    // Add a custom color via top input bar
+    const customColorInput = screen.getByPlaceholderText('Add new color...')
+    fireEvent.change(customColorInput, { target: { value: 'Cyber Neon' } })
+    fireEvent.keyDown(customColorInput, { key: 'Enter' })
+
+    expect(screen.getAllByText('Cyber Neon').length).toBeGreaterThan(0)
+  })
+
+  it('allows adding custom variant attribute columns via Add Other Attribute menu', () => {
+    render(<SellerCreateProductPage />)
+
+    const addOtherBtn = screen.getByText('Add Other Attribute')
+    fireEvent.click(addOtherBtn)
+
+    expect(screen.getByText('COMMON EXTRA ATTRIBUTES:')).toBeInTheDocument()
+
+    const customAttrInput = screen.getByPlaceholderText('Add new attribute...')
+    fireEvent.change(customAttrInput, { target: { value: 'Switch Type' } })
+    fireEvent.keyDown(customAttrInput, { key: 'Enter' })
+
+    expect(screen.getByText('Switch Type')).toBeInTheDocument()
   })
 })

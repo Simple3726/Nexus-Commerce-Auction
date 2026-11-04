@@ -1,14 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { CheckoutStepper } from '../../components/cart/CheckoutStepper';
 import { CartItemsList } from '../../components/cart/CartItemsList';
-import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
-import { CarrierSelection } from '../../components/cart/CarrierSelection';
-import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
-import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
-import { getCartItems, updateCartQuantity, removeCartItem, clearCart } from '../../utils/cart';
-import { getAuthUser } from '../../utils/auth';
+import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
+import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
   // Cart Items State initialized from persistent storage
@@ -27,53 +23,36 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
-  // Address Form State
-  const [addressData, setAddressData] = useState(() => {
-    const user = getAuthUser();
-    return {
-      fullName: user?.fullName || user?.username || 'Alexander Vance',
-      phone: user?.phone || '+1 (555) 234-5678',
-      street: user?.address || '742 Evergreen Terrace',
-      apartment: user?.apartment || 'Apt 4B',
-      city: user?.city || 'Springfield',
-      state: user?.state || 'OR',
-      zipCode: user?.zipCode || '97477',
-      country: user?.country || 'United States',
-      saveToProfile: true,
-    };
+  // Voucher State
+  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_voucher');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
-  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState('addr-1');
-  const [isManualAddress, setIsManualAddress] = useState(false);
-
-  // Carrier State
-  const [selectedCarrierId, setSelectedCarrierId] = useState('ghtk-priority');
-  const [deliveryNotes, setDeliveryNotes] = useState('');
-
-  // Payment State
-  const [paymentMethod, setPaymentMethod] = useState('vault');
-  const [cardDetails, setCardDetails] = useState({
-    cardNumber: '•••• •••• •••• 4242',
-    cardName: 'Alexander Vance',
-    expiry: '12/28',
-    cvv: '•••',
-    postalCode: '97477',
-  });
-
-  // Coupon State
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
-
-  // Order Flow State
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [orderCompleted, setOrderCompleted] = useState(false);
-  const [escrowCertificate, setEscrowCertificate] = useState(null);
-
-  // Shipping Fee Calculation
-  const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25.0 : 12.0;
 
   // Subtotal Calculation
   const subtotal = useMemo(() => {
-    return items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+    return items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
   }, [items]);
+
+  // Discount Calculation
+  const discountAmount = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    if (appliedVoucher.type === 'percentage') {
+      const raw = subtotal * (appliedVoucher.rate || 0);
+      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
+    }
+    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
+  }, [appliedVoucher, subtotal]);
+
+  // Total Payment Calculation
+  const totalAmount = useMemo(() => {
+    return Math.max(0, subtotal - discountAmount);
+  }, [subtotal, discountAmount]);
 
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
@@ -86,143 +65,85 @@ export const ShoppingCartPage = () => {
     setItems(updated);
   };
 
-  const handleClearCart = () => {
-    if (window.confirm('Are you sure you want to clear your reserved items?')) {
+  const handleRemoveSelected = (itemIds) => {
+    const updated = removeCartItems(itemIds);
+    setItems(updated);
+  };
+
+  const handleClearCart = async () => {
+    let ok = true;
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Clear Shopping Bag',
+        message: 'Are you sure you want to clear all reserved lots and items from your bag?',
+        confirmText: 'Clear Bag',
+        variant: 'danger',
+      });
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm('Are you sure you want to clear your reserved items?');
+    }
+    if (ok) {
       const updated = clearCart();
       setItems(updated);
     }
   };
 
-  const handleCompleteOrder = () => {
-    if (items.length === 0) {
-      alert('Your cart is empty. Please add lots or products before checking out.');
-      return;
+  // Voucher handlers
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    try {
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
     }
+  };
 
-    setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
-      setOrderCompleted(true);
-      clearCart();
-      setItems([]);
-      setEscrowCertificate({
-        orderId: `NX-ORD-${Math.floor(100000 + Math.random() * 900000)}`,
-        escrowContractHash: `0x${Array.from({ length: 32 }, () =>
-          Math.floor(Math.random() * 16).toString(16)
-        ).join('')}`,
-        totalLocked:
-          subtotal -
-          (appliedCoupon ? appliedCoupon.discount : 0) +
-          shippingFee +
-          (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
-        timestamp: new Date().toUTCString(),
-        inspectionDeadline: '7 Business Days Post-Delivery',
-      });
-    }, 1200);
+  // Navigation to checkout page
+  const handleProceedToCheckout = () => {
+    if (items.length === 0) return;
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/checkout');
+    } else {
+      window.history.pushState({}, '', '/checkout');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   return (
-    <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div className="min-h-screen bg-[#FAF9F5] text-[#222222] font-sans antialiased flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
       {/* Top App Bar Header */}
-      <CatalogHeader />
+      <CatalogHeader disableCartAnimation />
 
-      {/* Stepper Banner - only display when checkout has items and is not completed */}
-      {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
-
-      {/* Main Checkout Workspace */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-8 lg:py-12">
+      {/* Main Cart Workspace */}
+      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
         {/* Breadcrumb Context */}
-        <div className="flex items-center gap-2 text-xs text-secondary mb-6">
-          <a href="/products" className="hover:text-primary transition-colors">
-            Catalog & Auctions
+        <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
+          <a href="/products" className="hover:text-[#E46E2E] transition-colors">
+            Catalog & Products
           </a>
           <span>/</span>
-          <span className="font-semibold text-ink">Shopping Cart & Escrow Checkout</span>
+          <span className="font-semibold text-[#222222]">
+            Shopping Cart
+          </span>
         </div>
 
-        {orderCompleted && escrowCertificate ? (
-          /* Order Confirmation / Escrow Vault State */
-          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-8 sm:p-10 shadow-lg text-center space-y-6 animate-fadeIn">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
-              <span className="material-symbols-outlined text-3xl">verified_user</span>
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-ink">
-                Escrow Vault Successfully Funded
-              </h2>
-              <p className="text-sm text-secondary leading-relaxed">
-                Your payment of{' '}
-                <strong className="text-ink">
-                  ${escrowCertificate.totalLocked.toFixed(2)} USD
-                </strong>{' '}
-                has been locked in the Nexus Escrow Smart Vault. Consignors have been notified for white-glove armored dispatch.
-              </p>
-            </div>
-
-            {/* Escrow Certificate Badge */}
-            <div className="p-5 rounded-xl bg-surface border border-line text-left space-y-2.5 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-line">
-                <span className="font-bold text-ink">Order Reference</span>
-                <span className="font-mono font-bold text-primary">
-                  {escrowCertificate.orderId}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-secondary">Escrow Vault Contract</span>
-                <span className="font-mono text-muted truncate max-w-[200px]" title={escrowCertificate.escrowContractHash}>
-                  {escrowCertificate.escrowContractHash.substring(0, 16)}...
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-secondary">Inspection Guarantee Window</span>
-                <span className="font-semibold text-emerald-700">
-                  {escrowCertificate.inspectionDeadline}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-secondary">Settlement Timestamp</span>
-                <span className="text-muted">{escrowCertificate.timestamp}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  window.history.pushState({}, '', '/order-tracking');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }}
-                className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-sm">local_shipping</span>
-                <span>Track Order & Shipment</span>
-              </button>
-              <a
-                href="/products"
-                className="px-6 py-2.5 rounded-lg border border-line hover:border-ink text-xs font-bold text-ink transition-colors cursor-pointer"
-              >
-                Browse More Catalog Lots
-              </a>
-            </div>
-          </div>
-        ) : items.length === 0 ? (
-          /* Empty Cart State - Only show empty cart notice, hide checkout forms & summary */
-          <div className="max-w-2xl mx-auto bg-white border border-line rounded-2xl p-10 sm:p-14 shadow-sm text-center space-y-6 my-8 animate-fadeIn">
-            <div className="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center mx-auto text-secondary shadow-xs">
-              <span className="material-symbols-outlined text-4xl text-secondary">
+        {items.length === 0 ? (
+          /* Empty Cart State */
+          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
+            <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
+              <span className="material-symbols-outlined text-4xl text-[#71717A]">
                 shopping_bag
               </span>
             </div>
 
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-secondary">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
                 <span>0 Lots Reserved</span>
               </div>
-              <h2 className="text-2xl font-bold text-ink">
+              <h2 className="text-2xl font-bold text-[#222222]">
                 Your cart is currently empty.
               </h2>
-              <p className="text-sm text-secondary max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
                 Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
               </p>
             </div>
@@ -236,7 +157,7 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/products');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-all shadow-sm cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
                 <span>Discover Curated Lots & Direct Buy Products →</span>
@@ -249,7 +170,7 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/auctions');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-line hover:border-ink text-ink text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
               >
                 <span className="material-symbols-outlined text-[18px]">gavel</span>
                 <span>Explore Live Auctions</span>
@@ -257,59 +178,112 @@ export const ShoppingCartPage = () => {
             </div>
           </div>
         ) : (
-          /* Normal 12-Column Checkout Layout */
+          /* Separate Standalone Shopping Cart Page: Left 8 Cols (Items) + Right 4 Cols (Summary & Checkout CTA) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left 8 Columns: Form & Item Sections */}
-            <div className="lg:col-span-8 space-y-8">
-              {/* Section 1: Cart Items */}
+            {/* Left 8 Columns: Items List Only */}
+            <div className="lg:col-span-8 space-y-6">
               <CartItemsList
                 items={items}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
+                onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
-              />
-
-              {/* Section 2: Consignee & Shipping Address */}
-              <ShippingAddressForm
-                formData={addressData}
-                onChange={setAddressData}
-                selectedSavedId={selectedSavedAddressId}
-                onSelectSavedAddress={setSelectedSavedAddressId}
-                isEditingManual={isManualAddress}
-                onToggleManualEdit={setIsManualAddress}
-              />
-
-              {/* Section 3: Carrier Logistics */}
-              <CarrierSelection
-                selectedCarrierId={selectedCarrierId}
-                onSelectCarrier={setSelectedCarrierId}
-                deliveryNotes={deliveryNotes}
-                onChangeDeliveryNotes={setDeliveryNotes}
-              />
-
-              {/* Section 4: Settlement & Escrow Engine */}
-              <PaymentEscrowSection
-                selectedMethod={paymentMethod}
-                onSelectMethod={setPaymentMethod}
-                cardDetails={cardDetails}
-                onChangeCardDetails={setCardDetails}
-                vaultBalance={4250.0}
               />
             </div>
 
-            {/* Right 4 Columns: Sticky Order Summary */}
+            {/* Right 4 Columns: Sticky Summary, Voucher Code, and Confirm Order Button */}
             <div className="lg:col-span-4 sticky top-28 space-y-6">
-              <OrderSummaryCard
-                subtotal={subtotal}
-                shippingFee={items.length > 0 ? shippingFee : 0}
-                escrowFee={0.0}
-                taxRate={0.08}
-                appliedCoupon={appliedCoupon}
-                onApplyCoupon={setAppliedCoupon}
-                onRemoveCoupon={() => setAppliedCoupon(null)}
-                onCheckout={handleCompleteOrder}
-                isProcessing={isProcessing}
-              />
+              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">
+                {/* Header */}
+                <div className="pb-4 border-b border-[#E5E5E0]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Order Summary</h3>
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                      {items.length} {items.length === 1 ? 'item' : 'items'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#71717A] mt-0.5">
+                    Review your items and proceed to shipping & payment.
+                  </p>
+                </div>
+
+                {/* Subtotal & Discount Breakdown */}
+                <div className="space-y-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Items Subtotal</span>
+                    <span className="font-bold text-[#222222] tabular-nums text-sm">
+                      {formatVND(subtotal)}
+                    </span>
+                  </div>
+
+                  {appliedVoucher && (
+                    <div className="flex items-center justify-between text-emerald-600 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
+                      <div className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[16px]">sell</span>
+                        <span className="font-bold">{appliedVoucher.code}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold tabular-nums text-rose-600">
+                          -{formatVND(discountAmount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRemoveVoucher}
+                          className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer"
+                          title="Remove voucher"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Shipping & Delivery Fee</span>
+                    <span className="font-medium text-[#71717A] italic">
+                      Calculated at checkout
+                    </span>
+                  </div>
+                </div>
+
+                {/* Voucher Dropdown Selector */}
+                <div className="pt-4 border-t border-[#E5E5E0]">
+                  <VoucherDropdownSelector
+                    subtotal={subtotal}
+                    appliedVoucher={appliedVoucher}
+                    onApplyVoucher={(v) => setAppliedVoucher(v)}
+                    onRemoveVoucher={handleRemoveVoucher}
+                    showAppliedPill={false}
+                  />
+                </div>
+
+                {/* Total Payment Due */}
+                <div className="pt-4 border-t border-[#E5E5E0] flex items-baseline justify-between">
+                  <div>
+                    <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+                      Total Payment
+                    </span>
+                    <span className="text-[11px] text-[#71717A]">Taxes included</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                      {formatVND(totalAmount)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Confirm Order / Proceed to Checkout CTA Button */}
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleProceedToCheckout}
+                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
+                  >
+                    <span>Xác nhận đặt hàng</span>
+                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -320,3 +294,5 @@ export const ShoppingCartPage = () => {
     </div>
   );
 };
+
+export default ShoppingCartPage;

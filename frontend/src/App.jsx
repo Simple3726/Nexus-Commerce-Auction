@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
-import { getAuthUser, checkRouteAccess } from './utils/auth'
+import { getAuthUser, checkRouteAccess, ROLES } from './utils/auth'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -21,12 +21,14 @@ const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
 const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
+const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
 
 // Orders & Bids (Lazy loaded)
 const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
 const OrdersBidsHistoryPage = lazyNamed(() => import('./pages/orders/OrdersBidsHistoryPage'), 'OrdersBidsHistoryPage')
 
 // Live Auction (Lazy loaded)
+const AuctionDiscoveryPage = lazyNamed(() => import('./pages/auction/AuctionDiscoveryPage'), 'AuctionDiscoveryPage')
 const LiveAuctionRoomPage = lazyNamed(() => import('./pages/auction/LiveAuctionRoomPage'), 'LiveAuctionRoomPage')
 
 // User Profile (Lazy loaded)
@@ -40,6 +42,7 @@ const SellerProductsPage = lazy(() => import('./pages/seller/SellerProductsPage'
 const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPage'))
 const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
 const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
+const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
 
 // Admin Portal (Lazy loaded)
 const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
@@ -54,8 +57,10 @@ const AdminDisputeManagementPage = lazy(() => import('./pages/admin/AdminDispute
 const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'))
 const AdminEventLogsPage = lazy(() => import('./pages/admin/AdminEventLogsPage'))
 const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicketPage'))
+const CustomerSupportCreatePage = lazy(() => import('./pages/support/CustomerSupportCreatePage'))
 const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
 // Loading Fallback Component
 function PageFallback() {
@@ -241,6 +246,14 @@ function App() {
   }
 
   if (
+    currentPath === '/support/create' ||
+    currentPath === '/support/new' ||
+    currentPath === '/support/tickets/create'
+  ) {
+    return <CustomerSupportCreatePage />
+  }
+
+  if (
     currentPath.startsWith('/admin/tickets/') &&
     currentPath !== '/admin/tickets'
   ) {
@@ -264,11 +277,18 @@ function App() {
   }
 
   if (
-    currentPath === '/support/tickets' ||
-    currentPath === '/support' ||
-    currentPath === '/admin/tickets'
+    currentPath === '/admin/tickets' ||
+    (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
+    (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
   ) {
     return <AdminTicketListPage />
+  }
+
+  if (
+    currentPath === '/support/tickets' ||
+    currentPath === '/support'
+  ) {
+    return <CustomerSupportCreatePage />
   }
 
   if (
@@ -321,6 +341,15 @@ function App() {
   }
 
   if (
+    currentPath === '/seller/promotions' ||
+    currentPath === '/seller/vouchers' ||
+    currentPath === '/seller/coupons' ||
+    currentPath === '/seller/promotion-management'
+  ) {
+    return <SellerPromotionManagementPage />
+  }
+
+  if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
     currentPath === '/dashboard'
@@ -344,6 +373,15 @@ function App() {
     return <VerifyEmailPage />
   }
 
+  // Notification Center Route
+  if (
+    currentPath === '/notifications' ||
+    currentPath === '/notification-center' ||
+    currentPath === '/notification'
+  ) {
+    return <NotificationCenterPage />
+  }
+
   // User Profile & Reputation Center Route
   if (
     currentPath === '/profile' ||
@@ -359,16 +397,34 @@ function App() {
     return <LiveAuctionRoomPage auctionId={auctionId} />
   }
 
+  // Auction Discovery Hub (/auctions)
   if (
     currentPath === '/auctions' ||
+    currentPath === '/auction-discovery' ||
+    currentPath === '/auctions-discovery'
+  ) {
+    return <AuctionDiscoveryPage />
+  }
+
+  // Live Auction Room Direct Route
+  if (
     currentPath === '/live-auction' ||
     currentPath === '/live'
   ) {
     return <LiveAuctionRoomPage />
   }
 
+  // Dedicated Commerce Checkout & QR Payment Flow
+  if (
+    currentPath === '/checkout' ||
+    currentPath === '/commerce/checkout' ||
+    currentPath === '/payment/qr'
+  ) {
+    return <CheckoutPage />
+  }
+
   // Shopping Cart & Escrow Checkout Route
-  if (currentPath === '/cart' || currentPath === '/checkout') {
+  if (currentPath === '/cart') {
     return <ShoppingCartPage />
   }
 

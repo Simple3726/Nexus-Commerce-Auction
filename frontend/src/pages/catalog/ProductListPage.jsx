@@ -1,14 +1,23 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { searchProducts } from '../../api/catalog';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 
+const SORT_OPTIONS = [
+  { value: 'relevance', label: 'Sort by: Best Match (Relevance)', icon: 'auto_awesome' },
+  { value: 'newest', label: 'Sort by: Newest Arrivals', icon: 'schedule' },
+  { value: 'price_asc', label: 'Price: Low to High', icon: 'arrow_upward' },
+  { value: 'price_desc', label: 'Price: High to Low', icon: 'arrow_downward' },
+  { value: 'rating', label: 'Highest Collector Rating', icon: 'star' },
+];
+
 export const ProductListPage = () => {
   const [products, setProducts] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
 
@@ -31,6 +40,35 @@ export const ProductListPage = () => {
   const [ratingFilter, setRatingFilter] = useState(0);
   const [sortBy, setSortBy] = useState('newest');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+  const [isSortOpen, setIsSortOpen] = useState(false);
+  const sortRef = useRef(null);
+
+  // Close sort dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (sortRef.current && !sortRef.current.contains(event.target)) {
+        setIsSortOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsSortOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Phân trang chỉ dùng cho:
+  // 1) List sản phẩm được search cụ thể (searchTerm / debouncedSearch)
+  // 2) Hoặc 1 category cụ thể (selectedCategory !== 'all')
+  const isSpecificCategory = Boolean(selectedCategory && selectedCategory !== 'all');
+  const isSpecificSearch = Boolean(searchTerm?.trim() || debouncedSearch?.trim());
+  const isSpecificSearchOrCategory = isSpecificSearch || isSpecificCategory;
 
   // Debounce search query to avoid excess requests
   useEffect(() => {
@@ -46,7 +84,11 @@ export const ProductListPage = () => {
 
     const fetchData = async () => {
       try {
-        setLoading(true);
+        if (page > 1 && !isSpecificSearchOrCategory) {
+          setLoadingMore(true);
+        } else {
+          setLoading(true);
+        }
         setError(null);
         const res = await searchProducts({
           q: debouncedSearch,
@@ -57,10 +99,19 @@ export const ProductListPage = () => {
           isAuction: auctionOnly ? true : null,
           sort: sortBy,
           page,
-          limit: 24,
+          limit: 12,
         });
         if (!isCancelled && res?.success && res.data) {
-          setProducts(res.data.items || []);
+          const newItems = res.data.items || [];
+          if (page > 1 && !isSpecificSearchOrCategory) {
+            setProducts((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              const uniqueNew = newItems.filter((p) => !existingIds.has(p.id));
+              return [...prev, ...uniqueNew];
+            });
+          } else {
+            setProducts(newItems);
+          }
           setPagination(res.data.pagination || null);
         }
       } catch (err) {
@@ -70,6 +121,7 @@ export const ProductListPage = () => {
       } finally {
         if (!isCancelled) {
           setLoading(false);
+          setLoadingMore(false);
         }
       }
     };
@@ -79,7 +131,12 @@ export const ProductListPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, [debouncedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page]);
+  }, [debouncedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page, isSpecificSearchOrCategory]);
+
+  const handleLoadMore = () => {
+    if (loadingMore || loading) return;
+    setPage((prev) => prev + 1);
+  };
 
   const handleSearchChange = (val) => {
     setSearchTerm(val);
@@ -94,6 +151,7 @@ export const ProductListPage = () => {
   const handleSortChange = (val) => {
     setSortBy(val);
     setPage(1);
+    setIsSortOpen(false);
   };
 
   const handleToggleAuction = (val) => {
@@ -191,6 +249,8 @@ export const ProductListPage = () => {
     auctionOnly ||
     ratingFilter > 0;
 
+  const currentSortOption = SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[1];
+
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top Navigation Bar */}
@@ -258,22 +318,79 @@ export const ProductListPage = () => {
                 </button>
               </div>
 
-              {/* Sort Dropdown */}
-              <div className="relative">
-                <select
-                  value={sortBy}
-                  onChange={(e) => handleSortChange(e.target.value)}
-                  className="appearance-none bg-surface-container-lowest border border-surface-container-high rounded-lg py-2 pl-3.5 pr-8 text-xs font-medium text-on-surface hover:border-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer transition-colors"
+              {/* Custom Styled Sort Dropdown */}
+              <div className="relative" ref={sortRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsSortOpen((prev) => !prev)}
+                  className={`flex items-center justify-between gap-2.5 bg-white border rounded-xl py-2 px-3.5 text-xs font-semibold text-[#222222] transition-all duration-150 cursor-pointer shadow-2xs min-w-[210px] ${
+                    isSortOpen
+                      ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20'
+                      : 'border-[#E5E5E0] hover:border-[#222222]'
+                  }`}
+                  aria-haspopup="listbox"
+                  aria-expanded={isSortOpen}
+                  aria-label="Sort products"
                 >
-                  <option value="relevance">Sort by: Best Match (Relevance)</option>
-                  <option value="newest">Sort by: Newest Arrivals</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                  <option value="rating">Highest Collector Rating</option>
-                </select>
-                <span className="material-symbols-outlined pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-secondary text-[1.1rem]">
-                  expand_more
-                </span>
+                  <div className="flex items-center gap-2 truncate">
+                    <span className="material-symbols-outlined text-[16px] text-[#71717A]">
+                      {currentSortOption.icon}
+                    </span>
+                    <span className="truncate">{currentSortOption.label}</span>
+                  </div>
+                  <span
+                    className={`material-symbols-outlined text-[18px] text-[#71717A] transition-transform duration-200 shrink-0 ${
+                      isSortOpen ? 'rotate-180 text-[#E46E2E]' : ''
+                    }`}
+                  >
+                    expand_more
+                  </span>
+                </button>
+
+                {/* Dropdown Menu Panel */}
+                <div
+                  role="listbox"
+                  aria-label="Sort options"
+                  style={{ display: isSortOpen ? 'block' : 'none' }}
+                  className="absolute right-0 top-full mt-1.5 w-64 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                >
+                  <div className="px-3 py-1.5 text-[11px] font-bold text-[#71717A] uppercase tracking-wider border-b border-[#E5E5E0] mb-1">
+                    Sort Options
+                  </div>
+                  {SORT_OPTIONS.map((opt) => {
+                    const isSelected = opt.value === sortBy;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => handleSortChange(opt.value)}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl transition-all cursor-pointer text-left ${
+                          isSelected
+                            ? 'bg-[#FFF8F5] text-[#E46E2E] font-bold'
+                            : 'text-[#222222] hover:bg-neutral-50 hover:text-[#E46E2E] font-medium'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <span
+                            className={`material-symbols-outlined text-[16px] ${
+                              isSelected ? 'text-[#E46E2E]' : 'text-[#71717A]'
+                            }`}
+                          >
+                            {opt.icon}
+                          </span>
+                          <span className="truncate">{opt.label}</span>
+                        </div>
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-[16px] text-[#E46E2E] shrink-0 ml-2">
+                            check
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -291,13 +408,22 @@ export const ProductListPage = () => {
               onPriceChange={handlePriceChange}
               onApplyPrice={handleApplyPrice}
               conditionFilter={conditionFilter}
-              onConditionChange={setConditionFilter}
+              onConditionChange={(val) => {
+                setConditionFilter(val);
+                setPage(1);
+              }}
               inStockOnly={inStockOnly}
-              onToggleInStock={setInStockOnly}
+              onToggleInStock={(val) => {
+                setInStockOnly(val);
+                setPage(1);
+              }}
               auctionOnly={auctionOnly}
               onToggleAuction={handleToggleAuction}
               ratingFilter={ratingFilter}
-              onRatingChange={setRatingFilter}
+              onRatingChange={(val) => {
+                setRatingFilter(val);
+                setPage(1);
+              }}
               onResetFilters={handleResetFilters}
             />
           </div>
@@ -478,48 +604,94 @@ export const ProductListPage = () => {
               </div>
             )}
 
-            {/* Pagination Bar */}
-            {pagination && (
-              <nav aria-label="Pagination" className="flex items-center justify-center gap-2 pt-8 pb-4">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                  className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[1.1rem]">chevron_left</span>
-                  Previous
-                </button>
+            {/* Bottom Controls: Phân trang (chỉ dùng cho search cụ thể hoặc 1 category cụ thể) vs Xem thêm (all sản phẩm, all danh mục) */}
+            {!loading && !error && displayedProducts.length > 0 && (
+              <>
+                {isSpecificSearchOrCategory ? (
+                  /* Mode 1: Search cụ thể hoặc 1 category cụ thể -> Phân trang */
+                  pagination && (
+                    <nav aria-label="Pagination" className="flex items-center justify-center gap-2 pt-8 pb-4">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => {
+                          setPage((p) => Math.max(p - 1, 1));
+                          window.scrollTo({ top: 200, behavior: 'smooth' });
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[1.1rem]">chevron_left</span>
+                        Previous
+                      </button>
 
-                {[...Array(Math.max(pagination.total_pages, 1))].map((_, index) => {
-                  const pNum = index + 1;
-                  const isActive = pNum === page;
-                  return (
-                    <button
-                      key={pNum}
-                      type="button"
-                      onClick={() => setPage(pNum)}
-                      className={`w-9 h-9 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-primary text-on-primary font-bold shadow-xs'
-                          : 'bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline'
-                      }`}
-                    >
-                      {pNum}
-                    </button>
-                  );
-                })}
+                      {[...Array(Math.max(pagination.total_pages, 1))].map((_, index) => {
+                        const pNum = index + 1;
+                        const isActive = pNum === page;
+                        return (
+                          <button
+                            key={pNum}
+                            type="button"
+                            onClick={() => {
+                              setPage(pNum);
+                              window.scrollTo({ top: 200, behavior: 'smooth' });
+                            }}
+                            className={`w-9 h-9 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
+                              isActive
+                                ? 'bg-primary text-on-primary font-bold shadow-xs'
+                                : 'bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline'
+                            }`}
+                          >
+                            {pNum}
+                          </button>
+                        );
+                      })}
 
-                <button
-                  type="button"
-                  disabled={page >= pagination.total_pages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
-                >
-                  Next
-                  <span className="material-symbols-outlined text-[1.1rem]">chevron_right</span>
-                </button>
-              </nav>
+                      <button
+                        type="button"
+                        disabled={page >= pagination.total_pages}
+                        onClick={() => {
+                          setPage((p) => p + 1);
+                          window.scrollTo({ top: 200, behavior: 'smooth' });
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                        <span className="material-symbols-outlined text-[1.1rem]">chevron_right</span>
+                      </button>
+                    </nav>
+                  )
+                ) : (
+                  /* Mode 2: All sản phẩm, all danh mục -> Click Xem thêm để load thêm dữ liệu */
+                  <div className="flex flex-col items-center justify-center pt-8 pb-4 space-y-3">
+                    {pagination && page < pagination.total_pages ? (
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={handleLoadMore}
+                        className="px-8 py-3 rounded-xl bg-surface-container-lowest border border-surface-container-high hover:border-primary text-on-surface hover:text-primary text-sm font-bold flex items-center gap-2 shadow-xs hover:shadow-md transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        {loadingMore ? (
+                          <>
+                            <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                            <span>Đang tải thêm...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Xem thêm</span>
+                            <span className="material-symbols-outlined text-[18px]">expand_more</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      displayedProducts.length > 0 && (
+                        <span className="text-xs text-secondary font-medium">
+                          Đã hiển thị tất cả sản phẩm
+                        </span>
+                      )
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>

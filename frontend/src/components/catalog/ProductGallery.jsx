@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const rawImages = Array.isArray(product?.images) && product.images.length > 0
@@ -43,11 +43,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const primaryImageIdx = images.findIndex((img) => img.isPrimary);
   const defaultIdx = primaryImageIdx >= 0 ? primaryImageIdx : 0;
 
-  // Determine active image index
+  const cleanUrl = (u) => (typeof u === 'string' ? u.split('#')[0].split('?')[0].trim() : '');
   const matchingIdx = activeImageUrl
-    ? images.findIndex((img) => img.url === activeImageUrl)
+    ? images.findIndex((img) => cleanUrl(img.url) === cleanUrl(activeImageUrl))
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx || defaultIdx);
+  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx >= 0 && internalActiveIdx < images.length ? internalActiveIdx : defaultIdx);
   const currentHeroUrl =
     activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
   const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
@@ -87,12 +87,54 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     setZoomScale(2);
   };
 
+  const thumbnailsRef = useRef(null);
+  const thumbnailRefs = useRef([]);
+
+  const handleScrollPrev = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: -180, behavior: 'smooth' });
+    } else {
+      const prevIdx = activeIdx > 0 ? activeIdx - 1 : images.length - 1;
+      handleThumbnailClick(images[prevIdx], prevIdx);
+    }
+  };
+
+  const handleScrollNext = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: 180, behavior: 'smooth' });
+    } else {
+      const nextIdx = activeIdx < images.length - 1 ? activeIdx + 1 : 0;
+      handleThumbnailClick(images[nextIdx], nextIdx);
+    }
+  };
+
+  useEffect(() => {
+    const activeEl = thumbnailRefs.current[activeIdx];
+    const container = thumbnailsRef.current;
+    if (activeEl && container) {
+      const elLeft = activeEl.offsetLeft;
+      const elRight = elLeft + activeEl.offsetWidth;
+      const contLeft = container.scrollLeft;
+      const contRight = contLeft + container.clientWidth;
+
+      if (elLeft < contLeft) {
+        container.scrollTo({ left: Math.max(0, elLeft - 8), behavior: 'smooth' });
+      } else if (elRight > contRight) {
+        container.scrollTo({ left: elRight - container.clientWidth + 8, behavior: 'smooth' });
+      }
+    }
+  }, [activeIdx]);
+
   return (
     <div className="flex flex-col gap-4">
       {/* Primary Showcase Viewport Card */}
       <div
         onClick={toggleZoom}
-        className={`bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50 select-none ${
+        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[410px] sm:max-h-[430px] bg-gradient-to-b from-white to-surface/50 select-none ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
         }`}
       >
@@ -103,7 +145,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             In Stock
           </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
-            <span className="material-symbols-outlined text-[14px] text-primary">verified_user</span>
+            <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
             100% Insured Transit
           </span>
         </div>
@@ -116,8 +158,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={() => setIsWishlisted(!isWishlisted)}
-            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-outline-variant flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
-              isWishlisted ? 'text-primary' : 'text-ink hover:text-primary'
+            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
+              isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
             }`}
             title="Save to Watchlist"
           >
@@ -132,8 +174,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             onClick={toggleZoom}
             className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-all cursor-pointer ${
               isZoomed
-                ? 'bg-primary border-primary text-white ring-2 ring-primary/20 scale-105'
-                : 'bg-white border-line hover:border-outline-variant text-ink hover:text-primary'
+                ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
+                : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
             }`}
             title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
           >
@@ -152,7 +194,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             <button
               type="button"
               onClick={handleZoomOut}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
               title="Zoom Out (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
@@ -166,7 +208,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
               title="Zoom In (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
@@ -195,59 +237,66 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             transformOrigin: 'center center',
             transition: 'transform 0.25s ease-out',
           }}
-          className="w-full h-full object-contain p-2 max-h-[460px] pointer-events-none will-change-transform"
+          className="w-full h-full object-contain p-1 max-h-[380px] sm:max-h-[400px] pointer-events-none will-change-transform"
         />
       </div>
 
-      {/* Thumbnail Strip Gallery - only render if > 1 image */}
+      {/* Thumbnail Strip Gallery with Prev / Next Navigation Controls */}
       {images.length > 1 && (
-        <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
-          {images.map((img, index) => {
-            const isActive = index === activeIdx;
-            return (
-              <button
-                key={index}
-                type="button"
-                onClick={() => handleThumbnailClick(img, index)}
-                className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
-                  isActive
-                    ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'
-                    : 'border border-line hover:border-outline-variant opacity-80 hover:opacity-100'
-                }`}
-              >
-                <img
-                  src={img.url}
-                  alt={img.alt}
-                  className="w-full h-full object-contain rounded"
-                />
-              </button>
-            );
-          })}
+        <div className="relative flex items-center w-full">
+          {/* Prev Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollPrev}
+            aria-label="Previous images"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Xem ảnh trước"
+          >
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
+          </button>
+
+          {/* Scrollable Thumbnails Track */}
+          <div
+            ref={thumbnailsRef}
+            className="relative flex items-center gap-2.5 overflow-x-auto scrollbar-none py-1 scroll-smooth flex-1 min-w-0"
+          >
+            {images.map((img, index) => {
+              const isActive = index === activeIdx;
+              return (
+                <button
+                  key={index}
+                  ref={(el) => (thumbnailRefs.current[index] = el)}
+                  type="button"
+                  onClick={() => handleThumbnailClick(img, index)}
+                  onMouseEnter={() => handleThumbnailClick(img, index)}
+                  className={`group relative w-18 h-18 sm:w-20 sm:h-20 aspect-square bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
+                      : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={img.url}
+                    alt={img.alt}
+                    className="w-full h-full object-contain rounded"
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Next Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollNext}
+            aria-label="Next images"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Xem ảnh kế tiếp"
+          >
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
+          </button>
         </div>
       )}
-
-      {/* Curated Lot Assurance Banner */}
-      <div className="bg-white border border-line rounded-xl p-4 flex items-center justify-between mt-2 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-surface border border-line flex items-center justify-center text-primary shrink-0">
-            <span className="material-symbols-outlined text-[20px] fill">shield_with_heart</span>
-          </div>
-          <div>
-            <p className="text-[13px] font-bold text-ink leading-tight">
-              Nexus Vault Authentication Guarantee
-            </p>
-            <p className="text-xs text-secondary mt-0.5">
-              Inspected and verified with encrypted authenticity protocol before shipping.
-            </p>
-          </div>
-        </div>
-        <a
-          href="#protocol"
-          className="text-xs text-primary hover:underline font-semibold whitespace-nowrap hidden sm:inline ml-4"
-        >
-          View Protocol
-        </a>
-      </div>
     </div>
   );
 };

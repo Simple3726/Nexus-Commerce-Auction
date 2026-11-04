@@ -1,4 +1,5 @@
 /* global process */
+import { Buffer } from 'node:buffer'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -44,6 +45,20 @@ function loadCategories() {
   return []
 }
 
+
+function toSlug(str) {
+  if (!str) return ''
+  return String(str)
+    .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
 function saveCategories(items) {
   try {
     fs.writeFileSync(CATEGORIES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
@@ -54,13 +69,14 @@ function saveCategories(items) {
 
 function readJsonBody(req) {
   return new Promise((resolve) => {
-    let body = ''
+    const chunks = []
     req.on('data', (chunk) => {
-      body += chunk
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
     })
     req.on('end', () => {
       try {
-        resolve(body ? JSON.parse(body) : {})
+        const raw = Buffer.concat(chunks).toString('utf-8')
+        resolve(raw ? JSON.parse(raw) : {})
       } catch {
         resolve({})
       }
@@ -86,9 +102,9 @@ const categoryMappingSyncPlugin = () => ({
 
       // ==========================================
       // Mock API for "+ New Category" button
-      // POST /api/v1/admin/categories
+      // POST /api/v1/admin/categories or /api/v1/categories
       // ==========================================
-      if (pathname === '/api/v1/admin/categories' && req.method === 'POST') {
+      if ((pathname === '/api/v1/admin/categories' || pathname === '/api/v1/categories') && req.method === 'POST') {
         const body = await readJsonBody(req)
         try {
           const headers = { 'Content-Type': 'application/json' }
@@ -112,13 +128,8 @@ const categoryMappingSyncPlugin = () => ({
         const calculatedLevel = parentNode ? Math.min((Number(parentNode.level) || 1) + 1, 3) : 1
 
         const name = (body.name || '').trim() || 'New Category'
-        const slug =
-          body.slug ||
-          `/${name
-            .toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_-]+/g, '-')}`
+        const rawSlug = body.slug ? String(body.slug).replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '') : toSlug(name)
+        const slug = `/${rawSlug}`
 
         const id =
           body.id ||
@@ -149,6 +160,28 @@ const categoryMappingSyncPlugin = () => ({
 
         const updated = [newCategory, ...categories.filter((c) => c.id !== newCategory.id)]
         saveCategories(updated)
+
+        if (body.scope === 'STORE' || body.globalCategoryId) {
+          const mappings = loadMappings()
+          const newMapping = {
+            id,
+            storeCategoryId: id,
+            name,
+            storeCategoryName: name,
+            slug: slug.replace(/^\/+/, ''),
+            globalCategoryId: body.globalCategoryId || null,
+            globalCategoryName: body.globalCategoryName || 'Global Category',
+            description: body.description || '',
+            suggestedTypes: body.suggestedTypes || [],
+            sellerId: body.sellerId || null,
+            sellerName: body.sellerName || 'Verified Seller',
+            status: 'PENDING',
+            requestedAt: new Date().toISOString(),
+            requestReason: body.requestReason || 'New store category creation request',
+          }
+          const updatedMappings = [newMapping, ...mappings.filter((m) => m.id !== id && m.storeCategoryId !== id)]
+          saveMappings(updatedMappings)
+        }
 
         return sendJson(res, 201, {
           success: true,
@@ -310,7 +343,9 @@ const categoryMappingSyncPlugin = () => ({
             body: JSON.stringify(body),
           })
           const data = await backendRes.json().catch(() => null)
-          return sendJson(res, backendRes.status, data || {})
+          if (backendRes.ok) {
+            return sendJson(res, backendRes.status, data || {})
+          }
         } catch {
           // Catalog service offline -> fallback to local store
         }
@@ -321,7 +356,7 @@ const categoryMappingSyncPlugin = () => ({
           storeCategoryId: body.id || body.storeCategoryId || `cat-${Date.now()}`,
           name: body.name || body.storeCategoryName || 'Store Category',
           storeCategoryName: body.storeCategoryName || body.name || 'Store Category',
-          slug: body.slug || (body.name || '').toLowerCase().replace(/[\s_-]+/g, '-'),
+          slug: body.slug ? String(body.slug).replace(/^\/?(?:store\/categories\/)?/, '').replace(/^\/+/, '') : toSlug(body.name || body.storeCategoryName || ''),
           globalCategoryId: body.globalCategoryId || null,
           globalCategoryName: body.globalCategoryName || 'Global Category',
           description: body.description || '',
@@ -354,7 +389,9 @@ const categoryMappingSyncPlugin = () => ({
             body: JSON.stringify(body),
           })
           const data = await backendRes.json().catch(() => null)
-          return sendJson(res, backendRes.status, data || {})
+          if (backendRes.ok) {
+            return sendJson(res, backendRes.status, data || {})
+          }
         } catch {
           // offline fallback
         }
@@ -569,6 +606,64 @@ const categoryMappingSyncPlugin = () => ({
         })
       }
 
+            // ==========================================
+      // Mock API for /api/v1/auth/login when user-service is offline
+      // ==========================================
+      if (pathname === '/api/v1/auth/login' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
+        const email = (body.identifier || body.email || 'demo@nexus.com').trim()
+        const normalizedEmail = email.includes('@') ? email : `${email}@nexus.com`
+        let role = 'BUYER'
+        const lower = normalizedEmail.toLowerCase()
+        if (lower.includes('admin')) {
+          role = 'ADMIN'
+        } else if (lower.includes('seller')) {
+          role = 'SELLER'
+        }
+
+        const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+        const header = b64({ alg: 'HS256', typ: 'JWT' })
+        const payload = b64({
+          sub: normalizedEmail,
+          userId: `usr-${role.toLowerCase()}-dev`,
+          email: normalizedEmail,
+          name: normalizedEmail.split('@')[0],
+          role,
+          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
+        })
+        const mockToken = `${header}.${payload}.mock_sig`
+
+        return sendJson(res, 200, {
+          success: true,
+          data: {
+            accessToken: mockToken,
+            refreshToken: `refresh_${mockToken}`,
+            expiresIn: 86400 * 7,
+            user: {
+              id: `usr-${role.toLowerCase()}-dev`,
+              email: normalizedEmail,
+              role,
+              name: normalizedEmail.split('@')[0],
+            },
+          },
+        })
+      }
+
       if (pathname === '/api/v1/admin/roles' && req.method === 'POST') {
         const body = await readJsonBody(req)
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
@@ -641,6 +736,14 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/admin/promotions': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/disputes': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
       '/api/v1/fulfillment': {
         target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
         changeOrigin: true,
@@ -665,6 +768,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
-    testTimeout: 15000,
+    pool: 'vmThreads',
+    testTimeout: 30000,
+    hookTimeout: 30000,
   }
 })

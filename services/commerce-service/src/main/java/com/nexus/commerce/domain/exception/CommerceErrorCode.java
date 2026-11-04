@@ -4,15 +4,57 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Mã lỗi nghiệp vụ cho phân hệ commerce-service & payment-service.
- * Convention: COMMERCE_XXX kết hợp với BusinessException để trả về ApiResponse chuẩn.
+ * Business error codes for commerce-service (Cart, Order, Payment, Dispute, Promotion & Real Estate).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
+    // Cart Management
+    CART_NOT_FOUND("COMMERCE_CART_NOT_FOUND", HttpStatus.NOT_FOUND, "Active cart not found"),
+    CART_ITEM_NOT_FOUND("COMMERCE_CART_ITEM_NOT_FOUND", HttpStatus.NOT_FOUND, "Cart item not found"),
+    FORBIDDEN_BUYER_ONLY("COMMERCE_FORBIDDEN_BUYER_ONLY", HttpStatus.FORBIDDEN, "Only buyers are authorized for cart operations"),
+    PRODUCT_NOT_AVAILABLE("COMMERCE_PRODUCT_NOT_AVAILABLE", HttpStatus.BAD_REQUEST, "Product is not available for purchase"),
+    VARIANT_NOT_FOUND("COMMERCE_VARIANT_NOT_FOUND", HttpStatus.NOT_FOUND, "Product variant not found or inactive"),
+    VARIANT_NOT_MATCH_PRODUCT("COMMERCE_VARIANT_NOT_MATCH_PRODUCT", HttpStatus.BAD_REQUEST, "Variant does not belong to the requested product"),
+    INVALID_QUANTITY("COMMERCE_INVALID_QUANTITY", HttpStatus.BAD_REQUEST, "Quantity must be greater than zero"),
+    CATALOG_SERVICE_UNAVAILABLE("COMMERCE_CATALOG_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service is temporarily unavailable"),
+    INTERNAL_ERROR("COMMERCE_INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An internal error occurred"),
+
+    // Dispute & Promotion Management
+    COM_DISPUTE_NOT_FOUND(
+            "COM_DISPUTE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Dispute case not found"
+    ),
+
+    COM_PROMOTION_NOT_FOUND(
+            "COM_PROMOTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Promotion campaign not found"
+    ),
+
+    COM_PROMOTION_CODE_EXISTS(
+            "COM_PROMOTION_CODE_EXISTS",
+            HttpStatus.CONFLICT,
+            "Promotion code already exists"
+    ),
+
+    COM_INVALID_REQUEST(
+            "COM_INVALID_REQUEST",
+            HttpStatus.BAD_REQUEST,
+            "Invalid request parameters"
+    ),
+
+    // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(
             "COMMERCE_ORDER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Order not found"
+    ),
+
+    COMMERCE_ORDER_FORBIDDEN(
+            "COMMERCE_ORDER_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(
@@ -25,12 +67,6 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_ORDER_CANCELLED",
             HttpStatus.BAD_REQUEST,
             "Order has been cancelled"
-    ),
-
-    COMMERCE_ORDER_FORBIDDEN(
-            "COMMERCE_ORDER_FORBIDDEN",
-            HttpStatus.FORBIDDEN,
-            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_PAYMENT_NOT_FOUND(
@@ -85,6 +121,33 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REFUND_AMOUNT_EXCEEDED",
             HttpStatus.BAD_REQUEST,
             "Total refund amount exceeds original payment amount"
+    ),
+
+    // Real Estate Buyer Operations
+    RE_OFFER_NOT_FOUND(
+            "COM_RE_OFFER_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property offer not found"
+    ),
+    RE_DEPOSIT_NOT_FOUND(
+            "COM_RE_DEPOSIT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate deposit record not found"
+    ),
+    RE_TRANSACTION_NOT_FOUND(
+            "COM_RE_TRANSACTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction not found"
+    ),
+    RE_DOCUMENT_NOT_FOUND(
+            "COM_RE_DOCUMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction document not found"
+    ),
+    RE_FORBIDDEN_ACCESS(
+            "COM_RE_FORBIDDEN_ACCESS",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access this real estate resource"
     );
 
     private final String code;

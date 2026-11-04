@@ -1,0 +1,74 @@
+package com.nexus.commerce.application.dto.request;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class UpdatePromotionRequest {
+
+    private String name;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private String discountLabel;
+
+    private BigDecimal minSpend;
+
+    private BigDecimal maxCap;
+
+    private Integer limit;
+
+    private String status;
+
+    private String dateRange;
+
+    private String scope;
+
+    private List<String> categories;
+
+    private String targetAudience;
+
+    @JsonSetter("minSpend")
+    public void setMinSpendRaw(Object val) {
+        this.minSpend = parseMoney(val);
+    }
+
+    @JsonSetter("maxCap")
+    public void setMaxCapRaw(Object val) {
+        this.maxCap = parseMoney(val);
+    }
+
+    private BigDecimal parseMoney(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+        String raw = val.toString().trim();
+        if (raw.isEmpty() || raw.toLowerCase().contains("no") || raw.toLowerCase().contains("không")) {
+            return null;
+        }
+        if (raw.contains("₫") || raw.toUpperCase().contains("VND") || raw.matches(".*\\.\\d{3}($|\\D.*)")
+                || raw.indexOf('.') != raw.lastIndexOf('.')) {
+            String digitsOnly = raw.replaceAll("[^0-9]", "");
+            return digitsOnly.isEmpty() ? BigDecimal.ZERO : new BigDecimal(digitsOnly);
+        }
+        String s = raw.replaceAll("[^0-9.]", "").trim();
+        if (s.isEmpty()) return BigDecimal.ZERO;
+        try {
+            return new BigDecimal(s);
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
+    }
+}
