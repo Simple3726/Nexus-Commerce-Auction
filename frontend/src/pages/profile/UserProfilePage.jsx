@@ -6,7 +6,13 @@ import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonal
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
-import { ProfilePaymentMethodsTab } from '../../components/profile/ProfilePaymentMethodsTab';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+  Badge,
+} from '../../components/ui';
 import {
   getUserProfile,
   updateUserProfile,
@@ -15,16 +21,13 @@ import {
   updateAddress as apiUpdateAddress,
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
-  addPaymentMethod as apiAddPaymentMethod,
-  updatePaymentMethod as apiUpdatePaymentMethod,
-  deletePaymentMethod as apiDeletePaymentMethod,
-  setDefaultPaymentMethod as apiSetDefaultPaymentMethod,
+  persistAddressesToLocalProfile,
 } from '../../api/user';
 
 export const UserProfilePage = () => {
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses | payments
+  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
 
   useEffect(() => {
     async function loadData() {
@@ -107,18 +110,30 @@ export const UserProfilePage = () => {
     try {
       const apiRes = await apiAddAddress(newAddr);
       if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
+        savedItem = {
+          ...savedItem,
+          ...apiRes,
+          fullAddress: newAddr.fullAddress || apiRes.fullAddress,
+        };
       }
     } catch {
       // Fallback to local state if backend is offline
     }
     setProfile((prev) => {
-      const addresses = [...(prev.addresses || [])];
-      if (savedItem.isDefault) {
-        addresses.forEach((a) => (a.isDefault = false));
+      const existing = prev.addresses || [];
+      if (existing.length === 0) {
+        savedItem.isDefault = true;
       }
-      addresses.push(savedItem);
-      return { ...prev, addresses };
+      const addresses = savedItem.isDefault
+        ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
+        : [...existing, savedItem];
+      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
+      persistAddressesToLocalProfile(addresses, primaryFull);
+      return {
+        ...prev,
+        addresses,
+        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
+      };
     });
     return { success: true, data: savedItem };
   };
@@ -129,20 +144,30 @@ export const UserProfilePage = () => {
       if (typeof apiUpdateAddress === 'function') {
         const apiRes = await apiUpdateAddress(addressId, updatedAddr);
         if (apiRes && apiRes.id) {
-          savedItem = { ...savedItem, ...apiRes };
+          savedItem = {
+            ...savedItem,
+            ...apiRes,
+            fullAddress: updatedAddr.fullAddress || apiRes.fullAddress,
+          };
         }
       }
     } catch {
       // Fallback to local state if backend is offline
     }
-    setProfile((prev) => ({
-      ...prev,
-      addresses:
+    setProfile((prev) => {
+      const addresses =
         prev.addresses?.map((a) => {
           if (a.id === addressId) return savedItem;
           return savedItem.isDefault ? { ...a, isDefault: false } : a;
-        }) || [],
-    }));
+        }) || [];
+      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
+      persistAddressesToLocalProfile(addresses, primaryFull);
+      return {
+        ...prev,
+        addresses,
+        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
+      };
+    });
     return { success: true, data: savedItem };
   };
 
@@ -152,10 +177,15 @@ export const UserProfilePage = () => {
     } catch {
       // Fallback to local state if backend is offline
     }
-    setProfile((prev) => ({
-      ...prev,
-      addresses: prev.addresses?.filter((a) => a.id !== addressId) || [],
-    }));
+    setProfile((prev) => {
+      const addresses = prev.addresses?.filter((a) => a.id !== addressId) || [];
+      const defaultItem = addresses.find((a) => a.isDefault) || addresses[0] || null;
+      persistAddressesToLocalProfile(addresses, defaultItem?.fullAddress || null);
+      return {
+        ...prev,
+        addresses,
+      };
+    });
     return { success: true, message: 'Address removed successfully' };
   };
 
@@ -165,129 +195,33 @@ export const UserProfilePage = () => {
     } catch {
       // Fallback to local state if backend is offline
     }
-    setProfile((prev) => ({
-      ...prev,
-      addresses:
+    setProfile((prev) => {
+      const addresses =
         prev.addresses?.map((a) => ({
           ...a,
           isDefault: a.id === addressId,
-        })) || [],
-    }));
+        })) || [];
+      const target = addresses.find((a) => a.id === addressId);
+      persistAddressesToLocalProfile(addresses, target?.fullAddress || null);
+      return {
+        ...prev,
+        addresses,
+        ...(target?.fullAddress
+          ? { residences: target.fullAddress, address: target.fullAddress }
+          : {}),
+      };
+    });
     return { success: true, message: 'Default address updated' };
-  };
-
-  const handleAddPaymentMethod = async (newPayment) => {
-    const cleanAcct = String(newPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      id: newPayment.id || `pm-${Date.now()}`,
-      ...newPayment,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        newPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(newPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(newPayment.accountHolderName || '')}`,
-      isDefault: Boolean(newPayment.isDefault),
-      isVerified: true,
-    };
-    try {
-      if (typeof apiAddPaymentMethod === 'function') {
-        const apiRes = await apiAddPaymentMethod(newPayment);
-        if (apiRes && apiRes.id) {
-          savedItem = { ...savedItem, ...apiRes };
-        }
-      }
-    } catch {
-      // Fallback to local state if backend is offline
-    }
-    setProfile((prev) => {
-      const paymentMethods = [...(prev.paymentMethods || [])];
-      if (savedItem.isDefault || paymentMethods.length === 0) {
-        savedItem.isDefault = true;
-        paymentMethods.forEach((p) => (p.isDefault = false));
-      }
-      paymentMethods.push(savedItem);
-      return { ...prev, paymentMethods };
-    });
-    return { success: true, data: savedItem };
-  };
-
-  const handleUpdatePaymentMethod = async (paymentId, updatedPayment) => {
-    const cleanAcct = String(updatedPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      ...updatedPayment,
-      id: paymentId,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        updatedPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(updatedPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(updatedPayment.accountHolderName || '')}`,
-    };
-    try {
-      if (typeof apiUpdatePaymentMethod === 'function') {
-        const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
-        if (apiRes && apiRes.id) {
-          savedItem = { ...savedItem, ...apiRes };
-        }
-      }
-    } catch {
-      // Fallback to local state if backend is offline
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => {
-          if (p.id === paymentId) return { ...p, ...savedItem };
-          return savedItem.isDefault ? { ...p, isDefault: false } : p;
-        }) || [],
-    }));
-    return { success: true, data: savedItem };
-  };
-
-  const handleDeletePaymentMethod = async (paymentId) => {
-    try {
-      if (typeof apiDeletePaymentMethod === 'function') {
-        await apiDeletePaymentMethod(paymentId);
-      }
-    } catch {
-      // Fallback to local state if backend is offline
-    }
-    setProfile((prev) => {
-      const remaining = prev.paymentMethods?.filter((p) => p.id !== paymentId) || [];
-      if (remaining.length > 0 && !remaining.some((p) => p.isDefault)) {
-        remaining[0] = { ...remaining[0], isDefault: true };
-      }
-      return { ...prev, paymentMethods: remaining };
-    });
-    return { success: true, message: 'Payment method removed successfully' };
-  };
-
-  const handleSetDefaultPaymentMethod = async (paymentId) => {
-    try {
-      if (typeof apiSetDefaultPaymentMethod === 'function') {
-        await apiSetDefaultPaymentMethod(paymentId);
-      }
-    } catch {
-      // Fallback to local state if backend is offline
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => ({
-          ...p,
-          isDefault: p.id === paymentId,
-        })) || [],
-    }));
-    return { success: true, message: 'Default payment method updated' };
   };
 
   if (isLoading || !profile) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
         <CatalogHeader user={null} cartCount={0} />
         <main className="flex-1 flex items-center justify-center p-12">
           <div className="flex flex-col items-center space-y-3">
-            <div className="w-8 h-8 border-2 border-slate-200 border-t-primary rounded-full animate-spin"></div>
-            <p className="text-sm text-slate-600 font-normal">
+            <div className="w-8 h-8 border-2 border-line border-t-primary rounded-full animate-spin"></div>
+            <p className="text-sm text-secondary font-normal">
               Loading profile information...
             </p>
           </div>
@@ -298,7 +232,7 @@ export const UserProfilePage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased selection:bg-primary/10 selection:text-primary">
+    <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* 1. Global Navigation Header */}
       <CatalogHeader
         user={{
@@ -308,138 +242,90 @@ export const UserProfilePage = () => {
         cartCount={3}
       />
 
-      {/* 2. Breadcrumbs & Sub-nav */}
-      <div className="w-full max-w-[1360px] mx-auto px-5 md:px-10 pt-5 pb-1">
-        <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-xs text-slate-500">
-          <a href="/products" className="hover:text-slate-900 transition-colors duration-150">
-            Home
-          </a>
-          <span className="material-symbols-outlined text-[13px] text-slate-400">
-            chevron_right
-          </span>
-          <span className="text-slate-500 font-normal">Account</span>
-          <span className="material-symbols-outlined text-[13px] text-slate-400">
-            chevron_right
-          </span>
-          <span aria-current="page" className="text-slate-900 font-medium">
-            Profile & Reputation
-          </span>
-        </nav>
-      </div>
+      {/* Subtle Warm Editorial Header Glow */}
+      <div className="relative flex-1">
+        <div className="absolute inset-x-0 top-0 h-56 bg-gradient-to-b from-surface-container-low/80 via-background/60 to-transparent pointer-events-none" />
 
-      {/* 3. Main Content Canvas */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
-        {/* User Identity & Consensus Trust Hero Card */}
-        <ProfileHeroCard
-          profile={profile}
-          onAvatarUpdate={handleUpdateAvatar}
-        />
+        {/* 2. Breadcrumbs & Sub-nav */}
+        <div className="relative z-10 w-full max-w-[1360px] mx-auto px-5 md:px-10 pt-5 pb-1">
+          <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-xs text-secondary">
+            <a href="/products" className="hover:text-primary transition-colors duration-150">
+              Home
+            </a>
+            <span className="material-symbols-outlined text-[13px] text-outline/70">
+              chevron_right
+            </span>
+            <span className="text-secondary font-normal">Account</span>
+            <span className="material-symbols-outlined text-[13px] text-outline/70">
+              chevron_right
+            </span>
+            <span aria-current="page" className="text-on-surface font-semibold">
+              Profile & Reputation
+            </span>
+          </nav>
+        </div>
 
-        {/* Tabbed Management Navigation */}
-        <div className="mb-10">
-          <div className="flex items-center border-b border-slate-200 mb-6 overflow-x-auto space-x-6 sm:space-x-8 scrollbar-none">
-            {/* Tab 1: Personal Information */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('personal')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'personal'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">badge</span>
-              <span>Personal Information</span>
-            </button>
+        {/* 3. Main Content Canvas */}
+        <main className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
+          {/* User Identity & Consensus Trust Hero Card */}
+          <ProfileHeroCard
+            profile={profile}
+            onAvatarUpdate={handleUpdateAvatar}
+          />
 
-            {/* Tab 2: Security & Active Sessions */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('security')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'security'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">lock</span>
-              <span>Security & Sessions</span>
-            </button>
+          {/* Shadcn Tabbed Management Navigation */}
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-12">
+            <TabsList className="w-full sm:w-auto justify-start shadow-2xs">
+              <TabsTrigger value="personal">
+                <span className="material-symbols-outlined text-[18px]">badge</span>
+                <span>Personal Information</span>
+              </TabsTrigger>
 
-            {/* Tab 3: Reputation History & Penalties */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('reputation')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'reputation'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">shield</span>
-              <span>Reputation History</span>
-              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
-                Score: {profile.reputation?.trustScore || 98}
-              </span>
-            </button>
+              <TabsTrigger value="security">
+                <span className="material-symbols-outlined text-[18px]">lock</span>
+                <span>Security & Sessions</span>
+              </TabsTrigger>
 
-            {/* Tab 4: Saved Shipping Addresses */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('addresses')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'addresses'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">local_shipping</span>
-              <span>Saved Addresses</span>
-              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 border border-slate-200 text-slate-600 tabular-nums">
-                {profile.addresses?.length || 3}
-              </span>
-            </button>
+              <TabsTrigger value="reputation">
+                <span className="material-symbols-outlined text-[18px]">shield</span>
+                <span>Reputation History</span>
+                <Badge variant="success" className="text-[10px] px-2 py-0 tabular-nums">
+                  Score: {profile.reputation?.trustScore || 98}
+                </Badge>
+              </TabsTrigger>
 
-            {/* Tab 5: Payment Methods & Bank Accounts */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('payments')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'payments'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">account_balance</span>
-              <span>Payment Methods</span>
-              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 border border-slate-200 text-slate-600 tabular-nums">
-                {profile.paymentMethods?.length || 1}
-              </span>
-            </button>
-          </div>
+              <TabsTrigger value="addresses">
+                <span className="material-symbols-outlined text-[18px]">local_shipping</span>
+                <span>Saved Addresses</span>
+                <Badge
+                  variant={activeTab === 'addresses' ? 'warm' : 'outline'}
+                  className="text-[10px] px-2 py-0 tabular-nums"
+                >
+                  {profile.addresses?.length ?? 0}
+                </Badge>
+              </TabsTrigger>
+            </TabsList>
 
-          {/* Active Tab Content */}
-          <div>
-            {activeTab === 'personal' && (
+            <TabsContent value="personal">
               <ProfilePersonalInfoTab
                 profile={profile}
                 onSave={handleSavePersonalInfo}
               />
-            )}
+            </TabsContent>
 
-            {activeTab === 'security' && (
+            <TabsContent value="security">
               <ProfileSecurityTab
                 profile={profile}
                 onRevokeSession={handleRevokeSession}
                 onChangePassword={handleChangePassword}
               />
-            )}
+            </TabsContent>
 
-            {activeTab === 'reputation' && (
+            <TabsContent value="reputation">
               <ProfileReputationTab profile={profile} />
-            )}
+            </TabsContent>
 
-            {activeTab === 'addresses' && (
+            <TabsContent value="addresses">
               <ProfileAddressesTab
                 profile={profile}
                 onAddAddress={handleAddAddress}
@@ -447,20 +333,10 @@ export const UserProfilePage = () => {
                 onDeleteAddress={handleDeleteAddress}
                 onSetDefaultAddress={handleSetDefaultAddress}
               />
-            )}
-
-            {activeTab === 'payments' && (
-              <ProfilePaymentMethodsTab
-                profile={profile}
-                onAddPaymentMethod={handleAddPaymentMethod}
-                onUpdatePaymentMethod={handleUpdatePaymentMethod}
-                onDeletePaymentMethod={handleDeletePaymentMethod}
-                onSetDefaultPaymentMethod={handleSetDefaultPaymentMethod}
-              />
-            )}
-          </div>
-        </div>
-      </main>
+            </TabsContent>
+          </Tabs>
+        </main>
+      </div>
 
       {/* 4. Global Footer */}
       <CatalogFooter />
