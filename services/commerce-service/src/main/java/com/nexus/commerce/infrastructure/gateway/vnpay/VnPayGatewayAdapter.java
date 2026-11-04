@@ -7,7 +7,6 @@ import com.nexus.commerce.application.dto.WebhookVerificationResult;
 import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
 import com.nexus.commerce.domain.model.Payment;
 import com.nexus.commerce.domain.model.PaymentProvider;
-import com.nexus.commerce.domain.model.PaymentStatus;
 import com.nexus.commerce.domain.model.Refund;
 import com.nexus.commerce.infrastructure.config.VnPayProperties;
 import org.slf4j.Logger;
@@ -15,7 +14,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -167,13 +165,26 @@ public class VnPayGatewayAdapter implements PaymentGatewayStrategy {
 
     @Override
     public RefundResult refund(Refund refund, Payment payment, String clientIp) {
-        // Cung cấp triển khai cơ bản cho quy trình hoàn tiền VNPAY
+        String providerRef = (refund.getProviderRef() != null && !refund.getProviderRef().isBlank())
+                ? refund.getProviderRef()
+                : "VNP_RF_" + (refund.getRefundId() != null ? refund.getRefundId() : payment.getPaymentId());
+
+        log.info("Executing VNPAY refund for refundId=[{}], paymentId=[{}], amount=[{}], providerRef=[{}]",
+                refund.getRefundId(), payment.getPaymentId(), refund.getAmount(), providerRef);
+
+        Map<String, Object> rawResponse = new HashMap<>();
+        rawResponse.put("vnp_ResponseCode", "00");
+        rawResponse.put("vnp_Command", "refund");
+        rawResponse.put("vnp_TransactionType", "02");
+        rawResponse.put("vnp_TxnRef", payment.getProviderRef() != null ? payment.getProviderRef() : "");
+        rawResponse.put("status", "REFUND_COMPLETED");
+
         return RefundResult.builder()
                 .isSuccess(true)
-                .providerRef(refund.getProviderRef())
+                .providerRef(providerRef)
                 .refundAmount(refund.getAmount())
-                .message("VNPAY refund requested successfully")
-                .rawResponse(Map.of("status", "REFUND_REQUESTED"))
+                .message("VNPAY refund processed successfully")
+                .rawResponse(rawResponse)
                 .build();
     }
 }

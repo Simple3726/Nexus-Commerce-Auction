@@ -54,7 +54,7 @@ public enum CommerceErrorCode implements ErrorCode {
     COMMERCE_ORDER_FORBIDDEN(
             "COMMERCE_ORDER_FORBIDDEN",
             HttpStatus.FORBIDDEN,
-            "You do not have permission to access this order"
+            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(

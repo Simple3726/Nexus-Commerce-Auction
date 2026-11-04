@@ -46,9 +46,20 @@ public class RefundRepositoryAdapter implements RefundRepository {
                 .toList();
     }
 
+    @Override
+    public List<Refund> findPendingRefunds(int limit) {
+        return repository.findPendingRefundsForUpdate(limit).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
     private RefundJpaEntity toEntity(Refund domain) {
+        UUID refundId = domain.getRefundId() != null ? domain.getRefundId() : UUID.randomUUID();
+        String idempotencyKey = (domain.getIdempotencyKey() != null && !domain.getIdempotencyKey().isBlank())
+                ? domain.getIdempotencyKey()
+                : "AUTO-REFUND-" + (domain.getPaymentId() != null ? domain.getPaymentId() : refundId);
         return RefundJpaEntity.builder()
-                .refundId(domain.getRefundId() != null ? domain.getRefundId() : UUID.randomUUID())
+                .refundId(refundId)
                 .paymentId(domain.getPaymentId())
                 .orderId(domain.getOrderId())
                 .amount(domain.getAmount())
@@ -56,7 +67,7 @@ public class RefundRepositoryAdapter implements RefundRepository {
                 .reason(domain.getReason())
                 .status(domain.getStatus() != null ? domain.getStatus() : "PENDING")
                 .providerRef(domain.getProviderRef())
-                .idempotencyKey(domain.getIdempotencyKey())
+                .idempotencyKey(idempotencyKey)
                 .requestedBy(domain.getRequestedBy())
                 .completedAt(domain.getCompletedAt())
                 .createdAt(domain.getCreatedAt() != null ? domain.getCreatedAt() : Instant.now())
