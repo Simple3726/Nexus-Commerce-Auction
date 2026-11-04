@@ -6,8 +6,10 @@ import com.nexus.commerce.application.dto.PaymentInitiateResponse;
 import com.nexus.commerce.application.dto.PaymentReturnResponse;
 import com.nexus.commerce.application.service.PaymentService;
 import com.nexus.commerce.application.service.PaymentWebhookService;
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.infrastructure.config.VnPayProperties;
 import com.nexus.common.api.ApiResponse;
+import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,11 +47,10 @@ public class PaymentController {
     @PostMapping
     public ApiResponse<PaymentInitiateResponse> initiatePayment(
             @Valid @RequestBody PaymentInitiateRequest request,
-            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             Authentication auth,
             HttpServletRequest httpRequest) {
 
-        UUID userId = resolveUserId(auth, headerUserId);
+        UUID userId = resolveAuthenticatedUserId(auth);
         String clientIp = resolveClientIp(httpRequest);
 
         PaymentInitiateResponse response = paymentService.initiatePayment(request, userId, clientIp);
@@ -60,10 +60,9 @@ public class PaymentController {
     @GetMapping("/{paymentId}")
     public ApiResponse<PaymentDetailResponse> getPaymentById(
             @PathVariable UUID paymentId,
-            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             Authentication auth) {
 
-        UUID userId = resolveUserId(auth, headerUserId);
+        UUID userId = resolveAuthenticatedUserId(auth);
         PaymentDetailResponse response = paymentService.getPaymentById(paymentId, userId);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
@@ -71,10 +70,9 @@ public class PaymentController {
     @GetMapping("/order/{orderId}/latest")
     public ApiResponse<PaymentDetailResponse> getLatestPaymentByOrderId(
             @PathVariable UUID orderId,
-            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             Authentication auth) {
 
-        UUID userId = resolveUserId(auth, headerUserId);
+        UUID userId = resolveAuthenticatedUserId(auth);
         PaymentDetailResponse response = paymentService.getLatestPaymentByOrderId(orderId, userId);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
@@ -83,13 +81,14 @@ public class PaymentController {
     public ResponseEntity<Void> handleVnPayReturn(@RequestParam Map<String, String> queryParams) {
         log.info("VNPAY Return URL hit with query params: {}", queryParams.keySet());
 
+        String frontendBaseUrl = vnPayProperties.getFrontendReturnUrl();
+        if (frontendBaseUrl == null || frontendBaseUrl.isBlank()) {
+            throw new IllegalStateException("vnpay.frontend-return-url must be configured for VNPAY return redirect");
+        }
+
         PaymentReturnResponse result = paymentWebhookService.handleVnPayReturn(queryParams);
 
-        String frontendBaseUrl = vnPayProperties.getFrontendReturnUrl() != null
-                ? vnPayProperties.getFrontendReturnUrl()
-                : "http://localhost:5173/payment/result";
-
-        String targetRedirectUrl = UriComponentsBuilder.fromUriString(frontendBaseUrl)
+        String targetRedirectUrl = UriComponentsBuilder.fromUriString(frontendBaseUrl.trim())
                 .queryParam("orderId", result.getOrderId())
                 .queryParam("orderNumber", result.getOrderNumber())
                 .queryParam("providerRef", result.getProviderRef())
@@ -105,17 +104,11 @@ public class PaymentController {
                 .build();
     }
 
-    private UUID resolveUserId(Authentication auth, String headerUserId) {
-        if (auth != null && auth.getPrincipal() instanceof Jwt) {
-            return CurrentUser.id(auth);
+    private UUID resolveAuthenticatedUserId(Authentication auth) {
+        if (auth == null || !(auth.getPrincipal() instanceof Jwt)) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Valid JWT authentication is required");
         }
-        if (headerUserId != null && !headerUserId.isBlank()) {
-            try {
-                return UUID.fromString(headerUserId);
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        return null;
+        return CurrentUser.id(auth);
     }
 
     private String resolveClientIp(HttpServletRequest request) {
