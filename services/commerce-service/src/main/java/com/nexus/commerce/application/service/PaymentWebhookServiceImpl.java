@@ -196,10 +196,36 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
         Instant now = Instant.now();
 
         if (isPaymentSuccess) {
-            Order order = orderRepository.findById(payment.getOrderId())
+            Order order = orderRepository.findByIdForUpdate(payment.getOrderId())
                     .orElseThrow(() -> new IllegalStateException("Order not found for payment: " + payment.getPaymentId()));
 
-            // Trường hợp biên (Safeguard): Đơn hàng ĐÃ BỊ HỦY trước đó (ví dụ Worker quét hủy sau phút 17)
+            // Safeguard 1 (Double Payment Protection): Đơn hàng ĐÃ ĐƯỢC THANH TOÁN (PAID) bởi một lần thử khác (ví dụ khách mở 2 tab A1 và A2 và thanh toán cả 2)
+            if (order.getStatus() == OrderStatus.PAID) {
+                log.warn("Duplicate payment detected! Payment [{}] (attempt {}) succeeded for already PAID order [{}]. Auto-creating Refund record.",
+                        payment.getPaymentId(), payment.getAttemptNo(), order.getOrderId());
+
+                payment.setStatus(PaymentStatus.SUCCEEDED);
+                payment.setPaidAt(now);
+                payment.setFailureReason("Duplicate payment: Order already paid by another attempt. Auto-refund initiated.");
+                payment.setUpdatedAt(now);
+                paymentRepository.save(payment);
+
+                Refund refund = Refund.builder()
+                        .refundId(UUID.randomUUID())
+                        .paymentId(payment.getPaymentId())
+                        .orderId(order.getOrderId())
+                        .amount(payment.getAmount())
+                        .currency(payment.getCurrency())
+                        .reason("Auto-refund: Duplicate payment for already PAID order (" + order.getOrderNumber() + ")")
+                        .status("PENDING")
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                refundRepository.save(refund);
+                return;
+            }
+
+            // Safeguard 2 (Late Payment Protection): Đơn hàng ĐÃ BỊ HỦY trước đó (ví dụ Worker quét hủy sau khi hết hạn)
             // nhưng khách đã thanh toán tiền bên ngân hàng ở giây cuối.
             if (order.getStatus() == OrderStatus.CANCELLED) {
                 log.warn("Payment succeeded for already CANCELLED order [{}]. Auto-creating Refund record.",
@@ -230,6 +256,18 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             payment.setPaidAt(now);
             payment.setUpdatedAt(now);
             paymentRepository.save(payment);
+
+            // Hủy toàn bộ các phiên PENDING khác của cùng đơn hàng (nếu khách mở nhiều tab)
+            for (Payment sibling : paymentRepository.findAllByOrderId(order.getOrderId())) {
+                if (!sibling.getPaymentId().equals(payment.getPaymentId())
+                        && sibling.getStatus() == PaymentStatus.PENDING) {
+                    sibling.setStatus(PaymentStatus.CANCELLED);
+                    sibling.setFailureCode("SUPERSEDED_BY_PAID_ATTEMPT");
+                    sibling.setFailureReason("Cancelled because order was paid by attempt " + payment.getAttemptNo());
+                    sibling.setUpdatedAt(now);
+                    paymentRepository.save(sibling);
+                }
+            }
 
             order.setStatus(OrderStatus.PAID);
             order.setPaidAt(now);

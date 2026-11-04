@@ -2,11 +2,13 @@ package com.nexus.commerce.infrastructure.worker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.domain.model.Order;
+import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.model.OutboxEvent;
 import com.nexus.commerce.domain.model.Payment;
 import com.nexus.commerce.domain.model.PaymentStatus;
+import com.nexus.commerce.domain.repository.OrderItemRepository;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.commerce.domain.repository.OutboxEventRepository;
@@ -31,6 +33,7 @@ class PaymentExpiryWorkerTest {
 
     private InMemoryPaymentRepository paymentRepository;
     private InMemoryOrderRepository orderRepository;
+    private InMemoryOrderItemRepository orderItemRepository;
     private InMemoryOrderStatusHistoryRepository orderStatusHistoryRepository;
     private InMemoryOutboxEventRepository outboxEventRepository;
     private ObjectMapper objectMapper;
@@ -41,6 +44,7 @@ class PaymentExpiryWorkerTest {
     void setUp() {
         paymentRepository = new InMemoryPaymentRepository();
         orderRepository = new InMemoryOrderRepository();
+        orderItemRepository = new InMemoryOrderItemRepository();
         orderStatusHistoryRepository = new InMemoryOrderStatusHistoryRepository();
         outboxEventRepository = new InMemoryOutboxEventRepository();
         objectMapper = new ObjectMapper().findAndRegisterModules();
@@ -48,6 +52,7 @@ class PaymentExpiryWorkerTest {
         worker = new PaymentExpiryWorker(
                 paymentRepository,
                 orderRepository,
+                orderItemRepository,
                 orderStatusHistoryRepository,
                 outboxEventRepository,
                 objectMapper,
@@ -63,6 +68,7 @@ class PaymentExpiryWorkerTest {
         PaymentExpiryWorker disabledWorker = new PaymentExpiryWorker(
                 paymentRepository,
                 orderRepository,
+                orderItemRepository,
                 orderStatusHistoryRepository,
                 outboxEventRepository,
                 objectMapper,
@@ -79,12 +85,13 @@ class PaymentExpiryWorkerTest {
     }
 
     @Test
-    @DisplayName("Should expire payment and keep order PENDING_PAYMENT if attempt < maxAttempts")
+    @DisplayName("Should expire payment and keep order PENDING_PAYMENT if attempt < maxAttempts and within grace period")
     void expirePendingPayments_whenAttemptLessThanMax_doesNotCancelOrder() {
-        Order order = createOrder(Instant.now().minus(5, ChronoUnit.MINUTES));
+        Order order = createOrder(Instant.now().minus(16, ChronoUnit.MINUTES));
         orderRepository.save(order);
 
-        Payment payment = createPayment(1, Instant.now().minus(16, ChronoUnit.MINUTES));
+        // Attempt 1 expired 1 minute ago (within 2-minute grace period)
+        Payment payment = createPayment(1, Instant.now().minus(1, ChronoUnit.MINUTES));
         payment.setOrderId(order.getOrderId());
         paymentRepository.save(payment);
 
@@ -100,12 +107,55 @@ class PaymentExpiryWorkerTest {
     }
 
     @Test
-    @DisplayName("Should expire payment, cancel order and emit outbox event when max attempts reached")
-    void expirePendingPayments_whenMaxAttemptsReached_cancelsOrderAndEmitsOutbox() {
+    @DisplayName("Should NOT cancel order when customer has an active unexpired Attempt 2 even if order.createdAt > 17m")
+    void expirePendingPayments_whenNewerActiveAttemptExists_doesNotCancelOrderMidway() {
+        // Order created 20 minutes ago
+        Order order = createOrder(Instant.now().minus(20, ChronoUnit.MINUTES));
+        orderRepository.save(order);
+
+        // Attempt 1 expired 5 minutes ago
+        Payment attempt1 = createPayment(1, Instant.now().minus(5, ChronoUnit.MINUTES));
+        attempt1.setOrderId(order.getOrderId());
+        paymentRepository.save(attempt1);
+
+        // Attempt 2 is currently active (customer is entering OTP, expires in 10 minutes)
+        Payment attempt2 = createPayment(2, Instant.now().plus(10, ChronoUnit.MINUTES));
+        attempt2.setOrderId(order.getOrderId());
+        paymentRepository.save(attempt2);
+
+        worker.expirePendingPayments();
+
+        Payment updatedAttempt1 = paymentRepository.findById(attempt1.getPaymentId()).orElseThrow();
+        assertThat(updatedAttempt1.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+
+        Payment updatedAttempt2 = paymentRepository.findById(attempt2.getPaymentId()).orElseThrow();
+        assertThat(updatedAttempt2.getStatus()).isEqualTo(PaymentStatus.PENDING);
+
+        Order updatedOrder = orderRepository.findById(order.getOrderId()).orElseThrow();
+        assertThat(updatedOrder.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(outboxEventRepository.events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should expire payment, cancel order and emit outbox event with items when max attempts reached")
+    void expirePendingPayments_whenMaxAttemptsReached_cancelsOrderAndEmitsOutboxWithItems() {
         Order order = createOrder(Instant.now().minus(10, ChronoUnit.MINUTES));
         orderRepository.save(order);
 
-        Payment payment = createPayment(3, Instant.now().minus(16, ChronoUnit.MINUTES));
+        UUID skuId = UUID.randomUUID();
+        OrderItem item = OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(order.getOrderId())
+                .productId(UUID.randomUUID())
+                .skuId(skuId)
+                .skuCode("SKU-ROLEX-01")
+                .quantity(2)
+                .unitPrice(new BigDecimal("125000"))
+                .subtotal(new BigDecimal("250000"))
+                .build();
+        orderItemRepository.save(item);
+
+        Payment payment = createPayment(3, Instant.now().minus(1, ChronoUnit.MINUTES));
         payment.setOrderId(order.getOrderId());
         paymentRepository.save(payment);
 
@@ -116,6 +166,7 @@ class PaymentExpiryWorkerTest {
 
         Order updatedOrder = orderRepository.findById(order.getOrderId()).orElseThrow();
         assertThat(updatedOrder.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(updatedOrder.getCancelledAt()).isNotNull();
 
         assertThat(orderStatusHistoryRepository.histories).hasSize(1);
         OrderStatusHistory history = orderStatusHistoryRepository.histories.get(0);
@@ -128,15 +179,18 @@ class PaymentExpiryWorkerTest {
         assertThat(outboxEvent.getEventType()).isEqualTo("order.cancelled.v1");
         assertThat(outboxEvent.getAggregateId()).isEqualTo(order.getOrderId());
         assertThat(outboxEvent.getPayload()).contains("MAX_ATTEMPTS_EXCEEDED");
+        assertThat(outboxEvent.getPayload()).contains(skuId.toString());
+        assertThat(outboxEvent.getPayload()).contains("SKU-ROLEX-01");
     }
 
     @Test
-    @DisplayName("Should expire payment and cancel order when order creation past grace period window (17m)")
-    void expirePendingPayments_whenOrderTimeoutPastGracePeriod_cancelsOrder() {
-        Order order = createOrder(Instant.now().minus(18, ChronoUnit.MINUTES));
+    @DisplayName("Should expire payment and cancel order when latestPayment.expiresAt past grace period window")
+    void expirePendingPayments_whenLatestPaymentTimeoutPastGracePeriod_cancelsOrder() {
+        Order order = createOrder(Instant.now().minus(20, ChronoUnit.MINUTES));
         orderRepository.save(order);
 
-        Payment payment = createPayment(1, Instant.now().minus(16, ChronoUnit.MINUTES));
+        // Latest payment expired 5 minutes ago (> 2 minutes grace period)
+        Payment payment = createPayment(1, Instant.now().minus(5, ChronoUnit.MINUTES));
         payment.setOrderId(order.getOrderId());
         paymentRepository.save(payment);
 
@@ -245,6 +299,21 @@ class PaymentExpiryWorkerTest {
             return storage.values().stream()
                     .filter(o -> orderNumber.equals(o.getOrderNumber()))
                     .findFirst();
+        }
+    }
+
+    private static class InMemoryOrderItemRepository implements OrderItemRepository {
+        private final List<OrderItem> items = new ArrayList<>();
+
+        @Override
+        public OrderItem save(OrderItem orderItem) {
+            items.add(orderItem);
+            return orderItem;
+        }
+
+        @Override
+        public List<OrderItem> findByOrderId(UUID orderId) {
+            return items.stream().filter(i -> orderId.equals(i.getOrderId())).toList();
         }
     }
 

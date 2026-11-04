@@ -251,6 +251,39 @@ class PaymentWebhookServiceImplTest {
     }
 
     @Test
+    @DisplayName("handleVnPayIpn: Double Payment on already PAID order creates auto-refund and prevents duplicate Invoice/Outbox")
+    void shouldCreateAutoRefundOnDoublePaymentWhenOrderAlreadyPaid() {
+        testOrder.setStatus(OrderStatus.PAID);
+        orderRepository.save(testOrder);
+
+        Payment duplicateAttempt = Payment.builder()
+                .paymentId(UUID.randomUUID())
+                .orderId(testOrder.getOrderId())
+                .attemptNo(2)
+                .provider("VNPAY")
+                .providerRef("NEXUS-ORD-3001_A2")
+                .amount(new BigDecimal("250000.00"))
+                .currency("VND")
+                .status(PaymentStatus.PENDING)
+                .build();
+        paymentRepository.save(duplicateAttempt);
+
+        Map<String, String> params = createValidIpnParams("00", "00", "25000000");
+        params.put("vnp_TxnRef", "NEXUS-ORD-3001_A2");
+        params.put("vnp_TransactionNo", "99887766");
+
+        VnPayIpnResponse response = webhookService.handleVnPayIpn(params);
+
+        assertThat(response.getRspCode()).isEqualTo("00");
+        Payment updatedAttempt = paymentRepository.findById(duplicateAttempt.getPaymentId()).orElseThrow();
+        assertThat(updatedAttempt.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+        assertThat(refundRepository.refunds).hasSize(1);
+        assertThat(refundRepository.refunds.get(0).getReason()).contains("Duplicate payment");
+        assertThat(invoiceRepository.findByOrderId(testOrder.getOrderId())).isEmpty();
+        assertThat(outboxEventRepository.events).isEmpty();
+    }
+
+    @Test
     @DisplayName("handleVnPayReturn: Returns read-only view model without mutating database")
     void shouldHandleReturnUrlReadOnly() {
         testPayment.setStatus(PaymentStatus.SUCCEEDED);
@@ -461,6 +494,13 @@ class PaymentWebhookServiceImplTest {
         @Override
         public List<Refund> findByOrderId(UUID orderId) {
             return new ArrayList<>();
+        }
+
+        public List<Refund> findPendingRefunds(int limit) {
+            return refunds.stream()
+                    .filter(r -> "PENDING".equals(r.getStatus()))
+                    .limit(limit)
+                    .toList();
         }
     }
 

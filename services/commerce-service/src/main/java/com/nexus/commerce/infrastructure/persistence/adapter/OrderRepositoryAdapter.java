@@ -33,6 +33,11 @@ public class OrderRepositoryAdapter implements OrderRepository {
     }
 
     @Override
+    public Optional<Order> findByIdForUpdate(UUID orderId) {
+        return repository.findByIdForUpdate(orderId).map(this::toDomain);
+    }
+
+    @Override
     public Optional<Order> findByOrderNumber(String orderNumber) {
         return repository.findByOrderNumber(orderNumber).map(this::toDomain);
     }
