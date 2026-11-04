@@ -11,15 +11,18 @@ public class CatalogServiceApplication {
 
     static {
         // Fix lỗi timezone "Asia/Saigon" trên Windows bị PostgreSQL từ chối
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 
     @PostConstruct
     public void init() {
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 
     public static void main(String[] args) {
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         SpringApplication.run(CatalogServiceApplication.class, args);
     }

@@ -12,15 +12,18 @@ public class CommerceServiceApplication {
 
     static {
         // Fix timezone issue on Windows/PostgreSQL
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 
     @PostConstruct
     public void init() {
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     }
 
     public static void main(String[] args) {
+        System.setProperty("user.timezone", "UTC");
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         SpringApplication.run(CommerceServiceApplication.class, args);
     }
