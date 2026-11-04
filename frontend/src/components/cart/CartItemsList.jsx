@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatVND } from '../../utils/currency';
 
 export const CartItemsList = ({
   items = [],
@@ -214,7 +215,7 @@ export const CartItemsList = ({
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, Math.max(1, item.quantity - 1))}
                       disabled={item.quantity <= 1}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-30"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-30 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       −
                     </button>
@@ -224,7 +225,7 @@ export const CartItemsList = ({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, item.quantity + 1)}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       +
                     </button>
@@ -233,7 +234,7 @@ export const CartItemsList = ({
 
                 <div className="text-right shrink-0 min-w-[90px]">
                   <div className="text-base sm:text-lg font-bold text-[#222222] tabular-nums">
-                    ${(item.price * item.quantity).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND(item.price)}
                   </div>
                   {item.isAuction && (
                     <span className="text-[11px] font-semibold text-[#71717A] block mt-0.5">

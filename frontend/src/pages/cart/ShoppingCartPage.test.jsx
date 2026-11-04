@@ -36,16 +36,16 @@ describe('ShoppingCartPage Integration Tests', () => {
     render(<ShoppingCartPage />);
     expect(screen.getByText('Rolex Submariner Date')).toBeInTheDocument();
     expect(screen.getByText('Oystersteel / Black Dial')).toBeInTheDocument();
-    expect(screen.getAllByText('$12,000.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('12.000 đ').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('allows incrementing quantity and updates storage', () => {
+  it('allows incrementing quantity and updates storage while item row price stays as unit price and total payment updates', () => {
     saveCartItems([
       {
         id: 'test-item',
         cartItemId: 'test-item',
         name: 'Studio Reference Headphones',
-        price: 250,
+        price: 250000,
         quantity: 1,
         isAuction: false,
       },
@@ -57,6 +57,12 @@ describe('ShoppingCartPage Integration Tests', () => {
 
     const items = getCartItems();
     expect(items[0].quantity).toBe(2);
+
+    // In Review Reserved Items row, the price does NOT change and remains 250.000 đ
+    expect(screen.getByText('250.000 đ')).toBeInTheDocument();
+
+    // In Total Payment (and Subtotal), the price updates to 500.000 đ
+    expect(screen.getAllByText('500.000 đ').length).toBeGreaterThanOrEqual(1);
   });
 
   it('allows selecting items to remove via Clear Cart tick selection', () => {
@@ -85,13 +91,13 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(getCartItems()).toHaveLength(0);
   });
 
-  it('renders VietQR payment screen with amount and recipient details when clicking Payment button', () => {
+  it('renders order summary, applies promo voucher, and navigates with confirm order button', () => {
     saveCartItems([
       {
         id: 'test-qr-prod',
         cartItemId: 'test-qr-prod',
         name: 'Leica Rangefinder',
-        price: 5000,
+        price: 500000,
         quantity: 1,
         isAuction: false,
       },
@@ -99,18 +105,51 @@ describe('ShoppingCartPage Integration Tests', () => {
 
     render(<ShoppingCartPage />);
 
-    // Click "Payment" button
-    const paymentBtn = screen.getByRole('button', { name: /^Payment/i });
-    expect(paymentBtn).toBeInTheDocument();
-    fireEvent.click(paymentBtn);
+    expect(screen.getByText('Order Summary')).toBeInTheDocument();
+    expect(screen.getAllByText('500.000 đ').length).toBeGreaterThanOrEqual(1);
 
-    // QR Payment screen should now be visible
-    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
-    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
-    expect(screen.getByText(/Số tiền cần thanh toán \/ Total Payment Due/i)).toBeInTheDocument();
-    expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
-    expect(screen.getByText('19038472910028')).toBeInTheDocument();
-    expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+    // Apply voucher NEXUS10
+    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+    fireEvent.change(voucherInput, { target: { value: 'NEXUS10' } });
+    fireEvent.click(applyBtn);
+
+    expect(screen.getByText('NEXUS10')).toBeInTheDocument();
+    expect(screen.getByText('-50.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('450.000 đ')).toBeInTheDocument();
+
+    // Confirm order / Proceed to checkout button
+    const checkoutBtn = screen.getByRole('button', { name: /Xác nhận đặt hàng/i });
+    expect(checkoutBtn).toBeInTheDocument();
+    fireEvent.click(checkoutBtn);
+  });
+
+  it('checks and applies voucher on pressing Enter key in the input without navigating', () => {
+    saveCartItems([
+      {
+        id: 'test-enter-prod',
+        cartItemId: 'test-enter-prod',
+        name: 'Leica Rangefinder',
+        price: 500000,
+        quantity: 1,
+        isAuction: false,
+      },
+    ]);
+
+    const navigateSpy = vi.fn();
+    window.nexusNavigate = navigateSpy;
+
+    render(<ShoppingCartPage />);
+
+    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
+    fireEvent.change(voucherInput, { target: { value: 'NEXUS10' } });
+    fireEvent.keyDown(voucherInput, { key: 'Enter', code: 'Enter' });
+
+    expect(screen.getByText('NEXUS10')).toBeInTheDocument();
+    expect(screen.getByText('-50.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('450.000 đ')).toBeInTheDocument();
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    delete window.nexusNavigate;
   });
 });

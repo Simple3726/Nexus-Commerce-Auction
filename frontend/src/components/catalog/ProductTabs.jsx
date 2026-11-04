@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ProductBuyerReviews } from './ProductBuyerReviews';
 
 export const ProductTabs = ({ product }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
@@ -34,7 +35,7 @@ export const ProductTabs = ({ product }) => {
   const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
 
   return (
-    <section className="mt-16 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
+    <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
       {/* Tab Headers */}
       <div className="border-b border-line flex items-center gap-8 text-sm">
         <button
@@ -42,7 +43,7 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('specs')}
           className={`pb-3 px-1 transition-all cursor-pointer font-bold ${
             activeTab === 'specs'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
@@ -54,7 +55,7 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('desc')}
           className={`pb-3 px-1 transition-all cursor-pointer font-medium ${
             activeTab === 'desc'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
@@ -66,13 +67,13 @@ export const ProductTabs = ({ product }) => {
           onClick={() => setActiveTab('reviews')}
           className={`pb-3 px-1 transition-all cursor-pointer font-medium flex items-center gap-1.5 ${
             activeTab === 'reviews'
-              ? 'text-ink border-b-2 border-primary'
+              ? 'text-ink border-b-2 border-[#E46E2E]'
               : 'text-secondary hover:text-ink'
           }`}
         >
           <span>Buyer Reviews</span>
           <span className="bg-surface border border-line text-secondary text-[11px] px-2 py-0.5 rounded-full font-semibold">
-            {product?.review_count || 148}
+            {product?.review_count ?? (Array.isArray(product?.reviews) ? product.reviews.length : 0)}
           </span>
         </button>
       </div>
@@ -112,13 +113,13 @@ export const ProductTabs = ({ product }) => {
           <div className="lg:col-span-4 flex flex-col justify-between gap-6 bg-surface border border-line rounded-xl p-6 shadow-2xs">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-line pb-3">
-                <span className="text-[11px] uppercase tracking-wider text-primary font-bold">
+                <span className="text-[11px] uppercase tracking-wider text-[#E46E2E] font-bold">
                   Collector Endorsement
                 </span>
                 <span className="text-[11px] text-secondary">Verified Lot Inspection</span>
               </div>
 
-              <div className="flex items-center gap-1 text-primary">
+              <div className="flex items-center gap-1 text-[#E46E2E]">
                 {[...Array(5)].map((_, i) => (
                   <span key={i} className="material-symbols-outlined text-[16px] fill">
                     star
@@ -154,7 +155,7 @@ export const ProductTabs = ({ product }) => {
               </p>
               <button
                 type="button"
-                className="mt-1 text-xs font-bold text-primary hover:underline cursor-pointer"
+                className="mt-1 text-xs font-bold text-[#E46E2E] hover:underline cursor-pointer"
               >
                 Contact Nexus Authentication Specialist
               </button>
@@ -190,57 +191,7 @@ export const ProductTabs = ({ product }) => {
 
       {/* Tab 3: Reviews */}
       {activeTab === 'reviews' && (
-        <div className="pt-8 space-y-4 max-w-4xl">
-          <div className="flex items-center justify-between pb-4 border-b border-line">
-            <div>
-              <span className="text-2xl font-bold text-ink">{product?.rating || 4.9} / 5.0</span>
-              <p className="text-xs text-secondary mt-0.5">
-                Based on {product?.review_count || 148} verified collector reviews
-              </p>
-            </div>
-            <button
-              type="button"
-              className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
-            >
-              Write a Review
-            </button>
-          </div>
-
-          {[
-            {
-              author: 'Michael R.',
-              role: 'Verified Buyer',
-              date: '2 days ago',
-              rating: 5,
-              comment: 'Great quality and fast delivery. Exactly as described.',
-            },
-            {
-              author: 'Elena Rostova',
-              role: 'Verified Collector',
-              date: '1 week ago',
-              rating: 5,
-              comment: 'Flawless escrow settlement and insured delivery. Highly recommended!',
-            },
-          ].map((rev, i) => (
-            <div key={i} className="p-4 rounded-lg bg-surface border border-line space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-xs text-ink">{rev.author}</span>
-                  <span className="text-[11px] text-secondary">• {rev.role}</span>
-                </div>
-                <span className="text-[11px] text-secondary">{rev.date}</span>
-              </div>
-              <div className="flex text-primary text-xs">
-                {[...Array(rev.rating)].map((_, idx) => (
-                  <span key={idx} className="material-symbols-outlined text-[14px] fill">
-                    star
-                  </span>
-                ))}
-              </div>
-              <p className="text-xs text-muted">{rev.comment}</p>
-            </div>
-          ))}
-        </div>
+        <ProductBuyerReviews product={product} />
       )}
     </section>
   );

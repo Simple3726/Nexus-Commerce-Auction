@@ -1,4 +1,5 @@
 import { navigate } from '../../utils/navigation';
+import { formatVND } from '../../utils/currency';
 
 export const CheckoutStepSuccess = ({
   orderData,
@@ -107,12 +108,12 @@ export const CheckoutStepSuccess = ({
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
                       <p className="text-[11px] text-[#71717A]">
-                        Qty: {item.quantity} • ${(Number(item.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
                     </div>
                   </div>
                   <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
-                    ${((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
                   </span>
                 </div>
               ))}
@@ -124,29 +125,26 @@ export const CheckoutStepSuccess = ({
             <div className="flex justify-between text-[#71717A]">
               <span>Items Subtotal</span>
               <span className="font-medium text-[#222222]">
-                ${(pricing?.subtotal || totalAmount - 25).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {formatVND(pricing?.subtotal || totalAmount - 25)}
               </span>
             </div>
             <div className="flex justify-between text-[#71717A]">
               <span>Insured Shipping Fee</span>
               <span className="font-medium text-[#222222]">
-                ${(pricing?.shippingFee || 25).toFixed(2)}
+                {formatVND(pricing?.shippingFee || 25)}
               </span>
             </div>
             {pricing?.discountAmount > 0 && (
               <div className="flex justify-between text-emerald-600 font-semibold">
                 <span>Voucher Discount</span>
-                <span>-${pricing.discountAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                <span>-{formatVND(pricing.discountAmount)}</span>
               </div>
             )}
             <div className="pt-3 border-t border-[#E5E5E0] flex justify-between items-baseline">
               <span className="text-sm font-bold text-[#222222]">Total Paid Amount</span>
               <div className="text-right">
                 <span className="text-xl font-extrabold text-[#E46E2E]">
-                  ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                </span>
-                <span className="block text-[11px] text-[#71717A]">
-                  ≈ {(totalAmount * 25000).toLocaleString('vi-VN')} đ
+                  {formatVND(totalAmount)}
                 </span>
               </div>
             </div>

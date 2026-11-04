@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatVND } from '../../utils/currency';
 
 export const OrderSummaryCard = ({
   subtotal = 1650.0,
@@ -20,7 +21,8 @@ export const OrderSummaryCard = ({
   const finalTotal = taxableBase + shippingFee + escrowFee + taxAmount;
 
   const handleApplyPromo = (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
+    if (e?.stopPropagation) e.stopPropagation();
     setPromoError('');
     const code = promoInput.trim().toUpperCase();
     if (!code) return;
@@ -28,8 +30,8 @@ export const OrderSummaryCard = ({
     if (code === 'NEXUSVIP') {
       onApplyCoupon?.({
         code: 'NEXUSVIP',
-        discount: 100.0,
-        description: 'Nexus VIP Collector Privilege ($100.00 off)',
+        discount: 100000.0,
+        description: 'Nexus VIP Collector Privilege (100.000 đ off)',
       });
       setPromoInput('');
     } else if (code === 'SUMMER10') {
@@ -59,7 +61,7 @@ export const OrderSummaryCard = ({
         <div className="flex items-center justify-between text-[#71717A]">
           <span>Items Subtotal</span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            {formatVND(subtotal)}
           </span>
         </div>
 
@@ -74,14 +76,14 @@ export const OrderSummaryCard = ({
             </span>
           </span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${shippingFee.toFixed(2)}
+            {formatVND(shippingFee)}
           </span>
         </div>
 
         <div className="flex items-center justify-between text-[#71717A]">
           <span>Estimated Sales Tax / VAT ({(taxRate * 100).toFixed(0)}%)</span>
           <span className="font-bold text-[#222222] tabular-nums">
-            ${taxAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatVND(taxAmount)}
           </span>
         </div>
 
@@ -93,7 +95,7 @@ export const OrderSummaryCard = ({
             </div>
             <div className="flex items-center gap-2">
               <span className="font-bold tabular-nums">
-                -${appliedCoupon.discount.toFixed(2)}
+                -{formatVND(appliedCoupon.discount)}
               </span>
               <button
                 type="button"
@@ -110,7 +112,7 @@ export const OrderSummaryCard = ({
 
       {/* Promo Code Input */}
       {!appliedCoupon && (
-        <form onSubmit={handleApplyPromo} className="space-y-2 pt-2 border-t border-[#E5E5E0]">
+        <div className="space-y-2 pt-2 border-t border-[#E5E5E0]">
           <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
             Voucher / Promo Code
           </label>
@@ -119,12 +121,20 @@ export const OrderSummaryCard = ({
               type="text"
               value={promoInput}
               onChange={(e) => setPromoInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleApplyPromo(e);
+                }
+              }}
               placeholder="Enter promo code"
-              className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
+              className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
             />
             <button
-              type="submit"
-              className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              type="button"
+              onClick={handleApplyPromo}
+              className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1"
             >
               Apply
             </button>
@@ -132,7 +142,7 @@ export const OrderSummaryCard = ({
           {promoError && (
             <p className="text-[11px] text-rose-600 font-medium">{promoError}</p>
           )}
-        </form>
+        </div>
       )}
 
       {/* Total Display */}
@@ -145,9 +155,9 @@ export const OrderSummaryCard = ({
         </div>
         <div className="text-right">
           <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
-            ${finalTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatVND(finalTotal)}
           </div>
-          <span className="text-[11px] text-[#71717A] font-medium">USD Currency</span>
+          <span className="text-[11px] text-[#71717A] font-medium">VND</span>
         </div>
       </div>
 
@@ -156,7 +166,7 @@ export const OrderSummaryCard = ({
         type="button"
         disabled={isProcessing}
         onClick={onCheckout}
-        className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50"
       >
         {isProcessing ? (
           <>
