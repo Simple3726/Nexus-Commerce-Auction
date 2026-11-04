@@ -284,19 +284,25 @@ export async function getUserProfile() {
         },
       ],
     },
-    addresses: data?.addresses || localSavedProfile.addresses || [
-      {
-        id: 'addr-1',
-        title: 'Primary Residence',
-        recipientName: fullName || 'Collector',
-        phone: phone || '',
-        street: residences || '123 Ba Trieu, Hoan Kiem',
-        city: 'Hanoi',
-        district: 'Hoan Kiem',
-        postalCode: '100000',
-        isDefault: true,
-      },
-    ],
+    addresses: Array.isArray(data?.addresses) && data.addresses.length > 0
+      ? data.addresses.map(normalizeAddressItem)
+      : (Array.isArray(localSavedProfile.addresses) && localSavedProfile.addresses.length > 0
+          ? localSavedProfile.addresses.map(normalizeAddressItem)
+          : [
+              normalizeAddressItem({
+                id: 'addr-1',
+                label: 'Home (TP. Hồ Chí Minh)',
+                recipientName: fullName || 'Collector',
+                phone: phone || '0987654321',
+                addressLine: residences || '123 Đường Lê Lợi',
+                ward: 'Phường Bến Thành',
+                city: 'Thành phố Hồ Chí Minh',
+                country: 'Vietnam',
+                latitude: 10.77251,
+                longitude: 106.69802,
+                isDefault: true,
+              }),
+            ]),
     activeSessions: data?.active_sessions || localSavedProfile.activeSessions || [
       {
         id: 'sess-1',
@@ -470,6 +476,71 @@ export async function changePassword({ currentPassword, newPassword, confirmPass
   };
 }
 
+export function normalizeAddressItem(raw = {}) {
+  const addressLine =
+    raw.addressLine ||
+    raw.street_address ||
+    raw.streetAddress ||
+    raw.street ||
+    '';
+  const ward = raw.ward || raw.district || '';
+  const city = raw.city || raw.province || '';
+  const country = raw.country || 'Vietnam';
+  const fullAddress =
+    raw.fullAddress ||
+    raw.full_address ||
+    [addressLine, ward, city, country !== 'Vietnam' ? country : null]
+      .filter(Boolean)
+      .join(', ');
+
+  const latVal = raw.latitude !== undefined && raw.latitude !== null && raw.latitude !== ''
+    ? Number(raw.latitude)
+    : null;
+  const lngVal = raw.longitude !== undefined && raw.longitude !== null && raw.longitude !== ''
+    ? Number(raw.longitude)
+    : null;
+
+  return {
+    id: raw.id || `addr-${Date.now()}`,
+    label: raw.label || raw.title || 'Home',
+    recipientName: raw.recipientName || raw.recipient_name || '',
+    phone: raw.phone || raw.phone_number || raw.phoneNumber || '',
+    addressLine,
+    streetAddress: addressLine,
+    ward,
+    city,
+    province: city,
+    country,
+    fullAddress,
+    deliveryNotes: raw.deliveryNotes || raw.delivery_notes || '',
+    latitude: Number.isFinite(latVal) ? Number(latVal.toFixed(7)) : null,
+    longitude: Number.isFinite(lngVal) ? Number(lngVal.toFixed(7)) : null,
+    providerPlaceId: raw.providerPlaceId || raw.provider_place_id || null,
+    mapProvider: raw.mapProvider || raw.map_provider || 'GOONG',
+    isDefault: Boolean(raw.isDefault ?? raw.is_default),
+  };
+}
+
+function buildAddressPayload(addressData = {}) {
+  const normalized = normalizeAddressItem(addressData);
+  return {
+    label: normalized.label,
+    recipient_name: normalized.recipientName,
+    phone_number: normalized.phone,
+    province: normalized.city,
+    ward: normalized.ward || null,
+    street_address: normalized.addressLine,
+    full_address: normalized.fullAddress,
+    country: normalized.country || 'Vietnam',
+    delivery_notes: normalized.deliveryNotes || null,
+    latitude: normalized.latitude,
+    longitude: normalized.longitude,
+    provider_place_id: normalized.providerPlaceId || null,
+    map_provider: normalized.mapProvider || 'GOONG',
+    is_default: normalized.isDefault,
+  };
+}
+
 /**
  * Unified userApi object providing real backend User Service methods.
  */
@@ -480,18 +551,49 @@ export async function revokeSession(sessionId) {
 }
 
 /**
+ * List all saved shipping addresses of current user.
+ * Calls Backend: GET /api/v1/users/addresses
+ */
+export async function getAddresses() {
+  const data = await request('/users/addresses', {
+    method: 'GET',
+  });
+  const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+  return list.map(normalizeAddressItem);
+}
+
+/**
  * Add a new saved shipping address.
+ * Calls Backend: POST /api/v1/users/addresses
  * @param {Object} addressData
  */
 export async function addAddress(addressData) {
-  return request('/users/addresses', {
+  const payload = buildAddressPayload(addressData);
+  const res = await request('/users/addresses', {
     method: 'POST',
-    body: JSON.stringify(addressData),
+    body: JSON.stringify(payload),
   });
+  return normalizeAddressItem(res?.data || res || { ...addressData, id: `addr-${Date.now()}` });
+}
+
+/**
+ * Update an existing saved shipping address.
+ * Calls Backend: PUT /api/v1/users/addresses/:id
+ * @param {string} addressId
+ * @param {Object} addressData
+ */
+export async function updateAddress(addressId, addressData) {
+  const payload = buildAddressPayload(addressData);
+  const res = await request(`/users/addresses/${addressId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return normalizeAddressItem(res?.data || res || { ...addressData, id: addressId });
 }
 
 /**
  * Delete a saved address.
+ * Calls Backend: DELETE /api/v1/users/addresses/:id
  * @param {string} addressId
  */
 export async function deleteAddress(addressId) {
@@ -502,12 +604,258 @@ export async function deleteAddress(addressId) {
 
 /**
  * Set an address as default.
+ * Calls Backend: PUT /api/v1/users/addresses/:id/default
  * @param {string} addressId
  */
 export async function setDefaultAddress(addressId) {
-  return request(`/users/addresses/${addressId}/default`, {
+  const res = await request(`/users/addresses/${addressId}/default`, {
     method: 'PUT',
   });
+  return res?.data ? normalizeAddressItem(res.data) : res;
+}
+
+// =========================================================================
+// GEOCODING & INTERACTIVE MAP APIS (Goong Maps + OpenStreetMap Fallback)
+// =========================================================================
+
+const FALLBACK_VN_PLACES = [
+  {
+    placeId: 'vn-hcm-ben-thanh',
+    description: 'Chợ Bến Thành, Đường Lê Lợi, Phường Bến Thành, Thành phố Hồ Chí Minh',
+    mainText: 'Đường Lê Lợi (Chợ Bến Thành)',
+    secondaryText: 'Phường Bến Thành, Thành phố Hồ Chí Minh',
+    province: 'Thành phố Hồ Chí Minh',
+    ward: 'Phường Bến Thành',
+    streetAddress: 'Đường Lê Lợi',
+    latitude: 10.77251,
+    longitude: 106.69802,
+    provider: 'OSM',
+  },
+  {
+    placeId: 'vn-hcm-nguyen-hue',
+    description: '68 Đường Nguyễn Huệ, Phường Bến Nghé, Thành phố Hồ Chí Minh',
+    mainText: '68 Đường Nguyễn Huệ',
+    secondaryText: 'Phường Bến Nghé, Thành phố Hồ Chí Minh',
+    province: 'Thành phố Hồ Chí Minh',
+    ward: 'Phường Bến Nghé',
+    streetAddress: '68 Đường Nguyễn Huệ',
+    latitude: 10.77438,
+    longitude: 106.70349,
+    provider: 'OSM',
+  },
+  {
+    placeId: 'vn-hcm-fpt-town',
+    description: 'Lô E2a-7, Đường D1, Khu Công nghệ cao, Phường Long Thạnh Mỹ, Thành phố Hồ Chí Minh',
+    mainText: 'Lô E2a-7, Đường D1, Khu Công nghệ cao',
+    secondaryText: 'Phường Long Thạnh Mỹ, Thành phố Hồ Chí Minh',
+    province: 'Thành phố Hồ Chí Minh',
+    ward: 'Phường Long Thạnh Mỹ',
+    streetAddress: 'Lô E2a-7, Đường D1, Khu Công nghệ cao',
+    latitude: 10.8411276,
+    longitude: 106.809883,
+    provider: 'OSM',
+  },
+  {
+    placeId: 'vn-hn-hoan-kiem',
+    description: 'Số 1 Đinh Tiên Hoàng, Phường Hàng Trống, Thành phố Hà Nội',
+    mainText: 'Số 1 Đinh Tiên Hoàng',
+    secondaryText: 'Phường Hàng Trống, Thành phố Hà Nội',
+    province: 'Thành phố Hà Nội',
+    ward: 'Phường Hàng Trống',
+    streetAddress: 'Số 1 Đinh Tiên Hoàng',
+    latitude: 21.028511,
+    longitude: 105.854444,
+    provider: 'OSM',
+  },
+  {
+    placeId: 'vn-dn-hai-chau',
+    description: '24 Trần Phú, Phường Thạch Thang, Thành phố Đà Nẵng',
+    mainText: '24 Trần Phú',
+    secondaryText: 'Phường Thạch Thang, Thành phố Đà Nẵng',
+    province: 'Thành phố Đà Nẵng',
+    ward: 'Phường Thạch Thang',
+    streetAddress: '24 Trần Phú',
+    latitude: 16.077647,
+    longitude: 108.222749,
+    provider: 'OSM',
+  },
+];
+
+/**
+ * Autocomplete Vietnam addresses as user types.
+ * Calls Backend proxy: GET /api/v1/users/geocoding/autocomplete
+ */
+export async function autocompleteAddress(query, { lat, lng, limit = 5 } = {}) {
+  if (!query || query.trim().length < 2) return [];
+  const q = query.trim();
+  try {
+    const params = new URLSearchParams({ q, limit: String(limit) });
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      params.set('lat', String(lat));
+      params.set('lng', String(lng));
+    }
+    const data = await request(`/users/geocoding/autocomplete?${params.toString()}`, {
+      method: 'GET',
+    });
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+    if (list.length > 0) return list;
+  } catch {
+    // Fallback to client-side Nominatim or curated list if backend is offline
+  }
+
+  try {
+    const osmUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=vn&limit=${limit}&q=${encodeURIComponent(q)}`;
+    const resp = await fetch(osmUrl, {
+      headers: { 'Accept-Language': 'vi,en;q=0.8' },
+    });
+    if (resp.ok) {
+      const items = await resp.json();
+      if (Array.isArray(items) && items.length > 0) {
+        return items.map((item) => {
+          const addr = item.address || {};
+          const province = addr.city || addr.state || addr.province || '';
+          const ward = addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district || '';
+          const street = [addr.house_number, addr.road].filter(Boolean).join(' ') || item.name || item.display_name?.split(',')[0] || q;
+          return {
+            placeId: `osm:${Number(item.lat).toFixed(7)},${Number(item.lon).toFixed(7)}`,
+            description: item.display_name,
+            mainText: street,
+            secondaryText: [ward, province].filter(Boolean).join(', ') || item.display_name,
+            province,
+            ward,
+            streetAddress: street,
+            latitude: Number(Number(item.lat).toFixed(7)),
+            longitude: Number(Number(item.lon).toFixed(7)),
+            provider: 'OSM',
+          };
+        });
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const lower = q.toLowerCase();
+  const matched = FALLBACK_VN_PLACES.filter(
+    (p) =>
+      p.description.toLowerCase().includes(lower) ||
+      p.mainText.toLowerCase().includes(lower) ||
+      p.province.toLowerCase().includes(lower)
+  );
+  return matched.length > 0 ? matched.slice(0, limit) : FALLBACK_VN_PLACES.slice(0, 3);
+}
+
+/**
+ * Resolve Place ID to GPS coordinates and address components.
+ * Calls Backend proxy: GET /api/v1/users/geocoding/place-detail
+ */
+export async function getPlaceDetail(placeId, { lat, lng } = {}) {
+  try {
+    const params = new URLSearchParams();
+    if (placeId) params.set('placeId', placeId);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      params.set('lat', String(lat));
+      params.set('lng', String(lng));
+    }
+    const data = await request(`/users/geocoding/place-detail?${params.toString()}`, {
+      method: 'GET',
+    });
+    const detail = data?.data || data;
+    if (detail && (detail.latitude !== undefined || detail.formattedAddress || detail.formatted_address)) {
+      return detail;
+    }
+  } catch {
+    // Fallback below
+  }
+
+  const found = FALLBACK_VN_PLACES.find((p) => p.placeId === placeId);
+  if (found) {
+    return {
+      ...found,
+      formattedAddress: found.description,
+      country: 'Vietnam',
+    };
+  }
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return reverseGeocode(lat, lng);
+  }
+  return FALLBACK_VN_PLACES[0];
+}
+
+/**
+ * Reverse geocode GPS coordinates (latitude, longitude) to a structured Vietnam address.
+ * Calls Backend proxy: GET /api/v1/users/geocoding/reverse
+ */
+export async function reverseGeocode(lat, lng) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
+    return null;
+  }
+
+  try {
+    const params = new URLSearchParams({
+      lat: String(numLat),
+      lng: String(numLng),
+    });
+    const data = await request(`/users/geocoding/reverse?${params.toString()}`, {
+      method: 'GET',
+    });
+    const loc = data?.data || data;
+    if (loc && (loc.formattedAddress || loc.formatted_address || loc.province)) {
+      return loc;
+    }
+  } catch {
+    // Fallback to client-side Nominatim or nearest curated location
+  }
+
+  try {
+    const osmUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${numLat}&lon=${numLng}`;
+    const resp = await fetch(osmUrl, {
+      headers: { 'Accept-Language': 'vi,en;q=0.8' },
+    });
+    if (resp.ok) {
+      const item = await resp.json();
+      const addr = item.address || {};
+      const province = addr.city || addr.state || addr.province || '';
+      const ward = addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district || '';
+      const street = [addr.house_number, addr.road].filter(Boolean).join(' ') || item.name || '';
+      return {
+        placeId: `osm:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
+        formattedAddress: item.display_name || [street, ward, province].filter(Boolean).join(', '),
+        streetAddress: street,
+        ward,
+        province,
+        country: 'Vietnam',
+        latitude: Number(numLat.toFixed(7)),
+        longitude: Number(numLng.toFixed(7)),
+        provider: 'OSM',
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  let best = FALLBACK_VN_PLACES[0];
+  let bestDist = Infinity;
+  for (const p of FALLBACK_VN_PLACES) {
+    const d = (p.latitude - numLat) ** 2 + (p.longitude - numLng) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = p;
+    }
+  }
+  return {
+    placeId: `osm:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
+    formattedAddress: `${best.streetAddress}, ${best.ward}, ${best.province}`,
+    streetAddress: best.streetAddress,
+    ward: best.ward,
+    province: best.province,
+    country: 'Vietnam',
+    latitude: Number(numLat.toFixed(7)),
+    longitude: Number(numLng.toFixed(7)),
+    provider: 'OSM',
+  };
 }
 
 // =========================================================================

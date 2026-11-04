@@ -188,6 +188,7 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/v1/auth/**",          // Tất cả auth endpoints
                     "/api/v1/users/*/reputation", // Public reputation overview (SRS 3.1.2.6)
+                    "/api/v1/users/geocoding/**", // Geocoding & Map autocomplete/reverse proxy
                     "/.well-known/jwks.json",   // JWK Set cho các service khác
                     "/v3/api-docs/**",          // OpenAPI spec
                     "/swagger-ui/**",           // Swagger UI

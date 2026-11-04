@@ -10,6 +10,10 @@ import {
   getUserProfile,
   updateUserProfile,
   changePassword,
+  addAddress as apiAddAddress,
+  updateAddress as apiUpdateAddress,
+  deleteAddress as apiDeleteAddress,
+  setDefaultAddress as apiSetDefaultAddress,
 } from '../../api/user';
 
 export const UserProfilePage = () => {
@@ -91,19 +95,59 @@ export const UserProfilePage = () => {
   };
 
   const handleAddAddress = async (newAddr) => {
-    const item = { id: `addr-${Date.now()}`, ...newAddr, isDefault: newAddr.isDefault || false };
+    let savedItem = {
+      id: newAddr.id || `addr-${Date.now()}`,
+      ...newAddr,
+      isDefault: Boolean(newAddr.isDefault),
+    };
+    try {
+      const apiRes = await apiAddAddress(newAddr);
+      if (apiRes && apiRes.id) {
+        savedItem = { ...savedItem, ...apiRes };
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
     setProfile((prev) => {
       const addresses = [...(prev.addresses || [])];
-      if (item.isDefault) {
+      if (savedItem.isDefault) {
         addresses.forEach((a) => (a.isDefault = false));
       }
-      addresses.push(item);
+      addresses.push(savedItem);
       return { ...prev, addresses };
     });
-    return { success: true, data: item };
+    return { success: true, data: savedItem };
+  };
+
+  const handleUpdateAddress = async (addressId, updatedAddr) => {
+    let savedItem = { ...updatedAddr, id: addressId };
+    try {
+      if (typeof apiUpdateAddress === 'function') {
+        const apiRes = await apiUpdateAddress(addressId, updatedAddr);
+        if (apiRes && apiRes.id) {
+          savedItem = { ...savedItem, ...apiRes };
+        }
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
+    setProfile((prev) => ({
+      ...prev,
+      addresses:
+        prev.addresses?.map((a) => {
+          if (a.id === addressId) return savedItem;
+          return savedItem.isDefault ? { ...a, isDefault: false } : a;
+        }) || [],
+    }));
+    return { success: true, data: savedItem };
   };
 
   const handleDeleteAddress = async (addressId) => {
+    try {
+      await apiDeleteAddress(addressId);
+    } catch {
+      // Fallback to local state if backend is offline
+    }
     setProfile((prev) => ({
       ...prev,
       addresses: prev.addresses?.filter((a) => a.id !== addressId) || [],
@@ -112,6 +156,11 @@ export const UserProfilePage = () => {
   };
 
   const handleSetDefaultAddress = async (addressId) => {
+    try {
+      await apiSetDefaultAddress(addressId);
+    } catch {
+      // Fallback to local state if backend is offline
+    }
     setProfile((prev) => ({
       ...prev,
       addresses:
@@ -269,6 +318,7 @@ export const UserProfilePage = () => {
               <ProfileAddressesTab
                 profile={profile}
                 onAddAddress={handleAddAddress}
+                onUpdateAddress={handleUpdateAddress}
                 onDeleteAddress={handleDeleteAddress}
                 onSetDefaultAddress={handleSetDefaultAddress}
               />

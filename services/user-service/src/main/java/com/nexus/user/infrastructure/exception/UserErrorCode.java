@@ -182,6 +182,30 @@ public enum UserErrorCode implements ErrorCode {
             "USR_REGISTRATION_OTP_COOLDOWN",
             HttpStatus.TOO_MANY_REQUESTS,
             "Please wait 60 seconds before requesting a new verification code."
+    ),
+
+    USR_ADDRESS_NOT_FOUND(
+            "USR_ADDRESS_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Shipping address not found"
+    ),
+
+    USR_ADDRESS_LIMIT_EXCEEDED(
+            "USR_ADDRESS_LIMIT_EXCEEDED",
+            HttpStatus.BAD_REQUEST,
+            "Maximum number of saved addresses (20) reached"
+    ),
+
+    USR_INVALID_COORDINATES(
+            "USR_INVALID_COORDINATES",
+            HttpStatus.BAD_REQUEST,
+            "Invalid GPS coordinates (latitude must be between -90 and 90, longitude between -180 and 180)"
+    ),
+
+    USR_GEOCODING_ERROR(
+            "USR_GEOCODING_ERROR",
+            HttpStatus.BAD_GATEWAY,
+            "Unable to resolve location from map provider"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

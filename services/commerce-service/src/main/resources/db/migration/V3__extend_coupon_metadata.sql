@@ -1,9 +1,19 @@
 SET search_path TO commerce_svc;
 
+-- Extend discount_type column length from VARCHAR(10) to VARCHAR(30) before inserting values like 'FIXED_AMOUNT' or 'FREE_SHIPPING'
+ALTER TABLE coupon ALTER COLUMN discount_type TYPE VARCHAR(30);
+
 -- Alter discount_type constraint to support extended frontend types
 ALTER TABLE coupon DROP CONSTRAINT IF EXISTS ck_coupon_type;
 ALTER TABLE coupon ADD CONSTRAINT ck_coupon_type CHECK (
-    discount_type IN ('PERCENT', 'FIXED', 'PERCENTAGE', 'FIXED_AMOUNT', 'TIERED', 'SHIPPING')
+    discount_type IN ('PERCENT', 'FIXED', 'PERCENTAGE', 'FIXED_AMOUNT', 'TIERED', 'SHIPPING', 'FREE_SHIPPING')
+);
+
+-- Alter discount_value constraint to validate both PERCENT and PERCENTAGE (<= 100) and allow >= 0 for shipping
+ALTER TABLE coupon DROP CONSTRAINT IF EXISTS ck_coupon_value;
+ALTER TABLE coupon ADD CONSTRAINT ck_coupon_value CHECK (
+    discount_value >= 0
+    AND (discount_type NOT IN ('PERCENT', 'PERCENTAGE') OR discount_value <= 100)
 );
 
 -- Add metadata columns matching FE Admin Promotion Management
@@ -49,4 +59,3 @@ INSERT INTO coupon (
     'GLOBAL', 'All Verified Customers', '["Electronics", "Computing"]'
 )
 ON CONFLICT (code) DO NOTHING;
-

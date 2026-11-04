@@ -3,15 +3,18 @@ import {
   validateShippingAddressForm,
 } from '../../utils/profileValidation';
 import * as vietnamProvincesApi from '../../api/vietnamProvinces';
+import { InteractiveAddressMapPicker } from './InteractiveAddressMapPicker';
 
 export const ProfileAddressesTab = ({
   profile,
   onAddAddress,
+  onUpdateAddress,
   onDeleteAddress,
   onSetDefaultAddress,
 }) => {
   const [addresses, setAddresses] = useState(profile?.addresses || []);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
 
   // Vietnam Administrative Divisions state (Open API v2)
@@ -31,11 +34,21 @@ export const ProfileAddressesTab = ({
     city: '',
     country: 'Vietnam',
     deliveryNotes: '',
+    latitude: null,
+    longitude: null,
+    providerPlaceId: null,
+    mapProvider: 'GOONG',
     isDefault: false,
   });
 
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+
+  useEffect(() => {
+    if (Array.isArray(profile?.addresses)) {
+      setAddresses(profile.addresses);
+    }
+  }, [profile?.addresses]);
 
   useEffect(() => {
     let isMounted = true;
@@ -65,17 +78,41 @@ export const ProfileAddressesTab = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const matchProvinceFromText = (provinceText) => {
+    if (!provinceText || !Array.isArray(provinces)) return null;
+    const norm = provinceText.trim().toLowerCase();
+    return (
+      provinces.find((p) => p.name?.toLowerCase() === norm) ||
+      provinces.find(
+        (p) =>
+          p.name?.toLowerCase().includes(norm) ||
+          norm.includes(
+            p.name
+              ?.toLowerCase()
+              .replace(/^thành phố\s+/i, '')
+              .replace(/^tỉnh\s+/i, '')
+          )
+      ) ||
+      null
+    );
+  };
+
   const handleOpenModal = () => {
+    setEditingAddressId(null);
     setNewAddr({
       label: '',
-      recipientName: '',
-      phone: '',
+      recipientName: profile?.fullName || '',
+      phone: profile?.phone || '',
       addressLine: '',
       ward: '',
       city: '',
       country: 'Vietnam',
       deliveryNotes: '',
-      isDefault: false,
+      latitude: null,
+      longitude: null,
+      providerPlaceId: null,
+      mapProvider: 'GOONG',
+      isDefault: addresses.length === 0,
     });
     setSelectedProvinceCode('');
     setWards([]);
@@ -85,8 +122,52 @@ export const ProfileAddressesTab = ({
     setIsModalOpen(true);
   };
 
+  const handleOpenEditModal = async (addr) => {
+    setEditingAddressId(addr.id);
+    const cityVal = addr.city || addr.province || '';
+    const wardVal = addr.ward || addr.district || '';
+    const streetVal = addr.addressLine || addr.streetAddress || addr.street || '';
+
+    setNewAddr({
+      label: addr.label || addr.title || 'Home',
+      recipientName: addr.recipientName || '',
+      phone: addr.phone || addr.phoneNumber || '',
+      addressLine: streetVal,
+      ward: wardVal,
+      city: cityVal,
+      country: addr.country || 'Vietnam',
+      deliveryNotes: addr.deliveryNotes || '',
+      latitude: addr.latitude ?? null,
+      longitude: addr.longitude ?? null,
+      providerPlaceId: addr.providerPlaceId || null,
+      mapProvider: addr.mapProvider || 'GOONG',
+      isDefault: Boolean(addr.isDefault),
+    });
+
+    setErrors({});
+    setTouched({});
+    setIsModalOpen(true);
+
+    const matchedProv = matchProvinceFromText(cityVal);
+    if (matchedProv) {
+      setIsManualLocation(false);
+      setSelectedProvinceCode(String(matchedProv.code));
+      try {
+        const wardsList = await vietnamProvincesApi.fetchWardsByProvince(matchedProv.code);
+        setWards(wardsList || []);
+      } catch {
+        setWards([]);
+      }
+    } else if (cityVal) {
+      setIsManualLocation(true);
+      setSelectedProvinceCode('');
+      setWards([]);
+    }
+  };
+
   const handleCloseModal = () => {
     setIsModalOpen(false);
+    setEditingAddressId(null);
     setSelectedProvinceCode('');
     setWards([]);
     setErrors({});
@@ -156,6 +237,63 @@ export const ProfileAddressesTab = ({
     }
   };
 
+  // Callback when user selects a location on InteractiveAddressMapPicker (Autocomplete, Click, Drag Marker, or GPS)
+  const handleMapLocationSelect = async (locData) => {
+    if (!locData) return;
+
+    const matchedProv = matchProvinceFromText(locData.province);
+    const resolvedCityName = matchedProv ? matchedProv.name : (locData.province || '');
+
+    setNewAddr((prev) => ({
+      ...prev,
+      latitude: locData.latitude ?? prev.latitude,
+      longitude: locData.longitude ?? prev.longitude,
+      providerPlaceId: locData.providerPlaceId ?? prev.providerPlaceId,
+      mapProvider: locData.mapProvider || prev.mapProvider || 'GOONG',
+      addressLine: locData.streetAddress ? locData.streetAddress : prev.addressLine,
+      city: resolvedCityName || prev.city,
+      ward: locData.ward ? locData.ward : prev.ward,
+    }));
+
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (locData.streetAddress) delete next.addressLine;
+      if (resolvedCityName) delete next.city;
+      return next;
+    });
+
+    if (matchedProv) {
+      setSelectedProvinceCode(String(matchedProv.code));
+      setIsLoadingWards(true);
+      try {
+        const wardsList = await vietnamProvincesApi.fetchWardsByProvince(matchedProv.code);
+        const safeWards = wardsList || [];
+        setWards(safeWards);
+        if (locData.ward) {
+          const normWard = locData.ward.trim().toLowerCase();
+          const matchedWard = safeWards.find(
+            (w) =>
+              w.name?.toLowerCase() === normWard ||
+              w.name?.toLowerCase().includes(normWard) ||
+              normWard.includes(
+                w.name
+                  ?.toLowerCase()
+                  .replace(/^phường\s+/i, '')
+                  .replace(/^xã\s+/i, '')
+              )
+          );
+          if (matchedWard) {
+            setNewAddr((prev) => ({ ...prev, ward: matchedWard.name }));
+          }
+        }
+      } catch {
+        // ignore ward fetch error
+      } finally {
+        setIsLoadingWards(false);
+      }
+    }
+  };
+
   const handleSetDefault = async (id) => {
     try {
       if (onSetDefaultAddress) {
@@ -214,14 +352,53 @@ export const ProfileAddressesTab = ({
       return;
     }
 
+    const fullAddress = [
+      newAddr.addressLine,
+      newAddr.ward,
+      newAddr.city,
+      newAddr.country && newAddr.country !== 'Vietnam' ? newAddr.country : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
     try {
-      const created = {
+      if (editingAddressId) {
+        const updatedItem = {
+          id: editingAddressId,
+          ...newAddr,
+          fullAddress,
+        };
+        let saved = updatedItem;
+        if (onUpdateAddress) {
+          const res = await onUpdateAddress(editingAddressId, updatedItem);
+          if (res?.data) saved = { ...updatedItem, ...res.data };
+          else if (res?.id) saved = { ...updatedItem, ...res };
+        }
+        setAddresses((prev) =>
+          prev.map((a) => {
+            if (a.id === editingAddressId) return saved;
+            return saved.isDefault ? { ...a, isDefault: false } : a;
+          })
+        );
+        handleCloseModal();
+        showToast('Shipping address updated successfully.');
+        return;
+      }
+
+      const draft = {
         id: `addr-${Date.now()}`,
         ...newAddr,
+        fullAddress,
       };
 
+      let created = draft;
       if (onAddAddress) {
-        await onAddAddress(created);
+        const res = await onAddAddress(draft);
+        if (res?.data?.id) {
+          created = { ...draft, ...res.data };
+        } else if (res?.id) {
+          created = { ...draft, ...res };
+        }
       }
 
       if (created.isDefault) {
@@ -236,7 +413,7 @@ export const ProfileAddressesTab = ({
       handleCloseModal();
       showToast('New shipping address added successfully.');
     } catch {
-      showToast('Could not add new address.', true);
+      showToast('Could not save shipping address.', true);
     }
   };
 
@@ -270,7 +447,7 @@ export const ProfileAddressesTab = ({
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Manage delivery addresses and recipient contact details for auction shipments and orders.
+              Manage delivery addresses, warehouse locations, and GPS coordinates for auction shipments and orders.
             </p>
           </div>
 
@@ -286,82 +463,119 @@ export const ProfileAddressesTab = ({
 
         {/* Addresses Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-5">
-          {addresses.map((addr) => (
-            <div
-              key={addr.id}
-              className={`p-4 rounded-md border flex flex-col justify-between transition-colors duration-150 ${
-                addr.isDefault
-                  ? 'border-primary bg-slate-50/70 shadow-xs'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900 leading-snug">
-                    {addr.label}
-                  </h3>
-                  {addr.isDefault && (
-                    <span className="px-2 py-0.5 text-[10px] font-medium uppercase rounded bg-primary text-white shrink-0">
-                      Default
-                    </span>
+          {addresses.map((addr) => {
+            const displayLabel = addr.label || addr.title || 'Home';
+            const displayStreet = addr.addressLine || addr.streetAddress || addr.street || '';
+            const displayWard = addr.ward || addr.district || '';
+            const displayCity = addr.city || addr.province || '';
+            const hasCoords =
+              addr.latitude !== null &&
+              addr.latitude !== undefined &&
+              addr.longitude !== null &&
+              addr.longitude !== undefined &&
+              Number.isFinite(Number(addr.latitude)) &&
+              Number.isFinite(Number(addr.longitude));
+
+            return (
+              <div
+                key={addr.id}
+                className={`p-4 rounded-md border flex flex-col justify-between transition-colors duration-150 ${
+                  addr.isDefault
+                    ? 'border-primary bg-slate-50/70 shadow-xs'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 leading-snug">
+                      {displayLabel}
+                    </h3>
+                    {addr.isDefault && (
+                      <span className="px-2 py-0.5 text-[10px] font-medium uppercase rounded bg-primary text-white shrink-0">
+                        Default
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-0.5 text-xs text-slate-600">
+                    <div className="font-medium text-slate-800">{addr.recipientName}</div>
+                    <div className="font-mono text-slate-500">{addr.phone || addr.phoneNumber}</div>
+                    <div className="pt-1 text-slate-600 leading-relaxed">
+                      {displayStreet}
+                      {displayWard && `, ${displayWard}`}
+                      {displayCity && `, ${displayCity}`}
+                      {addr.country && ` (${addr.country})`}
+                    </div>
+                  </div>
+
+                  {hasCoords && (
+                    <div className="pt-1 flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
+                      <span className="material-symbols-outlined text-[14px] text-primary">
+                        my_location
+                      </span>
+                      <span>
+                        {Number(addr.latitude).toFixed(5)}, {Number(addr.longitude).toFixed(5)}
+                      </span>
+                    </div>
+                  )}
+
+                  {addr.deliveryNotes && (
+                    <div className="pt-2 border-t border-slate-200 text-xs text-slate-500 italic">
+                      Note: {addr.deliveryNotes}
+                    </div>
                   )}
                 </div>
 
-                <div className="space-y-0.5 text-xs text-slate-600">
-                  <div className="font-medium text-slate-800">{addr.recipientName}</div>
-                  <div className="font-mono text-slate-500">{addr.phone}</div>
-                  <div className="pt-1 text-slate-600 leading-relaxed">
-                    {addr.addressLine}
-                    {addr.ward && `, ${addr.ward}`}
-                    {addr.city && `, ${addr.city}`}
-                    {addr.country && ` (${addr.country})`}
+                {/* Action Buttons */}
+                <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-200 text-xs">
+                  {!addr.isDefault ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSetDefault(addr.id)}
+                      className="font-medium text-primary hover:text-primary-hover transition-colors duration-150 cursor-pointer"
+                    >
+                      Set as Default
+                    </button>
+                  ) : (
+                    <span className="text-xs font-medium text-emerald-700 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">check</span>
+                      <span>Primary Address</span>
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(addr)}
+                      className="text-slate-400 hover:text-primary cursor-pointer p-1 rounded hover:bg-slate-100 transition-colors duration-150"
+                      title="Edit Address & Map Location"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(addr.id)}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 rounded hover:bg-rose-50 transition-colors duration-150"
+                      title="Remove Address"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">delete</span>
+                    </button>
                   </div>
                 </div>
-
-                {addr.deliveryNotes && (
-                  <div className="pt-2 border-t border-slate-200 text-xs text-slate-500 italic">
-                    Note: {addr.deliveryNotes}
-                  </div>
-                )}
               </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-200 text-xs">
-                {!addr.isDefault ? (
-                  <button
-                    type="button"
-                    onClick={() => handleSetDefault(addr.id)}
-                    className="font-medium text-primary hover:text-primary-hover transition-colors duration-150 cursor-pointer"
-                  >
-                    Set as Default
-                  </button>
-                ) : (
-                  <span className="text-xs font-medium text-emerald-700 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px]">check</span>
-                    <span>Primary Address</span>
-                  </span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(addr.id)}
-                  className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 rounded hover:bg-rose-50 transition-colors duration-150"
-                  title="Remove Address"
-                >
-                  <span className="material-symbols-outlined text-[16px]">delete</span>
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
-      {/* Add Address Modal */}
+      {/* Add / Edit Address Modal with Interactive Map */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
-          <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-2xl w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-base font-semibold text-slate-900">Add New Shipping Address</h3>
+              <h3 className="text-base font-semibold text-slate-900">
+                {editingAddressId ? 'Edit Shipping Address' : 'Add New Shipping Address'}
+              </h3>
               <button
                 type="button"
                 onClick={handleCloseModal}
@@ -372,6 +586,13 @@ export const ProfileAddressesTab = ({
             </div>
 
             <form onSubmit={handleAddSubmit} noValidate className="space-y-3.5 text-xs">
+              {/* Interactive Map & Smart Autocomplete Section */}
+              <InteractiveAddressMapPicker
+                latitude={newAddr.latitude}
+                longitude={newAddr.longitude}
+                onLocationSelect={handleMapLocationSelect}
+              />
+
               {/* Address Label */}
               <div className="space-y-1">
                 <label className="block font-medium text-slate-700">
@@ -467,9 +688,7 @@ export const ProfileAddressesTab = ({
                     onClick={() => {
                       setIsManualLocation(!isManualLocation);
                       if (isManualLocation && newAddr.city) {
-                        const match = provinces.find(
-                          (p) => p.name?.toLowerCase() === newAddr.city.toLowerCase()
-                        );
+                        const match = matchProvinceFromText(newAddr.city);
                         if (match) {
                           setSelectedProvinceCode(String(match.code));
                           vietnamProvincesApi.fetchWardsByProvince(match.code).then((w) => setWards(w || []));
@@ -551,6 +770,10 @@ export const ProfileAddressesTab = ({
                                 ? 'Nhập Phường / Xã thủ công'
                                 : '-- Chọn Phường / Xã (Ward / Commune) --'}
                         </option>
+                        {newAddr.ward &&
+                          !wards.some((w) => w.name === newAddr.ward) && (
+                            <option value={newAddr.ward}>{newAddr.ward}</option>
+                          )}
                         {wards.map((w) => (
                           <option key={w.code} value={w.name}>
                             {w.name}
@@ -603,13 +826,15 @@ export const ProfileAddressesTab = ({
                 )}
               </div>
 
-              {/* 3. Địa chỉ cụ thể do người dùng tự nhập (Số nhà, tên ngõ/ngách, tên đường...) */}
+              {/* 3. Địa chỉ cụ thể do người dùng tự nhập hoặc chỉnh sửa lại sau Reverse Geocoding */}
               <div className="pt-2 border-t border-slate-100 space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="block font-medium text-slate-700">
                     3. Địa chỉ cụ thể (Street Address) <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[11px] text-slate-500 font-normal">Tự nhập số nhà, ngõ/ngách, tên đường...</span>
+                  <span className="text-[11px] text-slate-500 font-normal">
+                    Có thể chỉnh sửa lại số nhà, ngõ/ngách trước khi lưu
+                  </span>
                 </div>
                 <input
                   type="text"
@@ -637,15 +862,20 @@ export const ProfileAddressesTab = ({
               {(newAddr.addressLine || newAddr.ward || newAddr.city) && (
                 <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md flex items-start gap-2 text-xs text-slate-700">
                   <span className="material-symbols-outlined text-[16px] text-primary shrink-0 mt-0.5">home_pin</span>
-                  <div className="space-y-0.5">
-                    <span className="font-semibold text-slate-800 block text-[11px] uppercase tracking-wider text-slate-500">
+                  <div className="space-y-0.5 flex-1">
+                    <span className="font-semibold block text-[11px] uppercase tracking-wider text-slate-500">
                       Xem trước địa chỉ đầy đủ:
                     </span>
-                    <span className="text-slate-900 font-medium leading-snug">
+                    <span className="text-slate-900 font-medium leading-snug block">
                       {[newAddr.addressLine, newAddr.ward, newAddr.city, newAddr.country && newAddr.country !== 'Vietnam' ? newAddr.country : null]
                         .filter(Boolean)
                         .join(', ') || 'Chưa có thông tin'}
                     </span>
+                    {newAddr.latitude !== null && newAddr.longitude !== null && (
+                      <span className="text-[11px] font-mono text-slate-500 block">
+                        Tọa độ GPS: {Number(newAddr.latitude).toFixed(6)}, {Number(newAddr.longitude).toFixed(6)}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}

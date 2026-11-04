@@ -35,6 +35,9 @@ public class UserServiceImpl implements UserService {
     private final DomainEventPublisher eventPublisher;
     private final PasswordEncoder passwordEncoder;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserAddressService userAddressService;
+
     @Override
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
@@ -377,6 +380,9 @@ if (request.phone() != null) {
     }
 
     private UserProfileResponse toProfileResponse(User user) {
+        List<UserAddressResponse> addresses = userAddressService != null
+                ? userAddressService.getAddresses(user.getId())
+                : null;
         return new UserProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -392,7 +398,8 @@ if (request.phone() != null) {
                 user.getTotalTx(),
                 user.getAvatarUrl(),
                 user.getBio(),
-                user.getAlias()
+                user.getAlias(),
+                addresses
         );
     }
 

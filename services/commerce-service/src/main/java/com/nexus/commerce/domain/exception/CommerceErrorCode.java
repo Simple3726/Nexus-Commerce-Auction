@@ -4,7 +4,7 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business error codes for commerce-service (Cart, Order & Payment).
+ * Business error codes for commerce-service (Cart, Order, Payment, Dispute & Promotion).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
@@ -18,6 +18,31 @@ public enum CommerceErrorCode implements ErrorCode {
     INVALID_QUANTITY("COMMERCE_INVALID_QUANTITY", HttpStatus.BAD_REQUEST, "Quantity must be greater than zero"),
     CATALOG_SERVICE_UNAVAILABLE("COMMERCE_CATALOG_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service is temporarily unavailable"),
     INTERNAL_ERROR("COMMERCE_INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An internal error occurred"),
+
+    // Dispute & Promotion Management
+    COM_DISPUTE_NOT_FOUND(
+            "COM_DISPUTE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Dispute case not found"
+    ),
+
+    COM_PROMOTION_NOT_FOUND(
+            "COM_PROMOTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Promotion campaign not found"
+    ),
+
+    COM_PROMOTION_CODE_EXISTS(
+            "COM_PROMOTION_CODE_EXISTS",
+            HttpStatus.CONFLICT,
+            "Promotion code already exists"
+    ),
+
+    COM_INVALID_REQUEST(
+            "COM_INVALID_REQUEST",
+            HttpStatus.BAD_REQUEST,
+            "Invalid request parameters"
+    ),
 
     // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(

@@ -65,6 +65,11 @@ nexus:
   outbox:
     relay-ms: ${USER_OUTBOX_RELAY_MS:2000}
     relay-enabled: ${USER_OUTBOX_RELAY_ENABLED:true}
+  geocoding:
+    goong-api-key: ${GOONG_REST_API_KEY:}
+    goong-base-url: ${GOONG_BASE_URL:https://rsapi.goong.io}
+    nominatim-base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
+    cache-ttl-seconds: ${GEOCODING_CACHE_TTL_SECONDS:86400}
 
 management:
   endpoints:

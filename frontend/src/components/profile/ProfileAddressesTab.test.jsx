@@ -170,4 +170,48 @@ describe('ProfileAddressesTab Component', () => {
 
     expect(wardSelect.value).toBe('Xã Bát Tràng');
   });
+
+  it('renders Interactive Map Picker with Coordinate Preview and auto-fills address on location select', async () => {
+    const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
+    render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
+
+    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    fireEvent.click(addBtn);
+
+    // Interactive map canvas and coordinate preview should be rendered
+    expect(screen.getByTestId('interactive-map-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('coordinate-preview')).toHaveTextContent('10.776900, 106.700900');
+
+    // Click "Chọn vị trí này" button to trigger reverse geocoding and populate form
+    const pickLocationBtn = screen.getByRole('button', { name: /Chọn vị trí này/i });
+    fireEvent.click(pickLocationBtn);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/House \/ building number/i).value).not.toBe('');
+    });
+
+    // Fill label, recipient, phone and save
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), {
+      target: { value: 'Home HCMC' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Full name/i), {
+      target: { value: 'Nguyen Van A' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), {
+      target: { value: '0987654321' },
+    });
+
+    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(handleAddAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: 'Home HCMC',
+          latitude: 10.7769,
+          longitude: 106.7009,
+        })
+      );
+    });
+  });
 });
