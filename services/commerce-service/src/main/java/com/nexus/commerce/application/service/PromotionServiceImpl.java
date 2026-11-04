@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.request.CreatePromotionRequest;
 import com.nexus.commerce.application.dto.request.UpdatePromotionRequest;
 import com.nexus.commerce.application.dto.response.PromotionResponse;
-import com.nexus.commerce.infrastructure.exception.CommerceErrorCode;
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.infrastructure.persistence.CouponJpaEntity;
 import com.nexus.commerce.infrastructure.persistence.CouponJpaRepository;
 import com.nexus.common.exception.BusinessException;
@@ -54,13 +54,18 @@ public class PromotionServiceImpl implements PromotionService {
             throw new BusinessException(CommerceErrorCode.COM_PROMOTION_CODE_EXISTS, "Promotion code already exists: " + cleanCode);
         }
 
-        String discountType = request.getDiscountType() != null
-                ? request.getDiscountType().toUpperCase()
+        String discountType = request.getDiscountType() != null && !request.getDiscountType().isBlank()
+                ? request.getDiscountType().trim().toUpperCase()
                 : "PERCENTAGE";
 
         BigDecimal discountValue = request.getDiscountValue() != null
                 ? request.getDiscountValue()
                 : BigDecimal.valueOf(10);
+
+        if (("PERCENT".equals(discountType) || "PERCENTAGE".equals(discountType))
+                && discountValue.compareTo(BigDecimal.valueOf(100)) > 0) {
+            discountValue = BigDecimal.valueOf(100);
+        }
 
         String discountLabel = request.getDiscountLabel() != null && !request.getDiscountLabel().isBlank()
                 ? request.getDiscountLabel()
@@ -100,7 +105,7 @@ public class PromotionServiceImpl implements PromotionService {
             entity.setName(request.getName().trim());
         }
         if (request.getDiscountType() != null && !request.getDiscountType().isBlank()) {
-            entity.setDiscountType(request.getDiscountType().toUpperCase());
+            entity.setDiscountType(request.getDiscountType().trim().toUpperCase());
         }
         if (request.getDiscountValue() != null) {
             entity.setDiscountValue(request.getDiscountValue());
