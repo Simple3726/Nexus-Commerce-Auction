@@ -1,10 +1,6 @@
 package com.nexus.commerce.infrastructure.persistence.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -15,6 +11,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -67,12 +65,27 @@ public class OrderJpaEntity {
     @Column(name = "shipping_fee", precision = 19, scale = 2, nullable = false)
     private BigDecimal shippingFee;
 
+    @Column(name = "carrier_cost", precision = 19, scale = 2)
+    private BigDecimal carrierCost;
+
     @Column(name = "total_amount", precision = 19, scale = 2, nullable = false)
     private BigDecimal totalAmount;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "shipping_address", columnDefinition = "jsonb")
     private String shippingAddress;
+
+    @Column(name = "shipping_quote_id", length = 100)
+    private String shippingQuoteId;
+
+    @Column(name = "carrier_code", length = 50)
+    private String carrierCode;
+
+    @Column(name = "carrier_service_code", length = 50)
+    private String carrierServiceCode;
+
+    @Column(name = "estimated_delivery_at")
+    private Instant estimatedDeliveryAt;
 
     @Column(name = "payment_deadline_at")
     private Instant paymentDeadlineAt;
@@ -98,4 +111,16 @@ public class OrderJpaEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<OrderItemJpaEntity> items = new ArrayList<>();
+
+    public void addItem(OrderItemJpaEntity item) {
+        if (items == null) {
+            items = new ArrayList<>();
+        }
+        items.add(item);
+        item.setOrder(this);
+    }
 }

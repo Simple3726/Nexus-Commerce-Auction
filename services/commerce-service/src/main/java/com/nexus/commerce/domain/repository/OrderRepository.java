@@ -12,4 +12,8 @@ public interface OrderRepository {
     Optional<Order> findById(UUID orderId);
 
     Optional<Order> findByOrderNumber(String orderNumber);
+
+    Optional<Order> findByIdempotencyKey(String idempotencyKey);
+
+    Optional<Order> findByCheckoutId(UUID checkoutId);
 }
