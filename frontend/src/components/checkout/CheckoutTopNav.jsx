@@ -3,7 +3,7 @@ import { navigate } from '../../utils/navigation';
 export const CheckoutTopNav = ({ currentStep = 1 }) => {
   const steps = [
     { number: 1, label: '1. Checkout Details' },
-    { number: 2, label: '2. QR Payment' },
+    { number: 2, label: '2. OTP Payment' },
     { number: 3, label: '3. Order Confirmed' },
   ];
 
