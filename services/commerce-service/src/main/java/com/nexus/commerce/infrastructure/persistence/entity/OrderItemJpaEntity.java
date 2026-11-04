@@ -62,5 +62,8 @@ public class OrderItemJpaEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-}
 
+    public UUID getOrderId() {
+        return order != null ? order.getOrderId() : null;
+    }
+}

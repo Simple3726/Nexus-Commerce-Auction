@@ -15,4 +15,6 @@ public interface RefundRepository {
     List<Refund> findByPaymentId(UUID paymentId);
 
     List<Refund> findByOrderId(UUID orderId);
+
+    List<Refund> findPendingRefunds(int limit);
 }
