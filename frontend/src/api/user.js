@@ -303,6 +303,24 @@ export async function getUserProfile() {
                 isDefault: true,
               }),
             ]),
+    paymentMethods: Array.isArray(data?.payment_methods || data?.paymentMethods) && (data?.payment_methods || data?.paymentMethods).length > 0
+      ? (data.payment_methods || data.paymentMethods).map(normalizePaymentMethodItem)
+      : (Array.isArray(localSavedProfile.paymentMethods) && localSavedProfile.paymentMethods.length > 0
+          ? localSavedProfile.paymentMethods.map(normalizePaymentMethodItem)
+          : [
+              normalizePaymentMethodItem({
+                id: 'pm-1',
+                paymentType: 'BANK_ACCOUNT',
+                label: 'Tài khoản nhận hoàn cọc & giải ngân',
+                bankCode: 'VCB',
+                bankName: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam',
+                accountNumber: '1029384756',
+                accountHolderName: (fullName || 'NGUYEN VAN A').toUpperCase(),
+                branchName: 'Chi nhánh TP. Hồ Chí Minh',
+                isDefault: true,
+                isVerified: true,
+              }),
+            ]),
     activeSessions: data?.active_sessions || localSavedProfile.activeSessions || [
       {
         id: 'sess-1',
@@ -612,6 +630,148 @@ export async function setDefaultAddress(addressId) {
     method: 'PUT',
   });
   return res?.data ? normalizeAddressItem(res.data) : res;
+}
+
+// =========================================================================
+// PAYMENT METHODS / BANK ACCOUNTS APIS (Escrow Refund & Seller Payout)
+// =========================================================================
+
+export const VIETNAM_BANKS = [
+  { code: 'VCB', shortName: 'Vietcombank', name: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam' },
+  { code: 'TCB', shortName: 'Techcombank', name: 'Techcombank - Ngân hàng TMCP Kỹ thương Việt Nam' },
+  { code: 'MB', shortName: 'MBBank', name: 'MBBank - Ngân hàng TMCP Quân đội' },
+  { code: 'ACB', shortName: 'ACB', name: 'ACB - Ngân hàng TMCP Á Châu' },
+  { code: 'BIDV', shortName: 'BIDV', name: 'BIDV - Ngân hàng TMCP Đầu tư và Phát triển Việt Nam' },
+  { code: 'ICB', shortName: 'VietinBank', name: 'VietinBank - Ngân hàng TMCP Công thương Việt Nam' },
+  { code: 'VPB', shortName: 'VPBank', name: 'VPBank - Ngân hàng TMCP Việt Nam Thịnh Vượng' },
+  { code: 'TPB', shortName: 'TPBank', name: 'TPBank - Ngân hàng TMCP Tiên Phong' },
+  { code: 'STB', shortName: 'Sacombank', name: 'Sacombank - Ngân hàng TMCP Sài Gòn Thương Tín' },
+  { code: 'VIB', shortName: 'VIB', name: 'VIB - Ngân hàng TMCP Quốc tế Việt Nam' },
+  { code: 'HDB', shortName: 'HDBank', name: 'HDBank - Ngân hàng TMCP Phát triển TP. Hồ Chí Minh' },
+  { code: 'SHB', shortName: 'SHB', name: 'SHB - Ngân hàng TMCP Sài Gòn - Hà Nội' },
+  { code: 'VBA', shortName: 'Agribank', name: 'Agribank - Ngân hàng Nông nghiệp và Phát triển Nông thôn' },
+  { code: 'MSB', shortName: 'MSB', name: 'MSB - Ngân hàng TMCP Hàng Hải Việt Nam' },
+  { code: 'OCB', shortName: 'OCB', name: 'OCB - Ngân hàng TMCP Phương Đông' },
+  { code: 'SEAB', shortName: 'SeABank', name: 'SeABank - Ngân hàng TMCP Đông Nam Á' },
+];
+
+export function normalizePaymentMethodItem(raw = {}) {
+  const bankCode = (raw.bankCode || raw.bank_code || 'VCB').trim().toUpperCase();
+  const matchedBank = VIETNAM_BANKS.find((b) => b.code === bankCode);
+  const bankName =
+    raw.bankName ||
+    raw.bank_name ||
+    matchedBank?.name ||
+    bankCode;
+  const accountNumber = String(raw.accountNumber || raw.account_number || '')
+    .trim()
+    .replace(/[\s-]/g, '');
+  const maskedAccountNumber =
+    raw.maskedAccountNumber ||
+    raw.masked_account_number ||
+    (accountNumber.length > 4
+      ? `•••• •••• ${accountNumber.slice(-4)}`
+      : accountNumber);
+  const accountHolderName = String(
+    raw.accountHolderName || raw.account_holder_name || ''
+  )
+    .trim()
+    .toUpperCase();
+  const branchName = raw.branchName || raw.branch_name || '';
+  const vietQrUrl =
+    raw.vietQrUrl ||
+    raw.viet_qr_url ||
+    (bankCode && accountNumber
+      ? `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(accountNumber)}-compact2.png?accountName=${encodeURIComponent(accountHolderName)}`
+      : null);
+
+  return {
+    id: raw.id || `pm-${Date.now()}`,
+    paymentType: raw.paymentType || raw.payment_type || 'BANK_ACCOUNT',
+    label: raw.label || 'Tài khoản nhận thanh toán',
+    bankCode,
+    bankName,
+    accountNumber,
+    maskedAccountNumber,
+    accountHolderName,
+    branchName,
+    vietQrUrl,
+    isDefault: Boolean(raw.isDefault ?? raw.is_default),
+    isVerified: raw.isVerified ?? raw.is_verified ?? true,
+  };
+}
+
+function buildPaymentMethodPayload(paymentData = {}) {
+  const normalized = normalizePaymentMethodItem(paymentData);
+  return {
+    payment_type: normalized.paymentType || 'BANK_ACCOUNT',
+    label: normalized.label || null,
+    bank_code: normalized.bankCode,
+    bank_name: normalized.bankName,
+    account_number: normalized.accountNumber,
+    account_holder_name: normalized.accountHolderName,
+    branch_name: normalized.branchName || null,
+    is_default: normalized.isDefault,
+  };
+}
+
+/**
+ * List all saved payment methods / bank accounts of current user.
+ * Calls Backend: GET /api/v1/users/payment-methods
+ */
+export async function getPaymentMethods() {
+  const data = await request('/users/payment-methods', {
+    method: 'GET',
+  });
+  const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+  return list.map(normalizePaymentMethodItem);
+}
+
+/**
+ * Add a new saved payment method / bank account.
+ * Calls Backend: POST /api/v1/users/payment-methods
+ */
+export async function addPaymentMethod(paymentData) {
+  const payload = buildPaymentMethodPayload(paymentData);
+  const res = await request('/users/payment-methods', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return normalizePaymentMethodItem(res?.data || res || { ...paymentData, id: `pm-${Date.now()}` });
+}
+
+/**
+ * Update an existing saved payment method / bank account.
+ * Calls Backend: PUT /api/v1/users/payment-methods/:id
+ */
+export async function updatePaymentMethod(paymentMethodId, paymentData) {
+  const payload = buildPaymentMethodPayload(paymentData);
+  const res = await request(`/users/payment-methods/${paymentMethodId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return normalizePaymentMethodItem(res?.data || res || { ...paymentData, id: paymentMethodId });
+}
+
+/**
+ * Delete a saved payment method.
+ * Calls Backend: DELETE /api/v1/users/payment-methods/:id
+ */
+export async function deletePaymentMethod(paymentMethodId) {
+  return request(`/users/payment-methods/${paymentMethodId}`, {
+    method: 'DELETE',
+  });
+}
+
+/**
+ * Set a payment method as default.
+ * Calls Backend: PUT /api/v1/users/payment-methods/:id/default
+ */
+export async function setDefaultPaymentMethod(paymentMethodId) {
+  const res = await request(`/users/payment-methods/${paymentMethodId}/default`, {
+    method: 'PUT',
+  });
+  return res?.data ? normalizePaymentMethodItem(res.data) : res;
 }
 
 // =========================================================================

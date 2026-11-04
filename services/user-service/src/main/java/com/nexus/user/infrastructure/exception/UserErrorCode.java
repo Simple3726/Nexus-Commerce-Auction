@@ -206,6 +206,24 @@ public enum UserErrorCode implements ErrorCode {
             "USR_GEOCODING_ERROR",
             HttpStatus.BAD_GATEWAY,
             "Unable to resolve location from map provider"
+    ),
+
+    USR_PAYMENT_METHOD_NOT_FOUND(
+            "USR_PAYMENT_METHOD_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Payment method not found"
+    ),
+
+    USR_PAYMENT_METHOD_LIMIT_EXCEEDED(
+            "USR_PAYMENT_METHOD_LIMIT_EXCEEDED",
+            HttpStatus.BAD_REQUEST,
+            "Maximum number of saved payment methods (10) reached"
+    ),
+
+    USR_PAYMENT_ACCOUNT_ALREADY_EXISTS(
+            "USR_PAYMENT_ACCOUNT_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "This bank account is already linked to your profile"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

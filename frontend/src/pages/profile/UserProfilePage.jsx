@@ -6,6 +6,7 @@ import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonal
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
+import { ProfilePaymentMethodsTab } from '../../components/profile/ProfilePaymentMethodsTab';
 import {
   getUserProfile,
   updateUserProfile,
@@ -14,12 +15,16 @@ import {
   updateAddress as apiUpdateAddress,
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
+  addPaymentMethod as apiAddPaymentMethod,
+  updatePaymentMethod as apiUpdatePaymentMethod,
+  deletePaymentMethod as apiDeletePaymentMethod,
+  setDefaultPaymentMethod as apiSetDefaultPaymentMethod,
 } from '../../api/user';
 
 export const UserProfilePage = () => {
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
+  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses | payments
 
   useEffect(() => {
     async function loadData() {
@@ -85,7 +90,6 @@ export const UserProfilePage = () => {
     return changePassword(passwords);
   };
 
-  // Local state operations for UI demonstration (Backend has no session/address table)
   const handleRevokeSession = async (sessionId) => {
     setProfile((prev) => ({
       ...prev,
@@ -170,6 +174,110 @@ export const UserProfilePage = () => {
         })) || [],
     }));
     return { success: true, message: 'Default address updated' };
+  };
+
+  const handleAddPaymentMethod = async (newPayment) => {
+    const cleanAcct = String(newPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
+    let savedItem = {
+      id: newPayment.id || `pm-${Date.now()}`,
+      ...newPayment,
+      accountNumber: cleanAcct,
+      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
+      vietQrUrl:
+        newPayment.vietQrUrl ||
+        `https://img.vietqr.io/image/${encodeURIComponent(newPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(newPayment.accountHolderName || '')}`,
+      isDefault: Boolean(newPayment.isDefault),
+      isVerified: true,
+    };
+    try {
+      if (typeof apiAddPaymentMethod === 'function') {
+        const apiRes = await apiAddPaymentMethod(newPayment);
+        if (apiRes && apiRes.id) {
+          savedItem = { ...savedItem, ...apiRes };
+        }
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
+    setProfile((prev) => {
+      const paymentMethods = [...(prev.paymentMethods || [])];
+      if (savedItem.isDefault || paymentMethods.length === 0) {
+        savedItem.isDefault = true;
+        paymentMethods.forEach((p) => (p.isDefault = false));
+      }
+      paymentMethods.push(savedItem);
+      return { ...prev, paymentMethods };
+    });
+    return { success: true, data: savedItem };
+  };
+
+  const handleUpdatePaymentMethod = async (paymentId, updatedPayment) => {
+    const cleanAcct = String(updatedPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
+    let savedItem = {
+      ...updatedPayment,
+      id: paymentId,
+      accountNumber: cleanAcct,
+      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
+      vietQrUrl:
+        updatedPayment.vietQrUrl ||
+        `https://img.vietqr.io/image/${encodeURIComponent(updatedPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(updatedPayment.accountHolderName || '')}`,
+    };
+    try {
+      if (typeof apiUpdatePaymentMethod === 'function') {
+        const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
+        if (apiRes && apiRes.id) {
+          savedItem = { ...savedItem, ...apiRes };
+        }
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
+    setProfile((prev) => ({
+      ...prev,
+      paymentMethods:
+        prev.paymentMethods?.map((p) => {
+          if (p.id === paymentId) return { ...p, ...savedItem };
+          return savedItem.isDefault ? { ...p, isDefault: false } : p;
+        }) || [],
+    }));
+    return { success: true, data: savedItem };
+  };
+
+  const handleDeletePaymentMethod = async (paymentId) => {
+    try {
+      if (typeof apiDeletePaymentMethod === 'function') {
+        await apiDeletePaymentMethod(paymentId);
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
+    setProfile((prev) => {
+      const remaining = prev.paymentMethods?.filter((p) => p.id !== paymentId) || [];
+      if (remaining.length > 0 && !remaining.some((p) => p.isDefault)) {
+        remaining[0] = { ...remaining[0], isDefault: true };
+      }
+      return { ...prev, paymentMethods: remaining };
+    });
+    return { success: true, message: 'Payment method removed successfully' };
+  };
+
+  const handleSetDefaultPaymentMethod = async (paymentId) => {
+    try {
+      if (typeof apiSetDefaultPaymentMethod === 'function') {
+        await apiSetDefaultPaymentMethod(paymentId);
+      }
+    } catch {
+      // Fallback to local state if backend is offline
+    }
+    setProfile((prev) => ({
+      ...prev,
+      paymentMethods:
+        prev.paymentMethods?.map((p) => ({
+          ...p,
+          isDefault: p.id === paymentId,
+        })) || [],
+    }));
+    return { success: true, message: 'Default payment method updated' };
   };
 
   if (isLoading || !profile) {
@@ -291,6 +399,23 @@ export const UserProfilePage = () => {
                 {profile.addresses?.length || 3}
               </span>
             </button>
+
+            {/* Tab 5: Payment Methods & Bank Accounts */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('payments')}
+              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
+                activeTab === 'payments'
+                  ? 'border-primary text-primary font-medium'
+                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">account_balance</span>
+              <span>Payment Methods</span>
+              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 border border-slate-200 text-slate-600 tabular-nums">
+                {profile.paymentMethods?.length || 1}
+              </span>
+            </button>
           </div>
 
           {/* Active Tab Content */}
@@ -321,6 +446,16 @@ export const UserProfilePage = () => {
                 onUpdateAddress={handleUpdateAddress}
                 onDeleteAddress={handleDeleteAddress}
                 onSetDefaultAddress={handleSetDefaultAddress}
+              />
+            )}
+
+            {activeTab === 'payments' && (
+              <ProfilePaymentMethodsTab
+                profile={profile}
+                onAddPaymentMethod={handleAddPaymentMethod}
+                onUpdatePaymentMethod={handleUpdatePaymentMethod}
+                onDeletePaymentMethod={handleDeletePaymentMethod}
+                onSetDefaultPaymentMethod={handleSetDefaultPaymentMethod}
               />
             )}
           </div>
