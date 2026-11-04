@@ -71,7 +71,7 @@ export const DELIVERY_OPTIONS = [
     id: 'standard',
     name: 'Standard Insured Delivery',
     estimate: '3–5 Business Days',
-    price: 25.0,
+    price: 25000,
     carrier: 'GHTK Secure Logistics',
     description: 'Tracked ground transit with tamper-evident seal and full escrow coverage.'
   },
@@ -79,7 +79,7 @@ export const DELIVERY_OPTIONS = [
     id: 'express',
     name: 'Priority White-Glove Direct',
     estimate: '1–2 Business Days',
-    price: 65.0,
+    price: 65000,
     carrier: 'NEXUS Direct Courier',
     description: 'Armored direct vehicle dispatch with scheduled doorstep authentication inspection.'
   }
@@ -105,8 +105,8 @@ export const MOCK_VOUCHERS = {
   WELCOME: {
     code: 'WELCOME',
     type: 'fixed',
-    amount: 150.0,
-    description: '$150.00 First Order Welcome Credit'
+    amount: 150000.0,
+    description: '150.000 đ First Order Welcome Credit'
   }
 };
 

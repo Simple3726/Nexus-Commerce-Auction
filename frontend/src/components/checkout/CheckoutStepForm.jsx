@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
-import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS, MOCK_VOUCHERS } from '../../data/mockCheckoutData';
+import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
+import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
+import { formatVND } from '../../utils/currency';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -58,18 +60,16 @@ export const CheckoutStepForm = ({
     return MOCK_SAVED_ADDRESSES;
   }, [isKhanh, defaultPhone]);
 
-  // Credit Card Form State
-  const [cardForm, setCardForm] = useState({
-    cardNumber: '4242 •••• •••• 4242',
-    cardName: 'ALEXANDER VANCE',
-    expiry: '12/28',
-    cvv: '•••'
-  });
-
   // Voucher state
-  const [voucherCode, setVoucherCode] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState(null);
-  const [voucherError, setVoucherError] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_voucher');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Handle Saved Address Selection
   const handleSelectAddress = (addr) => {
@@ -94,32 +94,23 @@ export const CheckoutStepForm = ({
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
     if (appliedVoucher.type === 'percentage') {
-      return subtotal * appliedVoucher.rate;
+      const raw = subtotal * (appliedVoucher.rate || 0);
+      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
     }
-    return Math.min(appliedVoucher.amount, subtotal);
+    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
   }, [appliedVoucher, subtotal]);
 
   const totalAmount = useMemo(() => {
     return Math.max(0, subtotal + shippingFee - discountAmount);
   }, [subtotal, shippingFee, discountAmount]);
 
-  const handleApplyVoucher = (e) => {
-    e.preventDefault();
-    setVoucherError('');
-    const clean = voucherCode.trim().toUpperCase();
-    if (!clean) return;
-
-    if (MOCK_VOUCHERS[clean]) {
-      setAppliedVoucher(MOCK_VOUCHERS[clean]);
-      setVoucherCode('');
-    } else {
-      setVoucherError('Invalid promo code. Try NEXUS10 or WELCOME.');
-    }
-  };
-
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
-    setVoucherError('');
+    try {
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
+    }
   };
 
   const handleSubmit = (e) => {
@@ -130,7 +121,7 @@ export const CheckoutStepForm = ({
         deliveryMethod: activeDelivery,
       },
       paymentMethod,
-      cardDetails: paymentMethod === 'CARD' ? cardForm : null,
+      cardDetails: null,
       pricing: {
         subtotal,
         shippingFee,
@@ -214,7 +205,7 @@ export const CheckoutStepForm = ({
                   value={addressForm.fullName}
                   onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
                   placeholder="Alexander Vance"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
 
@@ -228,7 +219,7 @@ export const CheckoutStepForm = ({
                   value={addressForm.phone}
                   onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
                   placeholder="+84 912 345 678"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
 
@@ -242,7 +233,7 @@ export const CheckoutStepForm = ({
                   value={addressForm.street}
                   onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
                   placeholder="Villa 18, Riverside Residence, Nguyen Van Linh St."
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
 
@@ -256,7 +247,7 @@ export const CheckoutStepForm = ({
                   value={addressForm.city}
                   onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
                   placeholder="District 7, Ho Chi Minh City"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
 
@@ -272,7 +263,7 @@ export const CheckoutStepForm = ({
                     setOrderNote(e.target.value);
                   }}
                   placeholder="e.g. Call 15 mins before arrival, delicate artwork package..."
-                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
+                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
                 />
               </div>
             </div>
@@ -323,7 +314,7 @@ export const CheckoutStepForm = ({
                       </div>
                     </div>
                     <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
-                      ${opt.price.toFixed(2)}
+                      {formatVND(opt.price)}
                     </span>
                   </label>
                 );
@@ -339,7 +330,7 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select instant QR scan, credit card, or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select instant QR scan or cash on delivery.</p>
               </div>
             </div>
 
@@ -386,80 +377,7 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              {/* Option 2: CARD */}
-              <div
-                onClick={() => setPaymentMethod('CARD')}
-                className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  paymentMethod === 'CARD'
-                    ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                    : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3.5">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="CARD"
-                      checked={paymentMethod === 'CARD'}
-                      onChange={() => setPaymentMethod('CARD')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-[#222222]">Credit / Debit Card</span>
-                      <p className="text-xs text-[#71717A] mt-0.5">Visa, Mastercard, JCB, or Amex with 3D-Secure.</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-neutral-400">
-                    <span className="material-symbols-outlined text-[24px]">credit_card</span>
-                  </div>
-                </div>
-
-                {/* Inline Card Input when selected */}
-                {paymentMethod === 'CARD' && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="mt-4 pt-4 border-t border-[#E5E5E0] grid grid-cols-1 sm:grid-cols-2 gap-3"
-                  >
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Card Number
-                      </label>
-                      <input
-                        type="text"
-                        value={cardForm.cardNumber}
-                        onChange={(e) => setCardForm({ ...cardForm, cardNumber: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Expiry Date
-                      </label>
-                      <input
-                        type="text"
-                        value={cardForm.expiry}
-                        onChange={(e) => setCardForm({ ...cardForm, expiry: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                        Security CVC / CVV
-                      </label>
-                      <input
-                        type="password"
-                        maxLength={4}
-                        value={cardForm.cvv}
-                        onChange={(e) => setCardForm({ ...cardForm, cvv: e.target.value })}
-                        className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Option 3: COD */}
+              {/* Option 2: COD */}
               <div
                 onClick={() => setPaymentMethod('COD')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -489,6 +407,30 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
             </div>
+
+            {/* Payment Button directly under Payment Method */}
+            <div className="pt-4 border-t border-[#E5E5E0] mt-4">
+              <button
+                type="submit"
+                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+              >
+                {paymentMethod === 'QR_PAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+                    <span>Payment • {formatVND(totalAmount)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                    <span>Place Order • {formatVND(totalAmount)}</span>
+                  </>
+                )}
+              </button>
+              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+                <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -515,56 +457,26 @@ export const CheckoutStepForm = ({
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
                       <p className="text-[11px] text-[#71717A]">
-                        Qty: {item.quantity} • ${(Number(item.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
                     </div>
                   </div>
                   <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
-                    ${((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
                   </span>
                 </div>
               ))}
             </div>
 
-            {/* Voucher Promo Code Input */}
+            {/* Voucher Promo Code Dropdown Selector */}
             <div className="pt-3 border-t border-[#E5E5E0]">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={voucherCode}
-                  onChange={(e) => setVoucherCode(e.target.value)}
-                  placeholder="Promo code (e.g. NEXUS10)"
-                  className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all placeholder:text-neutral-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyVoucher}
-                  className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs"
-                >
-                  Apply
-                </button>
-              </div>
-
-              {voucherError && (
-                <p className="text-[11px] text-rose-500 font-medium mt-1.5">{voucherError}</p>
-              )}
-
-              {appliedVoucher && (
-                <div className="mt-2 flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
-                    <span className="font-bold">{appliedVoucher.code}</span>
-                    <span>({appliedVoucher.description})</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRemoveVoucher}
-                    className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
+              <VoucherDropdownSelector
+                subtotal={subtotal}
+                appliedVoucher={appliedVoucher}
+                onApplyVoucher={(v) => setAppliedVoucher(v)}
+                onRemoveVoucher={handleRemoveVoucher}
+                showAppliedPill={true}
+              />
             </div>
 
             {/* Cost Breakdown */}
@@ -572,21 +484,21 @@ export const CheckoutStepForm = ({
               <div className="flex justify-between text-[#71717A]">
                 <span>Items Subtotal</span>
                 <span className="font-medium text-[#222222]">
-                  ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  {formatVND(subtotal)}
                 </span>
               </div>
 
-              <div className="flex justify-between text-[#71717A]">
-                <span>Insured Delivery</span>
-                <span className="font-medium text-[#222222]">
-                  ${shippingFee.toFixed(2)}
+              <div className="flex justify-between text-emerald-600 font-medium">
+                <span className="text-emerald-600">Insured Delivery</span>
+                <span className="font-semibold text-emerald-600">
+                  {formatVND(shippingFee)}
                 </span>
               </div>
 
               {discountAmount > 0 && (
-                <div className="flex justify-between text-emerald-600 font-semibold">
+                <div className="flex justify-between text-rose-600 font-semibold">
                   <span>Voucher Discount</span>
-                  <span>-${discountAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  <span className="font-semibold text-rose-600">-{formatVND(discountAmount)}</span>
                 </div>
               )}
 
@@ -597,42 +509,15 @@ export const CheckoutStepForm = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
-                    ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="block text-[11px] font-medium text-[#71717A]">
-                    ≈ {(totalAmount * 25000).toLocaleString('vi-VN')} đ
+                    {formatVND(totalAmount)}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Dynamic Primary CTA Button */}
-            <div className="mt-6">
-              <button
-                type="submit"
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer"
-              >
-                {paymentMethod === 'QR_PAY' ? (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
-                    <span>
-                      Payment • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
-                    <span>
-                      Place Order • ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
-                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
-                <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
-              </div>
+            <div className="mt-4 pt-3 border-t border-[#E5E5E0] flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+              <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+              <span>Funds held safely in NEXUS Escrow until delivery approval.</span>
             </div>
           </div>
         </aside>

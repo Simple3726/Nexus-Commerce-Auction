@@ -1,5 +1,6 @@
 package com.nexus.commerce.application.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,6 +14,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class UpdatePromotionRequest {
 
     private String name;
@@ -52,7 +54,16 @@ public class UpdatePromotionRequest {
     private BigDecimal parseMoney(Object val) {
         if (val == null) return null;
         if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
-        String s = val.toString().replaceAll("[^0-9.]", "").trim();
+        String raw = val.toString().trim();
+        if (raw.isEmpty() || raw.toLowerCase().contains("no") || raw.toLowerCase().contains("không")) {
+            return null;
+        }
+        if (raw.contains("₫") || raw.toUpperCase().contains("VND") || raw.matches(".*\\.\\d{3}($|\\D.*)")
+                || raw.indexOf('.') != raw.lastIndexOf('.')) {
+            String digitsOnly = raw.replaceAll("[^0-9]", "");
+            return digitsOnly.isEmpty() ? BigDecimal.ZERO : new BigDecimal(digitsOnly);
+        }
+        String s = raw.replaceAll("[^0-9.]", "").trim();
         if (s.isEmpty()) return BigDecimal.ZERO;
         try {
             return new BigDecimal(s);
@@ -61,4 +72,3 @@ public class UpdatePromotionRequest {
         }
     }
 }
-

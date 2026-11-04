@@ -2,18 +2,18 @@ package com.nexus.commerce.infrastructure.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-@Configuration("commerceSecurityConfig")
+@Configuration
+@EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    @Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -24,6 +24,9 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
+                                "/api/v1/admin/disputes/**",
+                                "/api/v1/admin/promotions/**",
+                                "/api/v1/buyer/real-estate/**",
                                 "/api/v1/payments/vnpay/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/cart/**", "/api/v1/checkout/**", "/api/v1/orders/**").authenticated()

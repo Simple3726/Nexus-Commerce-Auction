@@ -212,9 +212,9 @@ export const ProductCard = ({ product }) => {
             // Direct buy product -> Add to cart & navigate
             addToCart(product, 1);
             if (window.nexusNavigate) {
-              window.nexusNavigate('/checkout');
+              window.nexusNavigate('/cart');
             } else {
-              window.history.pushState({}, '', '/checkout');
+              window.history.pushState({}, '', '/cart');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }
           }}

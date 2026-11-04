@@ -50,10 +50,6 @@ export const FilterSidebar = ({
   onApplyPrice,
   conditionFilter = 'all',
   onConditionChange,
-  inStockOnly,
-  onToggleInStock,
-  auctionOnly,
-  onToggleAuction,
   ratingFilter,
   onRatingChange,
   onResetFilters,
@@ -201,47 +197,6 @@ export const FilterSidebar = ({
         </div>
       </div>
 
-      {/* Shipping & Buyer Protection Filters */}
-      <div className="space-y-3 pb-5 border-b border-surface-container-high">
-        <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-          Shipping & Buyer Protection
-        </span>
-        <div className="space-y-2.5">
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              checked={inStockOnly}
-              onChange={(e) => onToggleInStock?.(e.target.checked)}
-              className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
-            />
-            <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
-              In Stock Items Only
-            </span>
-          </label>
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              checked={auctionOnly}
-              onChange={(e) => onToggleAuction?.(e.target.checked)}
-              className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
-            />
-            <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
-              Live Auctions Only
-            </span>
-          </label>
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              defaultChecked
-              className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
-            />
-            <span className="text-xs text-on-surface group-hover:text-primary transition-colors">
-              Secure Escrow Protection
-            </span>
-          </label>
-        </div>
-      </div>
-
       {/* Item Condition Filter */}
       <div className="space-y-3 pb-5 border-b border-surface-container-high">
         <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
@@ -274,7 +229,7 @@ export const FilterSidebar = ({
       </div>
 
       {/* Rating Score Radio */}
-      <div className="space-y-3 pb-5 border-b border-surface-container-high">
+      <div className="space-y-3">
         <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
           Customer Rating
         </span>
@@ -308,38 +263,6 @@ export const FilterSidebar = ({
               <span className="text-[0.6875rem] text-tertiary tabular-nums">{item.count}</span>
             </label>
           ))}
-        </div>
-      </div>
-
-      {/* Seller Verification */}
-      <div className="space-y-3">
-        <span className="text-[0.6875rem] font-semibold text-secondary uppercase tracking-wider block">
-          Seller Verification
-        </span>
-        <div className="space-y-2.5">
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              defaultChecked
-              className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
-            />
-            <span className="text-xs text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-primary text-[1rem]">verified</span>
-              Top Rated Sellers
-            </span>
-          </label>
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              className="w-4 h-4 rounded text-primary focus:ring-primary border-surface-container-high cursor-pointer"
-            />
-            <span className="text-xs text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-secondary text-[1rem]">
-                workspace_premium
-              </span>
-              Verified Stores
-            </span>
-          </label>
         </div>
       </div>
     </aside>

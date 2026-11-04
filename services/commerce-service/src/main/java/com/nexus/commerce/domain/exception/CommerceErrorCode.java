@@ -4,7 +4,7 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business error codes for commerce-service (Cart, Checkout, Order & Payment).
+ * Business error codes for commerce-service (Cart, Checkout, Order, Payment, Dispute, Promotion & Real Estate).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
@@ -34,11 +34,42 @@ public enum CommerceErrorCode implements ErrorCode {
     COUPON_INVALID("COMMERCE_COUPON_INVALID", HttpStatus.BAD_REQUEST, "Coupon code is invalid or has expired"),
     COUPON_MIN_SPEND_NOT_MET("COMMERCE_COUPON_MIN_SPEND_NOT_MET", HttpStatus.BAD_REQUEST, "Order subtotal does not meet the minimum spend for this coupon"),
 
+    // Dispute & Promotion Management
+    COM_DISPUTE_NOT_FOUND(
+            "COM_DISPUTE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Dispute case not found"
+    ),
+
+    COM_PROMOTION_NOT_FOUND(
+            "COM_PROMOTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Promotion campaign not found"
+    ),
+
+    COM_PROMOTION_CODE_EXISTS(
+            "COM_PROMOTION_CODE_EXISTS",
+            HttpStatus.CONFLICT,
+            "Promotion code already exists"
+    ),
+
+    COM_INVALID_REQUEST(
+            "COM_INVALID_REQUEST",
+            HttpStatus.BAD_REQUEST,
+            "Invalid request parameters"
+    ),
+
     // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(
             "COMMERCE_ORDER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Order not found"
+    ),
+
+    COMMERCE_ORDER_FORBIDDEN(
+            "COMMERCE_ORDER_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(
@@ -117,6 +148,33 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REFUND_AMOUNT_EXCEEDED",
             HttpStatus.BAD_REQUEST,
             "Total refund amount exceeds original payment amount"
+    ),
+
+    // Real Estate Buyer Operations
+    RE_OFFER_NOT_FOUND(
+            "COM_RE_OFFER_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property offer not found"
+    ),
+    RE_DEPOSIT_NOT_FOUND(
+            "COM_RE_DEPOSIT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate deposit record not found"
+    ),
+    RE_TRANSACTION_NOT_FOUND(
+            "COM_RE_TRANSACTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction not found"
+    ),
+    RE_DOCUMENT_NOT_FOUND(
+            "COM_RE_DOCUMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction document not found"
+    ),
+    RE_FORBIDDEN_ACCESS(
+            "COM_RE_FORBIDDEN_ACCESS",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access this real estate resource"
     );
 
     private final String code;

@@ -178,4 +178,28 @@ describe('ProductDetailPage', () => {
     const heroImages = screen.getAllByRole('img', { name: /Sony WH-1000XM5 Studio View/i })
     expect(heroImages[0]).toHaveAttribute('src', 'https://example.com/black.jpg')
   })
+
+  it('renders ProductStoreBanner with seller name and official badges above ProductTabs', () => {
+    const productWithSeller = {
+      id: 'prod-candle-test',
+      name: 'Nến Thơm Organic Tinh Dầu Bưởi',
+      display_price: 250000,
+      seller_name: "Kiehl's",
+      category: { name: 'Store Category' },
+      specs: [{ label: 'Condition', value: 'Brand New' }],
+    }
+
+    render(<ProductDetailContent product={productWithSeller} />)
+
+    // Store banner with seller name
+    expect(screen.getByText("Kiehl's")).toBeInTheDocument()
+    expect(screen.queryByText('LazMall')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Chat với Kiehl's/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i })).toBeInTheDocument()
+
+    // Followed by Specifications tab (Image 2)
+    expect(screen.getByText('Specifications')).toBeInTheDocument()
+    expect(screen.getByText('Nến Thơm Organic Tinh Dầu Bưởi Specifications')).toBeInTheDocument()
+  })
 })

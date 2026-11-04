@@ -22,7 +22,22 @@ reg_response=$(curl -fsS -X POST "$USER_URL/api/v1/auth/register" \
   }")
 
 # Trích xuất access token từ JSON response không cần phụ thuộc jq ngoài curl container
-token=$(echo "$reg_response" | grep -o '"accessToken":"[^"]*' | cut -d'"' -f4)
+# Xác thực OTP bước 2 để lưu chính thức vào cơ sở dữ liệu
+curl -fsS -X POST "$USER_URL/api/v1/auth/register/verify" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"email\": \"$email\",
+    \"otpCode\": \"123456\"
+  }" > /dev/null
+
+login_res=$(curl -fsS -X POST "$USER_URL/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"identifier\": \"$email\",
+    \"password\": \"$password\"
+  }")
+
+token=$(echo "$login_res" | grep -o '"accessToken":"[^"]*' | cut -d'"' -f4)
 if [ -z "$token" ]; then
   echo "FAIL: Failed to extract accessToken from register response"
   exit 1

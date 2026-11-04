@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
 import { AUCTION_CATEGORIES } from '../../../api/seller/auctions'
+import { getSellerProducts } from '../../../api/seller/products'
 
 export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
+  const [inventoryProducts, setInventoryProducts] = useState([])
+  const [selectedProductId, setSelectedProductId] = useState('')
   const [title, setTitle] = useState('')
   const [sku, setSku] = useState('')
   const [category, setCategory] = useState('Watches')
@@ -14,6 +17,47 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
   const [bidIncrement, setBidIncrement] = useState(2000000)
   const [durationHours, setDurationHours] = useState(24)
   const [antiSniping, setAntiSniping] = useState(true)
+
+  // Load seller inventory products when modal opens
+  useEffect(() => {
+    let isMounted = true
+    if (isOpen) {
+      getSellerProducts()
+        .then((items) => {
+          if (isMounted && Array.isArray(items)) {
+            setInventoryProducts(items)
+          }
+        })
+        .catch(() => {
+          if (isMounted) setInventoryProducts([])
+        })
+    }
+    return () => {
+      isMounted = false
+    }
+  }, [isOpen])
+
+  // Handle auto-filling details when selecting from inventory
+  const handleSelectProduct = (productId) => {
+    setSelectedProductId(productId)
+    if (!productId) return
+
+    const product = inventoryProducts.find((p) => String(p.id) === String(productId))
+    if (product) {
+      setTitle(product.title || product.name || '')
+      setSku(product.sku || '')
+      if (product.category) {
+        setCategory(product.category)
+      }
+      if (product.image || product.thumbnail) {
+        setImage(product.image || product.thumbnail)
+      }
+      const basePrice = Number(product.price) || 50000000
+      setStartingPrice(basePrice)
+      setReservePrice(Math.round(basePrice * 1.2))
+      setBidIncrement(Math.max(500000, Math.round(basePrice * 0.05)))
+    }
+  }
 
   if (!isOpen) return null
 
@@ -74,6 +118,28 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+          {/* Select from Inventory */}
+          {inventoryProducts.length > 0 && (
+            <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl">
+              <label className="text-xs font-bold text-amber-900 mb-1 flex items-center gap-1.5">
+                <Icon name="inventory_2" className="size-4 text-[#E46E2E]" />
+                Select Product from Inventory (Chọn sản phẩm từ kho)
+              </label>
+              <select
+                value={selectedProductId}
+                onChange={(e) => handleSelectProduct(e.target.value)}
+                className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
+              >
+                <option value="">-- Choose from your inventory or enter manually below --</option>
+                {inventoryProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title || p.name} ({p.sku || 'No SKU'}) - {Number(p.price || 0).toLocaleString('vi-VN')} đ
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Title */}
           <div>
             <label className="text-xs font-semibold text-[#333333] block mb-1">
