@@ -7,5 +7,10 @@ import java.util.UUID;
 public record CatalogProductDto(
         UUID id,
         UUID sellerId,
-        String status
-) {}
+        String status,
+        String name
+) {
+    public CatalogProductDto(UUID id, UUID sellerId, String status) {
+        this(id, sellerId, status, null);
+    }
+}

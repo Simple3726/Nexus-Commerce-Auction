@@ -2,6 +2,7 @@ SET search_path TO commerce_svc;
 
 -- Alter discount_type constraint to support extended frontend types
 ALTER TABLE coupon DROP CONSTRAINT IF EXISTS ck_coupon_type;
+ALTER TABLE coupon ALTER COLUMN discount_type TYPE VARCHAR(20);
 ALTER TABLE coupon ADD CONSTRAINT ck_coupon_type CHECK (
     discount_type IN ('PERCENT', 'FIXED', 'PERCENTAGE', 'FIXED_AMOUNT', 'TIERED', 'SHIPPING')
 );
@@ -49,4 +50,3 @@ INSERT INTO coupon (
     'GLOBAL', 'All Verified Customers', '["Electronics", "Computing"]'
 )
 ON CONFLICT (code) DO NOTHING;
-

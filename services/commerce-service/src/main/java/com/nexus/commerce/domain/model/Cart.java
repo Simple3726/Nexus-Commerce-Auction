@@ -134,6 +134,17 @@ public class Cart {
         return this.items.stream().mapToInt(CartItem::getQuantity).sum();
     }
 
+    public void markConverted() {
+        if (this.status == CartStatus.CONVERTED) {
+            return;
+        }
+        if (this.status != CartStatus.ACTIVE && this.status != CartStatus.CHECKOUT) {
+            throw new IllegalStateException("Cannot convert cart in status: " + this.status);
+        }
+        this.status = CartStatus.CONVERTED;
+        this.updatedAt = Instant.now();
+    }
+
     public UUID getCartId() {
         return cartId;
     }
