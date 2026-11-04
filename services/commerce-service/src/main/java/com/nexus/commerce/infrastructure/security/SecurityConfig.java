@@ -25,7 +25,8 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/api/v1/admin/disputes/**",
-                                "/api/v1/admin/promotions/**"
+                                "/api/v1/admin/promotions/**",
+                                "/api/v1/buyer/real-estate/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/cart/**").authenticated()
                         .anyRequest().authenticated()
