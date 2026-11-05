@@ -229,6 +229,44 @@ export async function getUserProfile() {
     resolvedRole = 'ADMIN';
   }
 
+  // Resolve real addresses from backend user-service or authenticated profile
+  let resolvedAddresses = [];
+  if (Array.isArray(data?.addresses)) {
+    resolvedAddresses = data.addresses.map(normalizeAddressItem);
+  } else if (data) {
+    try {
+      const remoteList = await getAddresses();
+      if (Array.isArray(remoteList)) {
+        resolvedAddresses = remoteList.map(normalizeAddressItem);
+      }
+    } catch {
+      if (Array.isArray(localSavedProfile.addresses)) {
+        resolvedAddresses = localSavedProfile.addresses.map(normalizeAddressItem);
+      }
+    }
+  } else if (Array.isArray(localSavedProfile.addresses) && localSavedProfile.addresses.length > 0) {
+    resolvedAddresses = localSavedProfile.addresses.map(normalizeAddressItem);
+  } else {
+    const hasToken = typeof window !== 'undefined' && (window.sessionStorage?.getItem('nexus_access_token') || (typeof document !== 'undefined' && document.cookie.includes('access_token=')));
+    if (!hasToken) {
+      resolvedAddresses = [
+        normalizeAddressItem({
+          id: 'addr-1',
+          label: 'Home (TP. Hồ Chí Minh)',
+          recipientName: fullName || 'Collector',
+          phone: phone || '0987654321',
+          addressLine: residences || '123 Đường Lê Lợi',
+          ward: 'Phường Bến Thành',
+          city: 'Thành phố Hồ Chí Minh',
+          country: 'Vietnam',
+          latitude: 10.77251,
+          longitude: 106.69802,
+          isDefault: true,
+        }),
+      ];
+    }
+  }
+
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const profile = {
     id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
@@ -284,25 +322,7 @@ export async function getUserProfile() {
         },
       ],
     },
-    addresses: Array.isArray(data?.addresses) && data.addresses.length > 0
-      ? data.addresses.map(normalizeAddressItem)
-      : (Array.isArray(localSavedProfile.addresses) && localSavedProfile.addresses.length > 0
-          ? localSavedProfile.addresses.map(normalizeAddressItem)
-          : [
-              normalizeAddressItem({
-                id: 'addr-1',
-                label: 'Home (TP. Hồ Chí Minh)',
-                recipientName: fullName || 'Collector',
-                phone: phone || '0987654321',
-                addressLine: residences || '123 Đường Lê Lợi',
-                ward: 'Phường Bến Thành',
-                city: 'Thành phố Hồ Chí Minh',
-                country: 'Vietnam',
-                latitude: 10.77251,
-                longitude: 106.69802,
-                isDefault: true,
-              }),
-            ]),
+    addresses: resolvedAddresses,
     paymentMethods: Array.isArray(data?.payment_methods || data?.paymentMethods)
       ? (data.payment_methods || data.paymentMethods).map(normalizePaymentMethodItem)
       : (Array.isArray(localSavedProfile.paymentMethods)
@@ -557,21 +577,42 @@ export function persistAddressesToLocalProfile(addresses = [], primaryFullAddres
 
 function buildAddressPayload(addressData = {}) {
   const normalized = normalizeAddressItem(addressData);
+  const latNum =
+    normalized.latitude !== null && normalized.latitude !== undefined && normalized.latitude !== ''
+      ? Number(normalized.latitude)
+      : null;
+  const lngNum =
+    normalized.longitude !== null && normalized.longitude !== undefined && normalized.longitude !== ''
+      ? Number(normalized.longitude)
+      : null;
+  const hasBothCoords = Number.isFinite(latNum) && Number.isFinite(lngNum);
+
+  const fullAddress =
+    (normalized.fullAddress || '').trim() ||
+    [
+      normalized.addressLine,
+      normalized.ward,
+      normalized.city,
+      normalized.country && normalized.country !== 'Vietnam' ? normalized.country : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
   return {
-    label: normalized.label,
-    recipient_name: normalized.recipientName,
-    phone_number: normalized.phone,
-    province: normalized.city,
-    ward: normalized.ward || null,
-    street_address: normalized.addressLine,
-    full_address: normalized.fullAddress,
-    country: normalized.country || 'Vietnam',
-    delivery_notes: normalized.deliveryNotes || null,
-    latitude: normalized.latitude,
-    longitude: normalized.longitude,
+    label: (normalized.label || '').trim() || 'Home',
+    recipient_name: (normalized.recipientName || '').trim() || 'Collector',
+    phone_number: (normalized.phone || '').trim().replace(/[\s-]/g, '') || '0901234567',
+    province: (normalized.city || normalized.province || '').trim() || 'Thành phố Hồ Chí Minh',
+    ward: (normalized.ward || '').trim() || null,
+    street_address: (normalized.addressLine || normalized.streetAddress || '').trim() || fullAddress,
+    full_address: fullAddress,
+    country: (normalized.country || '').trim() || 'Vietnam',
+    delivery_notes: (normalized.deliveryNotes || '').trim() || null,
+    latitude: hasBothCoords ? Number(latNum.toFixed(7)) : null,
+    longitude: hasBothCoords ? Number(lngNum.toFixed(7)) : null,
     provider_place_id: normalized.providerPlaceId || null,
     map_provider: normalized.mapProvider || 'GOONG',
-    is_default: normalized.isDefault,
+    is_default: Boolean(normalized.isDefault),
   };
 }
 
