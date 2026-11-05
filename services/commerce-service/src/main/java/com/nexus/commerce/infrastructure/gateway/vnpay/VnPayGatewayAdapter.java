@@ -63,7 +63,7 @@ public class VnPayGatewayAdapter implements PaymentGatewayStrategy {
         vnpParams.put("vnp_Amount", String.valueOf(vnpAmount));
         vnpParams.put("vnp_CurrCode", properties.getCurrCode() != null ? properties.getCurrCode() : "VND");
         vnpParams.put("vnp_TxnRef", txnRef);
-        vnpParams.put("vnp_OrderInfo", "Thanh toan don hang #" + orderNumber);
+        vnpParams.put("vnp_OrderInfo", "Thanh toan don hang " + orderNumber);
         vnpParams.put("vnp_OrderType", "other");
         vnpParams.put("vnp_Locale", "vn");
         vnpParams.put("vnp_ReturnUrl", properties.getReturnUrl());
@@ -71,7 +71,9 @@ public class VnPayGatewayAdapter implements PaymentGatewayStrategy {
         vnpParams.put("vnp_CreateDate", createDate);
         vnpParams.put("vnp_ExpireDate", expireDate);
 
-        if (payment.getMethod() != null && !payment.getMethod().isBlank()) {
+        if (payment.getMethod() != null
+                && !payment.getMethod().isBlank()
+                && !"HOSTED_CHECKOUT".equalsIgnoreCase(payment.getMethod().trim())) {
             vnpParams.put("vnp_BankCode", payment.getMethod().trim());
         }
 
