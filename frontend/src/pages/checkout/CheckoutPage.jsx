@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepOtpPayment } from '../../components/checkout/CheckoutStepOtpPayment';
@@ -22,6 +22,10 @@ export const CheckoutPage = () => {
 
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(MOCK_SAVED_ADDRESSES[0]);
+  const selectedAddressRef = useRef(selectedAddress);
+  useEffect(() => {
+    selectedAddressRef.current = selectedAddress;
+  }, [selectedAddress]);
   const [deliveryMethod, setDeliveryMethod] = useState('standard');
   const [paymentMethod, setPaymentMethod] = useState('OTP_PAY');
   const [orderNote, setOrderNote] = useState('');
@@ -73,13 +77,13 @@ export const CheckoutPage = () => {
 
   // Query shipping options from commerce-service (/api/v1/checkout/:id/shipping-options)
   const fetchAndConfirmShippingOptions = useCallback(
-    async (activeCheckoutId, addressInput, couponCode = null) => {
+    async (activeCheckoutId, addressInput, couponCode = null, parcelMetrics = null) => {
       if (!activeCheckoutId || !addressInput) return;
       setShippingQuoteStatus('loading');
       setShippingQuoteError('');
 
       try {
-        const options = await getShippingOptions(activeCheckoutId, addressInput);
+        const options = await getShippingOptions(activeCheckoutId, addressInput, parcelMetrics);
         if (Array.isArray(options) && options.length > 0) {
           setShippingOptions(options);
           setShippingQuoteStatus('ready');
@@ -133,7 +137,7 @@ export const CheckoutPage = () => {
           // ignore
         }
 
-        await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddress, savedCoupon);
+        await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddressRef.current, savedCoupon);
       } catch {
         // Keep local checkout form interactive if backend session cannot be initialized
       }
@@ -143,10 +147,11 @@ export const CheckoutPage = () => {
     return () => {
       active = false;
     };
-  }, [fetchAndConfirmShippingOptions, selectedAddress]);
+  }, [fetchAndConfirmShippingOptions]);
 
   const handleRefreshShippingOptions = useCallback(
-    async (addressForm) => {
+    async (addressForm, parcelMetrics = null) => {
+      setSelectedAddress(addressForm);
       if (!checkoutSession?.checkoutId) return;
       let savedCoupon = null;
       try {
@@ -155,7 +160,7 @@ export const CheckoutPage = () => {
       } catch {
         // ignore
       }
-      await fetchAndConfirmShippingOptions(checkoutSession.checkoutId, addressForm, savedCoupon);
+      await fetchAndConfirmShippingOptions(checkoutSession.checkoutId, addressForm, savedCoupon, parcelMetrics);
     },
     [checkoutSession, fetchAndConfirmShippingOptions]
   );

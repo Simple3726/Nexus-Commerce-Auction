@@ -41,7 +41,7 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
   }
 
   return {
-    district: cleanDistrict || cleanWard || cleanCity || 'District 1',
+    district: cleanDistrict || null,
     city: cleanCity || 'Ho Chi Minh City',
   };
 }
@@ -356,18 +356,32 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null 
  * Queries carrier shipping quotes for a checkout session.
  * Note: commerce-service delegates quote calculation to fulfillment-service.
  */
-export async function getShippingOptions(checkoutId, shippingAddress) {
+export async function getShippingOptions(checkoutId, shippingAddress, parcelMetrics = null) {
   if (!checkoutId) {
     throw new Error('checkoutId is required to query shipping options');
   }
 
   const addressDto = buildShippingAddressDto(shippingAddress);
+  const payload = {
+    shippingAddress: addressDto,
+  };
+  if (parcelMetrics?.totalWeightGrams) {
+    payload.totalWeightGrams = parcelMetrics.totalWeightGrams;
+  }
+  if (parcelMetrics?.lengthCm) {
+    payload.lengthCm = parcelMetrics.lengthCm;
+  }
+  if (parcelMetrics?.widthCm) {
+    payload.widthCm = parcelMetrics.widthCm;
+  }
+  if (parcelMetrics?.heightCm) {
+    payload.heightCm = parcelMetrics.heightCm;
+  }
+
   const res = await request(`/checkout/${checkoutId}/shipping-options`, {
     method: 'POST',
     skipAuthRedirect: true,
-    body: JSON.stringify({
-      shippingAddress: addressDto,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];

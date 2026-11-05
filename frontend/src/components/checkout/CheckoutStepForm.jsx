@@ -7,6 +7,12 @@ import { getAddresses } from '../../api/user';
 import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
+import {
+  getShippingProvinces,
+  getShippingWards,
+  calculateParcelMetrics,
+  CENTRAL_WAREHOUSE,
+} from '../../api/shipping';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -61,6 +67,82 @@ export const CheckoutStepForm = ({
     country: selectedAddress?.country || 'Vietnam',
     orderNote: orderNote || '',
   });
+
+  const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
+
+  const [provincesList, setProvincesList] = useState([]);
+  const [wardsList, setWardsList] = useState([]);
+  const [selectedProvinceId, setSelectedProvinceId] = useState(null);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
+
+  // Fetch 2-level provinces from fulfillment-service (GHN proxy)
+  useEffect(() => {
+    let active = true;
+    getShippingProvinces().then((list) => {
+      if (!active || !Array.isArray(list)) return;
+      setProvincesList(list);
+
+      const currentCity = addressForm.city || '';
+      const matched = list.find(
+        (p) =>
+          currentCity.toLowerCase().includes(p.name.toLowerCase()) ||
+          p.name.toLowerCase().includes(currentCity.toLowerCase())
+      );
+      if (matched) {
+        setSelectedProvinceId(matched.id);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch wards when selected province changes
+  useEffect(() => {
+    let active = true;
+    if (!selectedProvinceId) {
+      setWardsList([]);
+      return () => { active = false; };
+    }
+
+    setIsLoadingWards(true);
+    getShippingWards(selectedProvinceId).then((wards) => {
+      if (!active) return;
+      setWardsList(wards);
+      setIsLoadingWards(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedProvinceId]);
+
+  const handleProvinceChange = (e) => {
+    const provName = e.target.value;
+    const foundProv = provincesList.find((p) => p.name === provName);
+    const provId = foundProv ? foundProv.id : null;
+    setSelectedProvinceId(provId);
+
+    const next = {
+      ...addressForm,
+      city: provName,
+      ward: '',
+    };
+    setAddressForm(next);
+  };
+
+  const handleWardChange = (e) => {
+    const wardName = e.target.value;
+    const next = {
+      ...addressForm,
+      ward: wardName,
+    };
+    setAddressForm(next);
+    if (onRefreshShippingOptions && checkoutSession?.checkoutId && next.city && wardName) {
+      onRefreshShippingOptions(next, parcelMetrics);
+    }
+  };
 
   const fallbackAddressesList = useMemo(() => {
     if (isKhanh) {
@@ -176,8 +258,21 @@ export const CheckoutStepForm = ({
       orderNote: addressForm.orderNote,
     };
     setAddressForm(nextAddress);
+
+    // Sync selected province ID if available
+    if (provincesList.length > 0) {
+      const matched = provincesList.find(
+        (p) =>
+          addr.city.toLowerCase().includes(p.name.toLowerCase()) ||
+          p.name.toLowerCase().includes(addr.city.toLowerCase())
+      );
+      if (matched) {
+        setSelectedProvinceId(matched.id);
+      }
+    }
+
     if (onRefreshShippingOptions) {
-      onRefreshShippingOptions(nextAddress);
+      onRefreshShippingOptions(nextAddress, parcelMetrics);
     }
   };
 
@@ -284,7 +379,7 @@ export const CheckoutStepForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
+    <form noValidate onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
       {checkoutError && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -314,6 +409,37 @@ export const CheckoutStepForm = ({
                   Session #{String(checkoutSession.checkoutId).slice(0, 8)}
                 </span>
               )}
+            </div>
+
+            {/* Single Central Warehouse & Parcel Estimation Banner */}
+            <div className="mb-5 p-3.5 bg-[#F9F9F8] rounded-xl border border-[#E5E5E0] flex items-start gap-3">
+              <span className="w-8 h-8 rounded-lg bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0 mt-0.5 border border-orange-200/50">
+                <span className="material-symbols-outlined text-[18px]">warehouse</span>
+              </span>
+              <div className="text-xs">
+                <div className="font-bold text-[#222222] flex items-center gap-2">
+                  <span>{CENTRAL_WAREHOUSE.name}</span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Kho gửi duy nhất
+                  </span>
+                </div>
+                <p className="text-[#71717A] mt-0.5">
+                  Địa chỉ kho: <strong>{CENTRAL_WAREHOUSE.fullDisplay}</strong>
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">
+                  <span className="inline-flex items-center gap-1 font-medium text-neutral-800 bg-white px-2 py-0.5 rounded border border-neutral-200">
+                    <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">scale</span>
+                    {parcelMetrics.weightKgText}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-medium text-neutral-800 bg-white px-2 py-0.5 rounded border border-neutral-200">
+                    <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">inventory_2</span>
+                    {parcelMetrics.dimensionsText}
+                  </span>
+                  <span className="text-neutral-500">
+                    • Cước GHN tính tự động theo khoảng cách & cân nặng thực tế (địa chỉ 2 cấp)
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Quick-Selector Saved Addresses */}
@@ -406,54 +532,48 @@ export const CheckoutStepForm = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                  Ward / Commune (Phường / Xã)
+                  Tỉnh / Thành phố <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
-                  type="text"
-                  value={addressForm.ward || ''}
-                  onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
-                  placeholder="Tan Phong Ward"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
-                />
+                <select
+                  value={addressForm.city}
+                  onChange={handleProvinceChange}
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all cursor-pointer"
+                >
+                  <option value="">-- Chọn Tỉnh / Thành phố --</option>
+                  {addressForm.city && !provincesList.some((p) => p.name === addressForm.city) && (
+                    <option value={addressForm.city}>{addressForm.city}</option>
+                  )}
+                  {provincesList.map((prov) => (
+                    <option key={prov.id} value={prov.name}>
+                      {prov.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                  District (Quận / Huyện) <span className="text-[#E46E2E]">*</span>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5 flex items-center justify-between">
+                  <span>Phường / Xã <span className="text-[#E46E2E]">*</span></span>
+                  {isLoadingWards && <span className="text-[10px] text-neutral-400 font-normal">Đang tải...</span>}
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={addressForm.district || ''}
-                  onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
-                  placeholder="District 7"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                  City / Province <span className="text-[#E46E2E]">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  list="nexus-vietnam-provinces"
-                  value={addressForm.city}
-                  onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
-                  onBlur={() => {
-                    if (onRefreshShippingOptions && checkoutSession?.checkoutId) {
-                      onRefreshShippingOptions(addressForm);
-                    }
-                  }}
-                  placeholder="District 7, Ho Chi Minh City"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
-                />
-                <datalist id="nexus-vietnam-provinces">
-                  {FALLBACK_VIETNAM_PROVINCES.map((prov) => (
-                    <option key={prov.code} value={prov.name} />
+                <select
+                  disabled={!selectedProvinceId && !addressForm.ward}
+                  value={addressForm.ward || ''}
+                  onChange={handleWardChange}
+                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all cursor-pointer disabled:bg-neutral-100 disabled:text-neutral-400"
+                >
+                  <option value="">
+                    {!selectedProvinceId && !addressForm.ward ? '-- Vui lòng chọn Tỉnh/Thành trước --' : '-- Chọn Phường / Xã --'}
+                  </option>
+                  {addressForm.ward && !wardsList.some((w) => w.name === addressForm.ward) && (
+                    <option value={addressForm.ward}>{addressForm.ward}</option>
+                  )}
+                  {wardsList.map((w) => (
+                    <option key={w.id} value={w.name}>
+                      {w.name}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
 
               <div className="sm:col-span-2">
@@ -490,7 +610,7 @@ export const CheckoutStepForm = ({
               {checkoutSession?.checkoutId && onRefreshShippingOptions && (
                 <button
                   type="button"
-                  onClick={() => onRefreshShippingOptions(addressForm)}
+                  onClick={() => onRefreshShippingOptions(addressForm, parcelMetrics)}
                   disabled={shippingQuoteStatus === 'loading'}
                   className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
