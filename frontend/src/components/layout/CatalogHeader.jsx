@@ -28,6 +28,52 @@ export const CatalogHeader = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCartBouncing, setIsCartBouncing] = useState(false);
   const dropdownRef = useRef(null);
+  const [internalSearchTerm, setInternalSearchTerm] = useState(searchTerm || '');
+  const [prevSearchProp, setPrevSearchProp] = useState(searchTerm);
+  const searchInputRef = useRef(null);
+
+  if (searchTerm !== prevSearchProp) {
+    setPrevSearchProp(searchTerm);
+    setInternalSearchTerm(searchTerm || '');
+  }
+
+  const activeSearch = onSearchChange ? searchTerm : internalSearchTerm;
+
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    setInternalSearchTerm(value);
+    onSearchChange?.(value);
+  };
+
+  const handleSearchSubmit = (e) => {
+    e?.preventDefault();
+    const query = (activeSearch || '').trim();
+    const targetUrl = query ? `/products?q=${encodeURIComponent(query)}` : '/products';
+    if (window.nexusNavigate) {
+      window.nexusNavigate(targetUrl);
+    } else {
+      window.history.pushState({}, '', targetUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      handleSearchSubmit(e);
+    }
+  };
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
   const disableCartAnimationRef = useRef(disableCartAnimation);
   useEffect(() => {
     disableCartAnimationRef.current = disableCartAnimation;
@@ -196,14 +242,24 @@ export const CatalogHeader = ({
           </a>
 
           {/* Search Bar with Shortcut */}
-          <div className="relative max-w-md w-full hidden sm:block">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-secondary">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="relative max-w-md w-full hidden sm:block"
+            role="search"
+          >
+            <button
+              type="submit"
+              className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-secondary hover:text-primary transition-colors cursor-pointer"
+              title="Search products"
+            >
               <span className="material-symbols-outlined text-[1.2rem]">search</span>
-            </div>
+            </button>
             <input
+              ref={searchInputRef}
               type="text"
-              value={searchTerm}
-              onChange={(e) => onSearchChange?.(e.target.value)}
+              value={activeSearch}
+              onChange={handleSearchChange}
+              onKeyDown={handleSearchKeyDown}
               placeholder="Search products, verified lots, collections... ⌘K"
               className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
             />
@@ -212,7 +268,7 @@ export const CatalogHeader = ({
                 ⌘K
               </kbd>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* Navigation Links */}
