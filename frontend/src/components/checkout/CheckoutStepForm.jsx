@@ -154,8 +154,9 @@ export const CheckoutStepForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: 7 Cols - Shipping, Delivery & Payment Details */}
         <div className="lg:col-span-7 space-y-6">
           {/* Card 1: Shipping Information */}
@@ -617,26 +618,30 @@ export const CheckoutStepForm = ({
           </div>
         </aside>
       </div>
-      {/* Modal to select from saved addresses popup */}
-      <CheckoutSelectAddressModal
-        isOpen={isSelectModalOpen}
-        onClose={() => setIsSelectModalOpen(false)}
-        addresses={savedAddressesList}
-        selectedAddressId={selectedAddress?.id}
-        onSelectAddress={handleSelectAddress}
-        onOpenAddAddressModal={() => setIsAddModalOpen(true)}
-      />
-
-      {/* Modal to add new address directly to database */}
-      <CheckoutAddAddressModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onAddressAdded={handleAddressAdded}
-        defaultRecipient={addressForm.fullName}
-        defaultPhone={addressForm.phone}
-      />
     </form>
-  );
+
+    {/* Modal to select from saved addresses popup */}
+    <CheckoutSelectAddressModal
+      isOpen={isSelectModalOpen}
+      onClose={() => setIsSelectModalOpen(false)}
+      addresses={savedAddressesList}
+      selectedAddressId={selectedAddress?.id}
+      onSelectAddress={handleSelectAddress}
+      onOpenAddAddressModal={() => setIsAddModalOpen(true)}
+    />
+
+    {/* Modal to add new address directly to database */}
+    <CheckoutAddAddressModal
+      isOpen={isAddModalOpen}
+      onClose={() => setIsAddModalOpen(false)}
+      onAddressAdded={handleAddressAdded}
+      defaultRecipient={addressForm.fullName}
+      defaultPhone={addressForm.phone}
+      defaultCity={addressForm.city}
+      defaultAddressLine={addressForm.street}
+    />
+  </div>
+);
 };
 
 export default CheckoutStepForm;

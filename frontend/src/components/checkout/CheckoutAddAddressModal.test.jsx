@@ -46,10 +46,10 @@ describe('CheckoutAddAddressModal Component', () => {
     const saveBtn = screen.getByRole('button', { name: /Save & Use This Address/i });
     fireEvent.click(saveBtn);
 
-    expect(screen.getByText(/Recipient name is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/Primary phone number is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/Street address is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/City \/ Province is required/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Recipient name is required/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Primary phone number is required/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Street address is required/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/City \/ Province is required/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it('submits valid address, calls addAddress API, and triggers onAddressAdded', async () => {

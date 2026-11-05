@@ -114,6 +114,8 @@ export const CheckoutAddAddressModal = ({
   onAddressAdded,
   defaultRecipient = '',
   defaultPhone = '',
+  defaultCity = '',
+  defaultAddressLine = '',
 }) => {
   const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
@@ -128,9 +130,9 @@ export const CheckoutAddAddressModal = ({
     label: 'Home',
     recipientName: defaultRecipient || '',
     phone: defaultPhone || '',
-    addressLine: '',
+    addressLine: defaultAddressLine || '',
     ward: '',
-    city: '',
+    city: defaultCity || '',
     country: 'Vietnam',
     fullAddress: '',
     deliveryNotes: '',
@@ -151,18 +153,36 @@ export const CheckoutAddAddressModal = ({
 
   useEffect(() => {
     if (isOpen) {
+      const initialCity = defaultCity || '';
+      const initialStreet = defaultAddressLine || '';
+      const initialFull = composeFullAddress({
+        addressLine: initialStreet,
+        city: initialCity,
+        country: 'Vietnam',
+      });
       setNewAddr({
         ...initialAddrState,
         recipientName: defaultRecipient || '',
         phone: defaultPhone || '',
+        city: initialCity,
+        addressLine: initialStreet,
+        fullAddress: initialFull,
       });
       setErrors({});
       setTouched({});
       setErrorMessage(null);
       hasManualLabelEditRef.current = false;
       hasManualFullAddressEditRef.current = false;
+
+      if (initialCity && provinces.length > 0) {
+        const matched = findMatchingProvince(initialCity, provinces);
+        if (matched) {
+          setSelectedProvinceCode(String(matched.code));
+          vietnamProvincesApi.fetchWardsByProvince(matched.code).then((w) => setWards(w || []));
+        }
+      }
     }
-  }, [isOpen, defaultRecipient, defaultPhone]);
+  }, [isOpen, defaultRecipient, defaultPhone, defaultCity, defaultAddressLine, provinces]);
 
   useEffect(() => {
     let isMounted = true;
@@ -391,7 +411,10 @@ export const CheckoutAddAddressModal = ({
   }, []);
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     setTouched({
       label: true,
       recipientName: true,
@@ -404,6 +427,12 @@ export const CheckoutAddAddressModal = ({
     const validation = validateShippingAddressForm(newAddr);
     if (!validation.isValid) {
       setErrors(validation.errors);
+      const errorList = Object.values(validation.errors).filter(Boolean);
+      setErrorMessage(
+        errorList.length > 0
+          ? `Vui lòng hoàn tất thông tin: ${errorList.join(', ')}`
+          : 'Vui lòng kiểm tra lại các trường bắt buộc.'
+      );
       return;
     }
 
@@ -728,7 +757,7 @@ export const CheckoutAddAddressModal = ({
             </div>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex justify-end gap-2.5">
+          <DialogFooter className="sticky -bottom-5 sm:-bottom-6 md:-bottom-7 -mx-5 sm:-mx-6 md:-mx-7 px-5 sm:px-6 md:px-7 py-3 bg-white/95 backdrop-blur-sm border-t border-[#E5E5E0] z-30 flex items-center justify-end gap-2.5 shadow-md mt-4">
             <Button
               type="button"
               variant="outline"
@@ -743,7 +772,7 @@ export const CheckoutAddAddressModal = ({
               variant="default"
               size="sm"
               disabled={isSubmitting}
-              className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold"
+              className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold shadow-sm cursor-pointer"
             >
               {isSubmitting ? 'Saving to Database...' : 'Save & Use This Address'}
             </Button>
