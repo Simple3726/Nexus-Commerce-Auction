@@ -1,3 +1,4 @@
+import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
@@ -18,6 +19,7 @@ import {
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
+  const isSeller = isSellerWorkspace();
   // Step State: 'checkout' (1) | 'otp_payment' (2A) | 'otp_verified' (2B) | 'success' (3)
   const [currentStep, setCurrentStep] = useState('checkout');
 
@@ -354,6 +356,35 @@ export const CheckoutPage = () => {
 
       {/* Main Multi-Step Checkout Body */}
       <main className="flex-1">
+        {isSeller ? (
+          <div className="max-w-[800px] mx-auto px-4 py-16 text-center space-y-6">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
+              <span className="material-symbols-outlined text-[36px]">storefront</span>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-ink">Checkout Restricted for Seller Accounts</h2>
+              <p className="text-secondary text-sm max-w-md mx-auto leading-relaxed">
+                You are currently signed in as a Seller Partner. Purchases are exclusively reserved for Buyer accounts. To purchase items, please log in with a Buyer account or return to your Seller Console.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-4 pt-2">
+              <a
+                href="/seller/products"
+                className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm hover:bg-primary-hover transition-colors inline-flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                <span>Back to Seller Console</span>
+              </a>
+              <a
+                href="/"
+                className="px-6 py-2.5 rounded-xl border border-line bg-surface hover:bg-neutral-50 text-ink font-semibold text-sm transition-colors"
+              >
+                Explore Marketplace
+              </a>
+            </div>
+          </div>
+        ) : (
+          <>
         {currentStep === 'checkout' && (
           <CheckoutStepForm
             items={items}
@@ -399,6 +430,8 @@ export const CheckoutPage = () => {
             orderId={orderId}
             transactionId={transactionId}
           />
+        )}
+      </>
         )}
       </main>
 

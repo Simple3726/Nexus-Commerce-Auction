@@ -1,3 +1,4 @@
+import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
@@ -16,6 +17,7 @@ import { syncLocalCartToBackend } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
+  const isSeller = isSellerWorkspace();
   // Cart Items State initialized from persistent storage
   const [items, setItems] = useState(() => getCartItems());
 
@@ -157,6 +159,7 @@ export const ShoppingCartPage = () => {
 
   // Navigation to checkout page
   const handleProceedToCheckout = () => {
+    if (isSeller) return;
     if (items.length === 0) return;
     if (window.nexusNavigate) {
       window.nexusNavigate('/checkout');
@@ -184,6 +187,35 @@ export const ShoppingCartPage = () => {
           </span>
         </div>
 
+        {isSeller && (
+          <div className="mb-6 bg-[#FFF8F5] border border-[#E46E2E]/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[22px]">storefront</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
+                  Seller Partner Mode
+                </span>
+                <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
+                  Purchases Disabled
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#71717A] mt-1 leading-relaxed">
+                You are currently signed in with a Seller account. Purchasing lots or products is disabled for sellers. To complete orders, please sign in with a Buyer account.
+              </p>
+              <div className="pt-2">
+                <a
+                  href="/seller/products"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E46E2E] hover:underline"
+                >
+                  <span className="material-symbols-outlined text-[15px]">arrow_back</span>
+                  Return to Seller Console
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
         {items.length === 0 ? (
           /* Empty Cart State */
           <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
@@ -331,14 +363,24 @@ export const ShoppingCartPage = () => {
 
                 {/* Confirm Order / Proceed to Checkout CTA Button */}
                 <div>
-                  <button
-                    type="button"
-                    onClick={handleProceedToCheckout}
-                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <span>Xác nhận đặt hàng</span>
-                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                  </button>
+                  {isSeller ? (
+                    <a
+                      href="/seller/products"
+                      className="w-full h-12 rounded-xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">storefront</span>
+                      <span>Return to Seller Console</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleProceedToCheckout}
+                      className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <span>Proceed to Checkout</span>
+                      <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

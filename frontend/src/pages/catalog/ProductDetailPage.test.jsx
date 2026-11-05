@@ -6,6 +6,7 @@ describe('ProductDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
   })
 
   it('renders standard product detail page for normal catalog items', () => {
@@ -195,11 +196,57 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText("Kiehl's")).toBeInTheDocument()
     expect(screen.queryByText('LazMall')).not.toBeInTheDocument()
     expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Chat với Kiehl's/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Chat with Kiehl's/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Visit Kiehl's/i })).toBeInTheDocument()
 
     // Followed by Specifications tab (Image 2)
     expect(screen.getByText('Specifications')).toBeInTheDocument()
     expect(screen.getByText('Nến Thơm Organic Tinh Dầu Bưởi Specifications')).toBeInTheDocument()
+  })
+  it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', () => {
+    window.localStorage.setItem(
+      'nexus_user',
+      JSON.stringify({
+        id: 'seller-01',
+        name: 'Khánh Vân',
+        email: 'sellermaivankhanh2005@gmail.com',
+        role: 'SELLER',
+        storeName: 'Seller Partner',
+      })
+    )
+
+    const sampleProduct = {
+      id: 'prod-keychron',
+      name: 'Bàn phím cơ Custom Keychron Q1 Pro Wireless',
+      sku: 'KC-Q1P-BLK',
+      display_price: 4500000,
+      original_price: 5200000,
+      status: 'ACTIVE',
+      condition: 'NEW',
+      category: { name: 'Thiết bị Điện tử & Công nghệ' },
+      variants: [
+        {
+          id: 'v1',
+          sku: 'KC-Q1P-BLK',
+          variantName: 'Bản Carbon Black - Red Switch',
+          price: 4500000,
+          initialStock: 10,
+          status: 'ACTIVE',
+        },
+      ],
+    }
+
+    render(<ProductDetailContent product={sampleProduct} />)
+
+    // Renders Seller Console Header & Seller Product Detail layout
+    expect(screen.getByText('Partner Console')).toBeInTheDocument()
+    expect(screen.getByText('Seller View Mode')).toBeInTheDocument()
+    expect(screen.getByText('Product Variants & Pricing Matrix')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Edit Product/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Back to Products/i })).toBeInTheDocument()
+
+    // Does NOT render Buyer shipping or Buyer store banner
+    expect(screen.queryByText('Shipping Information')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument()
   })
 })

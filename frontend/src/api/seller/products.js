@@ -1,6 +1,6 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
-import { getStoredSellerCategories, translateViToEn } from './categories'
+import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
@@ -137,9 +137,56 @@ export function saveVariantStockCache(productId, variants) {
   }
 }
 
+export function getVariantAttributesCache(productId) {
+  if (!productId || typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage?.getItem(`nexus_variant_attrs_${productId}`)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveVariantAttributesCache(productId, variants) {
+  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+  try {
+    const existing = getVariantAttributesCache(productId)
+    const updated = { ...existing }
+    for (const v of variants) {
+      if (!v || !Array.isArray(v.attributes)) continue
+      const cleanedAttrs = v.attributes
+        .filter(
+          (a) =>
+            a &&
+            a.value !== undefined &&
+            a.value !== null &&
+            String(a.value).trim() !== '' &&
+            String(a.value).trim().toLowerCase() !== 'none'
+        )
+        .map((a) => {
+          const attrId = a.attributeId || a.attribute_id
+          const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null
+          return {
+            attribute_id: attrId,
+            attributeId: attrId,
+            code: a.code || known?.code || '',
+            name: a.name || known?.name || '',
+            value: String(a.value).trim(),
+          }
+        })
+      if (v.id) updated[String(v.id)] = cleanedAttrs
+      if (v.sku) updated[String(v.sku).trim().toUpperCase()] = cleanedAttrs
+    }
+    window.localStorage?.setItem(`nexus_variant_attrs_${productId}`, JSON.stringify(updated))
+  } catch {
+    // ignore
+  }
+}
+
 export function extractVariantImagesFromProductImages(productImages = []) {
   const variantMap = {}
   const stockMap = {}
+  const variantAttrsMap = {}
   const mainImages = []
   let pricingMeta = null
   for (const img of productImages || []) {
@@ -155,6 +202,15 @@ export function extractVariantImagesFromProductImages(productImages = []) {
         if (p.startsWith('stock=')) {
           const stNum = parseInt(p.slice('stock='.length), 10)
           if (!isNaN(stNum) && skuKey) stockMap[skuKey] = Math.max(0, stNum)
+        } else if (p.startsWith('attrs=') && skuKey) {
+          try {
+            const parsedAttrs = JSON.parse(decodeURIComponent(p.slice('attrs='.length)))
+            if (Array.isArray(parsedAttrs) && parsedAttrs.length > 0) {
+              variantAttrsMap[skuKey] = parsedAttrs
+            }
+          } catch {
+            // ignore
+          }
         }
       }
       if (skuKey && cleanUrl) {
@@ -171,6 +227,8 @@ export function extractVariantImagesFromProductImages(productImages = []) {
         const cpMatch = metaRaw.match(/cp:([0-9.]+)/)
         const costMatch = metaRaw.match(/cost:([0-9.]+)/)
         const stocksMatch = metaRaw.match(/stocks:([^,]+)/)
+        const pattrsMatch = metaRaw.match(/pattrs:([^,]+)/)
+        const vattrsMatch = metaRaw.match(/vattrs:([^,]+)/)
         if (stocksMatch && stocksMatch[1]) {
           for (const pair of stocksMatch[1].split(';')) {
             const [sKey, sVal] = pair.split('=')
@@ -180,11 +238,35 @@ export function extractVariantImagesFromProductImages(productImages = []) {
             }
           }
         }
+        let parsedProductAttrs = null
+        if (pattrsMatch && pattrsMatch[1]) {
+          try {
+            const arr = JSON.parse(decodeURIComponent(pattrsMatch[1]))
+            if (Array.isArray(arr)) parsedProductAttrs = arr
+          } catch {
+            // ignore
+          }
+        }
+        if (vattrsMatch && vattrsMatch[1]) {
+          try {
+            const vMap = JSON.parse(decodeURIComponent(vattrsMatch[1]))
+            if (vMap && typeof vMap === 'object') {
+              for (const [k, v] of Object.entries(vMap)) {
+                if (Array.isArray(v) && v.length > 0) {
+                  variantAttrsMap[k.trim().toUpperCase()] = v
+                }
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
         pricingMeta = {
           compare_at_price: cpMatch ? Number(cpMatch[1]) : null,
           compareAtPrice: cpMatch ? Number(cpMatch[1]) : null,
           cost_per_item: costMatch ? Number(costMatch[1]) : null,
           costPerItem: costMatch ? Number(costMatch[1]) : null,
+          ...(parsedProductAttrs ? { attributes: parsedProductAttrs } : {}),
         }
         if (typeof img === 'string') {
           mainImages.push(cleanUrl)
@@ -201,28 +283,37 @@ export function extractVariantImagesFromProductImages(productImages = []) {
       }
     }
   }
-  return { mainImages, variantMap, pricingMeta, stockMap }
+  return { mainImages, variantMap, pricingMeta, stockMap, variantAttrsMap }
 }
 
 export function buildProductImagesWithVariants(rawImages = [], rawVariants = [], pricingMeta = null) {
-  const { mainImages, pricingMeta: existingMeta, stockMap: existingStockMap } =
-    extractVariantImagesFromProductImages(rawImages)
+  const {
+    mainImages,
+    pricingMeta: existingMeta,
+    stockMap: existingStockMap,
+    variantAttrsMap: existingVariantAttrsMap,
+  } = extractVariantImagesFromProductImages(rawImages)
   const baseImages = mainImages
     .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
     .map((img) => {
       const urlStr = typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url || '')
       return {
         imageUrl: urlStr.split('#')[0],
-        isPrimary: Boolean(img.isPrimary ?? img.is_primary),
+        isPrimary: Boolean(img.is_primary ?? img.isPrimary),
       }
     })
     .filter((img) => Boolean(img.imageUrl))
 
-  if (baseImages.length > 0 && !baseImages.some((i) => i.isPrimary)) {
-    baseImages[0].isPrimary = true
+  if (baseImages.length > 0) {
+    const primaryIdx = baseImages.findIndex((i) => i.isPrimary)
+    const targetPrimaryIdx = primaryIdx >= 0 ? primaryIdx : 0
+    baseImages.forEach((item, idx) => {
+      item.isPrimary = idx === targetPrimaryIdx
+    })
   }
 
   const mergedStocks = { ...(existingStockMap || {}) }
+  const mergedVariantAttrs = { ...(existingVariantAttrsMap || {}) }
   for (const v of rawVariants || []) {
     if (!v || !v.sku) continue
     const skuKey = String(v.sku).trim().toUpperCase()
@@ -230,12 +321,56 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     if (skuKey && rawSt !== undefined && rawSt !== null && rawSt !== '') {
       mergedStocks[skuKey] = Math.max(0, parseInt(rawSt, 10) || 0)
     }
+    if (skuKey && Array.isArray(v.attributes)) {
+      const cleaned = v.attributes
+        .filter(
+          (a) =>
+            a &&
+            a.value !== undefined &&
+            a.value !== null &&
+            String(a.value).trim() !== '' &&
+            String(a.value).trim().toLowerCase() !== 'none'
+        )
+        .map((a) => {
+          const attrId = a.attributeId || a.attribute_id
+          const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null
+          return {
+            attribute_id: attrId,
+            attributeId: attrId,
+            code: a.code || known?.code || '',
+            name: a.name || known?.name || '',
+            value: String(a.value).trim(),
+          }
+        })
+      if (cleaned.length > 0) {
+        mergedVariantAttrs[skuKey] = cleaned
+      } else {
+        delete mergedVariantAttrs[skuKey]
+      }
+    }
   }
 
   const cpVal = pricingMeta?.compareAtPrice ?? pricingMeta?.compare_at_price ?? existingMeta?.compareAtPrice
   const costVal = pricingMeta?.costPerItem ?? pricingMeta?.cost_per_item ?? existingMeta?.costPerItem
+  const rawProdAttrs = pricingMeta?.attributes ?? existingMeta?.attributes
+  const cleanedProdAttrs = Array.isArray(rawProdAttrs)
+    ? rawProdAttrs
+        .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
+        .map((a) => ({
+          attribute_id: a.attribute_id || a.attributeId,
+          value: String(a.value).trim(),
+        }))
+    : []
   const stockEntries = Object.entries(mergedStocks)
-  if (baseImages.length > 0 && (Number(cpVal) > 0 || Number(costVal) > 0 || stockEntries.length > 0)) {
+  const vattrsEntries = Object.entries(mergedVariantAttrs)
+  if (
+    baseImages.length > 0 &&
+    (Number(cpVal) > 0 ||
+      Number(costVal) > 0 ||
+      stockEntries.length > 0 ||
+      cleanedProdAttrs.length > 0 ||
+      vattrsEntries.length > 0)
+  ) {
     const parts = []
     if (Number(cpVal) > 0) parts.push(`cp:${Number(cpVal)}`)
     if (Number(costVal) > 0) parts.push(`cost:${Number(costVal)}`)
@@ -243,6 +378,12 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
       parts.push(
         `stocks:${stockEntries.map(([k, val]) => `${encodeURIComponent(k)}=${val}`).join(';')}`
       )
+    }
+    if (cleanedProdAttrs.length > 0) {
+      parts.push(`pattrs:${encodeURIComponent(JSON.stringify(cleanedProdAttrs))}`)
+    }
+    if (vattrsEntries.length > 0) {
+      parts.push(`vattrs:${encodeURIComponent(JSON.stringify(mergedVariantAttrs))}`)
     }
     if (parts.length > 0) {
       baseImages[0].imageUrl = `${baseImages[0].imageUrl}#meta=${parts.join(',')}`
@@ -276,10 +417,11 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     }
   }
 
-  const combined = [...baseImages, ...variantTaggedImages].slice(0, 15)
+  const combined = [...baseImages, ...variantTaggedImages].slice(0, 8)
+  const hasAnyPrimary = combined.some((item) => Boolean(item.isPrimary))
   return combined.map((item, idx) => ({
     imageUrl: item.imageUrl,
-    isPrimary: idx === 0,
+    isPrimary: hasAnyPrimary ? Boolean(item.isPrimary) : idx === 0,
     sortOrder: idx,
   }))
 }
@@ -535,25 +677,25 @@ export async function getSellerProducts(params = {}) {
       (n) => !isPlaceholderCat(n)
     )
 
-    const translatedValidCachedCatName = validCachedCatName ? translateViToEn(validCachedCatName) : null
+    const restoredValidCachedCatName = validCachedCatName ? restoreSellerOriginalName(validCachedCatName) : null
 
-    if (!matchedStoreCat && translatedValidCachedCatName && storeCats.length > 0) {
+    if (!matchedStoreCat && restoredValidCachedCatName && storeCats.length > 0) {
       matchedStoreCat = storeCats.find(
-        (c) => translateViToEn(c.name)?.trim().toLowerCase() === translatedValidCachedCatName.trim().toLowerCase()
+        (c) => restoreSellerOriginalName(c.name)?.trim().toLowerCase() === restoredValidCachedCatName.trim().toLowerCase()
       )
     }
 
-    const translatedProdName = translateViToEn(p.name)
+    const prodName = restoreSellerOriginalName(p.name)
 
     // Match by product name keywords against seller's store categories when backend returned global root
-    if (!matchedStoreCat && translatedProdName && storeCats.length > 0) {
-      const prodNameLower = `${(p.name || '').toLowerCase()} ${translatedProdName.toLowerCase()}`
+    if (!matchedStoreCat && prodName && storeCats.length > 0) {
+      const prodNameLower = `${(p.name || '').toLowerCase()} ${prodName.toLowerCase()}`
       let bestCat = null
       let bestScore = 0
       for (const sc of storeCats) {
         if (!sc.name) continue
-        const scNameLower = translateViToEn(sc.name).toLowerCase()
-        if (prodNameLower.includes(scNameLower) || scNameLower.includes(translatedProdName.toLowerCase())) {
+        const scNameLower = restoreSellerOriginalName(sc.name).toLowerCase()
+        if (prodNameLower.includes(scNameLower) || scNameLower.includes(prodName.toLowerCase())) {
           bestCat = sc
           break
         }
@@ -593,7 +735,7 @@ export async function getSellerProducts(params = {}) {
 
     const rawCatName =
       matchedStoreCat?.name ||
-      translatedValidCachedCatName ||
+      restoredValidCachedCatName ||
       (!isPlaceholderCat(p.category?.name) ? p.category.name : null) ||
       (!isPlaceholderCat(p.categoryName) ? p.categoryName : null) ||
       (typeof p.category === 'string' && !isPlaceholderCat(p.category) ? p.category : null) ||
@@ -601,7 +743,7 @@ export async function getSellerProducts(params = {}) {
       p.categoryName ||
       'Uncategorized'
 
-    const catName = translateViToEn(rawCatName)
+    const catName = restoreSellerOriginalName(rawCatName)
 
     if (
       matchedStoreCat &&
@@ -618,7 +760,7 @@ export async function getSellerProducts(params = {}) {
 
     return {
       id: p.id,
-      name: translatedProdName,
+      name: prodName,
       description: p.description || '',
       sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
       category: catName,
@@ -662,6 +804,11 @@ export async function getSellerProducts(params = {}) {
         p.variantCount ??
         (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.length : 1),
       variants: Array.isArray(p.variants) ? p.variants : [],
+      attributes: Array.isArray(cached?.attributes)
+        ? cached.attributes
+        : Array.isArray(p.attributes)
+        ? p.attributes
+        : [],
     }
   })
 
@@ -671,11 +818,16 @@ export async function getSellerProducts(params = {}) {
         try {
           const vars = await getProductVariants(item.id, { productImages: item.images })
           if (Array.isArray(vars) && vars.length > 0) {
+            const totalVarStock = vars.reduce((acc, v) => {
+              const s = v.initialStock ?? v.stock
+              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
+            }, 0)
             return {
               ...item,
               variants: vars,
               variantCount: vars.length,
               sku: vars[0]?.sku || item.sku,
+              stock: totalVarStock,
             }
           }
         } catch {
@@ -820,6 +972,7 @@ export async function createSellerProduct(product) {
     images: buildProductImagesWithVariants(product.images || [], rawVariants, {
       compareAtPrice: product.compareAtPrice ?? product.compare_at_price,
       costPerItem: product.costPerItem ?? product.cost_per_item,
+      attributes: product.attributes,
     }),
   };
 
@@ -943,6 +1096,7 @@ export async function createSellerProduct(product) {
   if (backendResponse?.id) {
     saveVariantImagesCache(backendResponse.id, rawVariants);
     saveVariantStockCache(backendResponse.id, rawVariants);
+    saveVariantAttributesCache(backendResponse.id, rawVariants);
     saveProductPricingCache(backendResponse.id, {
       display_price: price,
       displayPrice: price,
@@ -953,6 +1107,7 @@ export async function createSellerProduct(product) {
       stock: product.stock,
       categoryId,
       category_id: categoryId,
+      attributes: product.attributes,
     })
   }
 
@@ -1001,12 +1156,15 @@ export async function updateSellerProduct(id, updates) {
         updates.costPerItem !== undefined || updates.cost_per_item !== undefined
           ? (updates.costPerItem ?? updates.cost_per_item)
           : existingPricing?.cost_per_item,
+      attributes:
+        updates.attributes !== undefined ? updates.attributes : existingPricing?.attributes,
     })
   }
 
   if (Array.isArray(updates.variants) && updates.variants.length > 0) {
     saveVariantImagesCache(id, updates.variants);
     saveVariantStockCache(id, updates.variants);
+    saveVariantAttributesCache(id, updates.variants);
     await syncProductVariants(id, updates.variants);
   }
 
@@ -1058,6 +1216,7 @@ export async function updateSellerProduct(id, updates) {
     category_id: updates.categoryId || updates.category_id,
     category: updates.category || updates.categoryName,
     categoryName: updates.category || updates.categoryName,
+    attributes: updates.attributes,
   })
 
   if (typeof window !== 'undefined') {
@@ -1156,6 +1315,7 @@ export async function getProductVariants(productId, params = {}) {
     const items = res?.data?.items || res?.items || res?.data || res || [];
     const list = Array.isArray(items) ? items : [];
     const imageCache = getVariantImagesCache(productId);
+    const attrsCache = getVariantAttributesCache(productId);
 
     let productImages = Array.isArray(params?.productImages) ? params.productImages : null;
     if (!productImages && isUuid(productId) && list.length > 0) {
@@ -1164,7 +1324,11 @@ export async function getProductVariants(productId, params = {}) {
         const s = (it.sku || '').trim().toUpperCase();
         const missingImg = !imageCache[it.id] && !(s && imageCache[s]);
         const missingStock = stockCacheCheck[it.id] === undefined && !(s && stockCacheCheck[s] !== undefined);
-        return missingImg || missingStock;
+        const missingAttrs =
+          (!Array.isArray(it.attributes) || it.attributes.length === 0) &&
+          !attrsCache[it.id] &&
+          !(s && attrsCache[s]);
+        return missingImg || missingStock || missingAttrs;
       });
       if (anyMissingCache) {
         try {
@@ -1179,8 +1343,12 @@ export async function getProductVariants(productId, params = {}) {
       }
     }
 
-    const { variantMap: dbVariantImagesMap, mainImages: dbMainImages, stockMap: dbStockMap } =
-      extractVariantImagesFromProductImages(productImages || []);
+    const {
+      variantMap: dbVariantImagesMap,
+      mainImages: dbMainImages,
+      stockMap: dbStockMap,
+      variantAttrsMap: dbVariantAttrsMap,
+    } = extractVariantImagesFromProductImages(productImages || []);
     const stockCache = getVariantStockCache(productId);
 
     return list.map((item, idx) => {
@@ -1218,6 +1386,32 @@ export async function getProductVariants(productId, params = {}) {
         item.stock ??
         10;
 
+      const fallbackAttrs =
+        attrsCache[item.id] ||
+        (skuUpper && attrsCache[skuUpper]) ||
+        (skuUpper && dbVariantAttrsMap?.[skuUpper]) ||
+        [];
+      const rawAttrs =
+        Array.isArray(item.attributes) && item.attributes.length > 0
+          ? item.attributes
+          : fallbackAttrs;
+
+      const resolvedAttrs = (rawAttrs || []).map((a) => {
+        const attrId = a.attributeId || a.attribute_id;
+        const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null;
+        const matchedFallback = (fallbackAttrs || []).find(
+          (fa) => (fa.attributeId || fa.attribute_id) === attrId
+        );
+        return {
+          ...a,
+          attribute_id: attrId,
+          attributeId: attrId,
+          code: a.code || matchedFallback?.code || known?.code || '',
+          name: a.name || matchedFallback?.name || known?.name || '',
+          value: a.value,
+        };
+      });
+
       return {
         ...item,
         variant_name: item.variantName || item.variant_name || '',
@@ -1226,18 +1420,7 @@ export async function getProductVariants(productId, params = {}) {
         image_url: resolvedImages[0] || item.image_url || '',
         stock: cachedStock,
         initialStock: cachedStock,
-        attributes: (item.attributes || []).map((a) => {
-          const attrId = a.attributeId || a.attribute_id;
-          const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null;
-          return {
-            ...a,
-            attribute_id: attrId,
-            attributeId: attrId,
-            code: a.code || known?.code || '',
-            name: a.name || known?.name || '',
-            value: a.value,
-          };
-        }),
+        attributes: resolvedAttrs,
       };
     });
   } catch (err) {
@@ -1265,6 +1448,7 @@ export async function updateProductVariant(productId, variantId, updates) {
     payload.status = updates.status;
   }
   if (updates.attributes !== undefined) {
+    const seenAttrIds = new Set();
     payload.attributes = (updates.attributes || [])
       .filter(
         (a) =>
@@ -1274,10 +1458,22 @@ export async function updateProductVariant(productId, variantId, updates) {
           String(a.value).trim() !== '' &&
           String(a.value).trim().toLowerCase() !== 'none'
       )
-      .map((a) => ({
-        attributeId: a.attributeId || a.attribute_id,
-        value: String(a.value).trim(),
-      }));
+      .map((a) => {
+        const attrId = a.attributeId || a.attribute_id;
+        const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null;
+        return {
+          attributeId: attrId,
+          code: a.code || known?.code || undefined,
+          name: a.name || known?.name || undefined,
+          value: String(a.value).trim(),
+        };
+      })
+      .filter((a) => {
+        const key = String(a.attributeId).toLowerCase();
+        if (seenAttrIds.has(key)) return false;
+        seenAttrIds.add(key);
+        return true;
+      });
   }
 
   const res = await request(`/products/${productId}/variants/${variantId}`, {
@@ -1317,9 +1513,10 @@ export async function deleteProductVariant(productId, variantId) {
 export async function syncProductVariants(productId, incomingVariants) {
   if (!productId || !Array.isArray(incomingVariants) || incomingVariants.length === 0) return [];
 
-  // Persist variant images immediately to localStorage cache
+  // Persist variant images, stock, and attributes immediately to localStorage cache
   saveVariantImagesCache(productId, incomingVariants);
   saveVariantStockCache(productId, incomingVariants);
+  saveVariantAttributesCache(productId, incomingVariants);
 
   try {
     const existing = await getProductVariants(productId);
@@ -1390,7 +1587,6 @@ export async function syncProductVariants(productId, incomingVariants) {
                 variantName: variant.variant_name || variant.variantName,
                 price: variant.price,
                 status: variant.status || 'ACTIVE',
-                attributes: [],
               });
             } catch (patchErr2) {
               console.warn(`Failed to update variant ${targetId}:`, patchErr2?.message || patchErr2);
@@ -1480,7 +1676,36 @@ export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10
     return { quantity_available: 0, status: 'OUT_OF_STOCK' }
   }
 
-  const safeStock = !isNaN(Number(fallbackStock)) ? Number(fallbackStock) : 10;
+  let cachedVal = null
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const keyNorm = String(variantIdOrSku).trim()
+      const keyUpper = keyNorm.toUpperCase()
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i)
+        if (k && k.startsWith('nexus_variant_stock_')) {
+          const parsed = JSON.parse(window.localStorage.getItem(k) || '{}')
+          if (parsed[keyNorm] !== undefined) {
+            cachedVal = Number(parsed[keyNorm])
+            break
+          }
+          if (parsed[keyUpper] !== undefined) {
+            cachedVal = Number(parsed[keyUpper])
+            break
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const safeStock =
+    cachedVal !== null && !isNaN(cachedVal)
+      ? cachedVal
+      : fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
+      ? Number(fallbackStock)
+      : 10;
 
   try {
     const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
@@ -1796,8 +2021,35 @@ export function detectProductType(productName = '', categoryName = '') {
 /**
  * Category Variant Attributes: Get attributes with scope = 'VARIANT' for a given category.
  */
+export function normalizeVariantAttribute(attr) {
+  if (!attr) return attr
+  const rawName = String(attr.name || attr.code || '').trim()
+  let enName
+
+  if (/màu sắc/i.test(rawName) || /^color/i.test(rawName)) {
+    enName = 'Color'
+  } else if (/kích cỡ|kích thước/i.test(rawName) || /^size/i.test(rawName)) {
+    enName = 'Size'
+  } else if (/dung lượng|phân loại|capacity|storage/i.test(rawName)) {
+    enName = 'Storage / Option'
+  } else if (/bộ nhớ|ram/i.test(rawName)) {
+    enName = 'RAM'
+  } else if (/chất liệu|material/i.test(rawName)) {
+    enName = 'Material'
+  } else if (/phiên bản|edition/i.test(rawName)) {
+    enName = 'Edition'
+  } else {
+    enName = translateViToEn(rawName) || rawName
+  }
+
+  return {
+    ...attr,
+    name: enName,
+  }
+}
+
 export async function getCategoryVariantAttributes(categoryId) {
-  if (!categoryId) return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+  if (!categoryId) return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general.map((a) => normalizeVariantAttribute(a))
 
   try {
     const res = await request(`/categories/${categoryId}/attributes?scope=VARIANT`, {
@@ -1805,11 +2057,13 @@ export async function getCategoryVariantAttributes(categoryId) {
     })
     const items = res?.data?.items || res?.data || res
     if (Array.isArray(items) && items.length > 0) {
-      return items.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+      return items
+        .filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+        .map((a) => normalizeVariantAttribute(a))
     }
   } catch {
     // fallback
   }
 
-  return resolveFallbackCategoryAttributes(categoryId)
+  return resolveFallbackCategoryAttributes(categoryId).map((a) => normalizeVariantAttribute(a))
 }

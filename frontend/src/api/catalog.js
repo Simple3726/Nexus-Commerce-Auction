@@ -1,4 +1,5 @@
 import { request } from './client';
+import { getProductVariants as getSellerProductVariants } from './seller/products';
 
 export const MOCK_PRODUCT_LIST = {
   success: true,
@@ -2060,6 +2061,7 @@ export const getProductById = async (id) => {
         original_price: comparePrice,
         cost_per_item: costPrice,
         costPerItem: costPrice,
+        stock: productData.stock ?? cachedPricing?.stock ?? undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
@@ -2141,14 +2143,7 @@ export const getProductById = async (id) => {
  * GET /api/v1/products/{id}/variants
  * Connects directly to backend catalog-service to retrieve variant options for the given product.
  */
-export const getProductVariants = async (productId) => {
+export const getProductVariants = async (productId, params = {}) => {
   if (!productId) return [];
-  try {
-    const res = await request(`/products/${productId}/variants`, { method: 'GET' });
-    const items = res?.data || res;
-    return Array.isArray(items) ? items : [];
-  } catch (err) {
-    console.info('Backend /api/v1/products/:id/variants notice:', err?.message || err);
-    return [];
-  }
+  return await getSellerProductVariants(productId, params);
 };

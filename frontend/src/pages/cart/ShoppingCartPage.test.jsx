@@ -119,7 +119,7 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(screen.getByText('450.000 đ')).toBeInTheDocument();
 
     // Confirm order / Proceed to checkout button
-    const checkoutBtn = screen.getByRole('button', { name: /Xác nhận đặt hàng/i });
+    const checkoutBtn = screen.getByRole('button', { name: /Proceed to Checkout/i });
     expect(checkoutBtn).toBeInTheDocument();
     fireEvent.click(checkoutBtn);
   });

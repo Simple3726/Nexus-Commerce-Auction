@@ -23,8 +23,8 @@ export const CheckoutStepQrPayment = ({
     setQrCycle((c) => c + 1);
     setNoticeMessage(
       isAuto
-        ? 'Mã QR đã được tự động làm mới (chu kỳ 5 phút) để bảo mật giao dịch.'
-        : 'Mã QR đã được làm mới thành công (thời hạn 5 phút).'
+        ? 'QR code has been automatically refreshed (5-minute cycle) to secure your transaction.'
+        : 'QR code has been successfully refreshed (5-minute validity).'
     );
     setTimeout(() => {
       setNoticeMessage('');
@@ -91,7 +91,7 @@ export const CheckoutStepQrPayment = ({
                 Waiting for QR payment confirmation...
               </span>
               <span className="text-[11px] text-[#71717A] font-medium hidden sm:block">
-                Hệ thống tự động lắng nghe cổng VietQR và hoàn tất đơn hàng khi nhận được tiền.
+                The system automatically listens for VietQR transfer confirmation and completes your order upon receipt.
               </span>
             </div>
           </div>
@@ -180,7 +180,7 @@ export const CheckoutStepQrPayment = ({
             {/* Total Amount Due */}
             <div className="pb-4 border-b border-[#E5E5E0]">
               <span className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-                Số tiền cần thanh toán / Total Payment Due
+                Total Payment Due
               </span>
               <div className="flex items-baseline gap-3 mt-1.5 flex-wrap">
                 <span className="text-3xl font-extrabold text-[#E46E2E] font-sans">
@@ -188,7 +188,7 @@ export const CheckoutStepQrPayment = ({
                 </span>
               </div>
               <p className="text-[11px] text-[#71717A] mt-1">
-                Số tiền đã bao gồm phí vận chuyển và bảo chứng ký quỹ 7 ngày.
+                Includes shipping fee and 7-day escrow custody protection.
               </p>
             </div>
 
@@ -196,25 +196,25 @@ export const CheckoutStepQrPayment = ({
             <div className="bg-[#FAF9F5] rounded-2xl border border-[#E5E5E0] p-4 text-xs space-y-3">
               <div className="flex items-center gap-1.5 pb-2 border-b border-[#E5E5E0] text-[#222222] font-bold">
                 <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">account_balance</span>
-                <span>Thông tin người nhận / Beneficiary Details</span>
+                <span>Beneficiary Details</span>
               </div>
 
               <div className="flex justify-between items-center py-1">
-                <span className="text-[#71717A]">Người nhận (Beneficiary):</span>
+                <span className="text-[#71717A]">Beneficiary:</span>
                 <span className="font-bold text-[#222222] text-right">
                   {MOCK_BANK_DETAILS.accountHolder}
                 </span>
               </div>
 
               <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#71717A]">Ngân hàng (Bank):</span>
+                <span className="text-[#71717A]">Bank:</span>
                 <span className="font-bold text-[#222222] text-right">
                   {MOCK_BANK_DETAILS.bankName} ({MOCK_BANK_DETAILS.branch})
                 </span>
               </div>
 
               <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#71717A]">Số tài khoản (Account Number):</span>
+                <span className="text-[#71717A]">Account Number:</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-sm text-[#222222]">
                     {MOCK_BANK_DETAILS.accountNumber}
@@ -233,7 +233,7 @@ export const CheckoutStepQrPayment = ({
               </div>
 
               <div className="flex justify-between items-center py-1 border-t border-[#E5E5E0]">
-                <span className="text-[#71717A]">Nội dung chuyển khoản (Memo):</span>
+                <span className="text-[#71717A]">Transfer Memo:</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-xs bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 px-2.5 py-1 rounded-lg">
                     {orderRef}
@@ -258,7 +258,7 @@ export const CheckoutStepQrPayment = ({
                 sync
               </span>
               <p className="leading-relaxed">
-                <strong>Tự động xác nhận:</strong> Cổng thanh toán VietQR sẽ tự động phát hiện giao dịch khi bạn chuyển khoản thành công và tự động chuyển sang trang Hoàn tất đơn hàng.
+                <strong>Automatic Confirmation:</strong> The VietQR payment gateway will automatically detect your transfer and redirect to the Order Confirmation page.
               </p>
             </div>
           </div>
