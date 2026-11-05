@@ -1,5 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
+import { getAddresses } from '../../api/user';
+import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { formatVND } from '../../utils/currency';
@@ -19,10 +21,10 @@ export const CheckoutStepForm = ({
 }) => {
   const user = getAuthUser();
   const isKhanh = user?.email?.toLowerCase().includes('maivankhanh') || user?.name?.toLowerCase().includes('khanh');
-  const defaultFullName = isKhanh ? 'Mai Văn Khánh' : (user?.name || selectedAddress?.fullName || 'Alexander Vance');
-  const defaultPhone = user?.phone || selectedAddress?.phone || '+84 912 345 678';
-  const defaultStreet = isKhanh ? '123 Nguyễn Trãi, Phường 2' : (selectedAddress?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.');
-  const defaultCity = isKhanh ? 'Quận 5, TP. Hồ Chí Minh' : (selectedAddress?.city || 'District 7, Ho Chi Minh City');
+  const defaultFullName = isKhanh ? 'Mai Văn Khánh' : (user?.name || selectedAddress?.fullName || selectedAddress?.recipientName || 'Alexander Vance');
+  const defaultPhone = user?.phone || selectedAddress?.phone || selectedAddress?.phoneNumber || '+84 912 345 678';
+  const defaultStreet = isKhanh ? '123 Nguyễn Trãi, Phường 2' : (selectedAddress?.street || selectedAddress?.addressLine || 'Villa 18, Riverside Residence, Nguyen Van Linh St.');
+  const defaultCity = isKhanh ? 'Quận 5, TP. Hồ Chí Minh' : (selectedAddress?.city || selectedAddress?.province || 'District 7, Ho Chi Minh City');
 
   // Form input states for address
   const [addressForm, setAddressForm] = useState({
@@ -33,33 +35,60 @@ export const CheckoutStepForm = ({
     orderNote: orderNote || ''
   });
 
-  const savedAddressesList = useMemo(() => {
-    if (isKhanh) {
-      return [
-        {
-          id: 'addr-khanh-home',
-          tag: 'Nhà riêng (Mai Văn Khánh)',
-          fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
-          street: '123 Nguyễn Trãi, Phường 2',
-          city: 'Quận 5, TP. Hồ Chí Minh',
-          country: 'Vietnam',
-          isDefault: true
-        },
-        {
-          id: 'addr-khanh-office',
-          tag: 'Văn phòng (Bitexco)',
-          fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
-          street: 'Tòa nhà Bitexco, 2 Hải Triều',
-          city: 'Quận 1, TP. Hồ Chí Minh',
-          country: 'Vietnam',
-          isDefault: false
+  const [savedAddressesList, setSavedAddressesList] = useState(MOCK_SAVED_ADDRESSES);
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(true);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  // Handle Saved Address Selection
+  const handleSelectAddress = (addr) => {
+    if (!addr) return;
+    setSelectedAddress(addr);
+    setAddressForm((prev) => ({
+      ...prev,
+      fullName: addr.fullName || addr.recipientName || '',
+      phone: addr.phone || addr.phoneNumber || '',
+      street: addr.street || addr.addressLine || '',
+      city: addr.city || addr.province || '',
+    }));
+  };
+
+  // Load real saved addresses from database via user-service
+  useEffect(() => {
+    let isMounted = true;
+    async function loadRealAddresses() {
+      setIsLoadingAddresses(true);
+      try {
+        const list = await getAddresses();
+        if (isMounted) {
+          if (Array.isArray(list) && list.length > 0) {
+            setSavedAddressesList(list);
+            const defaultItem = list.find((a) => a.isDefault) || list[0];
+            if (!selectedAddress || !list.some((a) => a.id === selectedAddress.id)) {
+              handleSelectAddress(defaultItem);
+            }
+          } else if (user?.id && user.id !== 'usr-default') {
+            // Real user with 0 addresses in DB
+            setSavedAddressesList([]);
+          }
         }
-      ];
+      } catch (err) {
+        console.warn('Failed to fetch addresses from user-service:', err);
+      } finally {
+        if (isMounted) setIsLoadingAddresses(false);
+      }
     }
-    return MOCK_SAVED_ADDRESSES;
-  }, [isKhanh, defaultPhone]);
+    loadRealAddresses();
+  }, []);
+
+  const handleAddressAdded = (createdAddr) => {
+    setSavedAddressesList((prev) => {
+      const next = createdAddr.isDefault
+        ? [createdAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
+        : [createdAddr, ...prev];
+      return next;
+    });
+    handleSelectAddress(createdAddr);
+  };
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -71,18 +100,6 @@ export const CheckoutStepForm = ({
       return null;
     }
   });
-
-  // Handle Saved Address Selection
-  const handleSelectAddress = (addr) => {
-    setSelectedAddress(addr);
-    setAddressForm({
-      fullName: addr.fullName,
-      phone: addr.phone,
-      street: addr.street,
-      city: addr.city,
-      orderNote: addressForm.orderNote
-    });
-  };
 
   // Calculations
   const subtotal = useMemo(() => {
@@ -152,46 +169,81 @@ export const CheckoutStepForm = ({
 
             {/* Quick-Selector Saved Addresses */}
             <div className="mb-5">
-              <label className="text-xs font-semibold text-[#71717A] uppercase tracking-wider block mb-2.5">
-                Saved Addresses
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {savedAddressesList.map((addr) => {
-                  const isSelected = selectedAddress?.id === addr.id;
-                  return (
-                    <button
-                      key={addr.id}
-                      type="button"
-                      onClick={() => handleSelectAddress(addr)}
-                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
-                        isSelected
-                          ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                          : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-                          {addr.tag}
-                          {addr.isDefault && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
-                              Default
+              <div className="flex items-center justify-between mb-2.5">
+                <label className="text-xs font-semibold text-[#71717A] uppercase tracking-wider block">
+                  Saved Addresses ({savedAddressesList.length})
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFEFE7] border border-[#E46E2E]/30 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">add</span>
+                  <span>Add New Address</span>
+                </button>
+              </div>
+
+              {isLoadingAddresses && savedAddressesList.length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-[#E5E5E0] text-center text-xs text-[#71717A] bg-[#FAFAF8]">
+                  Loading shipping addresses from database...
+                </div>
+              ) : savedAddressesList.length === 0 ? (
+                <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                  <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
+                  <p className="text-xs text-neutral-600 font-medium">You don't have any saved shipping addresses yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    <span>Add Shipping Address</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {savedAddressesList.map((addr) => {
+                    const isSelected = selectedAddress?.id === addr.id;
+                    const tagLabel = addr.tag || addr.label || 'Home';
+                    const name = addr.fullName || addr.recipientName || '';
+                    const phone = addr.phone || addr.phoneNumber || '';
+                    const street = addr.street || addr.addressLine || '';
+                    const city = addr.city || addr.province || '';
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => handleSelectAddress(addr)}
+                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
+                          isSelected
+                            ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                            : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
+                            {tagLabel}
+                            {addr.isDefault && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
+                                Default
+                              </span>
+                            )}
+                          </span>
+                          {isSelected && (
+                            <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
+                              check_circle
                             </span>
                           )}
-                        </span>
-                        {isSelected && (
-                          <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
-                            check_circle
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs font-medium text-[#222222]">{addr.fullName} • {addr.phone}</p>
-                      <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
-                        {addr.street}, {addr.city}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+                        </div>
+                        <p className="text-xs font-medium text-[#222222]">{name} • {phone}</p>
+                        <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
+                          {addr.fullAddress || `${street}, ${city}`}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Address Form Fields */}
@@ -531,6 +583,14 @@ export const CheckoutStepForm = ({
           </div>
         </aside>
       </div>
+      {/* Modal to add new address directly to database */}
+      <CheckoutAddAddressModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onAddressAdded={handleAddressAdded}
+        defaultRecipient={addressForm.fullName}
+        defaultPhone={addressForm.phone}
+      />
     </form>
   );
 };
