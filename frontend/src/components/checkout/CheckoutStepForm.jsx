@@ -330,16 +330,16 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select instant QR scan or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select online OTP payment or cash on delivery.</p>
               </div>
             </div>
 
             <div className="space-y-3.5">
-              {/* Option 1: QR_PAY (Default) */}
+              {/* Option 1: OTP_PAY (Default) */}
               <div
-                onClick={() => setPaymentMethod('QR_PAY')}
+                onClick={() => setPaymentMethod('OTP_PAY')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  paymentMethod === 'QR_PAY'
+                  paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'
                     ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                     : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                 }`}
@@ -349,30 +349,30 @@ export const CheckoutStepForm = ({
                     <input
                       type="radio"
                       name="paymentMethod"
-                      value="QR_PAY"
-                      checked={paymentMethod === 'QR_PAY'}
-                      onChange={() => setPaymentMethod('QR_PAY')}
+                      value="OTP_PAY"
+                      checked={paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'}
+                      onChange={() => setPaymentMethod('OTP_PAY')}
                       className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                     />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[#222222]">
-                          VietQR / E-Wallet Instant QR Scan
+                          Online Payment (OTP Verification)
                         </span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
                           Recommended
                         </span>
                       </div>
                       <p className="text-xs text-[#E46E2E] font-medium mt-1">
-                        Instant verification within 3–5 seconds after scanning.
+                        Instant 3D Secure verification with 6-digit OTP sent via SMS/Email.
                       </p>
                       <p className="text-xs text-[#71717A] mt-0.5">
-                        Compatible with all 40+ Vietnam Banking Apps, MoMo, ZaloPay, VNPay.
+                        Compatible with all Vietnam Banks, Domestic ATM & E-Wallets.
                       </p>
                     </div>
                   </div>
                   <span className="material-symbols-outlined text-[#E46E2E] text-[24px]">
-                    qr_code_2
+                    password
                   </span>
                 </div>
               </div>
@@ -414,9 +414,9 @@ export const CheckoutStepForm = ({
                 type="submit"
                 className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
-                {paymentMethod === 'QR_PAY' ? (
+                {paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
                   <>
-                    <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+                    <span className="material-symbols-outlined text-[20px]">lock</span>
                     <span>Payment • {formatVND(totalAmount)}</span>
                   </>
                 ) : (
@@ -456,6 +456,11 @@ export const CheckoutStepForm = ({
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                      {item.variantDescription && (
+                        <p className="text-[11px] text-[#71717A] truncate font-medium">
+                          {item.variantDescription}
+                        </p>
+                      )}
                       <p className="text-[11px] text-[#71717A]">
                         Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>

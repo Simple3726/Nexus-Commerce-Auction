@@ -1,5 +1,5 @@
 export const PaymentEscrowSection = ({
-  selectedMethod = 'qr_pay', // 'qr_pay' | 'cod'
+  selectedMethod = 'otp_pay', // 'otp_pay' | 'cod'
   onSelectMethod,
 }) => {
   return (
@@ -17,17 +17,17 @@ export const PaymentEscrowSection = ({
         </p>
       </div>
 
-      {/* Payment Method Selector: Only 2 options (VietQR Scan & Tiền mặt COD) */}
+      {/* Payment Method Selector: Only 2 options (Online OTP Payment & Tiền mặt COD) */}
       <div className="space-y-3">
         <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
           Choose Funding Source
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {/* Option 1: VietQR Scan */}
+          {/* Option 1: Online OTP Payment */}
           <div
-            onClick={() => onSelectMethod?.('qr_pay')}
+            onClick={() => onSelectMethod?.('otp_pay')}
             className={`p-4 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
-              selectedMethod === 'qr_pay'
+              selectedMethod === 'otp_pay' || selectedMethod === 'qr_pay'
                 ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                 : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
             }`}
@@ -36,25 +36,25 @@ export const PaymentEscrowSection = ({
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
-                    qr_code_2
+                    password
                   </span>
-                  VietQR Scan
+                  Online OTP Payment
                 </span>
                 <span
                   className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                    selectedMethod === 'qr_pay' ? 'border-[#E46E2E] bg-[#E46E2E]' : 'border-[#E5E5E0]'
+                    selectedMethod === 'otp_pay' || selectedMethod === 'qr_pay' ? 'border-[#E46E2E] bg-[#E46E2E]' : 'border-[#E5E5E0]'
                   }`}
                 >
-                  {selectedMethod === 'qr_pay' && (
+                  {(selectedMethod === 'otp_pay' || selectedMethod === 'qr_pay') && (
                     <span className="w-1.5 h-1.5 rounded-full bg-white" />
                   )}
                 </span>
               </div>
-              <p className="text-xs text-[#71717A]">Techcombank / MoMo / ZaloPay</p>
-              <p className="text-xs font-medium text-[#71717A] mt-1">40+ Vietnam Bank Apps</p>
+              <p className="text-xs text-[#71717A]">3D Secure OTP via SMS / Email</p>
+              <p className="text-xs font-medium text-[#71717A] mt-1">40+ Vietnam Bank Apps & Cards</p>
             </div>
             <span className="inline-block mt-3 text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] px-2 py-0.5 rounded-full border border-[#E46E2E]/30">
-              INSTANT 3S VERIFIED
+              INSTANT OTP VERIFIED
             </span>
           </div>
 

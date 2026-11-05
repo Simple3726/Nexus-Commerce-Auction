@@ -63,6 +63,42 @@ class VnPayGatewayAdapterTest {
     }
 
     @Test
+    @DisplayName("createPaymentSession: Should omit vnp_BankCode when method is HOSTED_CHECKOUT")
+    void shouldOmitBankCodeWhenMethodIsHostedCheckout() {
+        Payment payment = Payment.builder()
+                .paymentId(UUID.randomUUID())
+                .orderId(UUID.randomUUID())
+                .amount(new BigDecimal("250000.00"))
+                .method("HOSTED_CHECKOUT")
+                .attemptNo(1)
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        PaymentSessionResult result = adapter.createPaymentSession(payment, "NEXUS-ORD-1001", "127.0.0.1");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getPaymentUrl()).doesNotContain("vnp_BankCode=");
+    }
+
+    @Test
+    @DisplayName("createPaymentSession: Should include vnp_BankCode when method is a specific bank code")
+    void shouldIncludeBankCodeWhenMethodIsSpecificBank() {
+        Payment payment = Payment.builder()
+                .paymentId(UUID.randomUUID())
+                .orderId(UUID.randomUUID())
+                .amount(new BigDecimal("250000.00"))
+                .method("NCB")
+                .attemptNo(1)
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        PaymentSessionResult result = adapter.createPaymentSession(payment, "NEXUS-ORD-1001", "127.0.0.1");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getPaymentUrl()).contains("vnp_BankCode=NCB");
+    }
+
+    @Test
     @DisplayName("verifyWebhook: Should verify successfully with code 00")
     void shouldVerifyWebhookSuccess() {
         Map<String, String> queryParams = new HashMap<>();

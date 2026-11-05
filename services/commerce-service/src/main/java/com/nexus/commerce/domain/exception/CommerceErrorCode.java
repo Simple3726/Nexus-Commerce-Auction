@@ -4,7 +4,7 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business error codes for commerce-service (Cart, Order, Payment, Dispute & Promotion).
+ * Business error codes for commerce-service (Cart, Order, Payment, Dispute, Promotion & Real Estate).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
@@ -49,6 +49,12 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_ORDER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Order not found"
+    ),
+
+    COMMERCE_ORDER_FORBIDDEN(
+            "COMMERCE_ORDER_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(
@@ -115,6 +121,33 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REFUND_AMOUNT_EXCEEDED",
             HttpStatus.BAD_REQUEST,
             "Total refund amount exceeds original payment amount"
+    ),
+
+    // Real Estate Buyer Operations
+    RE_OFFER_NOT_FOUND(
+            "COM_RE_OFFER_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property offer not found"
+    ),
+    RE_DEPOSIT_NOT_FOUND(
+            "COM_RE_DEPOSIT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate deposit record not found"
+    ),
+    RE_TRANSACTION_NOT_FOUND(
+            "COM_RE_TRANSACTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction not found"
+    ),
+    RE_DOCUMENT_NOT_FOUND(
+            "COM_RE_DOCUMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction document not found"
+    ),
+    RE_FORBIDDEN_ACCESS(
+            "COM_RE_FORBIDDEN_ACCESS",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access this real estate resource"
     );
 
     private final String code;
