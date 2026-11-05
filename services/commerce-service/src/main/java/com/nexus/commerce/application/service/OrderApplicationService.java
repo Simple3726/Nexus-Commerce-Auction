@@ -100,71 +100,96 @@ public class OrderApplicationService {
             return toResponse(existing, paymentUrl);
         }
 
-        // 4. Pre-Lock Checkout Validation (Fail Fast)
-        checkoutExpirationHelper.expireCheckoutIfOverdue(request.checkoutId());
+        // 4. Pre-lock Expiration Check (Safe from Deadlock - commits in dedicated transaction)
+        Optional<Checkout> preCheckOpt = checkoutRepositoryPort.findById(request.checkoutId());
+        if (preCheckOpt.isPresent()) {
+            Checkout preCheck = preCheckOpt.get();
+            if (preCheck.isOpen() && preCheck.isExpired()) {
+                log.warn("Checkout {} is already expired before lock. Marking EXPIRED in separate transaction.", preCheck.getCheckoutId());
+                checkoutExpirationHelper.markExpiredInSeparateTransaction(preCheck.getCheckoutId());
+                throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
+            }
+        }
+
+        // 5. Pre-validation of Checkout (read-only, OUTSIDE DB lock)
         Checkout checkoutSnapshot = checkoutRepositoryPort.findById(request.checkoutId())
+                .or(() -> checkoutRepositoryPort.findByIdWithLock(request.checkoutId()))
                 .orElseThrow(() -> new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session not found"));
 
         if (!buyerId.equals(checkoutSnapshot.getUserId())) {
+            log.warn("Checkout {} does not belong to buyer {}", request.checkoutId(), buyerId);
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session does not belong to buyer");
         }
+
         if (checkoutSnapshot.getStatus() == CheckoutStatus.COMPLETED) {
+            log.warn("Checkout {} has already been completed", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED, "Checkout session has already been completed");
         }
-        if (checkoutSnapshot.isExpired()) {
-            checkoutRepositoryPort.expireCheckoutSession(request.checkoutId());
+
+        if (checkoutSnapshot.isOpen() && checkoutSnapshot.isExpired()) {
+            log.warn("Checkout {} has expired. Marking EXPIRED.", checkoutSnapshot.getCheckoutId());
+            checkoutSnapshot.markExpired();
+            checkoutRepositoryPort.save(checkoutSnapshot);
+            if (checkoutExpirationHelper != null) {
+                checkoutExpirationHelper.markExpiredInSeparateTransaction(checkoutSnapshot.getCheckoutId());
+            }
             throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
         }
+
         if (checkoutSnapshot.getStatus() != CheckoutStatus.CONFIRMED) {
+            log.warn("Checkout {} is not confirmed (status: {})", checkoutSnapshot.getCheckoutId(), checkoutSnapshot.getStatus());
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Checkout session has not been confirmed");
         }
+
         if (checkoutSnapshot.getItems() == null || checkoutSnapshot.getItems().isEmpty()) {
+            log.warn("Checkout {} has no items", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot place order with an empty checkout session");
         }
 
-        // 5. Resolve Shipping Address & Shipping Fee
-        String finalShippingAddress = (request.shippingAddress() != null && !request.shippingAddress().isBlank())
-                ? request.shippingAddress().trim()
-                : checkoutSnapshot.getShippingAddress();
+        // 6. Validate Confirmed Shipping Snapshot (TD-12: Fixed Shipping Price after confirmation)
+        String shippingAddress = (checkoutSnapshot.getShippingAddress() != null && !checkoutSnapshot.getShippingAddress().isBlank())
+                ? checkoutSnapshot.getShippingAddress()
+                : request.shippingAddress();
 
-        if (finalShippingAddress == null || finalShippingAddress.isBlank()) {
+        if (shippingAddress == null || shippingAddress.isBlank()) {
+            log.warn("Checkout {} missing shipping address", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address is missing");
         }
 
-        BigDecimal finalShippingFee = checkoutSnapshot.getShippingFee();
-        if (finalShippingFee == null || finalShippingFee.compareTo(BigDecimal.ZERO) < 0) {
+        if (checkoutSnapshot.getShippingFee() == null) {
+            log.warn("Checkout {} missing confirmed shipping fee", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.SHIPPING_FEE_NOT_CONFIRMED, "Shipping fee has not been confirmed");
         }
 
-        // 6. Synchronous Inventory Reservation with Fulfillment (OUTSIDE DB Lock)
+        // 7. Synchronous Inventory Reservation with Fulfillment (OUTSIDE DB Lock)
+        String reservationIdempotencyKey = idempotencyKey;
         InventoryReservationResult reservation = fulfillmentClientPort.reserveInventory(
-                checkoutSnapshot.getCheckoutId(),
-                checkoutSnapshot.getItems(),
-                idempotencyKey
+                checkoutSnapshot.getCheckoutId(), null, checkoutSnapshot.getItems(), reservationIdempotencyKey
         );
-        if (!reservation.isSuccess()) {
+        if (reservation == null || !reservation.isActive()) {
+            log.warn("Inventory reservation failed for checkout {}", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.INSUFFICIENT_STOCK,
-                    "Failed to reserve inventory: " + reservation.getErrorMessage());
+                    "One or more items in the order are out of stock");
         }
 
-        // 7. Atomic DB Transaction with Pessimistic Lock on Checkout
+        // 8. Order DB Transaction (DEDICATED ISOLATED TRANSACTION via TransactionTemplate)
         Order savedOrder;
-        String reservationIdempotencyKey = "REL-" + idempotencyKey;
         try {
             savedOrder = transactionTemplate.execute(status -> {
-                Checkout checkout = checkoutRepositoryPort.findByIdForUpdate(request.checkoutId())
+                Checkout checkout = checkoutRepositoryPort.findByIdWithLock(request.checkoutId())
                         .orElseThrow(() -> new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session not found"));
 
                 if (checkout.getStatus() == CheckoutStatus.COMPLETED) {
-                    Optional<Order> alreadyCreated = orderRepository.findByCheckoutId(request.checkoutId());
-                    if (alreadyCreated.isPresent()) {
-                        return alreadyCreated.get();
+                    Optional<Order> completedOrder = orderRepository.findByCheckoutId(checkout.getCheckoutId());
+                    if (completedOrder.isPresent()) {
+                        log.info("Checkout {} is already COMPLETED with order {}. Returning existing order.",
+                                checkout.getCheckoutId(), completedOrder.get().getOrderId());
+                        return completedOrder.get();
                     }
                     throw new BusinessException(CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED, "Checkout session has already been completed");
                 }
-
-                if (checkout.isExpired()) {
-                    checkout.setStatus(CheckoutStatus.EXPIRED);
+                if (checkout.isOpen() && checkout.isExpired()) {
+                    checkout.markExpired();
                     checkoutRepositoryPort.save(checkout);
                     throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
                 }
@@ -172,36 +197,32 @@ public class OrderApplicationService {
                     throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Checkout session has not been confirmed");
                 }
 
-                // Check again for expiration against current time under lock
-                if (checkout.getExpiresAt() != null && Instant.now().isAfter(checkout.getExpiresAt())) {
-                    checkout.setStatus(CheckoutStatus.EXPIRED);
+                Optional<Order> afterLockExisting = orderRepository.findByCheckoutId(request.checkoutId());
+                if (afterLockExisting.isPresent()) {
+                    log.info("Order {} was already placed for checkout {}", afterLockExisting.get().getOrderId(), request.checkoutId());
+                    return afterLockExisting.get();
+                }
+                if (checkout.isOpen() && checkout.isExpired()) {
+                    checkout.markExpired();
                     checkoutRepositoryPort.save(checkout);
                     throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
                 }
-
-                // Double check idempotency under transaction
-                Optional<Order> idempCheck = orderRepository.findByIdempotencyKey(idempotencyKey);
-                if (idempCheck.isPresent()) {
-                    return idempCheck.get();
+                if (checkout.getStatus() != CheckoutStatus.CONFIRMED) {
+                    throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Checkout session has not been confirmed");
                 }
 
-                // Verify quotes from Fulfillment v1.4 if present
-                BigDecimal carrierCost = BigDecimal.ZERO;
-                if (checkout.getShippingQuoteId() != null && !checkout.getShippingQuoteId().isBlank()) {
-                    Optional<ShippingQuoteResult> quoteOpt = fulfillmentClientPort.getQuote(checkout.getShippingQuoteId());
-                    if (quoteOpt.isPresent()) {
-                        ShippingQuoteResult quote = quoteOpt.get();
-                        if (quote.isExpired()) {
-                            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
-                                    "Shipping quote has expired. Please refresh shipping options.");
-                        }
-                        carrierCost = quote.carrierCost() != null ? quote.carrierCost() : BigDecimal.ZERO;
-                    }
-                }
-
-                // Build Order Entity
                 UUID orderId = UUID.randomUUID();
                 String orderNumber = generateOrderNumber();
+                Instant now = Instant.now();
+
+                BigDecimal subtotal = checkout.getSubtotal() != null ? checkout.getSubtotal() : BigDecimal.ZERO;
+                BigDecimal taxAmount = checkout.getTaxAmount() != null ? checkout.getTaxAmount() : BigDecimal.ZERO;
+                BigDecimal discountAmount = checkout.getDiscountAmount() != null ? checkout.getDiscountAmount() : BigDecimal.ZERO;
+                BigDecimal shippingFee = checkout.getShippingFee() != null ? checkout.getShippingFee() : BigDecimal.ZERO;
+                BigDecimal totalAmount = subtotal.add(taxAmount).add(shippingFee).subtract(discountAmount);
+                if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
+                    totalAmount = BigDecimal.ZERO;
+                }
 
                 Order order = Order.builder()
                         .orderId(orderId)
@@ -212,116 +233,123 @@ public class OrderApplicationService {
                         .userId(buyerId)
                         .status(OrderStatus.PENDING_PAYMENT)
                         .currency(checkout.getCurrency() != null ? checkout.getCurrency() : "VND")
-                        .subtotal(checkout.getSubtotal())
-                        .taxAmount(checkout.getTaxAmount())
-                        .discountAmount(checkout.getDiscountAmount())
-                        .shippingFee(finalShippingFee)
-                        .carrierCost(carrierCost)
-                        .totalAmount(checkout.getTotalAmount())
-                        .shippingAddress(finalShippingAddress)
+                        .subtotal(subtotal)
+                        .taxAmount(taxAmount)
+                        .discountAmount(discountAmount)
+                        .shippingFee(shippingFee)
+                        .carrierCost(checkout.getCarrierCost())
+                        .totalAmount(totalAmount)
+                        .shippingAddress(shippingAddress)
                         .shippingQuoteId(checkout.getShippingQuoteId())
                         .carrierCode(checkout.getCarrierCode())
                         .carrierServiceCode(checkout.getCarrierServiceCode())
                         .estimatedDeliveryAt(checkout.getEstimatedDeliveryAt())
-                        .createdAt(Instant.now())
-                        .updatedAt(Instant.now())
+                        .version(0)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .items(new ArrayList<>())
                         .build();
 
-                // Build Order Items
                 for (CheckoutItem ci : checkout.getItems()) {
-                    OrderItem item = OrderItem.builder()
-                            .orderItemId(UUID.randomUUID())
-                            .orderId(orderId)
-                            .productId(ci.getProductId())
-                            .skuId(ci.getSkuId())
-                            .sellerId(ci.getSellerId())
-                            .productName(ci.getProductName())
-                            .skuCode(ci.getSkuCode())
-                            .variantName(ci.getVariantName())
-                            .quantity(ci.getQuantity())
-                            .unitPrice(ci.getUnitPrice())
-                            .discountAmount(BigDecimal.ZERO)
-                            .subtotal(ci.getSubtotal())
-                            .createdAt(Instant.now())
-                            .updatedAt(Instant.now())
-                            .build();
-                    order.addItem(item);
+                    OrderItem oi = OrderItem.create(
+                            orderId,
+                            ci.getProductId(),
+                            ci.getSkuId(),
+                            ci.getSellerId(),
+                            ci.getProductName(),
+                            ci.getSkuCode(),
+                            ci.getVariantName(),
+                            null,
+                            ci.getQuantity(),
+                            ci.getUnitPrice(),
+                            BigDecimal.ZERO
+                    );
+                    order.addItem(oi);
                 }
 
-                // Save Order
-                Order createdOrder = orderRepository.save(order);
+                Order saved = orderRepository.save(order);
 
-                // Record initial Order Status History (Audit)
                 OrderStatusHistory history = OrderStatusHistory.builder()
                         .historyId(UUID.randomUUID())
                         .orderId(orderId)
                         .oldStatus(null)
                         .newStatus(OrderStatus.PENDING_PAYMENT.name())
                         .changedBy(buyerId)
-                        .changedAt(Instant.now())
-                        .note("Order placed via " + paymentMethod)
+                        .changedAt(now)
+                        .note("Order created from checkout " + checkout.getCheckoutId())
                         .build();
                 orderStatusHistoryRepository.save(history);
 
-                // Transition Checkout status to COMPLETED
-                checkout.setStatus(CheckoutStatus.COMPLETED);
-                checkout.setUpdatedAt(Instant.now());
+                checkout.setInventoryReservationRef(reservation.reservationId().toString());
+                checkout.markCompleted();
                 checkoutRepositoryPort.save(checkout);
 
-                // Soft-clear active cart items
-                try {
-                    Optional<Cart> cartOpt = cartRepositoryPort.findActiveByUserId(buyerId);
-                    if (cartOpt.isPresent()) {
-                        Cart cart = cartOpt.get();
-                        cart.getItems().clear();
-                        cart.setSubtotal(BigDecimal.ZERO);
-                        cart.setUpdatedAt(Instant.now());
+                if (checkout.getCartId() != null) {
+                    cartRepositoryPort.findById(checkout.getCartId()).ifPresent(cart -> {
+                        cart.markConverted();
                         cartRepositoryPort.save(cart);
-                    }
-                } catch (Exception ex) {
-                    log.warn("Failed to clear cart for buyer {} after order placement: {}", buyerId, ex.getMessage());
+                        log.info("Marked cart {} as CONVERTED for order {}", cart.getCartId(), saved.getOrderId());
+                    });
                 }
 
-                log.info("Successfully placed order {} (orderNumber={}) for buyer {} from checkout {}",
-                        orderId, orderNumber, buyerId, checkout.getCheckoutId());
-
-                return createdOrder;
+                return saved;
             });
         } catch (DataIntegrityViolationException ex) {
-            // Rollback inventory reservation on unique constraint or concurrency collision
-            fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
-            log.warn("Concurrent duplicate order placement for idempotencyKey {} or checkoutId {}: {}",
-                    idempotencyKey, request.checkoutId(), ex.getMessage());
-            Optional<Order> collisionOrder = orderRepository.findByIdempotencyKey(idempotencyKey);
-            if (collisionOrder.isPresent()) {
-                return toResponse(collisionOrder.get(), resolvePaymentUrlForExistingOrder(collisionOrder.get(), clientIp, paymentMethod));
-            }
-            Optional<Order> checkoutCollision = orderRepository.findByCheckoutId(request.checkoutId());
-            if (checkoutCollision.isPresent()) {
-                return toResponse(checkoutCollision.get(), resolvePaymentUrlForExistingOrder(checkoutCollision.get(), clientIp, paymentMethod));
-            }
-            throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
-                    "Order placement conflict, please check existing orders");
-        } catch (BusinessException be) {
-            if (be.getErrorCode() == CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT) {
-                Optional<Order> idempOrder = orderRepository.findByIdempotencyKey(idempotencyKey);
-                if (idempOrder.isPresent()) {
-                    return toResponse(idempOrder.get(), resolvePaymentUrlForExistingOrder(idempOrder.get(), clientIp, paymentMethod));
-                }
-                Optional<Order> chkOrder = orderRepository.findByCheckoutId(request.checkoutId());
-                if (chkOrder.isPresent()) {
-                    return toResponse(chkOrder.get(), resolvePaymentUrlForExistingOrder(chkOrder.get(), clientIp, paymentMethod));
+            log.warn("Data integrity violation during order placement for checkout {}: {}",
+                    request.checkoutId(), ex.getMessage());
+            // Compensation: only release if Order was not committed by any thread for this checkout using this reservation
+            Optional<Order> checkOrder = orderRepository.findByCheckoutId(request.checkoutId());
+            boolean orderCommittedWithThisReservation = false;
+            if (checkOrder.isPresent()) {
+                Optional<Checkout> currentCheckout = checkoutRepositoryPort.findById(request.checkoutId());
+                if (currentCheckout.isPresent() && reservation.reservationId().toString().equals(currentCheckout.get().getInventoryReservationRef())) {
+                    orderCommittedWithThisReservation = true;
                 }
             }
-            fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
-            throw be;
+            if (!orderCommittedWithThisReservation) {
+                fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
+            }
+            if (ex.getMessage() != null && ex.getMessage().contains("uq_orders_idempotency")) {
+                throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
+                        "Idempotency key has already been used by another session");
+            }
+            if (ex.getMessage() != null && ex.getMessage().contains("ux_orders_checkout")) {
+                throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
+                        "An order has already been created for this checkout session");
+            }
+            throw ex;
         } catch (Exception ex) {
-            fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
-            log.error("Unexpected error placing order for checkout {}: {}", request.checkoutId(), ex.getMessage(), ex);
-            throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Unexpected error placing order: " + ex.getMessage());
+            Optional<Order> checkOrder = orderRepository.findByCheckoutId(request.checkoutId());
+            boolean orderCommittedWithThisReservation = false;
+            if (checkOrder.isPresent()) {
+                Optional<Checkout> currentCheckout = checkoutRepositoryPort.findById(request.checkoutId());
+                if (currentCheckout.isPresent() && reservation.reservationId().toString().equals(currentCheckout.get().getInventoryReservationRef())) {
+                    orderCommittedWithThisReservation = true;
+                }
+            }
+            if (!orderCommittedWithThisReservation) {
+                fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
+            }
+            throw ex;
         }
 
-        // 8. Post-Commit Payment Initiation (OUTSIDE DB Transaction & Lock)
+        // If a concurrent thread won and placed order with different idempotency key,
+        // release our reservation ONLY IF it is not the winning reservation committed to the checkout/order.
+        if (savedOrder.getCheckoutId() != null
+                && savedOrder.getCheckoutId().equals(checkoutSnapshot.getCheckoutId())
+                && !idempotencyKey.equals(savedOrder.getIdempotencyKey())) {
+            Optional<Checkout> currentCheckout = checkoutRepositoryPort.findById(checkoutSnapshot.getCheckoutId());
+            boolean isCommittedReservation = currentCheckout.isPresent()
+                    && reservation.reservationId().toString().equals(currentCheckout.get().getInventoryReservationRef());
+            if (!isCommittedReservation) {
+                fulfillmentClientPort.releaseReservation(reservation.reservationId(), reservationIdempotencyKey);
+            } else {
+                log.info("Concurrent request with idempotency key {} received shared reservationId {}. Skipping release as it is committed to order {}.",
+                        idempotencyKey, reservation.reservationId(), savedOrder.getOrderId());
+            }
+        }
+
+        // 9. Post-Commit Payment Initiation (OUTSIDE DB Transaction & Lock)
         String paymentUrl = null;
         if ("VNPAY".equals(paymentMethod) || "QR_PAY".equals(paymentMethod)) {
             try {
@@ -331,258 +359,11 @@ public class OrderApplicationService {
                 paymentUrl = paymentSession.getPaymentUrl();
             } catch (Exception ex) {
                 log.error("Failed to initialize payment session for order {}: {}", savedOrder.getOrderId(), ex.getMessage());
+                // Order is successfully committed at PENDING_PAYMENT, buyer can retry payment
             }
         }
 
         return toResponse(savedOrder, paymentUrl);
-    }
-
-    // =========================================================================
-    // Query & Status Management APIs (Buyer, Seller & Admin)
-    // =========================================================================
-
-    @Transactional(readOnly = true)
-    public List<OrderResponse> getBuyerOrders(UUID buyerId, String statusStr, int page, int limit) {
-        if (buyerId == null) {
-            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
-        }
-        OrderStatus status = parseStatus(statusStr);
-        List<Order> orders = status != null
-                ? orderRepository.findByUserIdAndStatus(buyerId, status)
-                : orderRepository.findByUserId(buyerId);
-
-        return paginate(orders, page, limit).stream()
-                .map(this::toResponse)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public OrderResponse getOrderDetail(UUID requestingUserId, String role, String orderIdentifier) {
-        Order order = findOrderByIdentifier(orderIdentifier);
-        boolean isAdmin = "ADMIN".equalsIgnoreCase(role);
-        boolean isOwner = requestingUserId != null && requestingUserId.equals(order.getUserId());
-        boolean isSellerOfOrder = requestingUserId != null && order.getItems() != null &&
-                order.getItems().stream().anyMatch(i -> requestingUserId.equals(i.getSellerId()));
-
-        if (!isAdmin && !isOwner && !isSellerOfOrder) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
-                    "You do not have permission to view order " + orderIdentifier);
-        }
-
-        return toResponse(order);
-    }
-
-    @Transactional
-    public OrderResponse cancelOrder(UUID requestingUserId, String role, String orderIdentifier, String reason) {
-        Order order = findOrderByIdentifier(orderIdentifier);
-        boolean isAdmin = "ADMIN".equalsIgnoreCase(role);
-        boolean isOwner = requestingUserId != null && requestingUserId.equals(order.getUserId());
-        boolean isSellerOfOrder = requestingUserId != null && order.getItems() != null &&
-                order.getItems().stream().anyMatch(i -> requestingUserId.equals(i.getSellerId()));
-
-        if (!isAdmin && !isOwner && !isSellerOfOrder) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
-                    "You do not have permission to cancel order " + orderIdentifier);
-        }
-
-        if (order.getStatus() == OrderStatus.CANCELLED) {
-            return toResponse(order);
-        }
-
-        if (order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.SHIPPED) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_CANCELLED,
-                    "Cannot cancel order already in status " + order.getStatus());
-        }
-
-        if (isOwner && !isAdmin && !isSellerOfOrder && order.getStatus() != OrderStatus.PENDING_PAYMENT) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_CANCELLED,
-                    "Buyer can only cancel orders in PENDING_PAYMENT status");
-        }
-
-        OrderStatus oldStatus = order.getStatus();
-        order.setStatus(OrderStatus.CANCELLED);
-        order.setCancelledAt(Instant.now());
-        order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : "Cancelled by user");
-        order.setUpdatedAt(Instant.now());
-        Order saved = orderRepository.save(order);
-
-        OrderStatusHistory history = OrderStatusHistory.builder()
-                .historyId(UUID.randomUUID())
-                .orderId(saved.getOrderId())
-                .oldStatus(oldStatus != null ? oldStatus.name() : null)
-                .newStatus(OrderStatus.CANCELLED.name())
-                .changedBy(requestingUserId)
-                .changedAt(Instant.now())
-                .note(reason != null ? reason.trim() : "Order cancelled")
-                .build();
-        orderStatusHistoryRepository.save(history);
-
-        log.info("Order {} cancelled by user {} (role: {}): {}", saved.getOrderId(), requestingUserId, role, reason);
-        return toResponse(saved);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OrderResponse> getSellerOrders(UUID sellerId, String statusStr, int page, int limit) {
-        if (sellerId == null) {
-            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Seller ID is required");
-        }
-        OrderStatus status = parseStatus(statusStr);
-        List<Order> orders = status != null
-                ? orderRepository.findBySellerIdAndStatus(sellerId, status)
-                : orderRepository.findBySellerId(sellerId);
-
-        return paginate(orders, page, limit).stream()
-                .map(this::toResponse)
-                .toList();
-    }
-
-    @Transactional
-    public OrderResponse updateSellerOrderStatus(UUID sellerId, String orderIdentifier, String statusStr, String note) {
-        Order order = findOrderByIdentifier(orderIdentifier);
-        boolean isSellerOfOrder = sellerId != null && order.getItems() != null &&
-                order.getItems().stream().anyMatch(i -> sellerId.equals(i.getSellerId()));
-
-        if (!isSellerOfOrder) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
-                    "You do not have permission to update status of order " + orderIdentifier);
-        }
-
-        OrderStatus newStatus = parseStatus(statusStr);
-        if (newStatus == null) {
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Valid new status is required");
-        }
-
-        OrderStatus oldStatus = order.getStatus();
-        order.setStatus(newStatus);
-        order.setUpdatedAt(Instant.now());
-        if (newStatus == OrderStatus.DELIVERED) {
-            order.setCompletedAt(Instant.now());
-        }
-        Order saved = orderRepository.save(order);
-
-        OrderStatusHistory history = OrderStatusHistory.builder()
-                .historyId(UUID.randomUUID())
-                .orderId(saved.getOrderId())
-                .oldStatus(oldStatus != null ? oldStatus.name() : null)
-                .newStatus(newStatus.name())
-                .changedBy(sellerId)
-                .changedAt(Instant.now())
-                .note(note)
-                .build();
-        orderStatusHistoryRepository.save(history);
-
-        log.info("Order {} status updated to {} by seller {}: {}", saved.getOrderId(), newStatus, sellerId, note);
-        return toResponse(saved);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OrderResponse> getAdminOrders(String statusStr, int page, int limit) {
-        OrderStatus status = parseStatus(statusStr);
-        List<Order> orders = status != null
-                ? orderRepository.findAllOrdersByStatus(status)
-                : orderRepository.findAllOrders();
-
-        return paginate(orders, page, limit).stream()
-                .map(this::toResponse)
-                .toList();
-    }
-
-    @Transactional
-    public OrderResponse updateAdminOrderStatus(UUID adminId, String orderIdentifier, String statusStr, String note) {
-        Order order = findOrderByIdentifier(orderIdentifier);
-        OrderStatus newStatus = parseStatus(statusStr);
-        if (newStatus == null) {
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Valid new status is required");
-        }
-
-        OrderStatus oldStatus = order.getStatus();
-        order.setStatus(newStatus);
-        order.setUpdatedAt(Instant.now());
-        if (newStatus == OrderStatus.DELIVERED) {
-            order.setCompletedAt(Instant.now());
-        }
-        if (newStatus == OrderStatus.CANCELLED) {
-            order.setCancelledAt(Instant.now());
-            order.setCancelReason(note != null ? note : "Cancelled by admin");
-        }
-        Order saved = orderRepository.save(order);
-
-        OrderStatusHistory history = OrderStatusHistory.builder()
-                .historyId(UUID.randomUUID())
-                .orderId(saved.getOrderId())
-                .oldStatus(oldStatus != null ? oldStatus.name() : null)
-                .newStatus(newStatus.name())
-                .changedBy(adminId)
-                .changedAt(Instant.now())
-                .note(note)
-                .build();
-        orderStatusHistoryRepository.save(history);
-
-        log.info("Order {} status updated to {} by admin {}: {}", saved.getOrderId(), newStatus, adminId, note);
-        return toResponse(saved);
-    }
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
-    private Order findOrderByIdentifier(String orderIdentifier) {
-        if (orderIdentifier == null || orderIdentifier.isBlank()) {
-            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order identifier is required");
-        }
-        String clean = orderIdentifier.trim();
-        if (clean.startsWith("#")) {
-            clean = clean.substring(1);
-        }
-
-        try {
-            UUID id = UUID.fromString(clean);
-            Optional<Order> byId = orderRepository.findById(id);
-            if (byId.isPresent()) {
-                return byId.get();
-            }
-        } catch (IllegalArgumentException ignored) {
-            // Not a UUID, fallback to orderNumber
-        }
-
-        Optional<Order> byNumber = orderRepository.findByOrderNumber(clean);
-        if (byNumber.isPresent()) {
-            return byNumber.get();
-        }
-
-        if (!clean.startsWith("#")) {
-            Optional<Order> byHashNumber = orderRepository.findByOrderNumber("#" + clean);
-            if (byHashNumber.isPresent()) {
-                return byHashNumber.get();
-            }
-        }
-
-        throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderIdentifier);
-    }
-
-    private OrderStatus parseStatus(String statusStr) {
-        if (statusStr == null || statusStr.isBlank() || "ALL".equalsIgnoreCase(statusStr.trim())) {
-            return null;
-        }
-        try {
-            return OrderStatus.valueOf(statusStr.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + statusStr);
-        }
-    }
-
-    private <T> List<T> paginate(List<T> list, int page, int limit) {
-        if (list == null || list.isEmpty()) {
-            return List.of();
-        }
-        int validPage = Math.max(1, page);
-        int validLimit = Math.max(1, Math.min(limit, 100));
-        int fromIndex = (validPage - 1) * validLimit;
-        if (fromIndex >= list.size()) {
-            return List.of();
-        }
-        int toIndex = Math.min(fromIndex + validLimit, list.size());
-        return list.subList(fromIndex, toIndex);
     }
 
     private String resolvePaymentUrlForExistingOrder(Order existing, String clientIp, String paymentMethod) {
@@ -604,11 +385,6 @@ public class OrderApplicationService {
         String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         String randSuffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         return "ORD-" + dateStr + "-" + randSuffix;
-    }
-
-    private OrderResponse toResponse(Order order) {
-        String paymentUrl = resolvePaymentUrlForExistingOrder(order, "127.0.0.1", "VNPAY");
-        return toResponse(order, paymentUrl);
     }
 
     private OrderResponse toResponse(Order order, String paymentUrl) {
@@ -656,6 +432,7 @@ public class OrderApplicationService {
         );
     }
 
+    @Transactional(readOnly = true)
     public List<OrderResponse> getBuyerOrders(UUID buyerId, String status, int page, int limit) {
         if (buyerId == null) {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
@@ -670,6 +447,7 @@ public class OrderApplicationService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public OrderResponse getOrderDetail(UUID requestingUserId, String role, String orderId) {
         Order order = findOrderByIdentifier(orderId);
 
@@ -724,7 +502,7 @@ public class OrderApplicationService {
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
                 .orderId(savedOrder.getOrderId())
-                .oldStatus(oldStatus.name())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(OrderStatus.CANCELLED.name())
                 .changedBy(requestingUserId)
                 .changedAt(Instant.now())
@@ -735,6 +513,7 @@ public class OrderApplicationService {
         return toResponse(savedOrder, null);
     }
 
+    @Transactional(readOnly = true)
     public List<OrderResponse> getSellerOrders(UUID sellerId, String status, int page, int limit) {
         if (sellerId == null) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Seller ID is required");
@@ -783,7 +562,7 @@ public class OrderApplicationService {
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
                 .orderId(savedOrder.getOrderId())
-                .oldStatus(oldStatus.name())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(targetStatus.name())
                 .changedBy(sellerId)
                 .changedAt(Instant.now())
@@ -794,6 +573,7 @@ public class OrderApplicationService {
         return toResponse(savedOrder, null);
     }
 
+    @Transactional(readOnly = true)
     public List<OrderResponse> getAdminOrders(String status, int page, int limit) {
         OrderStatus orderStatus = parseStatus(status);
         List<Order> orders = (orderStatus != null)
@@ -829,7 +609,7 @@ public class OrderApplicationService {
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
                 .orderId(savedOrder.getOrderId())
-                .oldStatus(oldStatus.name())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(targetStatus.name())
                 .changedBy(adminId != null ? adminId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
                 .changedAt(Instant.now())
