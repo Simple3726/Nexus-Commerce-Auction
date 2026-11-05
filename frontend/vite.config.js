@@ -68,6 +68,29 @@ function saveCategories(items) {
   }
 }
 
+const ADDRESSES_STORE_FILE = path.resolve(__dirname, '.user_addresses_store.json')
+
+function loadAddresses() {
+  try {
+    if (fs.existsSync(ADDRESSES_STORE_FILE)) {
+      const data = fs.readFileSync(ADDRESSES_STORE_FILE, 'utf-8')
+      const parsed = JSON.parse(data)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch (err) {
+    console.error('Failed to read addresses store:', err)
+  }
+  return []
+}
+
+function saveAddresses(items) {
+  try {
+    fs.writeFileSync(ADDRESSES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
+  } catch (err) {
+    console.error('Failed to write addresses store:', err)
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve) => {
     const chunks = []
@@ -637,11 +660,15 @@ const categoryMappingSyncPlugin = () => ({
           role = 'SELLER'
         }
 
+        const userId = lower.includes('admin')
+          ? '0c11b6db-53ea-4646-9034-5d327b77553c'
+          : '00000000-0000-4000-8000-000000000002'
+
         const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
         const header = b64({ alg: 'HS256', typ: 'JWT' })
         const payload = b64({
-          sub: normalizedEmail,
-          userId: `usr-${role.toLowerCase()}-dev`,
+          sub: userId,
+          userId,
           email: normalizedEmail,
           name: normalizedEmail.split('@')[0],
           role,
@@ -656,13 +683,104 @@ const categoryMappingSyncPlugin = () => ({
             refreshToken: `refresh_${mockToken}`,
             expiresIn: 86400 * 7,
             user: {
-              id: `usr-${role.toLowerCase()}-dev`,
+              id: userId,
               email: normalizedEmail,
               role,
               name: normalizedEmail.split('@')[0],
             },
           },
         })
+      }
+
+      // ==========================================
+      // Proxy & Storage for /api/v1/users/addresses (user-service)
+      // ==========================================
+      if (pathname === '/api/v1/users/addresses' && req.method === 'GET') {
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback to local file store
+        }
+        const addresses = loadAddresses()
+        return sendJson(res, 200, {
+          success: true,
+          data: addresses,
+        })
+      }
+
+      if (pathname === '/api/v1/users/addresses' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback to local file store
+        }
+
+        const addresses = loadAddresses()
+        const newAddr = {
+          id: body.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `addr-${Date.now()}`),
+          userId: '00000000-0000-4000-8000-000000000002',
+          label: body.label || body.title || 'Home',
+          recipientName: body.recipient_name || body.recipientName || 'Recipient',
+          phoneNumber: body.phone_number || body.phoneNumber || body.phone || '0901234567',
+          province: body.province || body.city || 'Thành phố Hồ Chí Minh',
+          ward: body.ward || '',
+          streetAddress: body.street_address || body.streetAddress || body.addressLine || '',
+          fullAddress: body.full_address || body.fullAddress || '',
+          country: body.country || 'Vietnam',
+          deliveryNotes: body.delivery_notes || body.deliveryNotes || '',
+          latitude: body.latitude ?? null,
+          longitude: body.longitude ?? null,
+          providerPlaceId: body.provider_place_id || body.providerPlaceId || null,
+          mapProvider: body.map_provider || body.mapProvider || 'GOONG',
+          isDefault: Boolean(body.is_default ?? body.isDefault),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
+
+        const updated = newAddr.isDefault
+          ? [newAddr, ...addresses.map((a) => ({ ...a, isDefault: false }))]
+          : [newAddr, ...addresses]
+        saveAddresses(updated)
+
+        return sendJson(res, 201, {
+          success: true,
+          message: 'Shipping address added successfully',
+          data: newAddr,
+        })
+      }
+
+      if (pathname.startsWith('/api/v1/users/addresses/') && req.method === 'DELETE') {
+        const addressId = pathname.replace('/api/v1/users/addresses/', '').trim()
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
+        } catch {
+          // ignore
+        }
+        const addresses = loadAddresses().filter((a) => a.id !== addressId)
+        saveAddresses(addresses)
+        return sendJson(res, 200, { success: true, message: 'Shipping address removed successfully' })
       }
 
       if (pathname === '/api/v1/admin/roles' && req.method === 'POST') {
@@ -722,8 +840,8 @@ const categoryMappingSyncPlugin = () => ({
         const exp = new Date(Date.now() + 15 * 60 * 1000 + 7 * 3600 * 1000)
         const expireDate = exp.getUTCFullYear() + pad(exp.getUTCMonth() + 1) + pad(exp.getUTCDate()) + pad(exp.getUTCHours()) + pad(exp.getUTCMinutes()) + pad(exp.getUTCSeconds())
 
-        const tmnCode = process.env.VNPAY_TMN_CODE || 'BJH2AY8O'
-        const secret = process.env.VNPAY_HASH_SECRET || 'NBQWNRTTJIMUFFWMBJTWTFJVYHJOYXFZ'
+        const tmnCode = (process.env.VNPAY_TMN_CODE || 'BJH2AY8O').trim()
+        const secret = (process.env.VNPAY_HASH_SECRET || 'NBQWNRTTJIMUFFWMBJTWTFJVYHJOYXFZ').trim()
 
         const vnpParams = {
           vnp_Version: '2.1.0',

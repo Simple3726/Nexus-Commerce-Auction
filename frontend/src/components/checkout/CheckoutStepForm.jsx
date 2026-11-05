@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
-import { getAddresses } from '../../api/user';
+import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
@@ -87,6 +87,7 @@ export const CheckoutStepForm = ({
       const next = createdAddr.isDefault
         ? [createdAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
         : [createdAddr, ...prev];
+      persistAddressesToLocalProfile(next, createdAddr.isDefault ? createdAddr.fullAddress : null);
       return next;
     });
     handleSelectAddress(createdAddr);

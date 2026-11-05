@@ -29,7 +29,7 @@ export function normalizePaymentDetail(raw) {
  * @param {string} [params.provider='VNPAY'] - Cổng thanh toán (mặc định VNPAY)
  * @returns {Promise<{ paymentId: string, orderId: string, provider: string, paymentUrl: string, expiresAt: string }>}
  */
-export async function initiatePayment({ orderId, provider = 'VNPAY' }) {
+export async function initiatePayment({ orderId, provider = 'VNPAY', amount }) {
   if (!orderId) {
     throw new Error('orderId is required to initiate payment');
   }
@@ -37,6 +37,7 @@ export async function initiatePayment({ orderId, provider = 'VNPAY' }) {
   const payload = {
     orderId,
     provider: provider.toUpperCase(),
+    ...(amount !== undefined && amount !== null ? { amount: Number(amount) } : {}),
   };
 
   const res = await request('/payments', {

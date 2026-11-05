@@ -115,3 +115,4 @@ describe('CheckoutSelectAddressModal Component', () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
