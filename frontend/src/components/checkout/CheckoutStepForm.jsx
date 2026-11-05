@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
 import { getAddresses } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
+import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { formatVND } from '../../utils/currency';
@@ -38,6 +39,7 @@ export const CheckoutStepForm = ({
   const [savedAddressesList, setSavedAddressesList] = useState(MOCK_SAVED_ADDRESSES);
   const [isLoadingAddresses, setIsLoadingAddresses] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
 
   // Handle Saved Address Selection
   const handleSelectAddress = (addr) => {
@@ -167,81 +169,107 @@ export const CheckoutStepForm = ({
               </div>
             </div>
 
-            {/* Quick-Selector Saved Addresses */}
+            {/* Saved Addresses Section & Popup Trigger */}
             <div className="mb-5">
               <div className="flex items-center justify-between mb-2.5">
-                <label className="text-xs font-semibold text-[#71717A] uppercase tracking-wider block">
-                  Saved Addresses ({savedAddressesList.length})
-                </label>
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFEFE7] border border-[#E46E2E]/30 transition-colors cursor-pointer"
+                  onClick={() => setIsSelectModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider hover:text-[#E46E2E] transition-colors cursor-pointer group"
+                  title="Nhấp để mở danh sách địa chỉ đã lưu"
                 >
-                  <span className="material-symbols-outlined text-[16px]">add</span>
-                  <span>Add New Address</span>
+                  <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
+                    bookmark
+                  </span>
+                  <span>Saved Addresses ({savedAddressesList.length})</span>
+                  <span className="material-symbols-outlined text-[16px] text-neutral-400 group-hover:text-[#E46E2E] transition-colors">
+                    open_in_new
+                  </span>
                 </button>
-              </div>
 
-              {isLoadingAddresses && savedAddressesList.length === 0 ? (
-                <div className="p-4 rounded-xl border border-dashed border-[#E5E5E0] text-center text-xs text-[#71717A] bg-[#FAFAF8]">
-                  Loading shipping addresses from database...
-                </div>
-              ) : savedAddressesList.length === 0 ? (
-                <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
-                  <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
-                  <p className="text-xs text-neutral-600 font-medium">You don't have any saved shipping addresses yet.</p>
+                <div className="flex items-center gap-2">
+                  {savedAddressesList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsSelectModalOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 hover:border-neutral-400 transition-colors cursor-pointer shadow-2xs"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">list</span>
+                      <span>Chọn từ danh sách</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setIsAddModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFEFE7] border border-[#E46E2E]/30 transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-[16px]">add</span>
-                    <span>Add Shipping Address</span>
+                    <span className="material-symbols-outlined text-[15px]">add</span>
+                    <span>Add New Address</span>
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {savedAddressesList.map((addr) => {
-                    const isSelected = selectedAddress?.id === addr.id;
-                    const tagLabel = addr.tag || addr.label || 'Home';
-                    const name = addr.fullName || addr.recipientName || '';
-                    const phone = addr.phone || addr.phoneNumber || '';
-                    const street = addr.street || addr.addressLine || '';
-                    const city = addr.city || addr.province || '';
-                    return (
-                      <button
-                        key={addr.id}
-                        type="button"
-                        onClick={() => handleSelectAddress(addr)}
-                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
-                          isSelected
-                            ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                            : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-                            {tagLabel}
-                            {addr.isDefault && (
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
-                                Default
-                              </span>
-                            )}
+              </div>
+
+              {/* Outside Active Delivery Address Banner */}
+              {selectedAddress ? (
+                <div className="p-4 rounded-xl border border-[#E46E2E] bg-[#FFF8F5] relative transition-all shadow-2xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#222222]">
+                          {selectedAddress.tag || selectedAddress.label || 'Home'}
+                        </span>
+                        {selectedAddress.isDefault && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+                            Default
                           </span>
-                          {isSelected && (
-                            <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
-                              check_circle
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-medium text-[#222222]">{name} • {phone}</p>
-                        <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
-                          {addr.fullAddress || `${street}, ${city}`}
-                        </p>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                          <span>Địa chỉ giao hàng đã chọn</span>
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-[#222222]">
+                        {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
+                      </p>
+                      <p className="text-xs text-[#71717A] mt-0.5 leading-relaxed">
+                        {selectedAddress.fullAddress || `${selectedAddress.street || selectedAddress.addressLine}, ${selectedAddress.city || selectedAddress.province}`}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsSelectModalOpen(true)}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E46E2E]/40 text-[#E46E2E] bg-white hover:bg-[#FFF8F5] transition-colors shrink-0 cursor-pointer shadow-2xs flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">sync_alt</span>
+                      <span>Thay đổi</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                  <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
+                  <p className="text-xs text-neutral-600 font-medium">Chưa chọn địa chỉ giao hàng.</p>
+                  <div className="flex items-center justify-center gap-2">
+                    {savedAddressesList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSelectModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">list</span>
+                        <span>Chọn địa chỉ đã lưu</span>
                       </button>
-                    );
-                  })}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsAddModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">add</span>
+                      <span>Add New Address</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -588,6 +616,16 @@ export const CheckoutStepForm = ({
           </div>
         </aside>
       </div>
+      {/* Modal to select from saved addresses popup */}
+      <CheckoutSelectAddressModal
+        isOpen={isSelectModalOpen}
+        onClose={() => setIsSelectModalOpen(false)}
+        addresses={savedAddressesList}
+        selectedAddressId={selectedAddress?.id}
+        onSelectAddress={handleSelectAddress}
+        onOpenAddAddressModal={() => setIsAddModalOpen(true)}
+      />
+
       {/* Modal to add new address directly to database */}
       <CheckoutAddAddressModal
         isOpen={isAddModalOpen}
