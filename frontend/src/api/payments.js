@@ -106,5 +106,5 @@ export async function getPaymentById(paymentId) {
 export function isPaymentSuccess(payment) {
   if (!payment) return false;
   const status = (payment.status || '').toUpperCase();
-  return status === 'SUCCESS' || status === 'COMPLETED' || status === 'PAID';
+  return status === 'SUCCEEDED' || status === 'SUCCESS' || status === 'COMPLETED' || status === 'PAID';
 }

@@ -4,6 +4,7 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { formatVND } from '../../utils/currency';
 import { navigate } from '../../utils/navigation';
 import { getLatestPaymentByOrderId, isPaymentSuccess } from '../../api/payments';
+import { clearCart } from '../../utils/cart';
 
 const VNPAY_CODE_MESSAGES = {
   '00': 'Giao dịch thành công. Đơn hàng đã được xác nhận thanh toán an toàn.',
@@ -25,19 +26,43 @@ export const PaymentResultPage = () => {
   const [paymentData, setPaymentData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Parse query parameters from URL
+  // Parse query parameters from URL (supports both backend redirect and direct VNPAY return)
   const queryParams = useMemo(() => {
     if (typeof window === 'undefined') return {};
     const search = window.location.search;
     const params = new URLSearchParams(search);
+
+    const vnpCode = params.get('code') || params.get('vnp_ResponseCode') || '';
+    const vnpTxnRef = params.get('providerRef') || params.get('vnp_TxnRef') || '';
+    const vnpAmountRaw = params.get('vnp_Amount');
+    let parsedAmount = params.get('amount') || '';
+    if (!parsedAmount && vnpAmountRaw) {
+      const num = Number(vnpAmountRaw);
+      parsedAmount = Number.isFinite(num) ? String(num / 100) : '';
+    }
+
+    const rawOrderNum = params.get('orderNumber');
+    const orderNumber =
+      rawOrderNum ||
+      (vnpTxnRef.includes('_') ? vnpTxnRef.substring(0, vnpTxnRef.lastIndexOf('_')) : vnpTxnRef) ||
+      '';
+
+    const rawSuccess = params.get('success');
+    const isSuccess =
+      rawSuccess !== null && rawSuccess !== undefined
+        ? rawSuccess === 'true'
+        : vnpCode === '00';
+
     return {
       orderId: params.get('orderId') || '',
-      orderNumber: params.get('orderNumber') || '',
-      providerRef: params.get('providerRef') || '',
-      amount: params.get('amount') || '',
-      status: params.get('status') || '',
-      success: params.get('success') === 'true',
-      code: params.get('code') || '',
+      orderNumber,
+      providerRef: vnpTxnRef,
+      amount: parsedAmount,
+      status: params.get('status') || (isSuccess ? 'SUCCEEDED' : 'FAILED'),
+      success: isSuccess,
+      code: vnpCode || (isSuccess ? '00' : '99'),
+      bankCode: params.get('vnp_BankCode') || '',
+      transactionNo: params.get('vnp_TransactionNo') || '',
     };
   }, []);
 
@@ -78,7 +103,20 @@ export const PaymentResultPage = () => {
     return queryParams.success === true || queryParams.code === '00';
   }, [paymentData, queryParams]);
 
-  const displayOrderRef = queryParams.orderNumber || queryParams.orderId || (paymentData?.orderId ? `#${paymentData.orderId.slice(0, 8)}` : '#NEXUS-ORDER');
+  // Clear cart upon successful payment
+  useEffect(() => {
+    if (isSuccess) {
+      clearCart();
+    }
+  }, [isSuccess]);
+
+  const displayOrderRef =
+    (queryParams.orderNumber && !queryParams.orderNumber.startsWith('#') ? `#${queryParams.orderNumber}` : queryParams.orderNumber) ||
+    (paymentData?.orderId ? `#ORD-${paymentData.orderId.slice(0, 8)}` : '') ||
+    (queryParams.orderId ? `#ORD-${queryParams.orderId.slice(0, 8)}` : '') ||
+    (queryParams.providerRef ? `#${queryParams.providerRef.replace(/_\d+$/, '')}` : '') ||
+    '#NEXUS-ORDER';
+
   const displayAmount = Number(queryParams.amount) || Number(paymentData?.amount) || 0;
   const displayCode = queryParams.code || paymentData?.failureCode || (isSuccess ? '00' : '99');
   const displayMessage = VNPAY_CODE_MESSAGES[displayCode] || (isSuccess ? 'Giao dịch thanh toán thành công.' : 'Giao dịch thanh toán không thành công.');

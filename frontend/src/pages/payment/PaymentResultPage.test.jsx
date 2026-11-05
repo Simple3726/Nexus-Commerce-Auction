@@ -65,4 +65,20 @@ describe('PaymentResultPage Component', () => {
 
     expect(screen.getByText('Thanh toán thành công qua VNPAY')).toBeInTheDocument();
   });
+
+  it('renders successful payment result from raw VNPAY redirect parameters (vnp_ResponseCode=00, vnp_Amount)', () => {
+    window.history.pushState(
+      {},
+      '',
+      '/payment/result?vnp_Amount=452500000&vnp_BankCode=NCB&vnp_ResponseCode=00&vnp_TxnRef=ORD-8829_1&vnp_TransactionNo=14567890'
+    );
+
+    render(<PaymentResultPage />);
+
+    expect(screen.getByText('Thanh toán thành công qua VNPAY')).toBeInTheDocument();
+    expect(screen.getByText(/Giao dịch thành công/i)).toBeInTheDocument();
+    expect(screen.getByText('#ORD-8829')).toBeInTheDocument();
+    expect(screen.getByText('4.525.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('ORD-8829_1')).toBeInTheDocument();
+  });
 });
