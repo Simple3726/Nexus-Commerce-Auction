@@ -2,6 +2,7 @@ package com.nexus.commerce.infrastructure.client.fulfillment;
 
 import com.nexus.commerce.application.dto.CarrierShippingQuote;
 import com.nexus.commerce.application.dto.InventoryReservationResult;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -133,25 +134,51 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
     }
 
     @Override
-    public List<CarrierShippingQuote> getShippingQuotes(String warehouseId, String destinationAddress, List<CheckoutItem> items) {
-        log.info("Requesting shipping quotes from fulfillment-service for warehouse {}, destinationAddress {}",
-                warehouseId, destinationAddress);
+    public List<CarrierShippingQuote> getShippingQuotes(String warehouseId, ShippingAddressDto destination, List<CheckoutItem> items) {
+        return getShippingQuotes(warehouseId, destination, items, null, null, null, null);
+    }
+
+    @Override
+    public List<CarrierShippingQuote> getShippingQuotes(
+            String warehouseId,
+            ShippingAddressDto destination,
+            List<CheckoutItem> items,
+            Integer totalWeightGrams,
+            Integer lengthCm,
+            Integer widthCm,
+            Integer heightCm
+    ) {
+        log.info("Requesting shipping quotes from fulfillment-service for warehouse {}, province {}, ward {}, weight={}g",
+                warehouseId, destination != null ? destination.city() : null, destination != null ? destination.ward() : null, totalWeightGrams);
         try {
             List<Map<String, Object>> itemPayloads = items != null
                     ? items.stream()
-                    .map(item -> Map.<String, Object>of(
-                            "productId", item.getProductId(),
-                            "skuId", item.getSkuId(),
-                            "quantity", item.getQuantity() > 0 ? item.getQuantity() : 1
-                    ))
+                    .map(item -> {
+                        Map<String, Object> m = new java.util.LinkedHashMap<>();
+                        m.put("productId", item.getProductId());
+                        m.put("skuId", item.getSkuId());
+                        m.put("name", item.getProductName());
+                        m.put("code", item.getSkuCode());
+                        m.put("quantity", item.getQuantity() > 0 ? item.getQuantity() : 1);
+                        m.put("price", item.getUnitPrice());
+                        return m;
+                    })
                     .toList()
                     : List.of();
 
-            Map<String, Object> requestBody = Map.of(
-                    "warehouseId", warehouseId != null ? warehouseId : "WH_001",
-                    "destinationAddress", destinationAddress != null ? destinationAddress : "{}",
-                    "items", itemPayloads
-            );
+            BigDecimal orderValue = items == null ? BigDecimal.ZERO : items.stream()
+                    .map(i -> i.getSubtotal() != null ? i.getSubtotal() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
+            requestBody.put("warehouseId", warehouseId != null && !warehouseId.isBlank() ? warehouseId : "WH_001");
+            requestBody.put("destination", destinationPayload(destination));
+            requestBody.put("items", itemPayloads);
+            requestBody.put("orderValue", orderValue);
+            if (totalWeightGrams != null && totalWeightGrams > 0) requestBody.put("totalWeightGrams", totalWeightGrams);
+            if (lengthCm != null && lengthCm > 0) requestBody.put("lengthCm", lengthCm);
+            if (widthCm != null && widthCm > 0) requestBody.put("widthCm", widthCm);
+            if (heightCm != null && heightCm > 0) requestBody.put("heightCm", heightCm);
 
             List<Map<String, Object>> response = fulfillmentRestClient.post()
                     .uri("/api/v1/internal/shipping/quotes")
@@ -171,6 +198,14 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
 
         } catch (BusinessException ex) {
             throw ex;
+        } catch (RestClientResponseException ex) {
+            log.warn("Fulfillment shipping quotes rejected: status={}, body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            if (ex.getStatusCode().is4xxClientError()) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Shipping address is invalid or not serviceable (province and ward are required)");
+            }
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Fulfillment shipping quotes API unavailable");
         } catch (RestClientException ex) {
             log.warn("Failed to obtain shipping quotes from fulfillment-service: {}", ex.getMessage());
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
@@ -178,6 +213,73 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
         }
     }
 
+    private Map<String, Object> destinationPayload(ShippingAddressDto d) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        if (d == null) return m;
+        m.put("fullName", d.fullName());
+        m.put("phone", d.phone());
+        m.put("street", d.street());
+        m.put("ward", d.ward());
+        m.put("city", d.city());
+        m.put("country", d.country());
+        return m;
+    }
+
+    @Override
+    public Map<String, Object> createShipment(Map<String, Object> payload) {
+        return shipmentCall(() -> fulfillmentRestClient.post().uri("/api/v1/internal/shipments")
+                .header("X-Internal-Token", internalToken).body(payload).retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    @Override
+    public Map<String, Object> getShipmentByOrder(UUID orderId) {
+        return shipmentCall(() -> fulfillmentRestClient.get().uri("/api/v1/internal/shipments/by-order/{id}", orderId)
+                .header("X-Internal-Token", internalToken).retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    @Override
+    public Map<String, Object> syncShipment(UUID orderId) {
+        return shipmentCall(() -> fulfillmentRestClient.post().uri("/api/v1/internal/shipments/by-order/{id}/sync", orderId)
+                .header("X-Internal-Token", internalToken).retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    @Override
+    public Map<String, Object> getShipmentLabel(UUID orderId, String size) {
+        return shipmentCall(() -> fulfillmentRestClient.get()
+                .uri("/api/v1/internal/shipments/by-order/{id}/label?size={size}", orderId, size == null ? "A5" : size)
+                .header("X-Internal-Token", internalToken).retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    @Override
+    public Map<String, Object> cancelShipment(UUID orderId) {
+        return shipmentCall(() -> fulfillmentRestClient.post().uri("/api/v1/internal/shipments/by-order/{id}/cancel", orderId)
+                .header("X-Internal-Token", internalToken).retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    private Map<String, Object> shipmentCall(java.util.function.Supplier<Map<String, Object>> call) {
+        try {
+            Map<String, Object> res = call.get();
+            return res != null ? res : Map.of();
+        } catch (RestClientResponseException ex) {
+            log.warn("Fulfillment shipment API error: status={}, body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            int code = ex.getStatusCode().value();
+            if (code == HttpStatus.NOT_FOUND.value()) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Shipment not found for this order");
+            }
+            if (ex.getStatusCode().is4xxClientError()) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Shipment request rejected: " + ex.getResponseBodyAsString());
+            }
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Carrier / fulfillment service error: " + ex.getResponseBodyAsString());
+        } catch (RestClientException ex) {
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE, "Fulfillment service is unreachable");
+        }
+    }
     private CarrierShippingQuote mapToCarrierShippingQuote(Map<String, Object> map, Instant now) {
         String quoteId = map.containsKey("quoteId") && map.get("quoteId") != null
                 ? map.get("quoteId").toString()

@@ -242,7 +242,18 @@ public class CheckoutApplicationService {
 
         String destinationAddress = request.shippingAddress().toFullAddressString();
 
-        List<CarrierShippingQuote> carrierQuotes = fulfillmentClientPort.getShippingQuotes("WH_001", destinationAddress, checkout.getItems());
+        List<CarrierShippingQuote> carrierQuotes = (request.totalWeightGrams() != null || request.lengthCm() != null
+                || request.widthCm() != null || request.heightCm() != null)
+                ? fulfillmentClientPort.getShippingQuotes(
+                "WH_001",
+                request.shippingAddress(),
+                checkout.getItems(),
+                request.totalWeightGrams(),
+                request.lengthCm(),
+                request.widthCm(),
+                request.heightCm()
+        )
+                : fulfillmentClientPort.getShippingQuotes("WH_001", request.shippingAddress(), checkout.getItems());
         if (carrierQuotes == null || carrierQuotes.isEmpty()) {
             log.warn("No shipping quotes returned by fulfillment service for checkout {}", checkoutId);
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE, "No shipping options available from fulfillment service");
