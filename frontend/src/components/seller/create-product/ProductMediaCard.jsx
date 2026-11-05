@@ -5,6 +5,7 @@ import { uploadProductImages, deleteUploadedImage } from '../../../api/media'
 function ProductMediaCard({ formData, onChange }) {
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
+  const [uploadWarning, setUploadWarning] = useState(null)
   const inputRef = useRef(null)
   const images = formData.images || []
 
@@ -25,6 +26,12 @@ function ProductMediaCard({ formData, onChange }) {
 
     try {
       const uploaded = await uploadProductImages(filesToUpload)
+      const hasBlob = uploaded.some((item) => item.isLocalFallback || String(item.url || '').startsWith('blob:'))
+      if (hasBlob) {
+        setUploadWarning('Dịch vụ lưu trữ MinIO/S3 hiện chưa kết nối. Ảnh đang xem trước ở dạng blob: tạm thời và sẽ KHÔNG thể lưu vào cơ sở dữ liệu. Vui lòng bật MinIO và tải lại ảnh.')
+      } else {
+        setUploadWarning(null)
+      }
       const newImages = uploaded.map((item, i) => ({
         media_id: item.mediaId,
         mediaId: item.mediaId,
@@ -112,7 +119,12 @@ function ProductMediaCard({ formData, onChange }) {
         </div>
       )}
 
-      {/* Drag and Drop Box */}
+      {uploadWarning && (
+        <div className="flex items-start gap-2.5 p-3 bg-amber-50 text-amber-900 rounded-lg border border-amber-200 text-xs mb-4">
+          <Icon name="warning" className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
+          <span>{uploadWarning}</span>
+        </div>
+      )}
       {images.length < 8 && (
         <div
           role="button"

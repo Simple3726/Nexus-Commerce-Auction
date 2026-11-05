@@ -104,6 +104,12 @@ export default function AdminProductTable({
                           <img
                             src={product.image}
                             alt={product.title}
+                            onError={(e) => {
+                              const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                              if (e.target.src !== placeholder) {
+                                e.target.src = placeholder;
+                              }
+                            }}
                             className="w-full h-full object-cover transition-transform group-hover:scale-105"
                           />
                         </div>

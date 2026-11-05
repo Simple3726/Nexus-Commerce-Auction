@@ -470,6 +470,19 @@ function SellerCreateProductPage() {
       }
     }
 
+    // Chặn lưu URL blob: rác khi MinIO offline
+    const hasBlobImages = (formData.images || []).some(
+      (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+    )
+    const hasBlobVariantImages = (formData.variants || []).some((v) =>
+      (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+      String(v.image_url || '').startsWith('blob:')
+    )
+    if (hasBlobImages || hasBlobVariantImages) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
+      return false
+    }
+
     return true
   }
 
@@ -481,6 +494,20 @@ function SellerCreateProductPage() {
 
     if (!formData.category_id) {
       showToast('Please select or create a Store Category before saving a draft!')
+      return
+    }
+
+    const hasBlobDraft =
+      (formData.images || []).some(
+        (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+      ) ||
+      (formData.variants || []).some(
+        (v) =>
+          (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+          String(v.image_url || '').startsWith('blob:')
+      )
+    if (hasBlobDraft) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
       return
     }
 
@@ -590,6 +617,20 @@ function SellerCreateProductPage() {
 
     if (!formData.category_id) {
       showToast('Please select or create a Store Category before publishing!')
+      return
+    }
+
+    const hasBlobDraft =
+      (formData.images || []).some(
+        (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+      ) ||
+      (formData.variants || []).some(
+        (v) =>
+          (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+          String(v.image_url || '').startsWith('blob:')
+      )
+    if (hasBlobDraft) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
       return
     }
 
