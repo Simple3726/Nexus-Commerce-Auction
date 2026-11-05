@@ -54,7 +54,7 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final RefundRepository refundRepository;
     private final PaymentGatewayFactory paymentGatewayFactory;
-    private final StringRedisTemplate stringRedisTemplate;
+    private final org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
     @Override

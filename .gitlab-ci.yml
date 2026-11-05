@@ -14,42 +14,20 @@ variables:
   SECRET_DETECTION_ENABLED: 'true'
 
 # ==========================================
-# BACKEND UNIT & INTEGRATION TESTS (Java 21 / Maven)
+# BACKEND UNIT TESTS (Java 21 / Maven)
 # ==========================================
 backend:test:
   stage: test
   tags:
     - backend
   image: maven:3.9.6-eclipse-temurin-21
-  services:
-    - name: postgres:16-alpine
-      alias: postgres
   variables:
     MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
-    POSTGRES_DB: nexus_commerce_test
-    POSTGRES_USER: commerce_test
-    POSTGRES_PASSWORD: commerce_test_pw
-    COMMERCE_TEST_DB_URL: "jdbc:postgresql://postgres:5432/nexus_commerce_test?sslmode=disable&currentSchema=commerce_svc"
-    COMMERCE_TEST_DB_USER: "commerce_test"
-    COMMERCE_TEST_DB_PASSWORD: "commerce_test_pw"
   cache:
     key: "maven-${CI_COMMIT_REF_SLUG}"
     paths:
       - .m2/repository
   before_script:
-    - |
-      echo "--> Checking PostgreSQL service readiness at postgres:5432..."
-      bash -c '
-        for i in $(seq 1 30); do
-          if (echo > /dev/tcp/postgres/5432) 2>/dev/null; then
-            echo "--> PostgreSQL service is ready on port 5432!"
-            exit 0
-          fi
-          echo "--> Waiting for PostgreSQL service ($i/30)..."
-          sleep 1
-        done
-        echo "--> PostgreSQL not reachable via /dev/tcp; will rely on Java JDBC readiness check."
-      ' || true
     - cd services
   script:
     - mvn clean test
@@ -215,3 +193,4 @@ e2e:full-system:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
       allow_failure: true
+

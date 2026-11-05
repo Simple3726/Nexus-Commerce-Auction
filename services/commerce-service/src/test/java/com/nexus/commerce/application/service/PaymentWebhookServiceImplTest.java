@@ -311,7 +311,7 @@ class PaymentWebhookServiceImplTest {
     }
 
     // --- In-Memory Test Doubles ---
-    private static class StubStringRedisTemplate extends StringRedisTemplate {
+    private static class StubStringRedisTemplate extends org.springframework.data.redis.core.StringRedisTemplate {
         private final ValueOperations<String, String> valOps;
 
         StubStringRedisTemplate(ValueOperations<String, String> valOps) {
