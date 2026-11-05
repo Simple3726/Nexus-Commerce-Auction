@@ -9,6 +9,7 @@ export const ProductCard = ({ product }) => {
   const [isOptionModalOpen, setIsOptionModalOpen] = useState(false);
   const [variants, setVariants] = useState(product?.variants || []);
   const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+  const [isAdded, setIsAdded] = useState(false);
   const {
     name,
     display_price,
@@ -20,6 +21,23 @@ export const ProductCard = ({ product }) => {
     rating = 4.9,
     review_count = 12,
   } = product;
+
+  const notifyAdded = () => {
+    setIsAdded(true);
+    setTimeout(() => setIsAdded(false), 1800);
+    if (window.nexusToast?.success) {
+      window.nexusToast.success(`Đã thêm ${name} vào giỏ hàng!`);
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('nexus_toast', {
+          detail: {
+            message: `Đã thêm ${name} vào giỏ hàng!`,
+            type: 'success',
+          },
+        })
+      );
+    }
+  };
 
   const handleNavigate = (e) => {
     e.preventDefault();
@@ -262,7 +280,7 @@ export const ProductCard = ({ product }) => {
               return;
             }
 
-            // Direct buy product (0 or 1 option) -> Add to cart & navigate
+            // Direct buy product (0 or 1 option) -> Add to cart (updates header count, stays on page)
             const singleVariant = currentVariants?.[0] || null;
             addToCart(
               product,
@@ -278,15 +296,12 @@ export const ProductCard = ({ product }) => {
                   }
                 : {}
             );
-            if (window.nexusNavigate) {
-              window.nexusNavigate('/cart');
-            } else {
-              window.history.pushState({}, '', '/cart');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }
+            notifyAdded();
           }}
           className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-            isSeller
+            isAdded
+              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              : isSeller
               ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
               : isRealEstate
               ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
@@ -299,7 +314,9 @@ export const ProductCard = ({ product }) => {
             <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
           ) : (
             <span className="material-symbols-outlined text-[1.15rem]">
-              {isSeller
+              {isAdded
+                ? 'check_circle'
+                : isSeller
                 ? 'visibility'
                 : isRealEstate
                 ? 'apartment'
@@ -312,6 +329,8 @@ export const ProductCard = ({ product }) => {
           )}
           {isLoadingVariants
             ? 'Đang kiểm tra...'
+            : isAdded
+            ? 'Đã thêm vào giỏ!'
             : isSeller
             ? 'View Details'
             : isRealEstate
@@ -342,12 +361,7 @@ export const ProductCard = ({ product }) => {
               thumbnail: selectedVariant?.thumbnail || cardThumbnail,
             });
             setIsOptionModalOpen(false);
-            if (window.nexusNavigate) {
-              window.nexusNavigate('/cart');
-            } else {
-              window.history.pushState({}, '', '/cart');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }
+            notifyAdded();
           }}
         />
       )}

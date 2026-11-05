@@ -55,10 +55,12 @@ describe('ProductCard - Option Selection on Add to Cart', () => {
       const items = getCartItems();
       expect(items.length).toBe(1);
       expect(items[0].id).toBe('prod-single');
+      expect(screen.getByText('Đã thêm vào giỏ!')).toBeInTheDocument();
     });
 
-    // Modal should not open
+    // Modal should not open and page should stay (no navigation)
     expect(screen.queryByText(/Chọn phân loại sản phẩm/i)).not.toBeInTheDocument();
+    expect(window.location.pathname).not.toBe('/cart');
   });
 
   it('prompts option modal when product has 2 options and allows selecting which option to add', async () => {
@@ -100,3 +102,4 @@ describe('ProductCard - Option Selection on Add to Cart', () => {
     });
   });
 });
+
