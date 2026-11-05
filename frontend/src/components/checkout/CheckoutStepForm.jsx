@@ -1,12 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
 import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken } from '../../api/client';
-import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 import {
@@ -43,19 +41,30 @@ export const CheckoutStepForm = ({
     user?.email?.toLowerCase().includes('maivankhanh') ||
     user?.name?.toLowerCase().includes('khanh');
 
-  const defaultFullName = isKhanh
-    ? 'Mai Văn Khánh'
-    : user?.name || selectedAddress?.fullName || 'Alexander Vance';
-  const defaultPhone = user?.phone || selectedAddress?.phone || '+84 912 345 678';
-  const defaultStreet = isKhanh
-    ? '123 Nguyễn Trãi, Phường 2'
-    : selectedAddress?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.';
-  const defaultWard = isKhanh
-    ? 'Phường 2'
-    : selectedAddress?.ward || 'Tan Phong Ward';
+  const defaultFullName =
+    selectedAddress?.fullName ||
+    selectedAddress?.recipientName ||
+    (isKhanh ? 'Mai Văn Khánh' : user?.name || '');
+  const defaultPhone =
+    selectedAddress?.phone ||
+    selectedAddress?.phoneNumber ||
+    user?.phone ||
+    '';
+  const defaultStreet =
+    selectedAddress?.street ||
+    selectedAddress?.addressLine ||
+    selectedAddress?.streetAddress ||
+    (isKhanh ? '123 Nguyễn Trãi' : '');
+  const defaultWard =
+    selectedAddress?.ward ||
+    (isKhanh ? 'Phường 2' : '');
+  const defaultCity =
+    selectedAddress?.city ||
+    selectedAddress?.province ||
+    (isKhanh ? 'TP. Hồ Chí Minh' : '');
   const initialParsed = parseDistrictAndCity(
-    isKhanh ? 'Quận 5, TP. Hồ Chí Minh' : selectedAddress?.city || 'District 7, Ho Chi Minh City',
-    selectedAddress?.district || (isKhanh ? 'Quận 5' : 'District 7'),
+    defaultCity,
+    selectedAddress?.district || (isKhanh ? 'Quận 5' : ''),
     defaultWard
   );
 
@@ -66,7 +75,7 @@ export const CheckoutStepForm = ({
     street: defaultStreet,
     ward: defaultWard,
     district: initialParsed.district,
-    city: isKhanh ? 'TP. Hồ Chí Minh' : selectedAddress?.city || 'District 7, Ho Chi Minh City',
+    city: defaultCity,
     country: selectedAddress?.country || 'Vietnam',
     orderNote: orderNote || '',
   });
@@ -78,8 +87,23 @@ export const CheckoutStepForm = ({
 
   const [provincesList, setProvincesList] = useState([]);
   const [wardsList, setWardsList] = useState([]);
-  const [selectedProvinceId, setSelectedProvinceId] = useState(null);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
+
+  const selectedProvinceId = useMemo(() => {
+    if (!addressForm.city || !Array.isArray(provincesList) || provincesList.length === 0) return null;
+    const currentCity = addressForm.city.toLowerCase().trim();
+    const matched = provincesList.find(
+      (p) =>
+        currentCity.includes(p.name.toLowerCase()) ||
+        p.name.toLowerCase().includes(currentCity)
+    );
+    return matched ? matched.id : null;
+  }, [addressForm.city, provincesList]);
+
+  const activeWardsList = useMemo(
+    () => (selectedProvinceId ? wardsList : []),
+    [selectedProvinceId, wardsList]
+  );
 
   // Fetch 2-level provinces from fulfillment-service (GHN proxy)
   useEffect(() => {
@@ -87,16 +111,6 @@ export const CheckoutStepForm = ({
     getShippingProvinces().then((list) => {
       if (!active || !Array.isArray(list)) return;
       setProvincesList(list);
-
-      const currentCity = addressForm.city || '';
-      const matched = list.find(
-        (p) =>
-          currentCity.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(currentCity.toLowerCase())
-      );
-      if (matched) {
-        setSelectedProvinceId(matched.id);
-      }
     });
 
     return () => {
@@ -106,16 +120,15 @@ export const CheckoutStepForm = ({
 
   // Fetch wards when selected province changes
   useEffect(() => {
+    if (!selectedProvinceId) return;
     let active = true;
-    if (!selectedProvinceId) {
-      setWardsList([]);
-      return () => { active = false; };
-    }
 
-    setIsLoadingWards(true);
+    Promise.resolve().then(() => {
+      if (active) setIsLoadingWards(true);
+    });
     getShippingWards(selectedProvinceId).then((wards) => {
       if (!active) return;
-      setWardsList(wards);
+      setWardsList(wards || []);
       setIsLoadingWards(false);
     });
 
@@ -126,10 +139,6 @@ export const CheckoutStepForm = ({
 
   const handleProvinceChange = (e) => {
     const provName = e.target.value;
-    const foundProv = provincesList.find((p) => p.name === provName);
-    const provId = foundProv ? foundProv.id : null;
-    setSelectedProvinceId(provId);
-
     const next = {
       ...addressForm,
       city: provName,
@@ -157,7 +166,7 @@ export const CheckoutStepForm = ({
           id: 'addr-khanh-home',
           tag: 'Home (Mai Văn Khánh)',
           fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
+          phone: defaultPhone || '0901234567',
           street: '123 Nguyễn Trãi',
           ward: 'Phường 2',
           district: 'Quận 5',
@@ -165,35 +174,67 @@ export const CheckoutStepForm = ({
           country: 'Vietnam',
           isDefault: true,
         },
-        {
-          id: 'addr-khanh-office',
-          tag: 'Office (Bitexco)',
-          fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
-          street: 'Tòa nhà Bitexco, 2 Hải Triều',
-          ward: 'Phường Bến Nghé',
-          district: 'Quận 1',
-          city: 'TP. Hồ Chí Minh',
-          country: 'Vietnam',
-          isDefault: false,
-        },
       ];
     }
-    return MOCK_SAVED_ADDRESSES.map((addr) => {
-      const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
-      return {
-        ...addr,
-        district: addr.district || parsed.district,
-      };
-    });
+    if (typeof window !== 'undefined') {
+      try {
+        const sess = window.sessionStorage?.getItem('nexus_user_profile');
+        const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
+            return parsed.addresses.map((addr) => {
+              const parsedDC = parseDistrictAndCity(addr.city || addr.province, addr.district, addr.ward);
+              return {
+                id: addr.id,
+                tag: addr.label || 'Saved Address',
+                fullName: addr.recipientName || '',
+                phone: addr.phone || '',
+                street: addr.addressLine || addr.streetAddress || '',
+                ward: addr.ward || '',
+                district: addr.district || parsedDC.district,
+                city: parsedDC.city || addr.city || addr.province || '',
+                country: addr.country || 'Vietnam',
+                isDefault: Boolean(addr.isDefault),
+              };
+            });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return [];
   }, [isKhanh, defaultPhone]);
 
   const [savedAddressesList, setSavedAddressesList] = useState(fallbackAddressesList);
 
+  // Sync address form when selectedAddress prop updates from parent or selection
+  const [prevSelectedAddress, setPrevSelectedAddress] = useState(selectedAddress);
+  if (selectedAddress !== prevSelectedAddress) {
+    setPrevSelectedAddress(selectedAddress);
+    if (selectedAddress) {
+      const parsed = parseDistrictAndCity(
+        selectedAddress.city || selectedAddress.province,
+        selectedAddress.district
+      );
+      setAddressForm((prev) => ({
+        ...prev,
+        fullName: selectedAddress.fullName || selectedAddress.recipientName || prev.fullName || '',
+        phone: selectedAddress.phone || selectedAddress.phoneNumber || prev.phone || '',
+        street: selectedAddress.street || selectedAddress.addressLine || selectedAddress.streetAddress || '',
+        ward: selectedAddress.ward || '',
+        district: selectedAddress.district || parsed.district,
+        city: selectedAddress.city || selectedAddress.province || parsed.city || '',
+        country: selectedAddress.country || 'Vietnam',
+      }));
+    }
+  }
+
   // Handle Saved Address Selection
   const handleSelectAddress = (addr) => {
     if (!addr) return;
-    const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
+    const parsed = parseDistrictAndCity(addr.city, addr.district);
     setSelectedAddress(addr);
     const nextAddress = {
       fullName: addr.fullName || addr.recipientName || '',
@@ -206,18 +247,6 @@ export const CheckoutStepForm = ({
       orderNote: addressForm.orderNote,
     };
     setAddressForm(nextAddress);
-
-    // Sync selected province ID if available
-    if (provincesList && provincesList.length > 0 && nextAddress.city) {
-      const matched = provincesList.find(
-        (p) =>
-          nextAddress.city.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(nextAddress.city.toLowerCase())
-      );
-      if (matched) {
-        setSelectedProvinceId(matched.id);
-      }
-    }
 
     if (onRefreshShippingOptions) {
       onRefreshShippingOptions(nextAddress, parcelMetrics);
@@ -243,7 +272,7 @@ export const CheckoutStepForm = ({
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
   useEffect(() => {
     let active = true;
-    if (!getAccessToken()) return () => { active = false; };
+    if (!getAccessToken() && !getAuthUser()) return () => { active = false; };
 
     getAddresses()
       .then((remoteList) => {
@@ -253,11 +282,11 @@ export const CheckoutStepForm = ({
           return {
             id: addr.id,
             tag: addr.label || 'Saved Address',
-            fullName: addr.recipientName || defaultFullName,
-            phone: addr.phone || defaultPhone,
+            fullName: addr.recipientName || user?.name || '',
+            phone: addr.phone || addr.phoneNumber || user?.phone || '',
             street: addr.addressLine || addr.streetAddress || '',
             ward: addr.ward || '',
-            district: parsed.district,
+            district: addr.district || parsed.district,
             city: parsed.city || addr.city || addr.province || '',
             country: addr.country || 'Vietnam',
             isDefault: Boolean(addr.isDefault),
@@ -265,7 +294,7 @@ export const CheckoutStepForm = ({
         });
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
-        if (primary) {
+        if (primary && (!selectedAddress || !selectedAddress.street)) {
           const parsed = parseDistrictAndCity(primary.city, primary.district, primary.ward);
           setSelectedAddress(primary);
           const nextAddress = {
@@ -293,7 +322,7 @@ export const CheckoutStepForm = ({
     return () => {
       active = false;
     };
-  }, [defaultFullName, defaultPhone, setSelectedAddress]);
+  }, [user?.name, user?.phone, setSelectedAddress, selectedAddress]);
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -307,12 +336,12 @@ export const CheckoutStepForm = ({
   });
 
 
-  // Active delivery options: use real carrier quotes from commerce-service when available, otherwise fallback
+  // Active delivery options: use real carrier quotes from commerce-service when available (GHN 2-level)
   const availableDeliveryOptions = useMemo(() => {
     if (Array.isArray(shippingOptions) && shippingOptions.length > 0) {
       return shippingOptions;
     }
-    return DELIVERY_OPTIONS;
+    return [];
   }, [shippingOptions]);
 
   // Calculations (prefer server checkout session totals when confirmed, fallback to client calculation)
@@ -327,7 +356,8 @@ export const CheckoutStepForm = ({
 
   const activeDelivery =
     availableDeliveryOptions.find((d) => d.id === deliveryMethod || d.quoteId === deliveryMethod) ||
-    availableDeliveryOptions[0];
+    availableDeliveryOptions[0] ||
+    null;
 
   const shippingFee =
     checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null
@@ -590,7 +620,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.fullName}
                   onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
-                  placeholder="Alexander Vance"
+                  placeholder="Họ và tên người nhận"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -604,7 +634,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.phone}
                   onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
-                  placeholder="+84 912 345 678"
+                  placeholder="0901234567"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -618,7 +648,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.street}
                   onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
-                  placeholder="Villa 18, Riverside Residence, Nguyen Van Linh St."
+                  placeholder="Số nhà, tên đường, khu vực"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -658,10 +688,10 @@ export const CheckoutStepForm = ({
                   <option value="">
                     {!selectedProvinceId && !addressForm.ward ? '-- Vui lòng chọn Tỉnh/Thành trước --' : '-- Chọn Phường / Xã --'}
                   </option>
-                  {addressForm.ward && !wardsList.some((w) => w.name === addressForm.ward) && (
+                  {addressForm.ward && !activeWardsList.some((w) => w.name === addressForm.ward) && (
                     <option value={addressForm.ward}>{addressForm.ward}</option>
                   )}
-                  {wardsList.map((w) => (
+                  {activeWardsList.map((w) => (
                     <option key={w.id} value={w.name}>
                       {w.name}
                     </option>
@@ -696,7 +726,9 @@ export const CheckoutStepForm = ({
                 </span>
                 <div>
                   <h2 className="text-base font-bold text-[#222222]">Delivery Method</h2>
-                  <p className="text-xs text-[#71717A]">All shipments include insured tamper-resistant escort.</p>
+                  <p className="text-xs text-[#71717A]">
+                    Vận chuyển hỏa tốc &amp; an toàn qua Giao Hàng Nhanh (GHN) từ Kho Trung Tâm
+                  </p>
                 </div>
               </div>
 
@@ -707,8 +739,10 @@ export const CheckoutStepForm = ({
                   disabled={shippingQuoteStatus === 'loading'}
                   className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  <span className="material-symbols-outlined text-[16px]">refresh</span>
-                  <span>{shippingQuoteStatus === 'loading' ? 'Calculating...' : 'Update Shipping Fee'}</span>
+                  <span className={`material-symbols-outlined text-[16px] ${shippingQuoteStatus === 'loading' ? 'animate-spin' : ''}`}>
+                    {shippingQuoteStatus === 'loading' ? 'progress_activity' : 'refresh'}
+                  </span>
+                  <span>{shippingQuoteStatus === 'loading' ? 'Đang tính cước...' : 'Cập nhật cước'}</span>
                 </button>
               )}
             </div>
@@ -720,51 +754,70 @@ export const CheckoutStepForm = ({
                   <p className="font-semibold">Đang chờ API tính phí vận chuyển từ Fulfillment Service</p>
                   <p className="text-[11px] text-amber-700 mt-0.5">
                     {shippingQuoteError ||
-                      'Commerce API (/api/v1/checkout/:id/shipping-options) đã kết nối; tạm hiển thị phí vận chuyển tiêu chuẩn trong lúc đợi Fulfillment API.'}
+                      'Chưa nhận được cước từ GHN. Vui lòng kiểm tra lại địa chỉ giao hàng hoặc ấn Cập nhật cước.'}
                   </p>
                 </div>
               </div>
             )}
 
-            <div className="space-y-3">
-              {availableDeliveryOptions.map((opt) => {
-                const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
-                return (
-                  <label
-                    key={opt.quoteId || opt.id}
-                    className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                        : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3.5">
-                      <input
-                        type="radio"
-                        name="deliveryMethod"
-                        value={opt.id}
-                        checked={isSelected}
-                        onChange={() => handleDeliveryOptionChange(opt)}
-                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-[#222222]">{opt.name}</span>
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {opt.estimate}
-                          </span>
+            {shippingQuoteStatus === 'loading' ? (
+              <div className="p-6 rounded-xl border border-dashed border-[#E46E2E]/40 bg-[#FFF8F5]/60 flex items-center justify-center gap-3 text-sm text-[#E46E2E] font-medium">
+                <span className="material-symbols-outlined text-[22px] animate-spin">progress_activity</span>
+                <span>Đang tính cước vận chuyển từ Giao Hàng Nhanh (GHN)...</span>
+              </div>
+            ) : availableDeliveryOptions.length > 0 ? (
+              <div className="space-y-3">
+                {availableDeliveryOptions.map((opt) => {
+                  const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
+                  return (
+                    <label
+                      key={opt.quoteId || opt.id}
+                      className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                          : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <input
+                          type="radio"
+                          name="deliveryMethod"
+                          value={opt.id}
+                          checked={isSelected}
+                          onChange={() => handleDeliveryOptionChange(opt)}
+                          className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                        />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-[#222222]">{opt.name}</span>
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {opt.estimate}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
+                          <p className="text-[11px] text-[#71717A] mt-1 font-medium">Carrier: {opt.carrier || 'GHN'}</p>
                         </div>
-                        <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
-                        <p className="text-[11px] text-[#71717A] mt-1 font-medium">Carrier: {opt.carrier}</p>
                       </div>
-                    </div>
-                    <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
-                      {formatVND(opt.price)}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+                      <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
+                        {formatVND(opt.price)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 text-center">
+                <span className="material-symbols-outlined text-[28px] text-neutral-400 mb-1.5 block mx-auto">
+                  pin_drop
+                </span>
+                <p className="text-sm font-semibold text-neutral-700">
+                  Chưa có biểu phí vận chuyển
+                </p>
+                <p className="text-xs text-neutral-500 mt-1 max-w-md mx-auto">
+                  Vui lòng chọn địa chỉ giao hàng (Tỉnh/Thành, Phường/Xã) để nhận cước phí chính xác từ Giao Hàng Nhanh (GHN).
+                </p>
+              </div>
+            )}
           </section>
 
           {/* Card 3: Payment Method */}
@@ -994,7 +1047,11 @@ export const CheckoutStepForm = ({
               <div className="flex justify-between text-emerald-600 font-medium">
                 <span className="text-emerald-600">Insured Delivery</span>
                 <span className="font-semibold text-emerald-600">
-                  {formatVND(shippingFee)}
+                  {availableDeliveryOptions.length > 0 || shippingFee > 0
+                    ? formatVND(shippingFee)
+                    : shippingQuoteStatus === 'loading'
+                    ? 'Đang tính...'
+                    : 'Chưa tính'}
                 </span>
               </div>
 

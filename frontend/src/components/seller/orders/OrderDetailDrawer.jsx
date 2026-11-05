@@ -29,15 +29,12 @@ export function OrderDetailDrawer({
   const [copiedTracking, setCopiedTracking] = useState(false);
 
   useEffect(() => {
+    if (!isOpen || !order?.id) return;
     let active = true;
-    if (!isOpen || !order?.id) {
-      setRemoteShipment(null);
-      setActionSuccess('');
-      setActionError('');
-      return () => { active = false; };
-    }
 
-    setLoadingShipment(true);
+    Promise.resolve().then(() => {
+      if (active) setLoadingShipment(true);
+    });
     getSellerShipment(order.id)
       .then((res) => {
         if (!active) return;
@@ -111,7 +108,7 @@ export function OrderDetailDrawer({
       } else {
         onPrintLabel?.(order);
       }
-    } catch (err) {
+    } catch {
       onPrintLabel?.(order);
     } finally {
       setActionLoading(false);

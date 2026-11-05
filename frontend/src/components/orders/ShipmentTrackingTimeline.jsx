@@ -45,20 +45,19 @@ function formatDate(isoStr) {
 
 export function ShipmentTrackingTimeline({ orderId, order }) {
   const [remoteShipment, setRemoteShipment] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isLogOpen, setIsLogOpen] = useState(true);
 
   const effectiveId = orderId || order?.orderId || order?.id;
 
   useEffect(() => {
+    if (!effectiveId) return;
     let active = true;
-    if (!effectiveId) {
-      setLoading(false);
-      return;
-    }
 
-    setLoading(true);
+    Promise.resolve().then(() => {
+      if (active) setLoading(true);
+    });
     getBuyerOrderTracking(effectiveId)
       .then((res) => {
         if (!active) return;
@@ -209,7 +208,6 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
           {MILESTONE_DEFS.map((step, idx) => {
             const isCompleted = idx < activeStepIdx || (idx === 4 && activeStepIdx === 4);
             const isActive = idx === activeStepIdx && activeStepIdx < 4;
-            const isPending = idx > activeStepIdx;
 
             return (
               <div
