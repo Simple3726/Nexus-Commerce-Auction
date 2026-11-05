@@ -2,6 +2,7 @@
  * Universal Vouchers & Promotions Catalog for NEXUS
  * Shared across Product Detail, Shopping Cart, and Checkout flows.
  */
+import { formatVND } from '../utils/currency';
 
 export const PRODUCT_VOUCHERS = [
   {
@@ -14,6 +15,7 @@ export const PRODUCT_VOUCHERS = [
     subtitle: 'For orders from 699K',
     expiry: '31/12/26',
     discountAmount: 30000,
+    amount: 30000,
     minOrder: 699000,
     type: 'fixed',
     description: '30.000 đ discount for orders from 699K',
@@ -34,6 +36,7 @@ export const PRODUCT_VOUCHERS = [
     subtitle: 'For orders from 800K',
     expiry: '31/12/26',
     discountAmount: 25000,
+    amount: 25000,
     minOrder: 800000,
     type: 'fixed',
     description: '25.000 đ discount for orders from 800K',
@@ -168,6 +171,47 @@ export const PRODUCT_VOUCHERS = [
       'Valid until 31/12/2026.',
     ],
   },
+  {
+    id: 'v-nexus20',
+    code: 'NEXUS20',
+    brand: 'NEXUS',
+    brandBadge: 'SÀN',
+    tag: 'Hot Sàn',
+    title: '20% OFF tối đa 100K',
+    subtitle: 'Đơn từ 200K toàn sàn',
+    expiry: '31/12/26',
+    percent: 20,
+    rate: 0.2,
+    maxDiscount: 100000,
+    minOrder: 200000,
+    type: 'percentage',
+    description: 'Giảm 20% tối đa 100.000 đ cho đơn hàng từ 200.000 đ trên sàn NEXUS.',
+    conditions: [
+      'Giảm 20% tối đa 100.000 đ.',
+      'Đơn hàng tối thiểu 200.000 đ.',
+      'Áp dụng cho mọi đơn hàng toàn sàn Nexus.',
+    ],
+  },
+  {
+    id: 'v-shop50k',
+    code: 'SHOP50K',
+    brand: 'STORE',
+    brandBadge: 'SHOP',
+    tag: 'Shop Voucher',
+    title: '50K Flat OFF',
+    subtitle: 'Đơn từ 300K',
+    expiry: '31/12/26',
+    discountAmount: 50000,
+    amount: 50000,
+    minOrder: 300000,
+    type: 'fixed',
+    description: 'Giảm ngay 50.000 đ cho đơn hàng từ 300.000 đ.',
+    conditions: [
+      'Giảm trực tiếp 50.000 đ.',
+      'Đơn hàng tối thiểu 300.000 đ.',
+      'Áp dụng khi thanh toán.',
+    ],
+  },
 ];
 
 /**
@@ -192,10 +236,159 @@ export function calculateVoucherDiscount(voucher, subtotal = 0) {
 }
 
 /**
- * Match a raw code against available vouchers.
+ * Match a raw code against available vouchers:
+ * 1. Static seed vouchers (NEXUS20, SHOP50K, etc.)
+ * 2. Dynamically created Seller promotions
+ * 3. Dynamically created Admin promotions
  */
 export function findVoucherByCode(code) {
   if (!code || typeof code !== 'string') return null;
   const clean = code.trim().toUpperCase();
-  return PRODUCT_VOUCHERS.find((v) => v.code.toUpperCase() === clean) || null;
+
+  const staticMatch = PRODUCT_VOUCHERS.find((v) => v.code.toUpperCase() === clean);
+  if (staticMatch) return staticMatch;
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    // Check Seller promotions
+    try {
+      const sellerRaw = window.localStorage.getItem('nexus_seller_promotions_v1');
+      if (sellerRaw) {
+        const list = JSON.parse(sellerRaw);
+        if (Array.isArray(list)) {
+          const match = list.find(
+            (p) => (p.code || '').toUpperCase() === clean && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+          );
+          if (match) {
+            const rawType = (match.discount_type || match.discountType || 'PERCENTAGE').toUpperCase();
+            const isPercent = rawType.includes('PERCENT');
+            const discountValue = Number(match.discount_value ?? match.discountValue ?? 0);
+            const minOrder = Number(match.min_order_value ?? match.minOrderValue ?? match.minSpend ?? 0);
+            const maxCap = Number(match.max_discount_amount ?? match.maxDiscountAmount ?? match.maxCap ?? 0) || null;
+
+            return {
+              id: match.id || `seller-${clean}`,
+              code: clean,
+              brand: 'STORE',
+              brandBadge: 'SHOP',
+              tag: 'Shop Voucher',
+              title: isPercent ? `${discountValue}% OFF` : `${formatVND(discountValue)} OFF`,
+              subtitle: minOrder > 0 ? `For orders from ${formatVND(minOrder)}` : 'Applicable to all orders',
+              type: isPercent ? 'percentage' : 'fixed',
+              percent: isPercent ? discountValue : null,
+              rate: isPercent ? discountValue / 100 : null,
+              maxDiscount: maxCap,
+              discountAmount: !isPercent ? discountValue : null,
+              amount: !isPercent ? discountValue : null,
+              minOrder,
+              description: match.name || match.description || 'Store Promotion Voucher',
+              conditions: [
+                `Voucher code: ${clean}`,
+                minOrder > 0 ? `Minimum order: ${formatVND(minOrder)}` : 'No minimum order required',
+                isPercent && maxCap ? `Maximum discount: ${formatVND(maxCap)}` : 'Applied directly to order total',
+              ],
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // Check Admin promotions
+    try {
+      const adminRaw = window.localStorage.getItem('nexus_admin_promotions_v1');
+      if (adminRaw) {
+        const list = JSON.parse(adminRaw);
+        if (Array.isArray(list)) {
+          const match = list.find(
+            (p) => (p.code || '').toUpperCase() === clean && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+          );
+          if (match) {
+            const rawType = (match.discountType || match.discount_type || 'PERCENTAGE').toUpperCase();
+            const isPercent = rawType.includes('PERCENT');
+            const discountValue = Number(match.discountValue ?? match.discount_value ?? 0);
+            const minOrder = Number(match.minSpendValue ?? match.min_spend ?? 0);
+            const maxCap = Number(match.maxCapValue ?? match.max_cap ?? 0) || null;
+
+            return {
+              id: match.id || `admin-${clean}`,
+              code: clean,
+              brand: 'NEXUS',
+              brandBadge: 'SÀN',
+              tag: 'Sitewide',
+              title: isPercent ? `${discountValue}% OFF` : `${formatVND(discountValue)} OFF`,
+              subtitle: minOrder > 0 ? `For orders from ${formatVND(minOrder)}` : 'Applicable to all orders',
+              type: isPercent ? 'percentage' : 'fixed',
+              percent: isPercent ? discountValue : null,
+              rate: isPercent ? discountValue / 100 : null,
+              maxDiscount: maxCap,
+              discountAmount: !isPercent ? discountValue : null,
+              amount: !isPercent ? discountValue : null,
+              minOrder,
+              description: match.name || match.description || 'Nexus Sitewide Voucher',
+              conditions: [
+                `Voucher code: ${clean}`,
+                minOrder > 0 ? `Minimum spend: ${formatVND(minOrder)}` : 'Sitewide promotion',
+                isPercent && maxCap ? `Maximum discount: ${formatVND(maxCap)}` : 'Applied directly to order total',
+              ],
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns all active vouchers including static and locally created ones.
+ */
+export function getAllActiveVouchers() {
+  const vouchers = [...PRODUCT_VOUCHERS];
+  const seenCodes = new Set(vouchers.map((v) => v.code.toUpperCase()));
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const sellerRaw = window.localStorage.getItem('nexus_seller_promotions_v1');
+      if (sellerRaw) {
+        const list = JSON.parse(sellerRaw);
+        if (Array.isArray(list)) {
+          list.forEach((p) => {
+            const code = (p.code || '').toUpperCase().trim();
+            if (code && !seenCodes.has(code) && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE') {
+              seenCodes.add(code);
+              const found = findVoucherByCode(code);
+              if (found) vouchers.push(found);
+            }
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
+      const adminRaw = window.localStorage.getItem('nexus_admin_promotions_v1');
+      if (adminRaw) {
+        const list = JSON.parse(adminRaw);
+        if (Array.isArray(list)) {
+          list.forEach((p) => {
+            const code = (p.code || '').toUpperCase().trim();
+            if (code && !seenCodes.has(code) && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE') {
+              seenCodes.add(code);
+              const found = findVoucherByCode(code);
+              if (found) vouchers.push(found);
+            }
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return vouchers;
 }
