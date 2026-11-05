@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { OrderHeaderBar } from '../../components/orders/OrderHeaderBar';
-import { ShipmentTrackingHero } from '../../components/orders/ShipmentTrackingHero';
+import { ShipmentTrackingTimeline } from '../../components/orders/ShipmentTrackingTimeline';
 import { OrderItemsCard } from '../../components/orders/OrderItemsCard';
 import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSummary';
 import { DeliveryDestinationCard } from '../../components/orders/DeliveryDestinationCard';
@@ -92,8 +92,8 @@ export const OrderDetailPage = ({ orderId }) => {
             {/* 1. Breadcrumbs & Order Header Bar */}
             <OrderHeaderBar order={order} />
 
-            {/* 2. Hero Shipment Tracking Stepper & Carrier Telemetry Module */}
-            <ShipmentTrackingHero order={order} />
+            {/* 2. Hero GHN Shipment Tracking Stepper & Carrier Telemetry Module */}
+            <ShipmentTrackingTimeline orderId={order.id || order.orderId} order={order} />
 
             {/* 3. Two-Column Split Details (7 cols : 5 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
