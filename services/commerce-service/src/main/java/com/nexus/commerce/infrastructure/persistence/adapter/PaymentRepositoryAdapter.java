@@ -73,7 +73,7 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
                 .amount(domain.getAmount())
                 .currency(domain.getCurrency() != null ? domain.getCurrency() : "VND")
                 .providerRef(domain.getProviderRef())
-                .idempotencyKey(domain.getIdempotencyKey())
+                .idempotencyKey(domain.getIdempotencyKey() != null ? domain.getIdempotencyKey() : "PAY-" + UUID.randomUUID())
                 .expiresAt(domain.getExpiresAt())
                 .paidAt(domain.getPaidAt())
                 .failureCode(domain.getFailureCode())
