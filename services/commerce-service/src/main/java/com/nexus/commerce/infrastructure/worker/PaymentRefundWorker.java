@@ -64,6 +64,7 @@ public class PaymentRefundWorker {
     }
 
     @Scheduled(fixedDelayString = "${nexus.payment.refund-ms:30000}")
+    @Transactional
     public void processPendingRefunds() {
         if (!refundEnabled) {
             return;

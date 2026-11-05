@@ -7,9 +7,23 @@ import {
 } from '../api/commerce';
 
 const CART_STORAGE_KEY = 'nexus_cart_items';
+export const DEFAULT_CART_FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
 /**
- * Safely retrieves cart items from localStorage
+ * Sanitizes image URL to avoid dead blob: or empty values
+ * @param {string} url
+ * @returns {string}
+ */
+export function sanitizeCartThumbnail(url) {
+  if (!url || typeof url !== 'string' || url.startsWith('blob:')) {
+    return DEFAULT_CART_FALLBACK_IMAGE;
+  }
+  return url;
+}
+
+/**
+ * Safely retrieves cart items from localStorage, automatically sanitizing any invalid/expired blob URLs.
  * @returns {Array} Array of cart items
  */
 export function getCartItems() {
@@ -18,7 +32,29 @@ export function getCartItems() {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+
+    let hasChanges = false;
+    const sanitized = parsed.map((item) => {
+      if (item && item.thumbnail && (typeof item.thumbnail !== 'string' || item.thumbnail.startsWith('blob:'))) {
+        hasChanges = true;
+        return {
+          ...item,
+          thumbnail: DEFAULT_CART_FALLBACK_IMAGE,
+        };
+      }
+      return item;
+    });
+
+    if (hasChanges) {
+      try {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(sanitized));
+      } catch {
+        // ignore write error
+      }
+    }
+
+    return sanitized;
   } catch (err) {
     console.warn('Failed to parse cart items from localStorage:', err);
     return [];
@@ -112,20 +148,22 @@ export function addToCart(product, quantity = 1, options = {}) {
       return item;
     });
   } else {
+    const rawThumb =
+      options.thumbnail ||
+      product.thumbnail ||
+      (Array.isArray(product.images) &&
+        (product.images[0]?.url ||
+          product.images[0]?.imageUrl ||
+          product.images[0]?.image_url ||
+          product.images[0])) ||
+      DEFAULT_CART_FALLBACK_IMAGE;
+
     const newItem = {
       id: targetId,
       cartItemId,
       variantId,
       name: product.name || 'Nexus Product',
-      thumbnail:
-        options.thumbnail ||
-        product.thumbnail ||
-        (Array.isArray(product.images) &&
-          (product.images[0]?.url ||
-            product.images[0]?.imageUrl ||
-            product.images[0]?.image_url ||
-            product.images[0])) ||
-        'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
+      thumbnail: sanitizeCartThumbnail(rawThumb),
       price: effectivePrice,
       currency: product.currency || 'VND',
       quantity: numQuantity,

@@ -8,7 +8,7 @@
 
 ## 0. Tech Stack (fill in per project)
 
-- Language / framework: Java 17, Spring Boot 3.2
+- Language / framework: Java 21, Spring Boot 3.2
 - Database (one DB per service): PostgreSQL (Flyway for migrations)
 - Message broker: Kafka
 - Cache (bidding, search): Redis
@@ -34,7 +34,7 @@ The system consists of the following services, each being a bounded context:
 - Every service fully owns its data and exposes it only through **APIs or events**.
 - Follow Clean Architecture + DDD: separate `domain` / `application` / `infrastructure` / `interface`. The domain layer must not depend on frameworks, DB, or HTTP.
 - Services are **stateless** and support horizontal scaling. No in-memory state, except temporary caching or bidding optimization mechanisms.
-
+- 
 **MUST NOT**
 - Access databases owned by other services.
 - Share schemas/tables between services.

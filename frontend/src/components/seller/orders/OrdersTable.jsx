@@ -209,11 +209,17 @@ export function OrdersTable({
                         {order.items.map((item, idx) => (
                           <div key={idx} className="flex items-start gap-2.5">
                             <img
-                              src={item.thumbnail}
+                              src={item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                               alt={item.title}
                               loading="lazy"
                               decoding="async"
                               className="w-10 h-10 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
+                              onError={(e) => {
+                                const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                                if (e.target.src !== placeholder) {
+                                  e.target.src = placeholder;
+                                }
+                              }}
                             />
                             <div className="space-y-0.5 min-w-0">
                               <h4

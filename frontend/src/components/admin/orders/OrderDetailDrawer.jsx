@@ -80,9 +80,15 @@ export default function OrderDetailDrawer({
               </h3>
               <div className="flex items-start gap-4">
                 <img
-                  src={firstItem?.thumbnail}
+                  src={firstItem?.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                   alt={firstItem?.title}
                   className="w-16 h-16 rounded-xl object-cover border border-[#efeeea] shrink-0"
+                  onError={(e) => {
+                    const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                    if (e.target.src !== placeholder) {
+                      e.target.src = placeholder;
+                    }
+                  }}
                 />
                 <div className="flex-1 min-w-0">
                   <h4 className="font-bold text-sm text-[#1b1c1a] leading-tight">
