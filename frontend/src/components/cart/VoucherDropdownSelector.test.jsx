@@ -13,25 +13,25 @@ describe('VoucherDropdownSelector Component Tests', () => {
 
     expect(screen.getByPlaceholderText(/Promo code/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
-    expect(screen.getByText('Chọn mã giảm giá')).toBeInTheDocument();
-    expect(screen.queryByText('Mã Giảm Giá')).not.toBeInTheDocument();
+    expect(screen.getByText('Select voucher')).toBeInTheDocument();
+    expect(screen.queryByText('Discount Vouchers')).not.toBeInTheDocument();
   });
 
   it('toggles voucher dropdown list when clicking toggle button or chevron', () => {
     render(<VoucherDropdownSelector subtotal={1000000} />);
 
-    const toggleBtn = screen.getByText('Chọn mã giảm giá');
+    const toggleBtn = screen.getByText('Select voucher');
     fireEvent.click(toggleBtn);
 
     // Dropdown list appears with title and vouchers
-    expect(screen.getByText('Mã Giảm Giá')).toBeInTheDocument();
-    expect(screen.getByText('Đóng danh sách')).toBeInTheDocument();
+    expect(screen.getByText('Discount Vouchers')).toBeInTheDocument();
+    expect(screen.getByText('Close list')).toBeInTheDocument();
     expect(screen.getAllByText('OFFICIAL').length).toBeGreaterThanOrEqual(1);
 
     // Close dropdown
-    const closeBtn = screen.getByTitle('Đóng danh sách');
+    const closeBtn = screen.getByTitle('Close list');
     fireEvent.click(closeBtn);
-    expect(screen.queryByText('Mã Giảm Giá')).not.toBeInTheDocument();
+    expect(screen.queryByText('Discount Vouchers')).not.toBeInTheDocument();
   });
 
   it('opens dropdown when input field receives focus', () => {
@@ -40,22 +40,22 @@ describe('VoucherDropdownSelector Component Tests', () => {
     const input = screen.getByPlaceholderText(/Promo code/i);
     fireEvent.focus(input);
 
-    expect(screen.getByText('Mã Giảm Giá')).toBeInTheDocument();
+    expect(screen.getByText('Discount Vouchers')).toBeInTheDocument();
   });
 
   it('displays vouchers matching ticket design with brand stubs, tags, titles, and conditions', () => {
     render(<VoucherDropdownSelector subtotal={1000000} />);
 
-    fireEvent.click(screen.getByText('Chọn mã giảm giá'));
+    fireEvent.click(screen.getByText('Select voucher'));
 
-    // Check presence of vouchers from Image 1
-    expect(screen.getByText('Giảm 30K')).toBeInTheDocument();
-    expect(screen.getByText('Cho đơn hàng từ 699K')).toBeInTheDocument();
-    expect(screen.getByText('Giảm 25K')).toBeInTheDocument();
-    expect(screen.getByText('Cho đơn hàng từ 800K')).toBeInTheDocument();
-    expect(screen.getByText('Giảm 4% tối đa 25K')).toBeInTheDocument();
-    expect(screen.getByText('Giảm 6% tối đa 20K')).toBeInTheDocument();
-    expect(screen.getAllByText('HSD: 31/12/26').length).toBeGreaterThanOrEqual(4);
+    // Check presence of vouchers
+    expect(screen.getByText('30K OFF')).toBeInTheDocument();
+    expect(screen.getByText('For orders from 699K')).toBeInTheDocument();
+    expect(screen.getByText('25K OFF')).toBeInTheDocument();
+    expect(screen.getByText('For orders from 800K')).toBeInTheDocument();
+    expect(screen.getByText('4% OFF up to 25K')).toBeInTheDocument();
+    expect(screen.getByText('6% OFF up to 20K')).toBeInTheDocument();
+    expect(screen.getAllByText('EXP: 31/12/26').length).toBeGreaterThanOrEqual(4);
   });
 
   it('allows applying an eligible voucher directly from the dropdown list', () => {
@@ -67,12 +67,12 @@ describe('VoucherDropdownSelector Component Tests', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('Chọn mã giảm giá'));
+    fireEvent.click(screen.getByText('Select voucher'));
 
-    // Click "Áp dụng" on first eligible voucher
-    const applyButtons = screen.getAllByRole('button', { name: 'Áp dụng' });
-    expect(applyButtons.length).toBeGreaterThan(0);
-    fireEvent.click(applyButtons[0]);
+    // Click "Apply" on first eligible voucher in the dropdown list (second Apply button in DOM)
+    const applyButtons = screen.getAllByRole('button', { name: 'Apply' });
+    expect(applyButtons.length).toBeGreaterThan(1);
+    fireEvent.click(applyButtons[1]);
 
     expect(handleApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -92,10 +92,10 @@ describe('VoucherDropdownSelector Component Tests', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('Chọn mã giảm giá'));
+    fireEvent.click(screen.getByText('Select voucher'));
 
-    // Disabled buttons show "Chưa đủ ĐK"
-    const ineligibleButtons = screen.getAllByRole('button', { name: 'Chưa đủ ĐK' });
+    // Disabled buttons show "Ineligible"
+    const ineligibleButtons = screen.getAllByRole('button', { name: 'Ineligible' });
     expect(ineligibleButtons.length).toBeGreaterThan(0);
     expect(ineligibleButtons[0]).toBeDisabled();
   });
@@ -165,19 +165,19 @@ describe('VoucherDropdownSelector Component Tests', () => {
   it('opens and closes the Terms & Conditions modal when clicking the info (i) icon', () => {
     render(<VoucherDropdownSelector subtotal={1000000} />);
 
-    fireEvent.click(screen.getByText('Chọn mã giảm giá'));
+    fireEvent.click(screen.getByText('Select voucher'));
 
-    const infoButtons = screen.getAllByTitle('Xem điều kiện');
+    const infoButtons = screen.getAllByTitle('View conditions');
     expect(infoButtons.length).toBeGreaterThan(0);
     fireEvent.click(infoButtons[0]);
 
     // Terms modal appears
-    expect(screen.getByText('Điều kiện áp dụng')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Đã hiểu' })).toBeInTheDocument();
+    expect(screen.getByText('Terms & Conditions')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
 
     // Close modal
-    fireEvent.click(screen.getByRole('button', { name: 'Đã hiểu' }));
-    expect(screen.queryByText('Điều kiện áp dụng')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByText('Terms & Conditions')).not.toBeInTheDocument();
   });
 
   it('renders applied voucher pill with Remove button when showAppliedPill is true', () => {
@@ -188,7 +188,7 @@ describe('VoucherDropdownSelector Component Tests', () => {
         appliedVoucher={{
           code: 'SAIGIO25K',
           discount: 25000,
-          description: 'Giảm 25.000 đ cho đơn hàng từ 800K',
+          description: '25.000 đ discount for orders from 800K',
         }}
         onRemoveVoucher={handleRemove}
         showAppliedPill={true}
@@ -196,7 +196,7 @@ describe('VoucherDropdownSelector Component Tests', () => {
     );
 
     expect(screen.getByText('SAIGIO25K')).toBeInTheDocument();
-    expect(screen.getByText(/Giảm 25.000 đ cho đơn hàng từ 800K/i)).toBeInTheDocument();
+    expect(screen.getByText(/25.000 đ discount for orders from 800K/i)).toBeInTheDocument();
     // Ensures visible word 'Remove' is not rendered as text
     expect(screen.queryByText('Remove')).not.toBeInTheDocument();
 
@@ -206,4 +206,3 @@ describe('VoucherDropdownSelector Component Tests', () => {
     expect(handleRemove).toHaveBeenCalledTimes(1);
   });
 });
-

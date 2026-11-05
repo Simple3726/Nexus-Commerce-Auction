@@ -606,64 +606,6 @@ const categoryMappingSyncPlugin = () => ({
         })
       }
 
-            // ==========================================
-      // Mock API for /api/v1/auth/login when user-service is offline
-      // ==========================================
-      if (pathname === '/api/v1/auth/login' && req.method === 'POST') {
-        const body = await readJsonBody(req)
-        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
-        try {
-          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
-        } catch {
-          // offline fallback
-        }
-
-        const email = (body.identifier || body.email || 'demo@nexus.com').trim()
-        const normalizedEmail = email.includes('@') ? email : `${email}@nexus.com`
-        let role = 'BUYER'
-        const lower = normalizedEmail.toLowerCase()
-        if (lower.includes('admin')) {
-          role = 'ADMIN'
-        } else if (lower.includes('seller')) {
-          role = 'SELLER'
-        }
-
-        const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
-        const header = b64({ alg: 'HS256', typ: 'JWT' })
-        const payload = b64({
-          sub: normalizedEmail,
-          userId: `usr-${role.toLowerCase()}-dev`,
-          email: normalizedEmail,
-          name: normalizedEmail.split('@')[0],
-          role,
-          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
-        })
-        const mockToken = `${header}.${payload}.mock_sig`
-
-        return sendJson(res, 200, {
-          success: true,
-          data: {
-            accessToken: mockToken,
-            refreshToken: `refresh_${mockToken}`,
-            expiresIn: 86400 * 7,
-            user: {
-              id: `usr-${role.toLowerCase()}-dev`,
-              email: normalizedEmail,
-              role,
-              name: normalizedEmail.split('@')[0],
-            },
-          },
-        })
-      }
-
       if (pathname === '/api/v1/admin/roles' && req.method === 'POST') {
         const body = await readJsonBody(req)
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'

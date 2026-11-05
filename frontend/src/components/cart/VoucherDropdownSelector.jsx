@@ -62,7 +62,7 @@ export const VoucherDropdownSelector = ({
 
   const handleSelectVoucherFromList = (voucher) => {
     if (voucher.minOrder && subtotal < voucher.minOrder) {
-      setVoucherError(`Đơn hàng tối thiểu để áp dụng mã này là ${formatVND(voucher.minOrder)}`);
+      setVoucherError(`Minimum order value to apply this voucher is ${formatVND(voucher.minOrder)}`);
       return;
     }
     applyVoucherPayload(voucher);
@@ -79,7 +79,7 @@ export const VoucherDropdownSelector = ({
     const matched = findVoucherByCode(clean);
     if (matched) {
       if (matched.minOrder && subtotal < matched.minOrder) {
-        setVoucherError(`Đơn hàng tối thiểu để áp dụng mã này là ${formatVND(matched.minOrder)}`);
+        setVoucherError(`Minimum order value to apply this voucher is ${formatVND(matched.minOrder)}`);
         return;
       }
       applyVoucherPayload(matched);
@@ -122,7 +122,7 @@ export const VoucherDropdownSelector = ({
           className="text-xs font-bold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
         >
           <span className="material-symbols-outlined text-[15px]">sell</span>
-          <span>{isOpen ? 'Đóng danh sách' : 'Chọn mã giảm giá'}</span>
+          <span>{isOpen ? 'Close list' : 'Select voucher'}</span>
         </button>
       </div>
 
@@ -155,7 +155,7 @@ export const VoucherDropdownSelector = ({
               onClick={() => setIsOpen((prev) => !prev)}
               aria-label="Toggle voucher list"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer"
-              title={isOpen ? 'Thu gọn' : 'Xem danh sách mã giảm giá'}
+              title={isOpen ? 'Collapse' : 'View voucher list'}
             >
               <span
                 className={`material-symbols-outlined text-[18px] transition-transform duration-200 ${
@@ -186,16 +186,16 @@ export const VoucherDropdownSelector = ({
             <div className="p-3.5 sm:p-4 border-b border-[#E5E5E0] flex items-center justify-between bg-neutral-50/50">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">sell</span>
-                <h4 className="font-bold text-sm text-[#222222]">Mã Giảm Giá</h4>
+                <h4 className="font-bold text-sm text-[#222222]">Discount Vouchers</h4>
                 <span className="text-[11px] font-semibold text-[#71717A] bg-white px-2 py-0.5 rounded-full border border-[#E5E5E0]">
-                  {PRODUCT_VOUCHERS.length} mã khả dụng
+                  {PRODUCT_VOUCHERS.length} vouchers available
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="w-7 h-7 rounded-full hover:bg-neutral-200/60 flex items-center justify-center text-neutral-400 hover:text-neutral-700 transition-colors cursor-pointer"
-                title="Đóng danh sách"
+                title="Close list"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -246,7 +246,7 @@ export const VoucherDropdownSelector = ({
                             setSelectedTermsVoucher(voucher);
                           }}
                           className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer"
-                          title="Xem điều kiện"
+                          title="View conditions"
                         >
                           <span className="material-symbols-outlined text-[16px]">info</span>
                         </button>
@@ -263,7 +263,7 @@ export const VoucherDropdownSelector = ({
 
                       <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-100 mt-0.5">
                         <span className="text-[10px] text-neutral-400 font-mono">
-                          HSD: {voucher.expiry}
+                          EXP: {voucher.expiry}
                         </span>
 
                         {isCurrentApplied ? (
@@ -275,7 +275,7 @@ export const VoucherDropdownSelector = ({
                             }}
                             className="px-3 py-1 rounded-lg text-xs font-bold bg-neutral-100 text-neutral-600 hover:bg-rose-50 hover:text-rose-600 border border-neutral-200 transition-all cursor-pointer"
                           >
-                            Bỏ chọn
+                            Deselect
                           </button>
                         ) : (
                           <button
@@ -288,7 +288,7 @@ export const VoucherDropdownSelector = ({
                                 : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
                             }`}
                           >
-                            {isEligible ? 'Áp dụng' : 'Chưa đủ ĐK'}
+                            {isEligible ? 'Apply' : 'Ineligible'}
                           </button>
                         )}
                       </div>
@@ -315,7 +315,7 @@ export const VoucherDropdownSelector = ({
             </span>
             <span className="font-bold shrink-0">{appliedVoucher.code}</span>
             <span className="truncate">
-              ({appliedVoucher.description || `Giảm ${formatVND(appliedVoucher.discount || appliedVoucher.amount || 0)}`})
+              ({appliedVoucher.description || `${formatVND(appliedVoucher.discount || appliedVoucher.amount || 0)} OFF`})
             </span>
           </div>
           <button
@@ -348,14 +348,14 @@ export const VoucherDropdownSelector = ({
             {/* Header with Code and Copy */}
             <div className="p-4 sm:p-5 border-b border-[#E5E5E0] space-y-3 bg-neutral-50/50">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#71717A] font-medium">Mã voucher</span>
+                <span className="text-xs text-[#71717A] font-medium">Voucher Code</span>
                 <div className="flex items-center gap-1.5 font-mono font-bold text-sm text-[#222222] bg-white px-2.5 py-1 rounded-md border border-[#E5E5E0] shadow-2xs">
                   <span>{selectedTermsVoucher.code}</span>
                   <button
                     type="button"
                     onClick={() => handleCopyCode(selectedTermsVoucher.code)}
                     className="text-[#E46E2E] hover:text-[#ce5e20] transition-colors p-0.5 cursor-pointer"
-                    title="Sao chép mã"
+                    title="Copy code"
                   >
                     <span className="material-symbols-outlined text-[16px]">
                       {copiedCode === selectedTermsVoucher.code ? 'check' : 'content_copy'}
@@ -365,14 +365,14 @@ export const VoucherDropdownSelector = ({
               </div>
 
               <div className="flex items-center justify-between text-xs text-[#71717A]">
-                <span>Hạn sử dụng</span>
+                <span>Valid until</span>
                 <span className="font-semibold text-[#222222]">{selectedTermsVoucher.expiry}</span>
               </div>
             </div>
 
             {/* Conditions List */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
-              <h5 className="font-bold text-[#222222] text-sm">Điều kiện áp dụng</h5>
+              <h5 className="font-bold text-[#222222] text-sm">Terms & Conditions</h5>
               <ul className="space-y-2 text-[#71717A] leading-relaxed list-disc list-inside">
                 {selectedTermsVoucher.conditions.map((item, idx) => (
                   <li key={idx} className="pl-1">
@@ -389,7 +389,7 @@ export const VoucherDropdownSelector = ({
                 onClick={() => setSelectedTermsVoucher(null)}
                 className="w-full py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
               >
-                Đã hiểu
+                Got it
               </button>
             </div>
           </div>

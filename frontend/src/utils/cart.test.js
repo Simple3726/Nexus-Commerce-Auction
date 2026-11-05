@@ -129,6 +129,19 @@ describe('Cart Persistence & Management Utility', () => {
       const blackItem = step4.find((i) => i.cartItemId === 'prod-phone-17_BLACK-128');
       expect(blackItem.quantity).toBe(4); // 1 + 3 = 4
     });
+
+    it('prevents sellers from adding items to cart', () => {
+      localStorage.setItem('nexus_user', JSON.stringify({ role: 'SELLER', email: 'seller@nexus.test' }));
+      const product = {
+        id: 'prod-seller-test',
+        name: 'Seller Item',
+        price: 100,
+      };
+
+      const result = addToCart(product, 1);
+      expect(result).toHaveLength(0);
+      expect(getCartItems()).toHaveLength(0);
+    });
   });
 
   describe('updateCartQuantity', () => {
