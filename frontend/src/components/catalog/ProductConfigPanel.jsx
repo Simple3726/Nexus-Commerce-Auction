@@ -381,7 +381,7 @@ export const ProductConfigPanel = ({
 
     const fetchInventory = async () => {
       try {
-        const res = await getFulfillmentInventory(targetKey, effectiveStock);
+        const res = await getFulfillmentInventory(targetKey);
         if (isMounted) {
           const fetchedStock = res?.quantity_available !== undefined && res?.quantity_available !== null
             ? Number(res.quantity_available)
