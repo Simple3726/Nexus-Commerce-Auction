@@ -736,6 +736,42 @@ export default defineConfig({
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
       },
+      '/api/v1/cart': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/checkout': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/orders': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/seller/orders': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/orders': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/promotions': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/seller/promotions': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/payments': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/buyer/real-estate': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
       '/api/v1/admin/promotions': {
         target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
         changeOrigin: true,

@@ -136,6 +136,57 @@ public class OrderRepositoryAdapter implements OrderRepository {
         return repository.findByCheckoutId(checkoutId).map(this::toDomain);
     }
 
+    @Override
+    public List<Order> findByUserId(UUID userId) {
+        return repository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findByUserIdAndStatus(UUID userId, OrderStatus status) {
+        if (status == null) {
+            return findByUserId(userId);
+        }
+        return repository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status.name()).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findBySellerId(UUID sellerId) {
+        return repository.findBySellerIdOrderByCreatedAtDesc(sellerId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findBySellerIdAndStatus(UUID sellerId, OrderStatus status) {
+        if (status == null) {
+            return findBySellerId(sellerId);
+        }
+        return repository.findBySellerIdAndStatusOrderByCreatedAtDesc(sellerId, status.name()).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findAllOrders() {
+        return repository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findAllOrdersByStatus(OrderStatus status) {
+        if (status == null) {
+            return findAllOrders();
+        }
+        return repository.findByStatusOrderByCreatedAtDesc(status.name()).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
     private Order toDomain(OrderJpaEntity entity) {
         OrderStatus status = null;
         if (entity.getStatus() != null) {
