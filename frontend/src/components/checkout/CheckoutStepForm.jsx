@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken } from '../../api/client';
 import { getAddresses } from '../../api/user';
@@ -210,11 +211,18 @@ export const CheckoutStepForm = ({
 
   const localDiscountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
-    if (appliedVoucher.type === 'percentage') {
-      const raw = subtotal * (appliedVoucher.rate || 0);
-      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
-    }
-    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
+    const fullVoucher = findVoucherByCode(appliedVoucher.code);
+    const merged = {
+      ...appliedVoucher,
+      ...(fullVoucher || {}),
+      maxDiscount: appliedVoucher.maxDiscount ?? fullVoucher?.maxDiscount ?? null,
+      minOrder: appliedVoucher.minOrder ?? fullVoucher?.minOrder ?? 0,
+      type: appliedVoucher.type || fullVoucher?.type || 'fixed',
+      rate: appliedVoucher.rate || (fullVoucher?.percent ? fullVoucher.percent / 100 : 0),
+      percent: appliedVoucher.percent || fullVoucher?.percent,
+    };
+    const calculated = calculateVoucherDiscount(merged, subtotal);
+    return Math.min(calculated, subtotal);
   }, [appliedVoucher, subtotal]);
 
   const discountAmount =

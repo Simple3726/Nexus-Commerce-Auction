@@ -18,16 +18,16 @@ describe('Vouchers Engine - Platform & Seller Store Vouchers', () => {
     expect(voucher.code).toBe('NEXUS20');
     expect(voucher.percent).toBe(20);
     expect(voucher.maxDiscount).toBe(100000);
-    expect(voucher.minOrder).toBe(200000);
+    expect(voucher.minOrder).toBe(500000);
 
-    // Below minOrder (150k < 200k) -> 0
-    expect(calculateVoucherDiscount(voucher, 150000)).toBe(0);
+    // Below minOrder (400k < 500k) -> 0
+    expect(calculateVoucherDiscount(voucher, 400000)).toBe(0);
 
-    // Meets minOrder (300k * 20% = 60k < 100k cap) -> 60k
-    expect(calculateVoucherDiscount(voucher, 300000)).toBe(60000);
+    // Meets minOrder (600k * 20% = 120k > 100k cap) -> capped at 100k
+    expect(calculateVoucherDiscount(voucher, 600000)).toBe(100000);
 
-    // Hits maxDiscount cap (1.000k * 20% = 200k > 100k cap) -> 100k
-    expect(calculateVoucherDiscount(voucher, 1000000)).toBe(100000);
+    // Cart subtotal of 4.500.000 đ (4.500k * 20% = 900k, capped at 100k) -> strictly 100.000 đ
+    expect(calculateVoucherDiscount(voucher, 4500000)).toBe(100000);
   });
 
   it('finds and calculates discount for sample shop voucher SHOP50K', () => {
@@ -117,3 +117,4 @@ describe('Vouchers Engine - Platform & Seller Store Vouchers', () => {
     expect(all.some((v) => v.code === 'SHOPNEW10')).toBe(true);
   });
 });
+

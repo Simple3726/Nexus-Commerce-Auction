@@ -48,7 +48,11 @@ export const VoucherDropdownSelector = ({
       code: voucher.code,
       discount,
       amount: discount,
+      discountAmount: discount,
       rate: voucher.rate || (voucher.percent ? voucher.percent / 100 : 0),
+      percent: voucher.percent || (voucher.rate ? voucher.rate * 100 : 0),
+      maxDiscount: voucher.maxDiscount ?? voucher.maxDiscountAmount ?? voucher.maxCap ?? null,
+      minOrder: voucher.minOrder ?? voucher.minSpend ?? 0,
       description: voucher.description || voucher.title,
       type: voucher.type || 'fixed',
     };

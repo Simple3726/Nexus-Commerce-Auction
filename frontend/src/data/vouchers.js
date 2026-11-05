@@ -178,18 +178,19 @@ export const PRODUCT_VOUCHERS = [
     brandBadge: 'SÀN',
     tag: 'Hot Sàn',
     title: '20% OFF tối đa 100K',
-    subtitle: 'Đơn từ 200K toàn sàn',
-    expiry: '31/12/26',
+    subtitle: 'Đơn từ 500K toàn sàn',
+    expiry: '30/11/26',
     percent: 20,
     rate: 0.2,
     maxDiscount: 100000,
-    minOrder: 200000,
+    minOrder: 500000,
     type: 'percentage',
-    description: 'Giảm 20% tối đa 100.000 đ cho đơn hàng từ 200.000 đ trên sàn NEXUS.',
+    description: 'Giảm 20% tối đa 100.000 đ cho đơn hàng từ 500.000 đ trên sàn NEXUS.',
     conditions: [
       'Giảm 20% tối đa 100.000 đ.',
-      'Đơn hàng tối thiểu 200.000 đ.',
+      'Đơn hàng tối thiểu 500.000 đ.',
       'Áp dụng cho mọi đơn hàng toàn sàn Nexus.',
+      'Thời hạn: 01/11/2026 - 30/11/2026.',
     ],
   },
   {
@@ -221,18 +222,21 @@ export function calculateVoucherDiscount(voucher, subtotal = 0) {
   if (!voucher) return 0;
   const numSubtotal = Number(subtotal) || 0;
 
-  if (voucher.minOrder && numSubtotal < voucher.minOrder) {
+  const minSpend = voucher.minOrder ?? voucher.minSpend ?? voucher.minOrderAmount ?? 0;
+  if (minSpend > 0 && numSubtotal < minSpend) {
     return 0;
   }
 
-  if (voucher.type === 'percentage' || voucher.type === 'PERCENT') {
-    const percent = voucher.percent || (voucher.rate ? voucher.rate * 100 : 0);
+  const type = String(voucher.type || voucher.discountType || '').toLowerCase();
+  if (type === 'percentage' || type === 'percent' || voucher.rate || voucher.percent) {
+    const percent = voucher.percent || (voucher.rate ? voucher.rate * 100 : 0) || Number(voucher.discountValue) || 0;
     const rawDiscount = (numSubtotal * percent) / 100;
-    return voucher.maxDiscount ? Math.min(rawDiscount, voucher.maxDiscount) : rawDiscount;
+    const maxCap = voucher.maxDiscount ?? voucher.maxDiscountAmount ?? voucher.maxCap ?? null;
+    return maxCap ? Math.min(rawDiscount, Number(maxCap)) : rawDiscount;
   }
 
   // Fixed amount
-  return voucher.discountAmount || voucher.amount || voucher.discount || 0;
+  return voucher.discountAmount || voucher.amount || voucher.discount || Number(voucher.discountValue) || 0;
 }
 
 /**
