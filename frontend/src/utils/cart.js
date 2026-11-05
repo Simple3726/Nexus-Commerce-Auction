@@ -4,7 +4,10 @@ import {
   addCartItem,
   updateCartItem,
   removeCartItemApi,
+  getCart,
+  syncLocalCartToBackend,
 } from '../api/commerce';
+import { getProductById } from '../api/catalog';
 
 const CART_STORAGE_KEY = 'nexus_cart_items';
 export const DEFAULT_CART_FALLBACK_IMAGE =
@@ -315,4 +318,94 @@ export function clearCart() {
 export function getCartCount() {
   const items = getCartItems();
   return items.reduce((total, item) => total + (Number(item.quantity) || 1), 0);
+}
+
+/**
+ * Builds a UI cart item for a server cart line that has no local counterpart
+ * (e.g. the item was added from another device).
+ * commerce-service only returns productId / qty / price, so the display fields
+ * (name, thumbnail, sku, seller) are resolved from catalog-service.
+ */
+async function buildCartItemFromServerLine(serverItem) {
+  let product = null;
+  try {
+    product = await getProductById(serverItem.productId);
+  } catch {
+    // leave product as null
+  }
+
+  const unitPrice =
+    Number(serverItem.price) > 0
+      ? Number(serverItem.price)
+      : Number(product?.display_price ?? product?.price) || 0;
+
+  return {
+    id: serverItem.productId,
+    cartItemId: serverItem.cartItemId,
+    serverCartItemId: serverItem.cartItemId,
+    variantId: null,
+    name: product?.name || 'Sản phẩm',
+    thumbnail: sanitizeCartThumbnail(product?.thumbnail),
+    price: unitPrice,
+    currency: serverItem.currency || product?.currency || 'VND',
+    quantity: serverItem.quantity,
+    isAuction: Boolean(product?.is_auction_enabled),
+    badge: product?.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
+    sku: product?.sku || '',
+    variantDescription: product?.sku ? `SKU: ${product.sku}` : '',
+    sellerId: product?.seller_id || null,
+  };
+}
+
+/**
+ * Loads the authenticated buyer's cart from commerce-service (GET /api/v1/cart) and
+ * mirrors it into local storage, making the database the source of truth.
+ *
+ * 1. Any items added while signed out are pushed to the server first.
+ * 2. The server cart is then read back; local display data (name, image, variant) is reused
+ *    where the product matches, otherwise resolved from catalog-service.
+ * 3. Local storage is replaced with the server result so the header badge, cart page and
+ *    checkout all agree.
+ *
+ * Falls back to the locally cached cart when signed out or when the backend is unreachable,
+ * so a network failure never wipes the cart.
+ *
+ * @returns {Promise<Array>} Cart items
+ */
+export async function loadCartFromServer() {
+  const localItems = getCartItems();
+  if (!getAccessToken()) return localItems;
+
+  let serverCart;
+  try {
+    await syncLocalCartToBackend(localItems);
+    serverCart = await getCart();
+  } catch {
+    return localItems;
+  }
+
+  const localByProduct = new Map();
+  localItems.forEach((item) => {
+    const key = String(item.id || '').toLowerCase();
+    if (!localByProduct.has(key)) localByProduct.set(key, []);
+    localByProduct.get(key).push(item);
+  });
+
+  const items = await Promise.all(
+    serverCart.items.map(async (serverItem) => {
+      const key = String(serverItem.productId || '').toLowerCase();
+      const localMatch = localByProduct.get(key)?.shift();
+      if (!localMatch) return buildCartItemFromServerLine(serverItem);
+
+      return {
+        ...localMatch,
+        serverCartItemId: serverItem.cartItemId,
+        quantity: serverItem.quantity,
+        price: Number(serverItem.price) > 0 ? Number(serverItem.price) : localMatch.price,
+      };
+    })
+  );
+
+  saveCartItems(items);
+  return items;
 }

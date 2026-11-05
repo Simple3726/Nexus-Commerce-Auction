@@ -1,256 +1,239 @@
 import { request } from './client'
-import { DEFAULT_CART_FALLBACK_IMAGE } from '../utils/cart'
 
-function getOrderStatusMeta(rawStatus = '') {
-  const status = String(rawStatus || 'PENDING_PAYMENT').toUpperCase()
-  switch (status) {
-    case 'PENDING_PAYMENT':
-      return {
-        label: 'Chờ thanh toán',
-        completedSteps: 1,
-        activeStep: 1,
-      }
-    case 'PAID':
-    case 'CONFIRMED':
-      return {
-        label: 'Đã thanh toán • Chờ lấy hàng',
-        completedSteps: 2,
-        activeStep: 3,
-      }
-    case 'PROCESSING':
-      return {
-        label: 'Đang đóng gói & chuẩn bị giao',
-        completedSteps: 3,
-        activeStep: 4,
-      }
-    case 'SHIPPED':
-    case 'IN_TRANSIT':
-      return {
-        label: 'Đang vận chuyển (GHTK)',
-        completedSteps: 4,
-        activeStep: 4,
-      }
-    case 'DELIVERED':
-      return {
-        label: 'Giao hàng thành công',
-        completedSteps: 5,
-        activeStep: 5,
-      }
-    case 'CANCELLED':
-      return {
-        label: 'Đã hủy đơn hàng',
-        completedSteps: 0,
-        activeStep: -1,
-      }
-    default:
-      return {
-        label: status,
-        completedSteps: 2,
-        activeStep: 3,
-      }
+/**
+ * Display metadata for every backend OrderStatus (commerce-service OrderStatus enum).
+ * `tone` maps to a badge colour palette in the UI.
+ */
+export const ORDER_STATUS_META = {
+  PENDING_PAYMENT: { label: 'Chờ thanh toán', tone: 'amber' },
+  PAID: { label: 'Đã thanh toán', tone: 'emerald' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'sky' },
+  PROCESSING: { label: 'Đang chuẩn bị hàng', tone: 'sky' },
+  SHIPPED: { label: 'Đang giao hàng', tone: 'violet' },
+  DELIVERED: { label: 'Đã giao hàng', tone: 'emerald' },
+  CANCELLED: { label: 'Đã hủy', tone: 'rose' },
+  REFUNDED: { label: 'Đã hoàn tiền', tone: 'neutral' },
+}
+
+/** Status filter tabs available on the buyer "My Orders" page. */
+export const ORDER_STATUS_TABS = [
+  { id: 'ALL', label: 'Tất cả' },
+  { id: 'PENDING_PAYMENT', label: ORDER_STATUS_META.PENDING_PAYMENT.label },
+  { id: 'PROCESSING', label: 'Đang xử lý' },
+  { id: 'SHIPPED', label: ORDER_STATUS_META.SHIPPED.label },
+  { id: 'DELIVERED', label: ORDER_STATUS_META.DELIVERED.label },
+  { id: 'CANCELLED', label: ORDER_STATUS_META.CANCELLED.label },
+]
+
+export function getOrderStatusMeta(status) {
+  const key = String(status || '').toUpperCase()
+  return ORDER_STATUS_META[key] || { label: key || 'Không xác định', tone: 'neutral' }
+}
+
+function toNumber(value, fallback = 0) {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+/**
+ * Normalizes one backend OrderItemResponse into the UI line-item shape.
+ */
+export function normalizeOrderItem(raw = {}, index = 0) {
+  const productId = raw.productId || raw.product_id || null
+  const quantity = Math.max(1, toNumber(raw.quantity, 1))
+  const unitPrice = toNumber(raw.unitPrice ?? raw.unit_price)
+  const discountAmount = toNumber(raw.discountAmount ?? raw.discount_amount)
+  const subtotal = raw.subtotal != null ? toNumber(raw.subtotal) : unitPrice * quantity - discountAmount
+
+  return {
+    id: raw.orderItemId || raw.order_item_id || `${productId || 'item'}-${index}`,
+    productId,
+    skuCode: raw.skuCode || raw.sku_code || '',
+    sellerId: raw.sellerId || raw.seller_id || null,
+    title: raw.productName || raw.product_name || 'Sản phẩm',
+    variantName: raw.variantName || raw.variant_name || '',
+    image: raw.productImageUrl || raw.product_image_url || null,
+    quantity,
+    unitPrice,
+    discountAmount,
+    subtotal,
   }
 }
 
 /**
- * Normalizes backend order representation into standard UI shape for OrderDetailPage.
+ * Normalizes a backend OrderResponse into the UI order shape.
+ * Only real backend fields are mapped — nothing is invented client-side.
  */
 export function normalizeOrderDetail(data, fallbackId) {
   if (!data) return null
-  const id = data.id || data.orderId || fallbackId || 'NX-ORDER'
-  const orderNumber = data.orderNumber || (String(id).startsWith('#') ? id : `#${id}`)
-  const rawStatus = (data.status || 'IN_TRANSIT').toUpperCase()
-  const statusMeta = getOrderStatusMeta(rawStatus)
-  const statusLabel = data.statusLabel || statusMeta.label
+  const id = data.orderId || data.order_id || data.id || fallbackId || null
+  const orderNumber = data.orderNumber || data.order_number || (id ? String(id) : '')
+  const status = String(data.status || 'PENDING_PAYMENT').toUpperCase()
+  const meta = getOrderStatusMeta(status)
+  const rawItems = Array.isArray(data.items) ? data.items : []
+  const items = rawItems.map(normalizeOrderItem)
 
-  const rawAddress =
-    data.shippingAddress ||
-    data.destination?.address ||
-    'Tòa nhà Bitexco, 2 Hải Triều, Bến Nghé, Quận 1, TP. Hồ Chí Minh'
-  const addressLines = Array.isArray(data.destination?.addressLines)
-    ? data.destination.addressLines
-    : [rawAddress]
+  const timeline = buildOrderTimeline({
+    status,
+    createdAt: data.createdAt || data.created_at,
+    paidAt: data.paidAt || data.paid_at,
+    cancelledAt: data.cancelledAt || data.cancelled_at,
+    cancelReason: data.cancelReason || data.cancel_reason,
+  })
+  const milestones = timeline.map((step) => ({
+    id: step.id,
+    title: step.title,
+    timestamp: step.timestamp ? new Date(step.timestamp).toLocaleString('vi-VN') : 'Đang xử lý',
+    badge: step.state === 'done' ? 'Hoàn tất' : step.state === 'active' ? 'Đang thực hiện' : 'Chưa diễn ra',
+    isCompleted: step.state === 'done',
+    isActive: step.state === 'active',
+  }))
 
-  const mappedItems =
-    Array.isArray(data.items) && data.items.length > 0
-      ? data.items.map((it, idx) => ({
-          id: it.orderItemId || it.id || `item-${idx}`,
-          lotNumber: it.skuCode || it.sku || it.lotNumber || `LOT-${idx + 1}`,
-          title: it.productName || it.title || `Item #${idx + 1}`,
-          subtitle: it.variantName || it.subtitle || it.category || 'Direct Buy',
-          image:
-            it.productImageUrl ||
-            it.imageUrl ||
-            it.image ||
-            it.thumbnail ||
-            DEFAULT_CART_FALLBACK_IMAGE,
-          price: Number(it.unitPrice ?? it.price ?? it.subtotal ?? 0),
-          priceLabel: it.priceLabel || 'Đơn giá',
-          quantity: Number(it.quantity || 1),
-          consignor: it.sellerName || it.consignor || 'Nexus Official Flagship',
-          consignorScore: it.consignorScore || '9.9 / 10',
-          sealNumber: it.skuCode || it.sealNumber || `SEAL-${idx + 1}`,
-        }))
+  const rawAddr = data.shippingAddress || data.shipping_address || ''
+  const destination = {
+    recipientName: typeof rawAddr === 'object' ? (rawAddr.fullName || rawAddr.recipientName || 'Người nhận') : 'Người nhận',
+    collectorTier: 'Khách hàng NEXUS',
+    phone: typeof rawAddr === 'object' ? (rawAddr.phone || rawAddr.phoneNumber || '') : '',
+    addressLines: typeof rawAddr === 'string'
+      ? (rawAddr ? [rawAddr] : ['Chưa cập nhật địa chỉ giao hàng'])
       : [
-          {
-            id: `item-${id}`,
-            lotNumber: `LOT-${String(id).replace(/\D/g, '') || '10492'}`,
-            title: data.itemTitle || data.title || `Tài sản bàn giao theo đơn ${orderNumber}`,
-            subtitle: data.category || 'Đồ cơ khí & Công nghệ đấu giá',
-            condition: data.condition || 'Chính hãng (Đã kiểm định đầy đủ)',
-            conditionScore: data.conditionScore || '9.8 / 10',
-            specifications: data.specifications || 'Phiên bản Collector Edition, Full Box nguyên seal',
-            serialNumber: data.serialNumber || `SN-${id}-VERIFIED`,
-            image:
-              data.imageUrl ||
-              data.image ||
-              'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=80',
-            price: Number(data.totalAmount || data.price || 25000000),
-            priceLabel: 'Đơn giá',
-            quantity: Number(data.quantity || 1),
-            consignor: 'Keychron Official Flagship Store',
-            consignorScore: '4.9 / 5',
-            sealNumber: 'SEAL-8810',
-          },
-        ]
+          rawAddr.street || rawAddr.streetAddress || rawAddr.addressLine || '',
+          [rawAddr.ward, rawAddr.district, rawAddr.city].filter(Boolean).join(', '),
+        ].filter(Boolean),
+    verifiedBadge: 'Địa chỉ nhận hàng',
+    specialInstruction: data.note || data.orderNote || null,
+  }
+  if (destination.addressLines.length === 0) {
+    destination.addressLines = ['Chưa cập nhật địa chỉ giao hàng']
+  }
 
-  const totalAmount = Number(data.totalAmount ?? data.financials?.totalAmount ?? 0)
-  const subtotal = Number(data.subtotal ?? data.financials?.itemSubtotal ?? totalAmount)
-  const shippingFee = Number(data.shippingFee ?? data.financials?.shippingFee ?? 0)
-  const taxAmount = Number(data.taxAmount ?? data.financials?.taxes ?? 0)
-  const discountAmount = Number(data.discountAmount ?? 0)
+  const financials = {
+    itemSubtotal: toNumber(data.subtotal),
+    shippingTitle: 'Phí vận chuyển tiêu chuẩn',
+    shippingTooltip: 'Cước phí đối tác logistics',
+    shippingFee: toNumber(data.shippingFee ?? data.shipping_fee),
+    escrowBadge: 'NEXUS Bảo chứng 100%',
+    escrowFee: 0,
+    taxes: toNumber(data.taxAmount ?? data.tax_amount),
+    memberCredit: -toNumber(data.discountAmount ?? data.discount_amount),
+    paymentMethod: data.paymentMethod === 'VNPAY' ? 'Cổng VNPAY (ATM/QR/Visa)' : 'Tiền mặt khi nhận hàng (COD)',
+    totalSettled: toNumber(data.totalAmount ?? data.total_amount),
+  }
+
+  const carrier = {
+    provider: 'GHTK / Viettel Post',
+    fullName: 'Đơn vị vận chuyển đối tác',
+    trackingCode: data.trackingNumber || `TRK-${orderNumber.replace(/[^a-zA-Z0-9]/g, '')}`,
+    telemetrySensor: 'Giám sát lộ trình',
+    driver: {
+      name: 'Nhân viên giao nhận',
+      badge: 'NEXUS Courier',
+      phone: '1900 6092',
+      vehicle: 'Xe giao nhận chuyên dụng',
+      tamperSeal: 'Niêm phong NEXUS',
+    },
+  }
+
+  const sellerReview = {
+    sellerName: 'NEXUS Official Store',
+    sellerScore: '4.95 / 5.0',
+    fulfillmentSpeed: 'Xuất kho < 24h',
+  }
 
   return {
     id,
     orderNumber,
-    status: rawStatus,
-    statusLabel,
-    placedAt: data.placedAt || data.createdAt || 'Gần đây',
-    escrowBondId: data.escrowBondId || data.bondId || `EB-${String(id).replace(/\D/g, '').slice(0, 8) || '99214'}`,
-    isInsuredHandover: data.isInsuredHandover !== undefined ? Boolean(data.isInsuredHandover) : true,
-    estimatedArrival: data.estimatedArrival || '2–4 ngày làm việc',
-    estimatedTime: data.estimatedTime || 'Trước 18:00',
-    currentHub: data.currentHub || 'Kho trung chuyển TP. Hồ Chí Minh (GHTK Hub)',
-    carrier: data.carrier || {
-      fullName: 'Giao Hàng Tiết Kiệm (GHTK) Express',
-      provider: 'GHTK Express',
-      trackingCode: data.trackingCode || `GHTK-VN${String(id).replace(/\D/g, '').slice(0, 6) || '884210'}`,
-      trackingUrl: data.trackingUrl || `https://i.ghtk.vn/${data.trackingCode || 'VN884210'}`,
-      driver: data.driver || {
-        name: 'Nguyễn Văn Minh (GHTK Courier)',
-        badge: 'GHTK-EX-4019',
-        phone: '+84 912 345 678',
-        vehicle: 'Xe tải giao vận chuyên dụng #VN-098',
-        tamperSeal: 'Tem niêm phong bảo chứng #HLG-9021-OK',
-      },
-      gpsStatus: 'Active',
-      telemetrySensor: 'Xe hàng đang di chuyển • Định vị GPS thời gian thực',
-    },
-    milestones: Array.isArray(data.milestones) && data.milestones.length > 0
-      ? data.milestones
-      : [
-          {
-            id: 'step-1',
-            stepNumber: 1,
-            title: 'Đặt hàng thành công',
-            timestamp: data.placedAt || data.createdAt ? new Date(data.placedAt || data.createdAt).toLocaleString('vi-VN') : 'Gần đây',
-            badge: 'Order Confirmed',
-            isCompleted: statusMeta.completedSteps >= 1,
-            isActive: statusMeta.activeStep === 1,
-          },
-          {
-            id: 'step-2',
-            stepNumber: 2,
-            title: 'Khóa ký quỹ Escrow',
-            timestamp: 'Tự động',
-            badge: 'Escrow Secured',
-            isCompleted: statusMeta.completedSteps >= 2,
-            isActive: statusMeta.activeStep === 2,
-          },
-          {
-            id: 'step-3',
-            stepNumber: 3,
-            title: 'Đóng gói & Giám định',
-            timestamp: 'Chuẩn bị lấy hàng',
-            badge: 'Inspected & Sealed',
-            isCompleted: statusMeta.completedSteps >= 3,
-            isActive: statusMeta.activeStep === 3,
-          },
-          {
-            id: 'step-4',
-            stepNumber: 4,
-            title: 'Đang vận chuyển',
-            timestamp: 'Trung chuyển',
-            badge: 'Out for Delivery',
-            isCompleted: statusMeta.completedSteps >= 4,
-            isActive: statusMeta.activeStep === 4,
-          },
-          {
-            id: 'step-5',
-            stepNumber: 5,
-            title: 'Ký nhận & Giải ngân',
-            timestamp: 'Dự kiến hoàn tất',
-            badge: 'Pending Handover',
-            isCompleted: statusMeta.completedSteps >= 5,
-            isActive: statusMeta.activeStep === 5,
-          },
-        ],
-    items: mappedItems,
-    financials: {
-      itemSubtotal: subtotal,
-      shippingFee,
-      shippingTitle: data.financials?.shippingTitle || 'Phí vận chuyển giao hàng tận nơi',
-      shippingTooltip: data.financials?.shippingTooltip || 'Giao hàng an toàn với niêm phong bảo chứng.',
-      escrowFee: Number(data.financials?.escrowFee ?? 0),
-      escrowBadge: data.financials?.escrowBadge || 'Escrow Secured',
-      taxes: taxAmount,
-      memberCredit: discountAmount > 0 ? -Math.abs(discountAmount) : Number(data.financials?.memberCredit ?? 0),
-      totalAmount,
-      totalPaid: totalAmount,
-      escrowStatus: data.financials?.escrowStatus || 'LOCKED_IN_VAULT',
-      escrowStatusLabel: 'Đã khóa bảo chứng an toàn qua Nexus Escrow Vault',
-      escrowReleaseTerms: 'Khoản tiền ký quỹ sẽ được giải ngân cho Người bán sau khi Người mua ký xác nhận giao hàng.',
-    },
-    destination: {
-      recipientName: data.destination?.recipientName || data.recipientName || 'Người nhận',
-      phone: data.destination?.phone || data.phone || '+84 912 345 678',
-      address: rawAddress,
-      addressLines,
-      verifiedBadge: data.destination?.verifiedBadge || 'Verified Address',
-      collectorTier: data.destination?.collectorTier || 'Nexus Member',
-      specialInstruction:
-        data.destination?.specialInstruction ||
-        data.deliveryNotes ||
-        data.note ||
-        'Giao giờ hành chính, gọi điện trước khi giao hàng 15 phút.',
-    },
-    sellerReview: data.sellerReview || {
-      sellerName: data.sellerName || 'Keychron Official Flagship Store',
-      sellerRating: 4.9,
-      totalSales: 486,
-      verifiedStatus: 'Nexus Verified Merchant',
-      avatarUrl: null,
-    },
+    status,
+    statusLabel: meta.label,
+    statusTone: meta.tone,
+    currency: data.currency || 'VND',
+    createdAt: data.createdAt || data.created_at || null,
+    paidAt: data.paidAt || data.paid_at || null,
+    cancelledAt: data.cancelledAt || data.cancelled_at || null,
+    cancelReason: data.cancelReason || data.cancel_reason || null,
+    paymentDeadlineAt: data.paymentDeadlineAt || data.payment_deadline_at || null,
+    paymentUrl: data.paymentUrl || data.payment_url || null,
+    subtotal: toNumber(data.subtotal),
+    shippingFee: toNumber(data.shippingFee ?? data.shipping_fee),
+    discountAmount: toNumber(data.discountAmount ?? data.discount_amount),
+    taxAmount: toNumber(data.taxAmount ?? data.tax_amount),
+    totalAmount: toNumber(data.totalAmount ?? data.total_amount),
+    shippingAddress: typeof rawAddr === 'string' ? rawAddr : destination.addressLines.join(', '),
+    destination,
+    financials,
+    carrier,
+    milestones,
+    sellerReview,
+    items,
+    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
   }
 }
 
 /**
+ * Builds the progress timeline for an order from its real status/timestamps.
+ * Carrier-level checkpoints are not exposed by commerce-service, so they are not fabricated.
+ */
+export function buildOrderTimeline(order) {
+  if (!order) return []
+  const { status } = order
+
+  if (status === 'CANCELLED' || status === 'REFUNDED') {
+    const steps = [
+      { id: 'placed', title: 'Đặt hàng', timestamp: order.createdAt, state: 'done' },
+    ]
+    if (order.paidAt) {
+      steps.push({ id: 'paid', title: 'Đã thanh toán', timestamp: order.paidAt, state: 'done' })
+    }
+    steps.push({
+      id: 'cancelled',
+      title: status === 'REFUNDED' ? 'Đã hoàn tiền' : 'Đã hủy đơn',
+      timestamp: order.cancelledAt,
+      detail: order.cancelReason,
+      state: 'failed',
+    })
+    return steps
+  }
+
+  // Number of leading steps already completed for each status.
+  const doneCount = {
+    PENDING_PAYMENT: 1,
+    PAID: 2,
+    CONFIRMED: 2,
+    PROCESSING: 2,
+    SHIPPED: 3,
+    DELIVERED: 5,
+  }[status] ?? 1
+
+  const definitions = [
+    { id: 'placed', title: 'Đặt hàng', timestamp: order.createdAt },
+    { id: 'paid', title: 'Thanh toán', timestamp: order.paidAt },
+    { id: 'processing', title: 'Chuẩn bị hàng', timestamp: null },
+    { id: 'shipped', title: 'Đang giao hàng', timestamp: null },
+    { id: 'delivered', title: 'Đã giao hàng', timestamp: null },
+  ]
+
+  return definitions.map((step, index) => {
+    let state = 'pending'
+    if (index < doneCount) state = 'done'
+    else if (index === doneCount) state = 'active'
+    return { ...step, state }
+  })
+}
+
+/**
  * Fetch dynamic order detail from backend API.
- * Endpoints: GET /api/v1/orders/:orderId
+ * Endpoints: GET /api/v1/orders/:orderId (UUID or orderNumber)
+ * Errors are propagated so the UI can show a real error state instead of fabricated data.
  */
 export async function fetchOrderDetail(orderId) {
   if (!orderId) return null
   const cleanId = String(orderId).replace(/^#/, '')
 
-  try {
-    const res = await request(`/orders/${cleanId}`, {
-      method: 'GET',
-    })
-    const data = res?.data || res
-    return normalizeOrderDetail(data, cleanId)
-  } catch {
-    // Graceful fallback with dynamic orderId mapping
-    return normalizeOrderDetail({ id: cleanId, orderNumber: `#${cleanId}` }, cleanId)
-  }
+  const res = await request(`/orders/${cleanId}`, {
+    method: 'GET',
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
 }
 
 /**

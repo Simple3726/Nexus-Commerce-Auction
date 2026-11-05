@@ -5,21 +5,19 @@ import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
 import {
   getCartItems,
-  saveCartItems,
+  loadCartFromServer,
   updateCartQuantity,
   removeCartItem,
   removeCartItems,
   clearCart,
-  DEFAULT_CART_FALLBACK_IMAGE,
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
-import { syncLocalCartToBackend } from '../../api/commerce';
-import { getProductById } from '../../api/catalog';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
-  // Cart Items State initialized from persistent storage
+  // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
+  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -34,81 +32,20 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
-  // Sync local cart with commerce-service (/api/v1/cart) when authenticated
+  // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
   useEffect(() => {
     let active = true;
     if (!getAccessToken()) return () => { active = false; };
 
-    const local = getCartItems();
-    syncLocalCartToBackend(local)
-      .then((serverCart) => {
-        if (!active || !serverCart || !Array.isArray(serverCart.items) || serverCart.items.length === 0) {
-          return;
-        }
-        const currentLocal = getCartItems();
-        if (currentLocal.length === 0) {
-          Promise.all(
-            serverCart.items.map(async (si) => {
-              let prod = null;
-              try {
-                const res = await getProductById(si.productId);
-                prod = res?.data || res;
-              } catch {
-                // ignore
-              }
-              return {
-                id: String(si.productId),
-                cartItemId: si.cartItemId || String(si.productId),
-                serverCartItemId: si.cartItemId,
-                name: prod?.name || 'Nexus Product',
-                thumbnail: prod?.images?.[0]?.url || prod?.thumbnail || DEFAULT_CART_FALLBACK_IMAGE,
-                price: Number(si.price) > 0 ? Number(si.price) : Number(prod?.display_price ?? 0),
-                currency: si.currency || 'VND',
-                quantity: Number(si.quantity ?? si.qty ?? 1),
-                isAuction: false,
-                badge: 'DIRECT BUY',
-                sku: prod?.sku || `NX-${String(si.productId).slice(0, 8).toUpperCase()}`,
-                variantDescription: 'Standard Lot',
-                sellerId: prod?.seller_id || prod?.sellerId || null,
-                addedAt: new Date().toISOString(),
-              };
-            })
-          ).then((hydrated) => {
-            if (active && hydrated.length > 0) {
-              saveCartItems(hydrated);
-              setItems(hydrated);
-            }
-          });
-          return;
-        }
-
-        const serverByProductId = new Map(
-          serverCart.items.map((si) => [String(si.productId).toLowerCase(), si])
-        );
-
-        let changed = false;
-        const merged = currentLocal.map((item) => {
-          const match = serverByProductId.get(String(item.id || '').toLowerCase());
-          if (!match) return item;
-          const nextPrice = Number(match.price) > 0 ? Number(match.price) : item.price;
-          if (item.serverCartItemId !== match.cartItemId || item.price !== nextPrice) {
-            changed = true;
-            return {
-              ...item,
-              serverCartItemId: match.cartItemId,
-              price: nextPrice,
-            };
-          }
-          return item;
-        });
-
-        if (changed) {
-          saveCartItems(merged);
-          setItems(merged);
-        }
+    loadCartFromServer()
+      .then((serverItems) => {
+        if (active) setItems(serverItems);
       })
       .catch(() => {
-        // Ignore network/offline errors and keep local cart functional
+        // Keep the locally cached cart if the backend cannot be reached
+      })
+      .finally(() => {
+        if (active) setIsLoadingCart(false);
       });
 
     return () => {
@@ -220,7 +157,17 @@ export const ShoppingCartPage = () => {
           </span>
         </div>
 
-        {items.length === 0 ? (
+        {isLoadingCart && items.length === 0 ? (
+          /* Loading state while the database cart is fetched */
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
+          >
+            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
+            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
+          </div>
+        ) : items.length === 0 ? (
           /* Empty Cart State */
           <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
             <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">

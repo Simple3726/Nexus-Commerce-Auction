@@ -1,11 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
-import { CheckoutStepOtpPayment } from '../../components/checkout/CheckoutStepOtpPayment';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { DEFAULT_CHECKOUT_ITEMS, MOCK_SAVED_ADDRESSES } from '../../data/mockCheckoutData';
+import { MOCK_SAVED_ADDRESSES } from '../../data/mockCheckoutData';
 import { getCartItems, clearCart } from '../../utils/cart';
+import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
-  // Step State: 'checkout' (1) | 'otp_payment' (2A) | 'otp_verified' (2B) | 'success' (3)
+  // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
@@ -29,17 +29,15 @@ export const CheckoutPage = () => {
 
   // Commerce Backend Session State
   const [checkoutSession, setCheckoutSession] = useState(null);
+  const [isInitializingSession, setIsInitializingSession] = useState(() => Boolean(getAccessToken()));
   const [shippingOptions, setShippingOptions] = useState([]);
   const [shippingQuoteStatus, setShippingQuoteStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'fulfillment_pending'
   const [shippingQuoteError, setShippingQuoteError] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
-  // Cart / Order Items
-  const localItems = useMemo(() => {
-    const cart = getCartItems();
-    return cart && cart.length > 0 ? cart : DEFAULT_CHECKOUT_ITEMS;
-  }, []);
+  // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
+  const localItems = useMemo(() => getCartItems(), []);
 
   const items = useMemo(() => {
     if (checkoutSession?.items && checkoutSession.items.length > 0) {
@@ -67,10 +65,9 @@ export const CheckoutPage = () => {
     return localItems;
   }, [checkoutSession, localItems]);
 
-  // Stored Order Payload for OTP & Success steps
+  // Stored order payload for the success step
   const [completedOrder, setCompletedOrder] = useState(null);
-  const [orderId, setOrderId] = useState('#ORD-2026-8829');
-  const [transactionId, setTransactionId] = useState('#TXN-849201');
+  const [orderId, setOrderId] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
 
   // Query shipping options from commerce-service (/api/v1/checkout/:id/shipping-options)
@@ -136,8 +133,14 @@ export const CheckoutPage = () => {
         }
 
         await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddress, savedCoupon);
-      } catch {
-        // Keep local checkout form interactive if backend session cannot be initialized
+      } catch (err) {
+        if (active) {
+          setCheckoutError(
+            err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng quay lại giỏ hàng và thử lại.'
+          );
+        }
+      } finally {
+        if (active) setIsInitializingSession(false);
       }
     };
 
@@ -203,149 +206,99 @@ export const CheckoutPage = () => {
   );
 
   // Numeric step for the Top Nav
-  const activeStepNumber = useMemo(() => {
-    if (currentStep === 'checkout') return 1;
-    if (
-      currentStep === 'otp_payment' ||
-      currentStep === 'otp_verified' ||
-      currentStep === 'qr_payment' ||
-      currentStep === 'qr_verified'
-    ) {
-      return 2;
-    }
-    return 3;
-  }, [currentStep]);
+  const activeStepNumber = currentStep === 'checkout' ? 1 : 3;
 
-  const transitionToNextStep = (orderPayload, resolvedOrderId, resolvedTxnId) => {
-    setOrderId(resolvedOrderId);
-    setTransactionId(resolvedTxnId);
-    setCompletedOrder(orderPayload);
+  /**
+   * Places the order against commerce-service and, for VNPAY, hands the buyer over to the gateway.
+   * Nothing is faked on failure: the buyer stays on the form with the backend's error message.
+   */
+  const handleSubmitCheckout = async (orderPayload) => {
+    setCheckoutError('');
 
-    if (orderPayload.paymentMethod === 'VNPAY') {
-      setIsRedirecting(true);
-      const validUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-      const existingId = orderPayload.orderId || orderPayload.id;
-      const targetOrderId = validUuidPattern.test(existingId)
-        ? existingId
-        : (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-            ? crypto.randomUUID()
-            : 'c9bf9e57-1685-4c89-bafb-ff5af830be8a');
-      const totalAmount = orderPayload?.pricing?.totalAmount || 4525000;
-
-      initiatePayment({ orderId: targetOrderId, provider: 'VNPAY', amount: totalAmount })
-        .then((res) => {
-          if (res?.paymentUrl) {
-            window.location.href = res.paymentUrl;
-          } else {
-            setIsRedirecting(false);
-            clearCart();
-            setCurrentStep('success');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        })
-        .catch((err) => {
-          console.warn('Failed to initiate VNPAY session with backend:', err);
-          setIsRedirecting(false);
-          clearCart();
-          setCurrentStep('success');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
+    if (!getAccessToken()) {
+      navigate(`/login?redirect=${encodeURIComponent('/checkout')}`);
       return;
     }
-
-    if (orderPayload.paymentMethod === 'OTP_PAY' || orderPayload.paymentMethod === 'QR_PAY') {
-      setCurrentStep('otp_payment');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      // Direct success for Card or COD
-      clearCart();
-      setCurrentStep('success');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  // Handler for submitting Step 1 Checkout Form
-  const handleSubmitCheckout = (orderPayload) => {
-    const randomOrderNum = Math.floor(1000 + Math.random() * 9000);
-    const fallbackOrderId = `#ORD-2026-${randomOrderNum}`;
-    const fallbackTxnId = `#TXN-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    // If no active backend checkout session, transition immediately (preserves synchronous flow & unit tests)
     if (!checkoutSession?.checkoutId) {
-      transitionToNextStep(orderPayload, fallbackOrderId, fallbackTxnId);
+      setCheckoutError(
+        'Phiên thanh toán chưa sẵn sàng. Vui lòng quay lại giỏ hàng và thử lại.'
+      );
       return;
     }
 
     setIsSubmittingOrder(true);
-    setCheckoutError('');
-
-    const submitBackendOrder = async () => {
-      try {
-        // Ensure shipping is confirmed if a real quoteId is available
-        const opt = orderPayload.selectedShippingOption;
-        if (opt?.quoteId && checkoutSession.status !== 'CONFIRMED') {
-          const confirmed = await confirmShipping(checkoutSession.checkoutId, {
-            quoteId: opt.quoteId,
-            carrierCode: opt.carrierCode,
-            serviceTypeCode: opt.serviceTypeCode,
-            shippingAddress: orderPayload.shippingAddressDto || orderPayload.shippingDetails,
-            couponCode: orderPayload.couponCode,
-          });
-          setCheckoutSession(confirmed);
-        }
-
-        const placedOrder = await placeOrder({
-          checkoutId: checkoutSession.checkoutId,
-          shippingAddress: formatShippingAddressString(
-            orderPayload.shippingAddressDto || orderPayload.shippingDetails
-          ),
-          paymentMethod: orderPayload.paymentMethod,
-          note: orderPayload.shippingDetails?.orderNote || orderNote,
+    try {
+      // Ensure shipping is confirmed if a real quoteId is available
+      let activeSession = checkoutSession;
+      const opt = orderPayload.selectedShippingOption;
+      if (opt?.quoteId && checkoutSession.status !== 'CONFIRMED') {
+        activeSession = await confirmShipping(checkoutSession.checkoutId, {
+          quoteId: opt.quoteId,
+          carrierCode: opt.carrierCode,
+          serviceTypeCode: opt.serviceTypeCode,
+          shippingAddress: orderPayload.shippingAddressDto || orderPayload.shippingDetails,
+          couponCode: orderPayload.couponCode,
         });
-
-        const realOrderNumber = placedOrder?.orderNumber
-          ? String(placedOrder.orderNumber).startsWith('#')
-            ? placedOrder.orderNumber
-            : `#${placedOrder.orderNumber}`
-          : fallbackOrderId;
-
-        const enrichedPayload = {
-          ...orderPayload,
-          backendOrder: placedOrder,
-          paymentUrl: placedOrder?.paymentUrl || null,
-          pricing: {
-            subtotal: Number(placedOrder?.subtotal ?? orderPayload.pricing?.subtotal ?? 0),
-            shippingFee: Number(placedOrder?.shippingFee ?? orderPayload.pricing?.shippingFee ?? 0),
-            discountAmount: Number(placedOrder?.discountAmount ?? orderPayload.pricing?.discountAmount ?? 0),
-            totalAmount: Number(placedOrder?.totalAmount ?? orderPayload.pricing?.totalAmount ?? 0),
-          },
-        };
-
-        transitionToNextStep(enrichedPayload, realOrderNumber, fallbackTxnId);
-      } catch (err) {
-        // If order placement is blocked because Fulfillment API is not up yet, proceed with UI flow and note status
-        setCheckoutError(err?.message || '');
-        transitionToNextStep(orderPayload, fallbackOrderId, fallbackTxnId);
-      } finally {
-        setIsSubmittingOrder(false);
+        setCheckoutSession(activeSession);
       }
-    };
 
-    submitBackendOrder();
-  };
+      const placedOrder = await placeOrder({
+        checkoutId: activeSession.checkoutId,
+        shippingAddress: formatShippingAddressString(
+          orderPayload.shippingAddressDto || orderPayload.shippingDetails
+        ),
+        paymentMethod: orderPayload.paymentMethod,
+        note: orderPayload.shippingDetails?.orderNote || orderNote,
+      });
 
-  // Handler for OTP payment completion
-  const handlePaymentVerified = () => {
-    // 1. Enter micro-state STEP 2B: OTP_VERIFIED (1.5 seconds)
-    setCurrentStep('otp_verified');
+      const enrichedPayload = {
+        ...orderPayload,
+        backendOrder: placedOrder,
+        pricing: {
+          subtotal: Number(placedOrder.subtotal ?? orderPayload.pricing?.subtotal ?? 0),
+          shippingFee: Number(placedOrder.shippingFee ?? orderPayload.pricing?.shippingFee ?? 0),
+          discountAmount: Number(placedOrder.discountAmount ?? orderPayload.pricing?.discountAmount ?? 0),
+          totalAmount: Number(placedOrder.totalAmount ?? orderPayload.pricing?.totalAmount ?? 0),
+        },
+      };
+      setCompletedOrder(enrichedPayload);
+      setOrderId(placedOrder.orderNumber || placedOrder.orderId || '');
 
-    // 2. Transition to STEP 3: ORDER_SUCCESS after 1.5 seconds
-    setTimeout(() => {
+      if (orderPayload.paymentMethod === 'VNPAY') {
+        setIsRedirecting(true);
+        // commerce-service already opens a VNPAY session when the order is placed
+        let paymentUrl = placedOrder.paymentUrl;
+        if (!paymentUrl) {
+          const payment = await initiatePayment({
+            orderId: placedOrder.orderId,
+            provider: 'VNPAY',
+            amount: placedOrder.totalAmount,
+          });
+          paymentUrl = payment?.paymentUrl;
+        }
+        if (!paymentUrl) {
+          throw new Error(
+            'Đơn hàng đã được tạo nhưng chưa có liên kết thanh toán VNPAY. Vui lòng vào mục "Đơn hàng của tôi" để thanh toán lại.'
+          );
+        }
+        window.location.href = paymentUrl;
+        return;
+      }
+
+      // COD: the order is confirmed server-side, the cart has been consumed
       clearCart();
       setCurrentStep('success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 1500);
+    } catch (err) {
+      setIsRedirecting(false);
+      setCheckoutError(err?.message || 'Không thể đặt hàng. Vui lòng thử lại.');
+    } finally {
+      setIsSubmittingOrder(false);
+    }
   };
+
+  const showEmptyState =
+    currentStep === 'checkout' && !isInitializingSession && items.length === 0;
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] flex flex-col font-sans text-[#222222] antialiased selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
@@ -354,7 +307,39 @@ export const CheckoutPage = () => {
 
       {/* Main Multi-Step Checkout Body */}
       <main className="flex-1">
-        {currentStep === 'checkout' && (
+        {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-xl mx-auto my-20 px-6 text-center text-sm font-semibold text-[#71717A] animate-pulse"
+          >
+            Đang chuẩn bị phiên thanh toán...
+          </div>
+        )}
+
+        {showEmptyState && (
+          <div className="max-w-xl mx-auto my-20 px-6 text-center space-y-4">
+            <span className="material-symbols-outlined text-5xl text-[#71717A]">shopping_bag</span>
+            <h2 className="text-xl font-bold text-[#222222]">Giỏ hàng của bạn đang trống</h2>
+            <p className="text-sm text-[#71717A]">
+              Hãy thêm sản phẩm vào giỏ hàng trước khi tiến hành thanh toán.
+            </p>
+            {checkoutError && (
+              <p role="alert" className="text-xs font-medium text-rose-600">
+                {checkoutError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/products')}
+              className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              Khám phá sản phẩm
+            </button>
+          </div>
+        )}
+
+        {currentStep === 'checkout' && items.length > 0 && (
           <CheckoutStepForm
             items={items}
             onSubmitCheckout={handleSubmitCheckout}
@@ -379,26 +364,8 @@ export const CheckoutPage = () => {
           />
         )}
 
-        {(currentStep === 'otp_payment' ||
-          currentStep === 'otp_verified' ||
-          currentStep === 'qr_payment' ||
-          currentStep === 'qr_verified') && (
-          <CheckoutStepOtpPayment
-            pricing={completedOrder?.pricing}
-            onBackToCheckout={() => setCurrentStep('checkout')}
-            onPaymentVerified={handlePaymentVerified}
-            isVerified={currentStep === 'otp_verified' || currentStep === 'qr_verified'}
-            orderRef={`NEXUS ${orderId.replace('#', '')}`}
-            consigneePhone={selectedAddress?.phone}
-          />
-        )}
-
         {currentStep === 'success' && (
-          <CheckoutStepSuccess
-            orderData={completedOrder}
-            orderId={orderId}
-            transactionId={transactionId}
-          />
+          <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
         )}
       </main>
 

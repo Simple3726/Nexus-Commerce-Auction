@@ -385,6 +385,22 @@ export const CatalogHeader = ({
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
                     <span>My Profile</span>
                   </a>
+                  <a
+                    href="/orders"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setIsDropdownOpen(false);
+                      if (window.nexusNavigate) {
+                        window.nexusNavigate('/orders');
+                      } else {
+                        window.location.assign('/orders');
+                      }
+                    }}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
+                    <span>Đơn hàng của tôi</span>
+                  </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
                       href="/admin/users"
