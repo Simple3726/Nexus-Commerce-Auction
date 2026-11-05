@@ -431,4 +431,232 @@ public class OrderApplicationService {
                 paymentUrl
         );
     }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getBuyerOrders(UUID buyerId, String status, int page, int limit) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        OrderStatus orderStatus = parseStatus(status);
+        List<Order> orders = (orderStatus != null)
+                ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus)
+                : orderRepository.findByUserId(buyerId);
+
+        return paginate(orders, page, limit).stream()
+                .map(o -> toResponse(o, null))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderDetail(UUID requestingUserId, String role, String orderId) {
+        Order order = findOrderByIdentifier(orderId);
+
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            // Platform admin can inspect any order
+        } else if ("SELLER".equalsIgnoreCase(role)) {
+            boolean ownsItem = order.getItems() != null && order.getItems().stream()
+                    .anyMatch(item -> requestingUserId != null && requestingUserId.equals(item.getSellerId()));
+            if (!ownsItem) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                        "You do not have permission to view this order");
+            }
+        } else {
+            // Default: Buyer
+            if (requestingUserId != null && !requestingUserId.equals(order.getUserId())) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                        "You do not have permission to view this order");
+            }
+        }
+
+        String paymentUrl = resolvePaymentUrlForExistingOrder(order, "127.0.0.1", "VNPAY");
+        return toResponse(order, paymentUrl);
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(UUID requestingUserId, String role, String orderId, String reason) {
+        Order order = findOrderByIdentifier(orderId);
+
+        if (!"ADMIN".equalsIgnoreCase(role)) {
+            if (requestingUserId != null && !requestingUserId.equals(order.getUserId())) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                        "You do not have permission to cancel this order");
+            }
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_CANCELLED, "Order has already been cancelled");
+        }
+        if (order.getStatus() == OrderStatus.SHIPPED || order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.REFUNDED) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Order cannot be cancelled when status is " + order.getStatus());
+        }
+
+        OrderStatus oldStatus = order.getStatus();
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setCancelledAt(Instant.now());
+        order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : "Cancelled by user");
+        order.setUpdatedAt(Instant.now());
+
+        Order savedOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(savedOrder.getOrderId())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
+                .newStatus(OrderStatus.CANCELLED.name())
+                .changedBy(requestingUserId)
+                .changedAt(Instant.now())
+                .note(order.getCancelReason())
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        return toResponse(savedOrder, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getSellerOrders(UUID sellerId, String status, int page, int limit) {
+        if (sellerId == null) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Seller ID is required");
+        }
+        OrderStatus orderStatus = parseStatus(status);
+        List<Order> orders = (orderStatus != null)
+                ? orderRepository.findBySellerIdAndStatus(sellerId, orderStatus)
+                : orderRepository.findBySellerId(sellerId);
+
+        return paginate(orders, page, limit).stream()
+                .map(o -> toResponse(o, null))
+                .toList();
+    }
+
+    @Transactional
+    public OrderResponse updateSellerOrderStatus(UUID sellerId, String orderId, String targetStatusStr, String note) {
+        if (sellerId == null) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Seller ID is required");
+        }
+        Order order = findOrderByIdentifier(orderId);
+
+        boolean ownsItem = order.getItems() != null && order.getItems().stream()
+                .anyMatch(item -> sellerId.equals(item.getSellerId()));
+        if (!ownsItem) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to modify this order");
+        }
+
+        OrderStatus targetStatus;
+        try {
+            targetStatus = OrderStatus.valueOf(targetStatusStr.trim().toUpperCase());
+        } catch (Exception e) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + targetStatusStr);
+        }
+
+        OrderStatus oldStatus = order.getStatus();
+        order.setStatus(targetStatus);
+        order.setUpdatedAt(Instant.now());
+        if (targetStatus == OrderStatus.CANCELLED) {
+            order.setCancelledAt(Instant.now());
+            order.setCancelReason(note != null ? note : "Cancelled by seller");
+        }
+
+        Order savedOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(savedOrder.getOrderId())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
+                .newStatus(targetStatus.name())
+                .changedBy(sellerId)
+                .changedAt(Instant.now())
+                .note(note)
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        return toResponse(savedOrder, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getAdminOrders(String status, int page, int limit) {
+        OrderStatus orderStatus = parseStatus(status);
+        List<Order> orders = (orderStatus != null)
+                ? orderRepository.findAllOrdersByStatus(orderStatus)
+                : orderRepository.findAllOrders();
+
+        return paginate(orders, page, limit).stream()
+                .map(o -> toResponse(o, null))
+                .toList();
+    }
+
+    @Transactional
+    public OrderResponse updateAdminOrderStatus(UUID adminId, String orderId, String targetStatusStr, String note) {
+        Order order = findOrderByIdentifier(orderId);
+
+        OrderStatus targetStatus;
+        try {
+            targetStatus = OrderStatus.valueOf(targetStatusStr.trim().toUpperCase());
+        } catch (Exception e) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + targetStatusStr);
+        }
+
+        OrderStatus oldStatus = order.getStatus();
+        order.setStatus(targetStatus);
+        order.setUpdatedAt(Instant.now());
+        if (targetStatus == OrderStatus.CANCELLED) {
+            order.setCancelledAt(Instant.now());
+            order.setCancelReason(note != null ? note : "Cancelled by admin");
+        }
+
+        Order savedOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(savedOrder.getOrderId())
+                .oldStatus(oldStatus != null ? oldStatus.name() : null)
+                .newStatus(targetStatus.name())
+                .changedBy(adminId != null ? adminId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
+                .changedAt(Instant.now())
+                .note(note)
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        return toResponse(savedOrder, null);
+    }
+
+    private Order findOrderByIdentifier(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order ID is required");
+        }
+        try {
+            UUID uuid = UUID.fromString(orderId.trim());
+            return orderRepository.findById(uuid)
+                    .or(() -> orderRepository.findByOrderNumber(orderId.trim()))
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
+        } catch (IllegalArgumentException e) {
+            return orderRepository.findByOrderNumber(orderId.trim())
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
+        }
+    }
+
+    private OrderStatus parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return OrderStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private <T> List<T> paginate(List<T> list, int page, int limit) {
+        if (list == null || list.isEmpty()) {
+            return List.of();
+        }
+        int validPage = Math.max(page, 1);
+        int validLimit = Math.max(limit, 1);
+        int fromIndex = (validPage - 1) * validLimit;
+        if (fromIndex >= list.size()) {
+            return List.of();
+        }
+        int toIndex = Math.min(fromIndex + validLimit, list.size());
+        return list.subList(fromIndex, toIndex);
+    }
 }

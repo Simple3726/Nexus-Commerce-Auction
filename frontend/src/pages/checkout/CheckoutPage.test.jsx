@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { CheckoutPage } from './CheckoutPage';
+import * as commerceApi from '../../api/commerce';
+import * as userApi from '../../api/user';
 
 describe('CheckoutPage Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -172,5 +175,31 @@ describe('CheckoutPage Integration Tests', () => {
 
     expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
+  });
+
+  it('integrates with commerce-service checkout initialize and displays pending fulfillment notice when shipping quote API is unavailable', async () => {
+    sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({ items: [], subtotal: 0, currency: 'VND' });
+    vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
+      checkoutId: '8ae5566d-d23e-4c5c-b9ff-641e846f425e',
+      status: 'OPEN',
+      subtotal: 500000,
+      totalAmount: 500000,
+      items: [],
+    });
+    vi.spyOn(commerceApi, 'getShippingOptions').mockRejectedValue({
+      code: 'FULFILLMENT_SERVICE_UNAVAILABLE',
+      message: 'No shipping options available from fulfillment service',
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Session #8ae5566d/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
+      ).toBeInTheDocument();
+    });
   });
 });

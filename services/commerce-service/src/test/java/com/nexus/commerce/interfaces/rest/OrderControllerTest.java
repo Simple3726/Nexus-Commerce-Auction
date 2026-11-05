@@ -26,10 +26,14 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -213,5 +217,71 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("COMMERCE_ORDER_IDEMPOTENCY_CONFLICT"));
     }
-}
 
+    @Test
+    @DisplayName("GET /api/v1/orders returns buyer orders")
+    void getOrders_returnsList() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        OrderResponse expected = new OrderResponse(
+                UUID.randomUUID(), "ORD-20261103-A1B2", UUID.randomUUID(), buyerId, "CART",
+                OrderStatus.CONFIRMED, "VND",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(100000),
+                "Address", List.of(), null, null, null, null, Instant.now(), Instant.now(), null
+        );
+
+        when(orderApplicationService.getBuyerOrders(eq(buyerId), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(expected));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .with(jwt().jwt(builder -> builder.claim("sub", buyerId.toString()).claim("role", "BUYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].orderNumber").value("ORD-20261103-A1B2"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders/{orderId} returns order details")
+    void getOrderDetail_returnsOrder() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        OrderResponse expected = new OrderResponse(
+                orderId, "ORD-20261103-A1B2", UUID.randomUUID(), buyerId, "CART",
+                OrderStatus.CONFIRMED, "VND",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(100000),
+                "Address", List.of(), null, null, null, null, Instant.now(), Instant.now(), null
+        );
+
+        when(orderApplicationService.getOrderDetail(eq(buyerId), anyString(), eq(orderId.toString())))
+                .thenReturn(expected);
+
+        mockMvc.perform(get("/api/v1/orders/" + orderId)
+                        .with(jwt().jwt(builder -> builder.claim("sub", buyerId.toString()).claim("role", "BUYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.orderNumber").value("ORD-20261103-A1B2"));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/orders/{orderId}/cancel cancels order successfully")
+    void cancelOrder_returnsCancelledOrder() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        OrderResponse expected = new OrderResponse(
+                orderId, "ORD-20261103-A1B2", UUID.randomUUID(), buyerId, "CART",
+                OrderStatus.CANCELLED, "VND",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(100000),
+                "Address", List.of(), null, null, Instant.now(), "Changed my mind", Instant.now(), Instant.now(), null
+        );
+
+        when(orderApplicationService.cancelOrder(eq(buyerId), anyString(), eq(orderId.toString()), anyString()))
+                .thenReturn(expected);
+
+        mockMvc.perform(patch("/api/v1/orders/" + orderId + "/cancel")
+                        .with(jwt().jwt(builder -> builder.claim("sub", buyerId.toString()).claim("role", "BUYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Changed my mind\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    }
+}
