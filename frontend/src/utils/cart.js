@@ -33,6 +33,17 @@ export function saveCartItems(items) {
 }
 
 /**
+ * Helper to compute unique item key in cart:
+ * If item has cartItemId, use it.
+ * Otherwise, if item has variantId, format as `${item.id}_${item.variantId}`.
+ * Otherwise fall back to `item.id`.
+ */
+export function getCartItemKey(item) {
+  if (!item) return '';
+  return item.cartItemId || (item.variantId ? `${item.id}_${item.variantId}` : String(item.id));
+}
+
+/**
  * Adds a product to the cart.
  * If product with same id & variant already exists, increments quantity.
  * Otherwise prepends new item.
@@ -57,16 +68,28 @@ export function addToCart(product, quantity = 1, options = {}) {
     product.sku ||
     'Standard Lot';
 
-  const cartItemId = options.variantId
-    ? `${targetId}_${options.variantId}`
+  const rawVariantId =
+    options.variantId ??
+    (options.sku && options.sku !== product.sku ? options.sku : null);
+  const variantId =
+    rawVariantId != null && String(rawVariantId).trim() !== ''
+      ? String(rawVariantId).trim()
+      : null;
+
+  const cartItemId = variantId
+    ? `${targetId}_${variantId}`
     : targetId;
 
+  // Matching existing item MUST be by specific variant (cartItemId / itemKey), NOT solely product.id
   const existingIndex = currentItems.findIndex(
-    (item) => item.cartItemId === cartItemId || item.id === targetId
+    (item) => getCartItemKey(item) === cartItemId
   );
 
   let updatedItems;
   const numQuantity = Math.max(1, Number(quantity) || 1);
+  const effectivePrice = parseFloat(
+    options.price ?? product.display_price ?? product.price ?? 0
+  );
 
   if (existingIndex >= 0) {
     updatedItems = currentItems.map((item, idx) => {
@@ -75,6 +98,7 @@ export function addToCart(product, quantity = 1, options = {}) {
           ...item,
           quantity: item.quantity + numQuantity,
           variantDescription: variantDescription || item.variantDescription,
+          price: !isNaN(effectivePrice) && effectivePrice > 0 ? effectivePrice : item.price,
         };
       }
       return item;
@@ -83,19 +107,28 @@ export function addToCart(product, quantity = 1, options = {}) {
     const newItem = {
       id: targetId,
       cartItemId,
+      variantId,
       name: product.name || 'Nexus Product',
       thumbnail:
         options.thumbnail ||
         product.thumbnail ||
-        (Array.isArray(product.images) && product.images[0]?.image_url) ||
+        (Array.isArray(product.images) &&
+          (product.images[0]?.url ||
+            product.images[0]?.imageUrl ||
+            product.images[0]?.image_url ||
+            product.images[0])) ||
         'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
-      price: parseFloat(product.display_price ?? product.price ?? 0),
+      price: effectivePrice,
       currency: product.currency || 'VND',
       quantity: numQuantity,
       isAuction: Boolean(product.is_auction_enabled),
       badge: product.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
-      sku: product.sku || (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
+      sku:
+        options.sku ||
+        product.sku ||
+        (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
       variantDescription,
+      variantName: options.variantName || variantDescription,
       sellerId: product.seller_id || product.sellerId || null,
       addedAt: new Date().toISOString(),
     };
@@ -120,11 +153,11 @@ export function updateCartQuantity(itemId, quantity) {
     return removeCartItem(itemId);
   }
 
-  const updatedItems = currentItems.map((item) =>
-    item.cartItemId === itemId || item.id === itemId
-      ? { ...item, quantity: numQty }
-      : item
-  );
+  const updatedItems = currentItems.map((item) => {
+    const key = getCartItemKey(item);
+    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    return matches ? { ...item, quantity: numQty } : item;
+  });
 
   saveCartItems(updatedItems);
   return updatedItems;
@@ -137,9 +170,11 @@ export function updateCartQuantity(itemId, quantity) {
  */
 export function removeCartItem(itemId) {
   const currentItems = getCartItems();
-  const updatedItems = currentItems.filter(
-    (item) => item.cartItemId !== itemId && item.id !== itemId
-  );
+  const updatedItems = currentItems.filter((item) => {
+    const key = getCartItemKey(item);
+    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    return !matches;
+  });
   saveCartItems(updatedItems);
   return updatedItems;
 }
@@ -151,11 +186,13 @@ export function removeCartItem(itemId) {
  */
 export function removeCartItems(itemIds = []) {
   if (!Array.isArray(itemIds) || itemIds.length === 0) return getCartItems();
-  const idSet = new Set(itemIds);
+  const idSet = new Set(itemIds.map((id) => String(id)));
   const currentItems = getCartItems();
-  const updatedItems = currentItems.filter(
-    (item) => !idSet.has(item.cartItemId) && !idSet.has(item.id)
-  );
+  const updatedItems = currentItems.filter((item) => {
+    const key = getCartItemKey(item);
+    const matches = idSet.has(key) || (!item.variantId && idSet.has(String(item.id)));
+    return !matches;
+  });
   saveCartItems(updatedItems);
   return updatedItems;
 }

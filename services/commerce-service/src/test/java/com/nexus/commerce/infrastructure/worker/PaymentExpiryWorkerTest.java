@@ -295,6 +295,16 @@ class PaymentExpiryWorkerTest {
         }
 
         @Override
+        public Optional<Order> findByIdempotencyKey(String idempotencyKey) {
+            return storage.values().stream().filter(o -> idempotencyKey != null && idempotencyKey.equals(o.getIdempotencyKey())).findFirst();
+        }
+
+        @Override
+        public Optional<Order> findByCheckoutId(UUID checkoutId) {
+            return storage.values().stream().filter(o -> checkoutId != null && checkoutId.equals(o.getCheckoutId())).findFirst();
+        }
+
+        @Override
         public Optional<Order> findByOrderNumber(String orderNumber) {
             return storage.values().stream()
                     .filter(o -> orderNumber.equals(o.getOrderNumber()))

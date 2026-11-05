@@ -107,6 +107,11 @@ export const CheckoutStepSuccess = ({
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                      {item.variantDescription && (
+                        <p className="text-[11px] text-[#71717A] truncate font-medium">
+                          {item.variantDescription}
+                        </p>
+                      )}
                       <p className="text-[11px] text-[#71717A]">
                         Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>

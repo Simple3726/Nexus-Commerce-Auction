@@ -4,6 +4,7 @@ import com.nexus.commerce.application.dto.PaymentDetailResponse;
 import com.nexus.commerce.application.dto.PaymentInitiateRequest;
 import com.nexus.commerce.application.dto.PaymentInitiateResponse;
 import com.nexus.commerce.application.dto.PaymentReturnResponse;
+import com.nexus.commerce.application.dto.VnPayIpnResponse;
 import com.nexus.commerce.application.service.PaymentService;
 import com.nexus.commerce.application.service.PaymentWebhookService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -12,22 +13,19 @@ import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -38,6 +36,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/payments")
 @RequiredArgsConstructor
+@Tag(name = "Payment Management", description = "APIs for payment processing, status inquiry, and gateway callbacks")
 public class PaymentController {
 
     private final PaymentService paymentService;
@@ -45,6 +44,7 @@ public class PaymentController {
     private final VnPayProperties vnPayProperties;
 
     @PostMapping
+    @Operation(summary = "Initiate payment", description = "Create a new payment attempt for an order")
     public ApiResponse<PaymentInitiateResponse> initiatePayment(
             @Valid @RequestBody PaymentInitiateRequest request,
             Authentication auth,
@@ -58,6 +58,7 @@ public class PaymentController {
     }
 
     @GetMapping("/{paymentId}")
+    @Operation(summary = "Get payment details", description = "Get payment attempt details by paymentId")
     public ApiResponse<PaymentDetailResponse> getPaymentById(
             @PathVariable UUID paymentId,
             Authentication auth) {
@@ -68,6 +69,7 @@ public class PaymentController {
     }
 
     @GetMapping("/order/{orderId}/latest")
+    @Operation(summary = "Get latest payment for order", description = "Get latest payment attempt by orderId")
     public ApiResponse<PaymentDetailResponse> getLatestPaymentByOrderId(
             @PathVariable UUID orderId,
             Authentication auth) {
@@ -78,6 +80,7 @@ public class PaymentController {
     }
 
     @GetMapping("/vnpay/return")
+    @Operation(summary = "VNPay return redirect", description = "Handle browser return from VNPay and redirect to Frontend")
     public ResponseEntity<Void> handleVnPayReturn(@RequestParam Map<String, String> queryParams) {
         log.info("VNPAY Return URL hit with query params: {}", queryParams.keySet());
 
@@ -102,6 +105,14 @@ public class PaymentController {
         return ResponseEntity.status(HttpStatus.FOUND)
                 .location(URI.create(targetRedirectUrl))
                 .build();
+    }
+
+    @GetMapping(value = "/vnpay/ipn", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "VNPay IPN webhook alias", description = "Alternative server-to-server webhook endpoint for VNPay")
+    public ResponseEntity<VnPayIpnResponse> handleVnPayIpn(@RequestParam Map<String, String> queryParams) {
+        log.info("Received VNPAY IPN webhook via /api/v1/payments/vnpay/ipn with params: {}", queryParams.keySet());
+        VnPayIpnResponse response = paymentWebhookService.handleVnPayIpn(queryParams);
+        return ResponseEntity.ok(response);
     }
 
     private UUID resolveAuthenticatedUserId(Authentication auth) {

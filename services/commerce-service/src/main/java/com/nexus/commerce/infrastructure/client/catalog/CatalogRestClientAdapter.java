@@ -69,7 +69,9 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                     matchedVariant.price(),
                     "VND",
                     product.status(),
-                    matchedVariant.status()
+                    matchedVariant.status(),
+                    product.name(),
+                    matchedVariant.variantName()
             );
 
         } catch (BusinessException ex) {
@@ -112,7 +114,9 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                             v.price(),
                             "VND",
                             "ACTIVE",
-                            v.status()
+                            v.status(),
+                            null,
+                            v.variantName()
                     ));
         } catch (RestClientResponseException ex) {
             log.warn("Catalog service returned error while fetching variant by id: status={}", ex.getStatusCode());

@@ -137,6 +137,19 @@ class PaymentControllerTest {
                 .hasMessageContaining("vnpay.frontend-return-url");
     }
 
+    @Test
+    @DisplayName("handleVnPayIpn: Delegates to paymentWebhookService and returns response")
+    void shouldHandleVnPayIpn() {
+        Map<String, String> queryParams = Map.of("vnp_TxnRef", "ORD-101_A1", "vnp_ResponseCode", "00");
+
+        ResponseEntity<VnPayIpnResponse> response = controller.handleVnPayIpn(queryParams);
+
+        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getRspCode()).isEqualTo("00");
+        assertThat(webhookService.lastIpnParams).isEqualTo(queryParams);
+    }
+
     private static class StubPaymentService implements PaymentService {
         UUID lastUserId;
 
@@ -172,9 +185,15 @@ class PaymentControllerTest {
     }
 
     private static class StubPaymentWebhookService implements PaymentWebhookService {
+        Map<String, String> lastIpnParams;
+
         @Override
         public VnPayIpnResponse handleVnPayIpn(Map<String, String> queryParams) {
-            return null;
+            this.lastIpnParams = queryParams;
+            return VnPayIpnResponse.builder()
+                    .rspCode("00")
+                    .message("Confirm Success")
+                    .build();
         }
 
         @Override

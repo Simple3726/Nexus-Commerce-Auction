@@ -119,6 +119,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         // 5. Sinh mã tham chiếu duy nhất: {orderNumber}_A{attemptNo}
         String providerRef = String.format("%s_A%d", order.getOrderNumber(), attemptNo);
+        String idempotencyKey = String.format("PAY-%s-A%d", order.getOrderNumber(), attemptNo);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(PAYMENT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
 
@@ -133,6 +134,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .amount(order.getTotalAmount())
                 .currency(order.getCurrency() != null ? order.getCurrency() : "VND")
                 .providerRef(providerRef)
+                .idempotencyKey(idempotencyKey)
                 .expiresAt(expiresAt)
                 .createdAt(now)
                 .updatedAt(now)

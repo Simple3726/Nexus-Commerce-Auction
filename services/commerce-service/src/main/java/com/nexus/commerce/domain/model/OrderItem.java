@@ -1,5 +1,7 @@
 package com.nexus.commerce.domain.model;
 
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
+import com.nexus.common.exception.BusinessException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,9 +28,48 @@ public class OrderItem {
     private String productImageUrl;
     private int quantity;
     private BigDecimal unitPrice;
-    private BigDecimal discountAmount;
+
+    @Builder.Default
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     private BigDecimal subtotal;
     private Instant createdAt;
     private Instant updatedAt;
-}
 
+    public static OrderItem create(UUID orderId, UUID productId, UUID skuId, UUID sellerId,
+                                   String productName, String skuCode, String variantName,
+                                   String productImageUrl, int quantity, BigDecimal unitPrice,
+                                   BigDecimal discountAmount) {
+        if (quantity <= 0) {
+            throw new BusinessException(CommerceErrorCode.INVALID_QUANTITY);
+        }
+        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Unit price must not be null or negative");
+        }
+        BigDecimal discount = discountAmount != null ? discountAmount : BigDecimal.ZERO;
+        BigDecimal gross = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        BigDecimal subtotal = gross.subtract(discount);
+        if (subtotal.compareTo(BigDecimal.ZERO) < 0) {
+            subtotal = BigDecimal.ZERO;
+        }
+
+        Instant now = Instant.now();
+        return OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(orderId)
+                .productId(productId)
+                .skuId(skuId)
+                .sellerId(sellerId)
+                .productName(productName)
+                .skuCode(skuCode)
+                .variantName(variantName)
+                .productImageUrl(productImageUrl)
+                .quantity(quantity)
+                .unitPrice(unitPrice)
+                .discountAmount(discount)
+                .subtotal(subtotal)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+    }
+}
