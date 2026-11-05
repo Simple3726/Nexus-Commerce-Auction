@@ -146,3 +146,131 @@ export async function fetchOrderDetail(orderId) {
   }
 }
 
+/**
+ * Fetch buyer orders with optional status filter and pagination.
+ * Endpoints: GET /api/v1/orders
+ */
+export async function fetchOrders(params = {}) {
+  const { status, page = 1, limit = 20 } = params
+  const searchParams = new URLSearchParams()
+  if (status && status !== 'ALL') searchParams.append('status', status)
+  if (page) searchParams.append('page', String(page))
+  if (limit) searchParams.append('limit', String(limit))
+
+  const queryString = searchParams.toString()
+  const path = `/orders${queryString ? `?${queryString}` : ''}`
+  const res = await request(path, { method: 'GET' })
+  const data = res?.data || res
+  return Array.isArray(data)
+    ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
+    : []
+}
+
+/**
+ * Cancel an order if it is in a cancellable status.
+ * Endpoints: PATCH /api/v1/orders/:orderId/cancel
+ */
+export async function cancelOrder(orderId, reason = 'Cancelled by buyer') {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/orders/${cleanId}/cancel`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason }),
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
+ * Fetch seller orders containing items sold by the seller.
+ * Endpoints: GET /api/v1/seller/orders
+ */
+export async function fetchSellerOrders(params = {}) {
+  const { status, page = 1, limit = 20 } = params
+  const searchParams = new URLSearchParams()
+  if (status && status !== 'ALL') searchParams.append('status', status)
+  if (page) searchParams.append('page', String(page))
+  if (limit) searchParams.append('limit', String(limit))
+
+  const queryString = searchParams.toString()
+  const path = `/seller/orders${queryString ? `?${queryString}` : ''}`
+  const res = await request(path, { method: 'GET' })
+  const data = res?.data || res
+  return Array.isArray(data)
+    ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
+    : []
+}
+
+/**
+ * Fetch single seller order detail.
+ * Endpoints: GET /api/v1/seller/orders/:orderId
+ */
+export async function fetchSellerOrderDetail(orderId) {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/seller/orders/${cleanId}`, { method: 'GET' })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
+ * Update order status by seller (e.g. PROCESSING, SHIPPED, DELIVERED).
+ * Endpoints: PATCH /api/v1/seller/orders/:orderId/status
+ */
+export async function updateSellerOrderStatus(orderId, status, note = '') {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/seller/orders/${cleanId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, note }),
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
+ * Fetch all platform orders for administrator.
+ * Endpoints: GET /api/v1/admin/orders
+ */
+export async function fetchAdminOrders(params = {}) {
+  const { status, page = 1, limit = 20 } = params
+  const searchParams = new URLSearchParams()
+  if (status && status !== 'ALL') searchParams.append('status', status)
+  if (page) searchParams.append('page', String(page))
+  if (limit) searchParams.append('limit', String(limit))
+
+  const queryString = searchParams.toString()
+  const path = `/admin/orders${queryString ? `?${queryString}` : ''}`
+  const res = await request(path, { method: 'GET' })
+  const data = res?.data || res
+  return Array.isArray(data)
+    ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
+    : []
+}
+
+/**
+ * Fetch single order detail for administrator.
+ * Endpoints: GET /api/v1/admin/orders/:orderId
+ */
+export async function fetchAdminOrderDetail(orderId) {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/admin/orders/${cleanId}`, { method: 'GET' })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
+ * Update order status by administrator (arbitration / manual override).
+ * Endpoints: PATCH /api/v1/admin/orders/:orderId/status
+ */
+export async function updateAdminOrderStatus(orderId, status, note = '') {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/admin/orders/${cleanId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, note }),
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}

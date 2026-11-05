@@ -39,6 +39,16 @@ public class PromotionServiceImpl implements PromotionService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PromotionResponse> getAvailablePromotions() {
+        return couponRepository.findByStatusIgnoreCaseOrderByCreatedAtDesc("ACTIVE")
+                .stream()
+                .filter(c -> c.getUsageLimit() == null || c.getUsedCount() == null || c.getUsedCount() < c.getUsageLimit())
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PromotionResponse getPromotionById(UUID id) {
         CouponJpaEntity entity = couponRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(CommerceErrorCode.COM_PROMOTION_NOT_FOUND, "Promotion campaign not found: " + id));

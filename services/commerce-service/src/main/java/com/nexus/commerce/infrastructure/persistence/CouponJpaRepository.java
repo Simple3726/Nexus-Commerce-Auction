@@ -12,5 +12,5 @@ public interface CouponJpaRepository extends JpaRepository<CouponJpaEntity, UUID
     Optional<CouponJpaEntity> findByCodeIgnoreCase(String code);
     boolean existsByCodeIgnoreCase(String code);
     List<CouponJpaEntity> findAllByOrderByCreatedAtDesc();
+    List<CouponJpaEntity> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status);
 }
-

@@ -43,7 +43,9 @@ spring:
     password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
     schemas: commerce_svc
     default-schema: commerce_svc
-    create-schemas: false
+    create-schemas: ${FLYWAY_CREATE_SCHEMAS:true}
+    baseline-on-migrate: true
+    validate-on-migrate: false
     table: flyway_schema_history
     locations: classpath:db/migration
 

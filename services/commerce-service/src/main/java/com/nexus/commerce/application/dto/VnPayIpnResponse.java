@@ -1,7 +1,6 @@
 package com.nexus.commerce.application.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -9,7 +8,6 @@ import lombok.NoArgsConstructor;
 @Data
 @Builder
 @NoArgsConstructor
-@AllArgsConstructor
 public class VnPayIpnResponse {
 
     @JsonProperty("RspCode")
@@ -17,6 +15,11 @@ public class VnPayIpnResponse {
 
     @JsonProperty("Message")
     private String message;
+
+    public VnPayIpnResponse(String rspCode, String message) {
+        this.rspCode = rspCode;
+        this.message = message;
+    }
 
     public static VnPayIpnResponse success() {
         return new VnPayIpnResponse("00", "Confirm Success");

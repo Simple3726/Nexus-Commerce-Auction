@@ -1,4 +1,12 @@
 import { isSellerWorkspace } from './auth';
+import { getAccessToken } from '../api/client';
+import {
+  isValidUuid,
+  addCartItem,
+  updateCartItem,
+  removeCartItemApi,
+} from '../api/commerce';
+
 const CART_STORAGE_KEY = 'nexus_cart_items';
 export const DEFAULT_CART_FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
@@ -178,6 +186,15 @@ export function addToCart(product, quantity = 1, options = {}) {
   }
 
   saveCartItems(updatedItems);
+
+  // Non-blocking background sync to commerce-service (/api/v1/cart/items) when authenticated
+  const resolvedSku = options.sku || product.sku;
+  if (getAccessToken() && isValidUuid(targetId) && resolvedSku) {
+    addCartItem({ productId: targetId, sku: resolvedSku, quantity: numQuantity }).catch(() => {
+      // Ignore background sync failure; checkout sync will reconcile
+    });
+  }
+
   return updatedItems;
 }
 
@@ -195,13 +212,26 @@ export function updateCartQuantity(itemId, quantity) {
     return removeCartItem(itemId);
   }
 
+  let matchedItem = null;
   const updatedItems = currentItems.map((item) => {
     const key = getCartItemKey(item);
     const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
-    return matches ? { ...item, quantity: numQty } : item;
+    if (matches) {
+      matchedItem = item;
+      return { ...item, quantity: numQty };
+    }
+    return item;
   });
 
   saveCartItems(updatedItems);
+
+  const serverCartItemId =
+    matchedItem?.serverCartItemId ||
+    (isValidUuid(matchedItem?.cartItemId) ? matchedItem.cartItemId : null);
+  if (getAccessToken() && serverCartItemId) {
+    updateCartItem(serverCartItemId, numQty).catch(() => {});
+  }
+
   return updatedItems;
 }
 
@@ -212,12 +242,22 @@ export function updateCartQuantity(itemId, quantity) {
  */
 export function removeCartItem(itemId) {
   const currentItems = getCartItems();
+  let removedItem = null;
   const updatedItems = currentItems.filter((item) => {
     const key = getCartItemKey(item);
     const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    if (matches) removedItem = item;
     return !matches;
   });
   saveCartItems(updatedItems);
+
+  const serverCartItemId =
+    removedItem?.serverCartItemId ||
+    (isValidUuid(removedItem?.cartItemId) ? removedItem.cartItemId : null);
+  if (getAccessToken() && serverCartItemId) {
+    removeCartItemApi(serverCartItemId).catch(() => {});
+  }
+
   return updatedItems;
 }
 
@@ -230,12 +270,24 @@ export function removeCartItems(itemIds = []) {
   if (!Array.isArray(itemIds) || itemIds.length === 0) return getCartItems();
   const idSet = new Set(itemIds.map((id) => String(id)));
   const currentItems = getCartItems();
+  const removedServerIds = [];
   const updatedItems = currentItems.filter((item) => {
     const key = getCartItemKey(item);
     const matches = idSet.has(key) || (!item.variantId && idSet.has(String(item.id)));
+    if (matches) {
+      const serverCartItemId =
+        item?.serverCartItemId ||
+        (isValidUuid(item?.cartItemId) ? item.cartItemId : null);
+      if (serverCartItemId) removedServerIds.push(serverCartItemId);
+    }
     return !matches;
   });
   saveCartItems(updatedItems);
+
+  if (getAccessToken() && removedServerIds.length > 0) {
+    removedServerIds.forEach((sid) => removeCartItemApi(sid).catch(() => {}));
+  }
+
   return updatedItems;
 }
 
@@ -243,7 +295,20 @@ export function removeCartItems(itemIds = []) {
  * Clears all items in the cart
  */
 export function clearCart() {
+  const currentItems = getCartItems();
   saveCartItems([]);
+
+  if (getAccessToken()) {
+    currentItems.forEach((item) => {
+      const serverCartItemId =
+        item?.serverCartItemId ||
+        (isValidUuid(item?.cartItemId) ? item.cartItemId : null);
+      if (serverCartItemId) {
+        removeCartItemApi(serverCartItemId).catch(() => {});
+      }
+    });
+  }
+
   return [];
 }
 

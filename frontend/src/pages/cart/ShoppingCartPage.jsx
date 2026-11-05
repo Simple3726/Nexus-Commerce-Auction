@@ -4,7 +4,16 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
-import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
+import {
+  getCartItems,
+  saveCartItems,
+  updateCartQuantity,
+  removeCartItem,
+  removeCartItems,
+  clearCart,
+} from '../../utils/cart';
+import { getAccessToken } from '../../api/client';
+import { syncLocalCartToBackend } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
@@ -22,6 +31,54 @@ export const ShoppingCartPage = () => {
     return () => {
       window.removeEventListener('nexus_cart_updated', handleCartSync);
       window.removeEventListener('storage', handleCartSync);
+    };
+  }, []);
+
+  // Sync local cart with commerce-service (/api/v1/cart) when authenticated
+  useEffect(() => {
+    let active = true;
+    if (!getAccessToken()) return () => { active = false; };
+
+    const local = getCartItems();
+    syncLocalCartToBackend(local)
+      .then((serverCart) => {
+        if (!active || !serverCart || !Array.isArray(serverCart.items) || serverCart.items.length === 0) {
+          return;
+        }
+        const currentLocal = getCartItems();
+        if (currentLocal.length === 0) return;
+
+        const serverByProductId = new Map(
+          serverCart.items.map((si) => [String(si.productId).toLowerCase(), si])
+        );
+
+        let changed = false;
+        const merged = currentLocal.map((item) => {
+          const match = serverByProductId.get(String(item.id || '').toLowerCase());
+          if (!match) return item;
+          const nextPrice = Number(match.price) > 0 ? Number(match.price) : item.price;
+          if (item.serverCartItemId !== match.cartItemId || item.price !== nextPrice) {
+            changed = true;
+            return {
+              ...item,
+              serverCartItemId: match.cartItemId,
+              price: nextPrice,
+            };
+          }
+          return item;
+        });
+
+        if (changed) {
+          saveCartItems(merged);
+          setItems(merged);
+        }
+      })
+      .catch(() => {
+        // Ignore network/offline errors and keep local cart functional
+      });
+
+    return () => {
+      active = false;
     };
   }, []);
 
