@@ -10,9 +10,11 @@ import {
   removeCartItem,
   removeCartItems,
   clearCart,
+  DEFAULT_CART_FALLBACK_IMAGE,
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
 import { syncLocalCartToBackend } from '../../api/commerce';
+import { getProductById } from '../../api/catalog';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
@@ -44,7 +46,41 @@ export const ShoppingCartPage = () => {
           return;
         }
         const currentLocal = getCartItems();
-        if (currentLocal.length === 0) return;
+        if (currentLocal.length === 0) {
+          Promise.all(
+            serverCart.items.map(async (si) => {
+              let prod = null;
+              try {
+                const res = await getProductById(si.productId);
+                prod = res?.data || res;
+              } catch {
+                // ignore
+              }
+              return {
+                id: String(si.productId),
+                cartItemId: si.cartItemId || String(si.productId),
+                serverCartItemId: si.cartItemId,
+                name: prod?.name || 'Nexus Product',
+                thumbnail: prod?.images?.[0]?.url || prod?.thumbnail || DEFAULT_CART_FALLBACK_IMAGE,
+                price: Number(si.price) > 0 ? Number(si.price) : Number(prod?.display_price ?? 0),
+                currency: si.currency || 'VND',
+                quantity: Number(si.quantity ?? si.qty ?? 1),
+                isAuction: false,
+                badge: 'DIRECT BUY',
+                sku: prod?.sku || `NX-${String(si.productId).slice(0, 8).toUpperCase()}`,
+                variantDescription: 'Standard Lot',
+                sellerId: prod?.seller_id || prod?.sellerId || null,
+                addedAt: new Date().toISOString(),
+              };
+            })
+          ).then((hydrated) => {
+            if (active && hydrated.length > 0) {
+              saveCartItems(hydrated);
+              setItems(hydrated);
+            }
+          });
+          return;
+        }
 
         const serverByProductId = new Map(
           serverCart.items.map((si) => [String(si.productId).toLowerCase(), si])

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CollectorOverviewHero } from '../../components/orders/history/CollectorOverviewHero';
@@ -7,9 +7,59 @@ import { TransactionCard } from '../../components/orders/history/TransactionCard
 import { OrdersPagination } from '../../components/orders/history/OrdersPagination';
 import { EditorialConsignmentBanner } from '../../components/orders/history/EditorialConsignmentBanner';
 import { getAuthUser } from '../../utils/auth';
+import { fetchOrders } from '../../api/orders';
+import { formatVND } from '../../utils/currency';
 
 export const OrdersBidsHistoryPage = () => {
-  const [transactions] = useState([]);
+  const [orders, setOrders] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchOrders({ page: 1, limit: 50 })
+      .then((data) => {
+        if (!active) return;
+        if (Array.isArray(data) && data.length > 0) {
+          const mapped = data.map((order) => {
+            const firstItem = order.items?.[0] || {};
+            const placedDate = order.placedAt || 'Gần đây';
+            const statusUpper = (order.status || 'PENDING_PAYMENT').toUpperCase();
+            const isDelivered = statusUpper === 'DELIVERED';
+            const isInTransit = statusUpper === 'SHIPPED' || statusUpper === 'IN_TRANSIT';
+
+            return {
+              id: order.id,
+              orderId: order.id,
+              lotNumber: order.orderNumber,
+              title: firstItem.title || `Đơn hàng ${order.orderNumber}`,
+              subtitle: firstItem.subtitle || 'Direct Buy',
+              image:
+                firstItem.image ||
+                'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+              price: Number(order.financials?.totalAmount ?? order.totalAmount ?? 0),
+              placedDate,
+              category: isDelivered ? 'auction_won' : 'active_order',
+              statusType: isDelivered ? 'delivered' : isInTransit ? 'in_transit' : 'pending',
+              statusBadge: order.statusLabel || statusUpper,
+              typeLabel: 'Direct Buy Order',
+              carrier: order.carrier?.fullName || 'GHTK Express',
+              trackingNumber: order.carrier?.trackingCode || `GHTK-${String(order.id).slice(0, 8)}`,
+              sellerInfo: firstItem.consignor || 'Nexus Official Store',
+            };
+          });
+          setOrders(mapped);
+        }
+      })
+      .catch(() => {
+        // Fallback on error
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const transactions = orders;
 
   const user = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);
   const profile = useMemo(() => ({
@@ -23,37 +73,43 @@ export const OrdersBidsHistoryPage = () => {
     isKycVerified: Boolean(user.isKycVerified),
   }), [user]);
 
-  const metrics = useMemo(() => [
-    {
-      id: 'active_orders',
-      label: 'Active Orders',
-      value: `${transactions.filter((t) => t.category === 'active_order').length} In Transit`,
-      subtext: '$0.00 bonded',
-      highlightClass: 'text-on-surface',
-    },
-    {
-      id: 'live_bids',
-      label: 'Live Bids',
-      value: `${transactions.filter((t) => t.category === 'active_bid').length} Active Lots`,
-      subtext: '0 Winning • 0 Active',
-      highlightClass: 'text-primary-container',
-    },
-    {
-      id: 'realized_spend',
-      label: 'Realized Spend',
-      value: '$0.00',
-      subtext: 'Lifetime Verified',
-      highlightClass: 'text-on-surface',
-    },
-    {
-      id: 'escrow_vault',
-      label: 'Escrow Vault',
-      value: '$0.00',
-      subtext: 'Available Guarantee',
-      highlightClass: 'text-emerald-800',
-      subtextClass: 'text-emerald-700',
-    },
-  ], [transactions]);
+  const metrics = useMemo(() => {
+    const totalSpend = transactions.reduce((sum, t) => sum + (Number(t.price) || 0), 0);
+    const inTransitOrders = transactions.filter((t) => t.category === 'active_order');
+    const inTransitSpend = inTransitOrders.reduce((sum, t) => sum + (Number(t.price) || 0), 0);
+
+    return [
+      {
+        id: 'active_orders',
+        label: 'Active Orders',
+        value: `${inTransitOrders.length} In Transit`,
+        subtext: `${formatVND(inTransitSpend)} bonded`,
+        highlightClass: 'text-on-surface',
+      },
+      {
+        id: 'live_bids',
+        label: 'Live Bids',
+        value: `${transactions.filter((t) => t.category === 'active_bid').length} Active Lots`,
+        subtext: '0 Winning • 0 Active',
+        highlightClass: 'text-primary-container',
+      },
+      {
+        id: 'realized_spend',
+        label: 'Realized Spend',
+        value: formatVND(totalSpend),
+        subtext: 'Lifetime Verified',
+        highlightClass: 'text-on-surface',
+      },
+      {
+        id: 'escrow_vault',
+        label: 'Escrow Vault',
+        value: formatVND(inTransitSpend),
+        subtext: 'Available Guarantee',
+        highlightClass: 'text-emerald-800',
+        subtextClass: 'text-emerald-700',
+      },
+    ];
+  }, [transactions]);
 
   const tabs = useMemo(() => [
     { id: 'all', label: 'All Orders & Shipments', count: transactions.length },

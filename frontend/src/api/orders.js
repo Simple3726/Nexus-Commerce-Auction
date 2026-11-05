@@ -1,4 +1,55 @@
 import { request } from './client'
+import { DEFAULT_CART_FALLBACK_IMAGE } from '../utils/cart'
+
+function getOrderStatusMeta(rawStatus = '') {
+  const status = String(rawStatus || 'PENDING_PAYMENT').toUpperCase()
+  switch (status) {
+    case 'PENDING_PAYMENT':
+      return {
+        label: 'Chờ thanh toán',
+        completedSteps: 1,
+        activeStep: 1,
+      }
+    case 'PAID':
+    case 'CONFIRMED':
+      return {
+        label: 'Đã thanh toán • Chờ lấy hàng',
+        completedSteps: 2,
+        activeStep: 3,
+      }
+    case 'PROCESSING':
+      return {
+        label: 'Đang đóng gói & chuẩn bị giao',
+        completedSteps: 3,
+        activeStep: 4,
+      }
+    case 'SHIPPED':
+    case 'IN_TRANSIT':
+      return {
+        label: 'Đang vận chuyển (GHTK)',
+        completedSteps: 4,
+        activeStep: 4,
+      }
+    case 'DELIVERED':
+      return {
+        label: 'Giao hàng thành công',
+        completedSteps: 5,
+        activeStep: 5,
+      }
+    case 'CANCELLED':
+      return {
+        label: 'Đã hủy đơn hàng',
+        completedSteps: 0,
+        activeStep: -1,
+      }
+    default:
+      return {
+        label: status,
+        completedSteps: 2,
+        activeStep: 3,
+      }
+  }
+}
 
 /**
  * Normalizes backend order representation into standard UI shape for OrderDetailPage.
@@ -7,22 +58,82 @@ export function normalizeOrderDetail(data, fallbackId) {
   if (!data) return null
   const id = data.id || data.orderId || fallbackId || 'NX-ORDER'
   const orderNumber = data.orderNumber || (String(id).startsWith('#') ? id : `#${id}`)
+  const rawStatus = (data.status || 'IN_TRANSIT').toUpperCase()
+  const statusMeta = getOrderStatusMeta(rawStatus)
+  const statusLabel = data.statusLabel || statusMeta.label
+
+  const rawAddress =
+    data.shippingAddress ||
+    data.destination?.address ||
+    'Tòa nhà Bitexco, 2 Hải Triều, Bến Nghé, Quận 1, TP. Hồ Chí Minh'
+  const addressLines = Array.isArray(data.destination?.addressLines)
+    ? data.destination.addressLines
+    : [rawAddress]
+
+  const mappedItems =
+    Array.isArray(data.items) && data.items.length > 0
+      ? data.items.map((it, idx) => ({
+          id: it.orderItemId || it.id || `item-${idx}`,
+          lotNumber: it.skuCode || it.sku || it.lotNumber || `LOT-${idx + 1}`,
+          title: it.productName || it.title || `Item #${idx + 1}`,
+          subtitle: it.variantName || it.subtitle || it.category || 'Direct Buy',
+          image:
+            it.productImageUrl ||
+            it.imageUrl ||
+            it.image ||
+            it.thumbnail ||
+            DEFAULT_CART_FALLBACK_IMAGE,
+          price: Number(it.unitPrice ?? it.price ?? it.subtotal ?? 0),
+          priceLabel: it.priceLabel || 'Đơn giá',
+          quantity: Number(it.quantity || 1),
+          consignor: it.sellerName || it.consignor || 'Nexus Official Flagship',
+          consignorScore: it.consignorScore || '9.9 / 10',
+          sealNumber: it.skuCode || it.sealNumber || `SEAL-${idx + 1}`,
+        }))
+      : [
+          {
+            id: `item-${id}`,
+            lotNumber: `LOT-${String(id).replace(/\D/g, '') || '10492'}`,
+            title: data.itemTitle || data.title || `Tài sản bàn giao theo đơn ${orderNumber}`,
+            subtitle: data.category || 'Đồ cơ khí & Công nghệ đấu giá',
+            condition: data.condition || 'Chính hãng (Đã kiểm định đầy đủ)',
+            conditionScore: data.conditionScore || '9.8 / 10',
+            specifications: data.specifications || 'Phiên bản Collector Edition, Full Box nguyên seal',
+            serialNumber: data.serialNumber || `SN-${id}-VERIFIED`,
+            image:
+              data.imageUrl ||
+              data.image ||
+              'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=80',
+            price: Number(data.totalAmount || data.price || 25000000),
+            priceLabel: 'Đơn giá',
+            quantity: Number(data.quantity || 1),
+            consignor: 'Keychron Official Flagship Store',
+            consignorScore: '4.9 / 5',
+            sealNumber: 'SEAL-8810',
+          },
+        ]
+
+  const totalAmount = Number(data.totalAmount ?? data.financials?.totalAmount ?? 0)
+  const subtotal = Number(data.subtotal ?? data.financials?.itemSubtotal ?? totalAmount)
+  const shippingFee = Number(data.shippingFee ?? data.financials?.shippingFee ?? 0)
+  const taxAmount = Number(data.taxAmount ?? data.financials?.taxes ?? 0)
+  const discountAmount = Number(data.discountAmount ?? 0)
 
   return {
     id,
     orderNumber,
-    status: (data.status || 'IN_TRANSIT').toUpperCase(),
-    statusLabel: data.statusLabel || data.status || 'Đang vận chuyển (GHTK)',
-    placedAt: data.placedAt || data.createdAt || '15/11/2025, 14:02',
-    escrowBondId: data.escrowBondId || data.bondId || `EB-${String(id).replace(/\D/g, '') || '99214'}`,
+    status: rawStatus,
+    statusLabel,
+    placedAt: data.placedAt || data.createdAt || 'Gần đây',
+    escrowBondId: data.escrowBondId || data.bondId || `EB-${String(id).replace(/\D/g, '').slice(0, 8) || '99214'}`,
     isInsuredHandover: data.isInsuredHandover !== undefined ? Boolean(data.isInsuredHandover) : true,
-    estimatedArrival: data.estimatedArrival || 'Thứ Năm, 20/11/2025',
+    estimatedArrival: data.estimatedArrival || '2–4 ngày làm việc',
     estimatedTime: data.estimatedTime || 'Trước 18:00',
     currentHub: data.currentHub || 'Kho trung chuyển TP. Hồ Chí Minh (GHTK Hub)',
     carrier: data.carrier || {
       fullName: 'Giao Hàng Tiết Kiệm (GHTK) Express',
       provider: 'GHTK Express',
-      trackingCode: data.trackingCode || `GHTK-VN${String(id).replace(/\D/g, '') || '884210'}`,
+      trackingCode: data.trackingCode || `GHTK-VN${String(id).replace(/\D/g, '').slice(0, 6) || '884210'}`,
       trackingUrl: data.trackingUrl || `https://i.ghtk.vn/${data.trackingCode || 'VN884210'}`,
       driver: data.driver || {
         name: 'Nguyễn Văn Minh (GHTK Courier)',
@@ -41,80 +152,76 @@ export function normalizeOrderDetail(data, fallbackId) {
             id: 'step-1',
             stepNumber: 1,
             title: 'Đặt hàng thành công',
-            timestamp: data.placedAt || '15/11, 14:02',
+            timestamp: data.placedAt || data.createdAt ? new Date(data.placedAt || data.createdAt).toLocaleString('vi-VN') : 'Gần đây',
             badge: 'Order Confirmed',
-            isCompleted: true,
-            isActive: false,
+            isCompleted: statusMeta.completedSteps >= 1,
+            isActive: statusMeta.activeStep === 1,
           },
           {
             id: 'step-2',
             stepNumber: 2,
             title: 'Khóa ký quỹ Escrow',
-            timestamp: '15/11, 14:05',
+            timestamp: 'Tự động',
             badge: 'Escrow Secured',
-            isCompleted: true,
-            isActive: false,
+            isCompleted: statusMeta.completedSteps >= 2,
+            isActive: statusMeta.activeStep === 2,
           },
           {
             id: 'step-3',
             stepNumber: 3,
             title: 'Đóng gói & Giám định',
-            timestamp: '16/11, 09:30',
+            timestamp: 'Chuẩn bị lấy hàng',
             badge: 'Inspected & Sealed',
-            isCompleted: true,
-            isActive: false,
+            isCompleted: statusMeta.completedSteps >= 3,
+            isActive: statusMeta.activeStep === 3,
           },
           {
             id: 'step-4',
             stepNumber: 4,
             title: 'Đang vận chuyển',
-            timestamp: '17/11, 08:15',
+            timestamp: 'Trung chuyển',
             badge: 'Out for Delivery',
-            isCompleted: false,
-            isActive: true,
+            isCompleted: statusMeta.completedSteps >= 4,
+            isActive: statusMeta.activeStep === 4,
           },
           {
             id: 'step-5',
             stepNumber: 5,
             title: 'Ký nhận & Giải ngân',
-            timestamp: 'Dự kiến 20/11',
+            timestamp: 'Dự kiến hoàn tất',
             badge: 'Pending Handover',
-            isCompleted: false,
-            isActive: false,
+            isCompleted: statusMeta.completedSteps >= 5,
+            isActive: statusMeta.activeStep === 5,
           },
         ],
-    items: Array.isArray(data.items) && data.items.length > 0
-      ? data.items
-      : [
-          {
-            id: `item-${id}`,
-            lotNumber: `LOT-${String(id).replace(/\D/g, '') || '10492'}`,
-            title: data.itemTitle || data.title || `Tài sản bàn giao theo đơn ${orderNumber}`,
-            category: data.category || 'Đồ cơ khí & Công nghệ đấu giá',
-            condition: data.condition || 'Chính hãng (Đã kiểm định đầy đủ)',
-            conditionScore: data.conditionScore || '9.8 / 10',
-            specifications: data.specifications || 'Phiên bản Collector Edition, Full Box nguyên seal',
-            serialNumber: data.serialNumber || `SN-${id}-VERIFIED`,
-            imageUrl: data.imageUrl || data.image || 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=80',
-            price: data.price || data.totalAmount || 25000000,
-            quantity: data.quantity || 1,
-          },
-        ],
-    financials: data.financials || {
-      hammerPrice: data.hammerPrice || data.totalAmount || 25000000,
-      buyersPremium: data.buyersPremium || 0,
-      insuranceFee: data.insuranceFee || 150000,
-      shippingEscrowFee: data.shippingFee || 85000,
-      totalDisbursed: data.totalDisbursed || data.totalAmount || 25235000,
-      escrowStatus: data.escrowStatus || 'LOCKED_IN_VAULT',
-      escrowStatusLabel: 'Đã khóa bảo chứng an toàn qua Vietcombank Escrow Vault',
-      escrowReleaseTerms: 'Khoản tiền ký quỹ sẽ được giải ngân cho Người bán sau khi Người mua ký xác nhận giao hàng và hoàn tất thời gian kiểm tra 48h.',
+    items: mappedItems,
+    financials: {
+      itemSubtotal: subtotal,
+      shippingFee,
+      shippingTitle: data.financials?.shippingTitle || 'Phí vận chuyển giao hàng tận nơi',
+      shippingTooltip: data.financials?.shippingTooltip || 'Giao hàng an toàn với niêm phong bảo chứng.',
+      escrowFee: Number(data.financials?.escrowFee ?? 0),
+      escrowBadge: data.financials?.escrowBadge || 'Escrow Secured',
+      taxes: taxAmount,
+      memberCredit: discountAmount > 0 ? -Math.abs(discountAmount) : Number(data.financials?.memberCredit ?? 0),
+      totalAmount,
+      totalPaid: totalAmount,
+      escrowStatus: data.financials?.escrowStatus || 'LOCKED_IN_VAULT',
+      escrowStatusLabel: 'Đã khóa bảo chứng an toàn qua Nexus Escrow Vault',
+      escrowReleaseTerms: 'Khoản tiền ký quỹ sẽ được giải ngân cho Người bán sau khi Người mua ký xác nhận giao hàng.',
     },
-    destination: data.destination || {
-      recipientName: data.recipientName || 'Nguyễn Văn Buyer',
-      phone: data.phone || '+84 988 123 456',
-      address: data.shippingAddress || data.address || 'Tầng 12, Tòa nhà Nexus Tower, Quận 1, TP. Hồ Chí Minh',
-      deliveryNotes: data.deliveryNotes || 'Giao giờ hành chính, gọi điện trước khi giao hàng 15 phút.',
+    destination: {
+      recipientName: data.destination?.recipientName || data.recipientName || 'Người nhận',
+      phone: data.destination?.phone || data.phone || '+84 912 345 678',
+      address: rawAddress,
+      addressLines,
+      verifiedBadge: data.destination?.verifiedBadge || 'Verified Address',
+      collectorTier: data.destination?.collectorTier || 'Nexus Member',
+      specialInstruction:
+        data.destination?.specialInstruction ||
+        data.deliveryNotes ||
+        data.note ||
+        'Giao giờ hành chính, gọi điện trước khi giao hàng 15 phút.',
     },
     sellerReview: data.sellerReview || {
       sellerName: data.sellerName || 'Keychron Official Flagship Store',

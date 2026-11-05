@@ -32,6 +32,7 @@ describe('CheckoutPage Integration Tests', () => {
     // Payment Methods: VNPAY & COD (OTP removed)
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
     expect(screen.queryByText('Online Payment (OTP Verification)')).not.toBeInTheDocument();
+    expect(screen.queryByText('OTP Payment via Verified Card')).not.toBeInTheDocument();
     expect(screen.getByText('Cash on Delivery (COD)')).toBeInTheDocument();
 
     // Order Summary
@@ -114,33 +115,6 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Payment Successful! Your Order is Confirmed')).toBeInTheDocument();
     expect(screen.getByText(/Payment Method: Cash on Delivery/i)).toBeInTheDocument();
     expect(screen.getByText('VERIFIED PAID')).toBeInTheDocument();
-  });
-  it('allows entering all 6 digits across OTP input boxes', async () => {
-    render(<CheckoutPage />);
-    fireEvent.click(screen.getByText('OTP Payment via Verified Card'));
-    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
-
-    const digitInputs = screen.getAllByRole('textbox');
-    expect(digitInputs).toHaveLength(6);
-    ['6', '5', '4', '3', '2', '1'].forEach((d, idx) => {
-      fireEvent.change(digitInputs[idx], { target: { value: d } });
-    });
-
-    expect(digitInputs[0].value).toBe('6');
-    expect(digitInputs[1].value).toBe('5');
-    expect(digitInputs[2].value).toBe('4');
-    expect(digitInputs[3].value).toBe('3');
-    expect(digitInputs[4].value).toBe('2');
-    expect(digitInputs[5].value).toBe('1');
-  });
-
-  it('renders 5-minute countdown badge on Step 2 next to payment action', () => {
-    render(<CheckoutPage />);
-    fireEvent.click(screen.getByText('OTP Payment via Verified Card'));
-    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
-
-    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
   });
 
   it('integrates with commerce-service checkout initialize and displays pending fulfillment notice when shipping quote API is unavailable', async () => {
