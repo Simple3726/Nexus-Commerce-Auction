@@ -36,6 +36,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -102,11 +103,27 @@ public class CheckoutApplicationService {
         Optional<Checkout> existingOpenOpt = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
         if (existingOpenOpt.isPresent()) {
             Checkout existingOpen = existingOpenOpt.get();
-            if (existingOpen.isExpired()) {
-                log.info("Existing open checkout {} for cart {} is expired. Marking as EXPIRED.",
+            boolean itemsChanged = cart.getItems() == null || existingOpen.getItems() == null
+                    || cart.getItems().size() != existingOpen.getItems().size();
+            if (!itemsChanged && cart.getItems() != null && existingOpen.getItems() != null) {
+                Map<UUID, Integer> existingQuantities = new LinkedHashMap<>();
+                for (CheckoutItem item : existingOpen.getItems()) {
+                    if (item.getSkuId() != null) {
+                        existingQuantities.merge(item.getSkuId(), item.getQuantity(), Integer::sum);
+                    }
+                }
+                for (CartItem ci : cart.getItems()) {
+                    if (ci.getSkuId() == null || !Objects.equals(existingQuantities.get(ci.getSkuId()), ci.getQuantity())) {
+                        itemsChanged = true;
+                        break;
+                    }
+                }
+            }
+            if (existingOpen.isExpired() || itemsChanged) {
+                log.info("Existing open checkout {} for cart {} is expired or cart items changed. Marking as EXPIRED.",
                         existingOpen.getCheckoutId(), cart.getCartId());
                 existingOpen.markExpired();
-                checkoutRepositoryPort.save(existingOpen);
+                checkoutRepositoryPort.saveAndFlush(existingOpen);
             } else {
                 log.info("Existing open checkout {} is still valid for cart {}. Returning existing session.",
                         existingOpen.getCheckoutId(), cart.getCartId());
