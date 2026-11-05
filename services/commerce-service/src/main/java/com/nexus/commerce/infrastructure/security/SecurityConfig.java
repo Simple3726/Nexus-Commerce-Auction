@@ -28,9 +28,14 @@ public class SecurityConfig {
                                 "/api/v1/admin/promotions/**",
                                 "/api/v1/buyer/real-estate/**",
                                 "/api/v1/payments/webhook/**",
-                                "/api/v1/payments/vnpay/return"
+                                "/api/v1/payments/vnpay/**"
                         ).permitAll()
-                        .requestMatchers("/api/v1/cart/**", "/api/v1/payments/**").authenticated()
+                        .requestMatchers(
+                                "/api/v1/cart/**",
+                                "/api/v1/checkout/**",
+                                "/api/v1/orders/**",
+                                "/api/v1/payments/**"
+                        ).authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

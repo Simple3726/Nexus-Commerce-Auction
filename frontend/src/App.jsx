@@ -414,11 +414,12 @@ function App() {
     return <LiveAuctionRoomPage />
   }
 
-  // Dedicated Commerce Checkout & QR Payment Flow
+  // Dedicated Commerce Checkout & Payment Flow
   if (
     currentPath === '/checkout' ||
     currentPath === '/commerce/checkout' ||
-    currentPath === '/payment/qr'
+    currentPath === '/payment/qr' ||
+    currentPath === '/payment/otp'
   ) {
     return <CheckoutPage />
   }
