@@ -15,4 +15,3 @@ public class RemoveFavoritePropertyResponse {
 
     private String removedPropertyId;
 }
-

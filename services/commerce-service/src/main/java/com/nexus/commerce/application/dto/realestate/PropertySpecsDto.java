@@ -16,4 +16,3 @@ public class PropertySpecsDto {
     private Integer baths;
     private String area;
 }
-

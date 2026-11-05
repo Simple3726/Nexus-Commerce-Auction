@@ -15,4 +15,3 @@ public interface BuyerFavoritePropertyService {
 
     RemoveFavoritePropertyResponse removeFavorite(UUID buyerId, String propertyId);
 }
-

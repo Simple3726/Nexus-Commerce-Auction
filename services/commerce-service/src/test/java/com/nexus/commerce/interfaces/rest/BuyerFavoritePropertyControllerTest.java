@@ -237,4 +237,3 @@ class BuyerFavoritePropertyControllerTest {
                 .andExpect(status().isForbidden());
     }
 }
-

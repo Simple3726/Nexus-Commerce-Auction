@@ -17,4 +17,3 @@ public record CatalogPropertyDetails(
         return "ACTIVE".equalsIgnoreCase(status) || "AVAILABLE".equalsIgnoreCase(status);
     }
 }
-

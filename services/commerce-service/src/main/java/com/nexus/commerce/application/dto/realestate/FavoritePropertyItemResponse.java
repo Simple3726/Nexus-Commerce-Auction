@@ -23,4 +23,3 @@ public class FavoritePropertyItemResponse {
     private PropertySpecsDto specs;
     private Instant savedAt;
 }
-

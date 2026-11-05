@@ -89,4 +89,3 @@ public class BuyerFavoritePropertyController {
         return trace != null ? trace : UUID.randomUUID().toString();
     }
 }
-

@@ -29,4 +29,3 @@ public class FavoritePropertyListResponse {
         private long total;
     }
 }
-

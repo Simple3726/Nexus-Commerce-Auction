@@ -19,4 +19,3 @@ public class AddFavoritePropertyResponse {
     private String propertyId;
     private Instant createdAt;
 }
-

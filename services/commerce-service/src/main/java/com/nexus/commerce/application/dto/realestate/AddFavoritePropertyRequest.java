@@ -15,4 +15,3 @@ public class AddFavoritePropertyRequest {
     @NotBlank(message = "propertyId is required")
     private String propertyId;
 }
-
