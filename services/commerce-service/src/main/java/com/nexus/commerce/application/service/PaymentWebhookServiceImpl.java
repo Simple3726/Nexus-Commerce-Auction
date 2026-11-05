@@ -58,6 +58,7 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     private final ObjectMapper objectMapper;
 
     @Override
+    @Transactional
     public VnPayIpnResponse handleVnPayIpn(Map<String, String> queryParams) {
         log.info("Processing VNPAY IPN webhook with params: {}", queryParams.keySet());
 
@@ -130,7 +131,7 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public PaymentReturnResponse handleVnPayReturn(Map<String, String> queryParams) {
         log.info("Handling VNPAY browser return redirect: {}", queryParams.keySet());
 
@@ -161,6 +162,12 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
         }
 
         Payment payment = paymentOpt.get();
+        if (payment.getStatus() == PaymentStatus.PENDING) {
+            log.info("Payment [{}] is still PENDING upon Return URL arrival; executing synchronous confirmation", payment.getPaymentId());
+            handleVnPayIpn(queryParams);
+            payment = paymentRepository.findById(payment.getPaymentId()).orElse(payment);
+        }
+
         Optional<Order> orderOpt = orderRepository.findById(payment.getOrderId());
         String orderNumber = orderOpt.map(Order::getOrderNumber).orElse("UNKNOWN");
 
