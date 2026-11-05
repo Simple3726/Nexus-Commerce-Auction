@@ -1,8 +1,14 @@
+import { useState } from 'react';
 import { addToCart } from '../../utils/cart';
 import { isSellerWorkspace } from '../../utils/auth';
+import { getProductVariants } from '../../api/catalog';
+import { QuickSelectOptionModal } from './QuickSelectOptionModal';
 
 export const ProductCard = ({ product }) => {
   const isSeller = isSellerWorkspace();
+  const [isOptionModalOpen, setIsOptionModalOpen] = useState(false);
+  const [variants, setVariants] = useState(product?.variants || []);
+  const [isLoadingVariants, setIsLoadingVariants] = useState(false);
   const {
     name,
     display_price,
@@ -197,7 +203,8 @@ export const ProductCard = ({ product }) => {
 
         <button
           type="button"
-          onClick={(e) => {
+          disabled={isLoadingVariants}
+          onClick={async (e) => {
             e.preventDefault();
             if (isSeller || isRealEstate || isJob) {
               if (window.nexusNavigate) {
@@ -217,8 +224,60 @@ export const ProductCard = ({ product }) => {
               }
               return;
             }
-            // Direct buy product -> Add to cart & navigate
-            addToCart(product, 1);
+
+            // Check if product has multiple options or variants
+            let currentVariants = variants;
+            if (!currentVariants || currentVariants.length === 0) {
+              try {
+                setIsLoadingVariants(true);
+                const fetched = await getProductVariants(product.id, {
+                  productImages: product.images,
+                });
+                if (Array.isArray(fetched) && fetched.length > 0) {
+                  currentVariants = fetched;
+                  setVariants(fetched);
+                }
+              } catch (err) {
+                console.warn('Failed to load variants for quick options modal:', err);
+              } finally {
+                setIsLoadingVariants(false);
+              }
+            }
+
+            const legacyOptions = product?.variant_types?.primary?.options;
+            if (Array.isArray(currentVariants) && currentVariants.length > 1) {
+              setIsOptionModalOpen(true);
+              return;
+            }
+
+            if (Array.isArray(legacyOptions) && legacyOptions.length > 1) {
+              const mapped = legacyOptions.map((opt, idx) => ({
+                id: opt.id || `opt-${idx}`,
+                variantName: opt.name || opt.label || `Tùy chọn ${idx + 1}`,
+                price: Number(opt.price || product.display_price || 0),
+                sku: opt.sku || product.sku,
+              }));
+              setVariants(mapped);
+              setIsOptionModalOpen(true);
+              return;
+            }
+
+            // Direct buy product (0 or 1 option) -> Add to cart & navigate
+            const singleVariant = currentVariants?.[0] || null;
+            addToCart(
+              product,
+              1,
+              singleVariant
+                ? {
+                    variantId: singleVariant.id,
+                    variantName: singleVariant.variantName,
+                    variantDescription: singleVariant.variantName || singleVariant.sku,
+                    sku: singleVariant.sku,
+                    price: singleVariant.price ?? product.display_price,
+                    thumbnail: singleVariant.thumbnail || cardThumbnail,
+                  }
+                : {}
+            );
             if (window.nexusNavigate) {
               window.nexusNavigate('/cart');
             } else {
@@ -236,18 +295,24 @@ export const ProductCard = ({ product }) => {
               : 'bg-primary-container hover:bg-primary text-on-primary'
           }`}
         >
-          <span className="material-symbols-outlined text-[1.15rem]">
-            {isSeller
-              ? 'visibility'
-              : isRealEstate
-              ? 'apartment'
-              : isJob
-              ? 'work'
-              : is_auction_enabled
-              ? 'gavel'
-              : 'shopping_bag'}
-          </span>
-          {isSeller
+          {isLoadingVariants ? (
+            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+          ) : (
+            <span className="material-symbols-outlined text-[1.15rem]">
+              {isSeller
+                ? 'visibility'
+                : isRealEstate
+                ? 'apartment'
+                : isJob
+                ? 'work'
+                : is_auction_enabled
+                ? 'gavel'
+                : 'shopping_bag'}
+            </span>
+          )}
+          {isLoadingVariants
+            ? 'Đang kiểm tra...'
+            : isSeller
             ? 'View Details'
             : isRealEstate
             ? 'View Property'
@@ -258,6 +323,34 @@ export const ProductCard = ({ product }) => {
             : 'Add to Cart'}
         </button>
       </div>
+
+      {/* Quick Select Option Modal when product has 2 or more options */}
+      {isOptionModalOpen && (
+        <QuickSelectOptionModal
+          isOpen={isOptionModalOpen}
+          onClose={() => setIsOptionModalOpen(false)}
+          product={product}
+          variants={variants}
+          cardThumbnail={cardThumbnail}
+          onConfirm={(selectedVariant, quantity) => {
+            addToCart(product, quantity, {
+              variantId: selectedVariant?.id,
+              variantName: selectedVariant?.variantName,
+              variantDescription: selectedVariant?.variantName || selectedVariant?.sku,
+              sku: selectedVariant?.sku,
+              price: selectedVariant?.price ?? product.display_price,
+              thumbnail: selectedVariant?.thumbnail || cardThumbnail,
+            });
+            setIsOptionModalOpen(false);
+            if (window.nexusNavigate) {
+              window.nexusNavigate('/cart');
+            } else {
+              window.history.pushState({}, '', '/cart');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
+          }}
+        />
+      )}
     </article>
   );
 };
