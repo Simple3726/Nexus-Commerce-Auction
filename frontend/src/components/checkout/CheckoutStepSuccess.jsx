@@ -1,5 +1,6 @@
 import { navigate } from '../../utils/navigation';
 import { formatVND } from '../../utils/currency';
+import { Button, Badge } from '../ui';
 
 export const CheckoutStepSuccess = ({
   orderData,
@@ -31,15 +32,17 @@ export const CheckoutStepSuccess = ({
           Payment Successful! Your Order is Confirmed
         </h1>
 
-        <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E5E0] text-xs font-semibold text-[#71717A] shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>
-            {isOtp
-              ? `Paid via OTP Authentication • Transaction ID: ${transactionId}`
-              : orderData?.paymentMethod === 'CARD'
-              ? `Paid via Card • Transaction ID: ${transactionId}`
-              : 'Payment Method: Cash on Delivery (COD)'}
-          </span>
+        <div className="mt-3 flex justify-center">
+          <Badge variant="outline" className="px-3.5 py-1 text-xs font-semibold text-secondary gap-2 shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span>
+              {isOtp
+                ? `Paid via OTP Authentication • Transaction ID: ${transactionId}`
+                : orderData?.paymentMethod === 'CARD'
+                ? `Paid via Card • Transaction ID: ${transactionId}`
+                : 'Payment Method: Cash on Delivery (COD)'}
+            </span>
+          </Badge>
         </div>
       </div>
 
@@ -219,14 +222,15 @@ export const CheckoutStepSuccess = ({
               </div>
 
               {/* Full-width outline download button */}
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="lg"
                 onClick={handleDownloadReceipt}
-                className="w-full h-11 rounded-xl border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full h-11 border-on-surface text-on-surface hover:bg-on-surface hover:text-surface transition-colors flex items-center justify-center gap-1.5 shadow-xs font-bold text-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
                 <span>Download E-Receipt</span>
-              </button>
+              </Button>
             </div>
           </div>
         </aside>
@@ -234,22 +238,24 @@ export const CheckoutStepSuccess = ({
 
       {/* 3. Bottom Navigation Actions */}
       <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="lg"
           onClick={() => navigate('/products')}
-          className="px-6 h-12 rounded-xl border border-[#222222] text-[#222222] hover:bg-neutral-100 text-xs sm:text-sm font-bold tracking-wide transition-colors cursor-pointer"
+          className="px-6 h-12 border-on-surface text-on-surface hover:bg-surface-container text-xs sm:text-sm font-bold tracking-wide"
         >
           Continue Shopping
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="brand"
+          size="lg"
           onClick={() => navigate('/orders')}
-          className="px-8 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold tracking-wide shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center gap-2"
+          className="px-8 h-12 text-xs sm:text-sm font-bold tracking-wide shadow-md hover:shadow-lg flex items-center gap-2"
         >
           <span className="material-symbols-outlined text-[20px]">local_shipping</span>
           <span>Track My Order</span>
-        </button>
+        </Button>
       </div>
     </div>
   );
