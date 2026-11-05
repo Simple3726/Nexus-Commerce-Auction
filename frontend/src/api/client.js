@@ -183,11 +183,26 @@ export async function request(endpoint, options = {}) {
           _retry: true,
         })
       } catch {
-        // Clear invalid cookies
+        // Clear invalid cookies and storage tokens completely
         const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
         const secureAttr = isSecure ? '; Secure' : ''
-        document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
-        document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+        if (typeof document !== 'undefined') {
+          document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+          document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+        }
+
+        if (typeof window !== 'undefined') {
+          if (window.sessionStorage) {
+            sessionStorage.removeItem('nexus_access_token')
+            sessionStorage.removeItem('nexus_refresh_token')
+            sessionStorage.removeItem('nexus_user')
+            sessionStorage.removeItem('nexus_user_profile')
+          }
+          if (window.localStorage) {
+            localStorage.removeItem('nexus_user')
+            localStorage.removeItem('nexus_user_profile')
+          }
+        }
 
         if (!skipAuthRedirect && typeof window !== 'undefined' && window.location.pathname !== '/login') {
           if (window.nexusNavigate) {
