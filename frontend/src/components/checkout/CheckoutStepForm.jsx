@@ -1,9 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
+import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
+import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
+import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken } from '../../api/client';
-import { getAddresses } from '../../api/user';
 import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
@@ -25,6 +27,7 @@ export const CheckoutStepForm = ({
   setPaymentMethod,
   orderNote,
   setOrderNote,
+  isRedirecting = false,
   checkoutSession = null,
   shippingOptions = [],
   shippingQuoteStatus = 'idle',
@@ -69,6 +72,9 @@ export const CheckoutStepForm = ({
   });
 
   const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
 
   const [provincesList, setProvincesList] = useState([]);
   const [wardsList, setWardsList] = useState([]);
@@ -149,7 +155,7 @@ export const CheckoutStepForm = ({
       return [
         {
           id: 'addr-khanh-home',
-          tag: 'Nhà riêng (Mai Văn Khánh)',
+          tag: 'Home (Mai Văn Khánh)',
           fullName: 'Mai Văn Khánh',
           phone: defaultPhone,
           street: '123 Nguyễn Trãi',
@@ -161,7 +167,7 @@ export const CheckoutStepForm = ({
         },
         {
           id: 'addr-khanh-office',
-          tag: 'Văn phòng (Bitexco)',
+          tag: 'Office (Bitexco)',
           fullName: 'Mai Văn Khánh',
           phone: defaultPhone,
           street: 'Tòa nhà Bitexco, 2 Hải Triều',
@@ -183,6 +189,56 @@ export const CheckoutStepForm = ({
   }, [isKhanh, defaultPhone]);
 
   const [savedAddressesList, setSavedAddressesList] = useState(fallbackAddressesList);
+
+  // Handle Saved Address Selection
+  const handleSelectAddress = (addr) => {
+    if (!addr) return;
+    const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
+    setSelectedAddress(addr);
+    const nextAddress = {
+      fullName: addr.fullName || addr.recipientName || '',
+      phone: addr.phone || addr.phoneNumber || '',
+      street: addr.street || addr.addressLine || '',
+      ward: addr.ward || '',
+      district: addr.district || parsed.district,
+      city: addr.city || addr.province || '',
+      country: addr.country || 'Vietnam',
+      orderNote: addressForm.orderNote,
+    };
+    setAddressForm(nextAddress);
+
+    // Sync selected province ID if available
+    if (provincesList && provincesList.length > 0 && nextAddress.city) {
+      const matched = provincesList.find(
+        (p) =>
+          nextAddress.city.toLowerCase().includes(p.name.toLowerCase()) ||
+          p.name.toLowerCase().includes(nextAddress.city.toLowerCase())
+      );
+      if (matched) {
+        setSelectedProvinceId(matched.id);
+      }
+    }
+
+    if (onRefreshShippingOptions) {
+      onRefreshShippingOptions(nextAddress, parcelMetrics);
+    }
+  };
+
+  const handleAddressAdded = (createdAddr) => {
+    setSavedAddressesList((prev) => {
+      const next = createdAddr.isDefault
+        ? [createdAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
+        : [createdAddr, ...prev];
+      persistAddressesToLocalProfile(next, createdAddr.isDefault ? createdAddr.fullAddress : null);
+      return next;
+    });
+    handleSelectAddress(createdAddr);
+  };
+
+  const onRefreshShippingRef = useRef(onRefreshShippingOptions);
+  useEffect(() => {
+    onRefreshShippingRef.current = onRefreshShippingOptions;
+  }, [onRefreshShippingOptions]);
 
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
   useEffect(() => {
@@ -210,17 +266,24 @@ export const CheckoutStepForm = ({
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
         if (primary) {
+          const parsed = parseDistrictAndCity(primary.city, primary.district, primary.ward);
           setSelectedAddress(primary);
+          const nextAddress = {
+            fullName: primary.fullName || primary.recipientName || '',
+            phone: primary.phone || primary.phoneNumber || '',
+            street: primary.street || primary.addressLine || '',
+            ward: primary.ward || '',
+            district: primary.district || parsed.district,
+            city: primary.city || primary.province || '',
+            country: primary.country || 'Vietnam',
+          };
           setAddressForm((prev) => ({
             ...prev,
-            fullName: primary.fullName,
-            phone: primary.phone,
-            street: primary.street,
-            ward: primary.ward || '',
-            district: primary.district || '',
-            city: primary.city,
-            country: primary.country || 'Vietnam',
+            ...nextAddress,
           }));
+          if (onRefreshShippingRef.current) {
+            onRefreshShippingRef.current(nextAddress);
+          }
         }
       })
       .catch(() => {
@@ -243,38 +306,6 @@ export const CheckoutStepForm = ({
     }
   });
 
-  // Handle Saved Address Selection
-  const handleSelectAddress = (addr) => {
-    const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
-    setSelectedAddress(addr);
-    const nextAddress = {
-      fullName: addr.fullName,
-      phone: addr.phone,
-      street: addr.street,
-      ward: addr.ward || '',
-      district: addr.district || parsed.district,
-      city: addr.city,
-      country: addr.country || 'Vietnam',
-      orderNote: addressForm.orderNote,
-    };
-    setAddressForm(nextAddress);
-
-    // Sync selected province ID if available
-    if (provincesList.length > 0) {
-      const matched = provincesList.find(
-        (p) =>
-          addr.city.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(addr.city.toLowerCase())
-      );
-      if (matched) {
-        setSelectedProvinceId(matched.id);
-      }
-    }
-
-    if (onRefreshShippingOptions) {
-      onRefreshShippingOptions(nextAddress, parcelMetrics);
-    }
-  };
 
   // Active delivery options: use real carrier quotes from commerce-service when available, otherwise fallback
   const availableDeliveryOptions = useMemo(() => {
@@ -379,7 +410,7 @@ export const CheckoutStepForm = ({
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
       {checkoutError && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -389,7 +420,8 @@ export const CheckoutStepForm = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: 7 Cols - Shipping, Delivery & Payment Details */}
         <div className="lg:col-span-7 space-y-6">
           {/* Card 1: Shipping Information */}
@@ -442,48 +474,109 @@ export const CheckoutStepForm = ({
               </div>
             </div>
 
-            {/* Quick-Selector Saved Addresses */}
+            {/* Saved Addresses Section & Popup Trigger */}
             <div className="mb-5">
-              <label className="text-xs font-semibold text-[#71717A] uppercase tracking-wider block mb-2.5">
-                Saved Addresses
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {savedAddressesList.map((addr) => {
-                  const isSelected = selectedAddress?.id === addr.id;
-                  return (
+              <div className="flex items-center justify-between mb-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsSelectModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider hover:text-[#E46E2E] transition-colors cursor-pointer group"
+                  title="Nhấp để mở danh sách địa chỉ đã lưu"
+                >
+                  <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
+                    bookmark
+                  </span>
+                  <span>Saved Addresses ({savedAddressesList.length})</span>
+                  <span className="material-symbols-outlined text-[16px] text-neutral-400 group-hover:text-[#E46E2E] transition-colors">
+                    open_in_new
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {savedAddressesList.length > 0 && (
                     <button
-                      key={addr.id}
                       type="button"
-                      onClick={() => handleSelectAddress(addr)}
-                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
-                        isSelected
-                          ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                          : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                      }`}
+                      onClick={() => setIsSelectModalOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 hover:border-neutral-400 transition-colors cursor-pointer shadow-2xs"
                     >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-                          {addr.tag}
-                          {addr.isDefault && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
-                              Default
-                            </span>
-                          )}
+                      <span className="material-symbols-outlined text-[15px]">list</span>
+                      <span>Chọn từ danh sách</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFEFE7] border border-[#E46E2E]/30 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">add</span>
+                    <span>Add New Address</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Outside Active Delivery Address Banner */}
+              {selectedAddress ? (
+                <div className="p-4 rounded-xl border border-[#E46E2E] bg-[#FFF8F5] relative transition-all shadow-2xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#222222]">
+                          {selectedAddress.tag || selectedAddress.label || 'Home'}
                         </span>
-                        {isSelected && (
-                          <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
-                            check_circle
+                        {selectedAddress.isDefault && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+                            Default
                           </span>
                         )}
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                          <span>Địa chỉ giao hàng đã chọn</span>
+                        </span>
                       </div>
-                      <p className="text-xs font-medium text-[#222222]">{addr.fullName} • {addr.phone}</p>
-                      <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
-                        {[addr.street, addr.ward, addr.city].filter(Boolean).join(', ')}
+                      <p className="text-xs font-medium text-[#222222]">
+                        {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
                       </p>
+                      <p className="text-xs text-[#71717A] mt-0.5 leading-relaxed">
+                        {selectedAddress.fullAddress || `${selectedAddress.street || selectedAddress.addressLine}, ${selectedAddress.city || selectedAddress.province}`}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsSelectModalOpen(true)}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E46E2E]/40 text-[#E46E2E] bg-white hover:bg-[#FFF8F5] transition-colors shrink-0 cursor-pointer shadow-2xs flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">sync_alt</span>
+                      <span>Thay đổi</span>
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                  <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
+                  <p className="text-xs text-neutral-600 font-medium">Chưa chọn địa chỉ giao hàng.</p>
+                  <div className="flex items-center justify-center gap-2">
+                    {savedAddressesList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSelectModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">list</span>
+                        <span>Chọn địa chỉ đã lưu</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsAddModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">add</span>
+                      <span>Add New Address</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Address Form Fields (matching Commerce Service ShippingAddressDto) */}
@@ -682,12 +775,51 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select online OTP payment or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select VNPAY online payment gateway or cash on delivery.</p>
               </div>
             </div>
 
             <div className="space-y-3.5">
-              {/* Option 1: OTP_PAY (Default) */}
+              {/* Option 1: VNPAY Gateway (Default & Recommended) */}
+              <div
+                onClick={() => setPaymentMethod('VNPAY')}
+                className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                  paymentMethod === 'VNPAY'
+                    ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                    : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                }`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="VNPAY"
+                      checked={paymentMethod === 'VNPAY'}
+                      onChange={() => setPaymentMethod('VNPAY')}
+                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-[#222222]">
+                          Cổng thanh toán VNPAY (ATM / QR Code / Visa / Napas)
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
+                          Recommended
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Chuyển hướng an toàn tới Cổng thanh toán VNPAY Sandbox. Quét mã VietQR hoặc thanh toán thẻ ngân hàng.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="material-symbols-outlined text-blue-600 text-[24px]">
+                    credit_card
+                  </span>
+                </div>
+              </div>
+
+              {/* Option 2: OTP_PAY */}
               <div
                 onClick={() => setPaymentMethod('OTP_PAY')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -709,27 +841,24 @@ export const CheckoutStepForm = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[#222222]">
-                          Online Payment (OTP Verification)
+                          OTP Payment via Verified Card
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
-                          Recommended
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wide uppercase">
+                          Simulated
                         </span>
                       </div>
-                      <p className="text-xs text-[#E46E2E] font-medium mt-1">
-                        Instant 3D Secure verification with 6-digit OTP sent via SMS/Email.
-                      </p>
-                      <p className="text-xs text-[#71717A] mt-0.5">
-                        Compatible with all Vietnam Banks, Domestic ATM & E-Wallets.
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Authenticate payment instantly using 6-digit OTP code sent to your registered consignee phone.
                       </p>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-[#E46E2E] text-[24px]">
-                    password
+                  <span className="material-symbols-outlined text-emerald-600 text-[24px]">
+                    phonelink_lock
                   </span>
                 </div>
               </div>
 
-              {/* Option 2: COD */}
+              {/* Option 3: COD */}
               <div
                 onClick={() => setPaymentMethod('COD')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -764,13 +893,23 @@ export const CheckoutStepForm = ({
             <div className="pt-4 border-t border-[#E5E5E0] mt-4">
               <button
                 type="submit"
-                disabled={isSubmittingOrder}
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-60"
+                disabled={isRedirecting || isSubmittingOrder}
+                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
-                {paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
+                {isRedirecting ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                    <span>Đang chuyển hướng tới VNPAY Sandbox...</span>
+                  </>
+                ) : paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
                   <>
                     <span className="material-symbols-outlined text-[20px]">lock</span>
                     <span>{isSubmittingOrder ? 'Processing...' : `Payment • ${formatVND(totalAmount)}`}</span>
+                  </>
+                ) : paymentMethod === 'VNPAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                    <span>Pay with VNPAY • {formatVND(totalAmount)}</span>
                   </>
                 ) : (
                   <>
@@ -887,7 +1026,29 @@ export const CheckoutStepForm = ({
         </aside>
       </div>
     </form>
-  );
+
+    {/* Modal to select from saved addresses popup */}
+    <CheckoutSelectAddressModal
+      isOpen={isSelectModalOpen}
+      onClose={() => setIsSelectModalOpen(false)}
+      addresses={savedAddressesList}
+      selectedAddressId={selectedAddress?.id}
+      onSelectAddress={handleSelectAddress}
+      onOpenAddAddressModal={() => setIsAddModalOpen(true)}
+    />
+
+    {/* Modal to add new address directly to database */}
+    <CheckoutAddAddressModal
+      isOpen={isAddModalOpen}
+      onClose={() => setIsAddModalOpen(false)}
+      onAddressAdded={handleAddressAdded}
+      defaultRecipient={addressForm.fullName}
+      defaultPhone={addressForm.phone}
+      defaultCity={addressForm.city}
+      defaultAddressLine={addressForm.street}
+    />
+  </div>
+);
 };
 
 export default CheckoutStepForm;

@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Data
@@ -20,4 +21,6 @@ public class PaymentInitiateRequest {
 
     @Builder.Default
     private PaymentProvider provider = PaymentProvider.VNPAY;
+
+    private BigDecimal amount;
 }

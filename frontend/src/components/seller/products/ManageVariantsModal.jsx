@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { formatVND } from '../../../utils/currency'
+import { formatVND, formatPriceInput, parsePriceTyping } from '../../../utils/currency'
 import {
   getProductVariants,
   createProductVariant,
@@ -101,8 +101,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
       showError('Please enter Variant Name!')
       return
     }
-    const parsedPrice = parseFloat(newPrice)
-    if (newPrice === '' || isNaN(parsedPrice) || parsedPrice < 0) {
+    const cleanedDigits = String(newPrice).replace(/\D/g, '')
+    const parsedPrice = parseInt(cleanedDigits, 10)
+    if (!cleanedDigits || isNaN(parsedPrice) || parsedPrice < 0) {
       showError('Please enter a valid Price!')
       return
     }
@@ -173,8 +174,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
   // Save Inline Price
   const handleSavePrice = async (variantId) => {
-    const parsed = parseFloat(editingPriceVal)
-    if (isNaN(parsed) || parsed < 0) {
+    const cleanedDigits = String(editingPriceVal).replace(/\D/g, '')
+    const parsed = parseInt(cleanedDigits, 10)
+    if (!cleanedDigits || isNaN(parsed) || parsed < 0) {
       showError('Price must be a number greater than or equal to 0!')
       return
     }
@@ -350,13 +352,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                     Price (VND) <span className="text-red-500">*</span>
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    step="1000"
+                    type="text"
                     required
-                    placeholder="e.g., 450000"
+                    placeholder="e.g., 4.650.000"
                     value={newPrice}
-                    onChange={(e) => setNewPrice(e.target.value)}
+                    onChange={(e) => {
+                      const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                      setNewPrice(displayStr)
+                    }}
                     className="w-full text-xs font-semibold bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
                   />
                 </div>
@@ -468,12 +471,13 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                           {isEditingPrice ? (
                             <div className="flex items-center gap-1.5">
                               <input
-                                type="number"
-                                min="0"
-                                step="1000"
+                                type="text"
                                 value={editingPriceVal}
-                                onChange={(e) => setEditingPriceVal(e.target.value)}
-                                className="w-24 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
+                                onChange={(e) => {
+                                  const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                                  setEditingPriceVal(displayStr)
+                                }}
+                                className="w-28 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
                               />
                               <button
                                 type="button"
@@ -501,7 +505,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 type="button"
                                 onClick={() => {
                                   setEditingPriceId(v.id)
-                                  setEditingPriceVal(String(v.price || ''))
+                                  setEditingPriceVal(formatPriceInput(v.price, 'VND'))
                                 }}
                                 className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
                                 title="Quick edit price (PATCH)"

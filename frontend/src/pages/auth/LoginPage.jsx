@@ -1,3 +1,4 @@
+import { setWorkspaceMode } from '../../utils/auth'
 import { useState, useEffect } from 'react'
 import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
@@ -87,6 +88,7 @@ function LoginPage() {
           storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
         }
         window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
+        setWorkspaceMode(userRole === 'SELLER' ? 'SELLER' : 'BUYER')
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
@@ -110,7 +112,7 @@ function LoginPage() {
         if (
           (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
           (decoded.startsWith('/seller') && userRole === 'SELLER') ||
-          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller') && userRole === 'BUYER')
         ) {
           targetPath = decoded
         }
@@ -124,14 +126,16 @@ function LoginPage() {
         }
       }, 250)
     } catch (err) {
-      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
+      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401 || err.status === 400) {
         setErrorMessage('Invalid email/phone or password. Please try again.')
       } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
         setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
-      } else if (err.code === 'USR_ACCOUNT_INACTIVE') {
+      } else if (err.code === 'USR_ACCOUNT_INACTIVE' || err.status === 403) {
         setErrorMessage('Your account has been deactivated. Please contact support.')
+      } else if (err.status === 0 || err.code === 'NETWORK_ERROR' || err.status >= 500) {
+        setErrorMessage('Unable to connect to the authentication server. Please try again in a moment.')
       } else {
-        setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+        setErrorMessage(err.message || 'Invalid email/phone or password. Please try again.')
       }
     } finally {
       setIsSubmitting(false)

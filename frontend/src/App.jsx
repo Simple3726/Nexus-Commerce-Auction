@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
-import { getAuthUser, checkRouteAccess, ROLES } from './utils/auth'
+import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode } from './utils/auth'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -22,6 +22,7 @@ const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
 const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
+const PaymentResultPage = lazyNamed(() => import('./pages/payment/PaymentResultPage'), 'PaymentResultPage')
 
 // Orders & Bids (Lazy loaded)
 const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
@@ -105,11 +106,13 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
+    window.addEventListener('nexus_workspace_mode_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
+      window.removeEventListener('nexus_workspace_mode_changed', handleAuthChange)
       delete window.nexusNavigate
     }
   }, [navigate])
@@ -291,6 +294,29 @@ function App() {
     return <CustomerSupportCreatePage />
   }
 
+  // Enforce strict Seller <-> Buyer workspace lock:
+  // Users only switch between Seller and Buyer via the button right under the Avatar dropdown.
+  if (currentUser?.role === ROLES.SELLER) {
+    const activeMode = getWorkspaceMode(currentUser)
+    if (
+      activeMode === ROLES.SELLER &&
+      (currentPath === '/' ||
+        currentPath === '/home' ||
+        currentPath === '/products' ||
+        currentPath === '/marketplace')
+    ) {
+      window.history.replaceState({}, '', '/seller/products')
+      return <SellerProductsPage />
+    }
+    if (
+      activeMode === ROLES.BUYER &&
+      (currentPath.startsWith('/seller') || currentPath === '/dashboard')
+    ) {
+      window.history.replaceState({}, '', '/products')
+      return <ProductListPage />
+    }
+  }
+
   if (
     currentPath === '/seller/products/create' ||
     currentPath === '/seller/product/create' ||
@@ -298,6 +324,16 @@ function App() {
     currentPath.startsWith('/seller/products/edit')
   ) {
     return <SellerCreateProductPage />
+  }
+
+  if (
+    currentPath.startsWith('/seller/products/') &&
+    currentPath !== '/seller/products' &&
+    currentPath !== '/seller/products/create' &&
+    !currentPath.startsWith('/seller/products/edit')
+  ) {
+    const productId = currentPath.replace('/seller/products/', '')
+    return <ProductDetailPage productId={productId} />
   }
 
   if (
@@ -422,6 +458,11 @@ function App() {
     currentPath === '/payment/otp'
   ) {
     return <CheckoutPage />
+  }
+
+  // Payment Result Route (VNPAY return / redirect)
+  if (currentPath === '/payment/result' || currentPath.startsWith('/payment/result')) {
+    return <PaymentResultPage />
   }
 
   // Shopping Cart & Escrow Checkout Route

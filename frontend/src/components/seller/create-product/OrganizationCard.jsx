@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
+import { fetchAdminCategories } from '../../../api/adminCategories'
 import {
-  fetchThreeLevelCategories,
   getSellerStoreCategories,
   DEFAULT_STORE_CATEGORIES,
   FALLBACK_THREE_LEVEL_OPTIONS,
@@ -66,36 +66,97 @@ function OrganizationCard({ formData, onChange }) {
     let isCancelled = false
         const activeSellerId = getActiveSellerId()
 
-    getSellerStoreCategories(activeSellerId)
-      .then((cats) => {
+    Promise.allSettled([
+      getSellerStoreCategories(activeSellerId),
+      fetchAdminCategories(),
+    ])
+      .then(([storeRes, adminRes]) => {
         if (isCancelled) return
-        if (Array.isArray(cats) && cats.length > 0) {
-          const mapped = cats.map((sc) => {
-            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find(
-              (f) => f.id === sc.id || f.id === sc.storeCategoryId
+        const storeCats = storeRes.status === 'fulfilled' && Array.isArray(storeRes.value) ? storeRes.value : []
+        const adminCats = adminRes.status === 'fulfilled' && Array.isArray(adminRes.value) ? adminRes.value : []
+
+        const mappedAdmin = []
+        adminCats.forEach((ac) => {
+          if (!ac || !ac.name) return
+          mappedAdmin.push({
+            id: ac.id,
+            label: ac.name,
+            name: ac.name,
+            icon: ac.icon || 'category',
+            isStoreCategory: false,
+            suggestedTypes: ac.suggestedTypes || [],
+          })
+          if (Array.isArray(ac.children)) {
+            ac.children.forEach((sub) => {
+              mappedAdmin.push({
+                id: sub.id,
+                label: `${ac.name} > ${sub.name}`,
+                name: sub.name,
+                icon: sub.icon || 'folder',
+                isStoreCategory: false,
+                suggestedTypes: sub.suggestedTypes || [],
+              })
+              if (Array.isArray(sub.children)) {
+                sub.children.forEach((leaf) => {
+                  mappedAdmin.push({
+                    id: leaf.id,
+                    label: `${ac.name} > ${sub.name} > ${leaf.name}`,
+                    name: leaf.name,
+                    icon: leaf.icon || 'sell',
+                    isStoreCategory: false,
+                    suggestedTypes: leaf.suggestedTypes || [],
+                  })
+                })
+              }
+            })
+          }
+        })
+
+        const mappedStore = storeCats.map((sc) => {
+          const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find(
+            (f) => f.id === sc.id || f.id === sc.storeCategoryId
+          )
+          const label =
+            sc.label ||
+            fallbackMatch?.label ||
+            (sc.globalCategoryName && sc.globalCategoryName !== sc.name
+              ? `${sc.globalCategoryName} > ${sc.name}`
+              : sc.name)
+          return {
+            id: sc.id || sc.storeCategoryId,
+            label,
+            name: sc.name,
+            icon: 'store',
+            isStoreCategory: true,
+            suggestedTypes: sc.suggestedTypes || fallbackMatch?.suggestedTypes || [],
+          }
+        })
+
+        const combined = [...mappedStore]
+        const seenIds = new Set(mappedStore.map((c) => String(c.id).toLowerCase()))
+        const seenNames = new Set(mappedStore.map((c) => c.name.toLowerCase()))
+
+        mappedAdmin.forEach((ac) => {
+          const idKey = String(ac.id).toLowerCase()
+          const nameKey = ac.name.toLowerCase()
+          if (!seenIds.has(idKey) && !seenNames.has(nameKey)) {
+            const mappedStoreCat = storeCats.find(
+              (sc) =>
+                String(sc.globalCategoryId || sc.global_category_id || '').toLowerCase() === idKey ||
+                String(sc.name || '').toLowerCase() === nameKey
             )
-            const label =
-              sc.label ||
-              fallbackMatch?.label ||
-              (sc.globalCategoryName && sc.globalCategoryName !== sc.name
-                ? `${sc.globalCategoryName} > ${sc.name}`
-                : sc.name)
-            return {
-              id: sc.id || sc.storeCategoryId,
-              label,
-              name: sc.name,
-              icon: 'store',
-              isStoreCategory: true,
-              suggestedTypes: sc.suggestedTypes || fallbackMatch?.suggestedTypes || [],
-            }
-          })
-          setCategoryOptions(mapped)
-        } else {
-          fetchThreeLevelCategories().then((threeCats) => {
-            if (!isCancelled && Array.isArray(threeCats) && threeCats.length > 0) {
-              setCategoryOptions(threeCats)
-            }
-          })
+            seenIds.add(idKey)
+            seenNames.add(nameKey)
+            combined.push({
+              ...ac,
+              id: mappedStoreCat ? (mappedStoreCat.id || mappedStoreCat.storeCategoryId) : ac.id,
+              isStoreCategory: Boolean(mappedStoreCat),
+            })
+          }
+        })
+
+        if (combined.length > 0) {
+          setCategoryOptions(combined)
         }
       })
       .catch((err) => {

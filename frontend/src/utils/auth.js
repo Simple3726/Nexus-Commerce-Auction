@@ -248,3 +248,55 @@ export function checkRouteAccess(pathname, user) {
 
   return { allowed: true, reason: 'OK' }
 }
+
+
+export const WORKSPACE_MODE_KEY = 'nexus_workspace_mode'
+
+/**
+ * Get the active workspace role mode for the current user.
+ * A SELLER account defaults to 'SELLER' mode and ONLY switches to 'BUYER'
+ * when explicitly toggled via the avatar dropdown menu.
+ */
+export function getWorkspaceMode(user = getAuthUser()) {
+  if (!user) return ROLES.BUYER
+  if (user.role === ROLES.ADMIN || user.role === 'ADMIN') return ROLES.ADMIN
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return ROLES.BUYER
+
+  if (typeof window !== 'undefined') {
+    const saved =
+      window.sessionStorage?.getItem(WORKSPACE_MODE_KEY) ||
+      window.localStorage?.getItem(WORKSPACE_MODE_KEY)
+    if (saved === ROLES.BUYER) return ROLES.BUYER
+    if (saved === ROLES.SELLER) return ROLES.SELLER
+  }
+  return ROLES.SELLER
+}
+
+/**
+ * Explicitly switch workspace mode ('SELLER' | 'BUYER') from the avatar menu.
+ */
+export function setWorkspaceMode(mode) {
+  const normalized = (mode || '').toUpperCase().trim() === ROLES.BUYER ? ROLES.BUYER : ROLES.SELLER
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.localStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.dispatchEvent(new CustomEvent('nexus_workspace_mode_changed', { detail: normalized }))
+      window.dispatchEvent(new CustomEvent('nexus_user_updated'))
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return normalized
+}
+
+/**
+ * Returns true if the current authenticated user is a SELLER and is currently in SELLER workspace mode.
+ */
+export function isSellerWorkspace(user = getAuthUser()) {
+  if (!user) return false
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return false
+  return getWorkspaceMode(user) === ROLES.SELLER
+}
