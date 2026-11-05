@@ -151,6 +151,36 @@ export function getStoredAuthUser() {
 }
 
 /**
+ * Get public profile of a user or seller by ID.
+ * Calls Backend: GET /api/v1/users/{id}/public-profile
+ */
+export async function getPublicUserProfile(userId) {
+  if (!userId) return null;
+  try {
+    const res = await request(`/users/${userId}/public-profile`, { method: 'GET' });
+    return res?.data || res;
+  } catch (err) {
+    console.warn(`Failed to fetch public profile for user ${userId}:`, err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * Get reputation overview of a user or seller by ID.
+ * Calls Backend: GET /api/v1/users/{id}/reputation
+ */
+export async function getUserReputation(userId) {
+  if (!userId) return null;
+  try {
+    const res = await request(`/users/${userId}/reputation`, { method: 'GET' });
+    return res?.data || res;
+  } catch (err) {
+    console.warn(`Failed to fetch reputation for user ${userId}:`, err?.message || err);
+    return null;
+  }
+}
+
+/**
  * Get current user profile and reputation summary.
  * Calls Backend: GET /api/v1/users/profile
  */
