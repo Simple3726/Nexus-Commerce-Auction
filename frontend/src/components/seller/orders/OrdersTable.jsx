@@ -265,8 +265,14 @@ export function OrdersTable({
                           <span>{badge.label}</span>
                         </span>
                         <div className="text-[11px] text-[#666666]">
-                          {order.fulfillment.carrier}
+                          {order.fulfillment?.carrier || 'GHN Express'}
                         </div>
+                        {order.fulfillment?.trackingNumber && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-50 border border-orange-200 rounded text-[10px] font-mono font-medium text-[#E46E2E]">
+                            <span>GHN:</span>
+                            <span className="font-bold">{order.fulfillment.trackingNumber}</span>
+                          </div>
+                        )}
                       </div>
                     </td>
 
