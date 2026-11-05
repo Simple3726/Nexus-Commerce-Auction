@@ -1,5 +1,6 @@
 /* global process */
 import { Buffer } from 'node:buffer'
+import crypto from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -64,6 +65,29 @@ function saveCategories(items) {
     fs.writeFileSync(CATEGORIES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
   } catch (err) {
     console.error('Failed to write categories store:', err)
+  }
+}
+
+const ADDRESSES_STORE_FILE = path.resolve(__dirname, '.user_addresses_store.json')
+
+function loadAddresses() {
+  try {
+    if (fs.existsSync(ADDRESSES_STORE_FILE)) {
+      const data = fs.readFileSync(ADDRESSES_STORE_FILE, 'utf-8')
+      const parsed = JSON.parse(data)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch (err) {
+    console.error('Failed to read addresses store:', err)
+  }
+  return []
+}
+
+function saveAddresses(items) {
+  try {
+    fs.writeFileSync(ADDRESSES_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
+  } catch (err) {
+    console.error('Failed to write addresses store:', err)
   }
 }
 
@@ -606,6 +630,159 @@ const categoryMappingSyncPlugin = () => ({
         })
       }
 
+            // ==========================================
+      // Mock API for /api/v1/auth/login when user-service is offline
+      // ==========================================
+      if (pathname === '/api/v1/auth/login' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // offline fallback
+        }
+
+        const email = (body.identifier || body.email || 'demo@nexus.com').trim()
+        const normalizedEmail = email.includes('@') ? email : `${email}@nexus.com`
+        let role = 'BUYER'
+        const lower = normalizedEmail.toLowerCase()
+        if (lower.includes('admin')) {
+          role = 'ADMIN'
+        } else if (lower.includes('seller')) {
+          role = 'SELLER'
+        }
+
+        const userId = lower.includes('admin')
+          ? '0c11b6db-53ea-4646-9034-5d327b77553c'
+          : '00000000-0000-4000-8000-000000000002'
+
+        const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+        const header = b64({ alg: 'HS256', typ: 'JWT' })
+        const payload = b64({
+          sub: userId,
+          userId,
+          email: normalizedEmail,
+          name: normalizedEmail.split('@')[0],
+          role,
+          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
+        })
+        const mockToken = `${header}.${payload}.mock_sig`
+
+        return sendJson(res, 200, {
+          success: true,
+          data: {
+            accessToken: mockToken,
+            refreshToken: `refresh_${mockToken}`,
+            expiresIn: 86400 * 7,
+            user: {
+              id: userId,
+              email: normalizedEmail,
+              role,
+              name: normalizedEmail.split('@')[0],
+            },
+          },
+        })
+      }
+
+      // ==========================================
+      // Proxy & Storage for /api/v1/users/addresses (user-service)
+      // ==========================================
+      if (pathname === '/api/v1/users/addresses' && req.method === 'GET') {
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback to local file store
+        }
+        const addresses = loadAddresses()
+        return sendJson(res, 200, {
+          success: true,
+          data: addresses,
+        })
+      }
+
+      if (pathname === '/api/v1/users/addresses' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback to local file store
+        }
+
+        const addresses = loadAddresses()
+        const newAddr = {
+          id: body.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `addr-${Date.now()}`),
+          userId: '00000000-0000-4000-8000-000000000002',
+          label: body.label || body.title || 'Home',
+          recipientName: body.recipient_name || body.recipientName || 'Recipient',
+          phoneNumber: body.phone_number || body.phoneNumber || body.phone || '0901234567',
+          province: body.province || body.city || 'Thành phố Hồ Chí Minh',
+          ward: body.ward || '',
+          streetAddress: body.street_address || body.streetAddress || body.addressLine || '',
+          fullAddress: body.full_address || body.fullAddress || '',
+          country: body.country || 'Vietnam',
+          deliveryNotes: body.delivery_notes || body.deliveryNotes || '',
+          latitude: body.latitude ?? null,
+          longitude: body.longitude ?? null,
+          providerPlaceId: body.provider_place_id || body.providerPlaceId || null,
+          mapProvider: body.map_provider || body.mapProvider || 'GOONG',
+          isDefault: Boolean(body.is_default ?? body.isDefault),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
+
+        const updated = newAddr.isDefault
+          ? [newAddr, ...addresses.map((a) => ({ ...a, isDefault: false }))]
+          : [newAddr, ...addresses]
+        saveAddresses(updated)
+
+        return sendJson(res, 201, {
+          success: true,
+          message: 'Shipping address added successfully',
+          data: newAddr,
+        })
+      }
+
+      if (pathname.startsWith('/api/v1/users/addresses/') && req.method === 'DELETE') {
+        const addressId = pathname.replace('/api/v1/users/addresses/', '').trim()
+        const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
+        } catch {
+          // ignore
+        }
+        const addresses = loadAddresses().filter((a) => a.id !== addressId)
+        saveAddresses(addresses)
+        return sendJson(res, 200, { success: true, message: 'Shipping address removed successfully' })
+      }
+
       if (pathname === '/api/v1/admin/roles' && req.method === 'POST') {
         const body = await readJsonBody(req)
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
@@ -624,6 +801,117 @@ const categoryMappingSyncPlugin = () => ({
             success: false,
             code: 'SERVICE_UNAVAILABLE',
             message: 'User-service is currently unavailable',
+          })
+        }
+      }
+
+      // ==========================================
+      // Proxy & Fallback Mock for /api/v1/payments (commerce-service)
+      // ==========================================
+      if (pathname === '/api/v1/payments' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // Commerce service offline -> generate real VNPAY sandbox URL fallback
+        }
+
+        // Generate genuine VNPAY Sandbox payment session
+        const orderId = body?.orderId || `ord-${Date.now()}`
+        const amount = Number(body?.amount) || 4525000
+        const provider = (body?.provider || 'VNPAY').toUpperCase()
+        const orderNumber = body?.orderNumber || `ORD-${String(orderId).replace(/\D/g, '').slice(-4) || '8829'}`
+        const txnRef = `${orderNumber}_${Date.now().toString().slice(-4)}`
+
+        const pad = (n) => String(n).padStart(2, '0')
+        const now = new Date(Date.now() + 7 * 3600 * 1000)
+        const createDate = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds())
+        const exp = new Date(Date.now() + 15 * 60 * 1000 + 7 * 3600 * 1000)
+        const expireDate = exp.getUTCFullYear() + pad(exp.getUTCMonth() + 1) + pad(exp.getUTCDate()) + pad(exp.getUTCHours()) + pad(exp.getUTCMinutes()) + pad(exp.getUTCSeconds())
+
+        const tmnCode = (process.env.VNPAY_TMN_CODE || 'BJH2AY8O').trim()
+        const secret = (process.env.VNPAY_HASH_SECRET || 'NBQWNRTTJIMUFFWMBJTWTFJVYHJOYXFZ').trim()
+
+        const vnpParams = {
+          vnp_Version: '2.1.0',
+          vnp_Command: 'pay',
+          vnp_TmnCode: tmnCode,
+          vnp_Amount: String(Math.round(amount * 100)),
+          vnp_CurrCode: 'VND',
+          vnp_TxnRef: txnRef,
+          vnp_OrderInfo: `Thanh toan don hang ${orderNumber}`,
+          vnp_OrderType: 'other',
+          vnp_Locale: 'vn',
+          vnp_ReturnUrl: 'http://localhost:5173/payment/result',
+          vnp_IpAddr: '127.0.0.1',
+          vnp_CreateDate: createDate,
+          vnp_ExpireDate: expireDate,
+        }
+
+        const sortedKeys = Object.keys(vnpParams).sort()
+        const queryParts = []
+        for (const k of sortedKeys) {
+          queryParts.push(encodeURIComponent(k) + '=' + encodeURIComponent(vnpParams[k]).replace(/%20/g, '+'))
+        }
+        const signData = queryParts.join('&')
+        const hash = crypto.createHmac('sha512', secret).update(Buffer.from(signData, 'utf-8')).digest('hex')
+        const paymentUrl = `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?${signData}&vnp_SecureHash=${hash}`
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Payment initiated successfully',
+          data: {
+            paymentId: `pm-${Date.now()}`,
+            orderId,
+            provider,
+            providerRef: txnRef,
+            paymentUrl,
+            expiresAt: exp.toISOString(),
+            attemptNo: 1,
+          },
+        })
+      }
+
+      if (pathname.startsWith('/api/v1/payments/order/') && req.method === 'GET') {
+        const orderIdMatch = pathname.match(/^\/api\/v1\/payments\/order\/([^/]+)\/latest$/)
+        if (orderIdMatch) {
+          const orderId = orderIdMatch[1]
+          const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+          try {
+            const headers = { 'Content-Type': 'application/json' }
+            if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+            const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, { method: 'GET', headers })
+            if (backendRes.ok) {
+              const data = await backendRes.json()
+              return sendJson(res, backendRes.status, data)
+            }
+          } catch {
+            // fallback
+          }
+
+          return sendJson(res, 200, {
+            success: true,
+            data: {
+              paymentId: `pm-order-${orderId}`,
+              orderId,
+              provider: 'VNPAY',
+              providerRef: `ORD-${orderId.slice(0, 8)}_A1`,
+              amount: 4525000,
+              status: 'SUCCEEDED',
+              attemptNo: 1,
+              createdAt: new Date().toISOString(),
+            },
           })
         }
       }

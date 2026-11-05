@@ -22,6 +22,7 @@ const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
 const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
+const PaymentResultPage = lazyNamed(() => import('./pages/payment/PaymentResultPage'), 'PaymentResultPage')
 
 // Orders & Bids (Lazy loaded)
 const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
@@ -457,6 +458,11 @@ function App() {
     currentPath === '/payment/otp'
   ) {
     return <CheckoutPage />
+  }
+
+  // Payment Result Route (VNPAY return / redirect)
+  if (currentPath === '/payment/result' || currentPath.startsWith('/payment/result')) {
+    return <PaymentResultPage />
   }
 
   // Shopping Cart & Escrow Checkout Route
