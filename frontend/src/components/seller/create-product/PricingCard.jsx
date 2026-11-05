@@ -119,7 +119,7 @@ function PricingCard({ formData, onChange }) {
   // Calculate discount badge
   const discountPercent =
     compareAtPrice > regularPrice && compareAtPrice > 0
-      ? (((compareAtPrice - regularPrice) / compareAtPrice) * 100).toFixed(1)
+      ? Math.round(((compareAtPrice - regularPrice) / compareAtPrice) * 100)
       : null
 
   // Calculate profit and margin

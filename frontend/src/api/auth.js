@@ -89,6 +89,7 @@ export function clearAuthCookies() {
       sessionStorage.removeItem('nexus_refresh_token')
       sessionStorage.removeItem('nexus_user')
       sessionStorage.removeItem('nexus_user_profile')
+      sessionStorage.removeItem('nexus_workspace_mode')
     }
 
     if (window.localStorage) {
@@ -98,6 +99,7 @@ export function clearAuthCookies() {
           const parsed = JSON.parse(local)
           if (!parsed.id || !currentTabUserId || parsed.id === currentTabUserId) {
             window.localStorage.removeItem('nexus_user')
+            window.localStorage.removeItem('nexus_workspace_mode')
             window.localStorage.removeItem('nexus_user_profile')
           }
         }
@@ -122,86 +124,17 @@ export const authApi = {
   /**
    * Log in user with credentials.
    * Backend expects: { identifier, password }
-   * Includes offline fallback if backend user-service is not running.
    * @param {Object} params - { identifier, password } (identifier: email or phone number)
    * @returns {Promise<{ accessToken: string, refreshToken: string, expiresIn: number }>}
    */
   async login({ identifier, password }) {
-    try {
-      return await request('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          identifier,
-          password,
-        }),
-      })
-    } catch (err) {
-      // Offline fallback: If backend user-service is not running or proxy connection fails
-      const isOffline =
-        err.status === 0 ||
-        err.code === 'NETWORK_ERROR' ||
-        err.status === 500 ||
-        err.status === 502 ||
-        err.status === 503 ||
-        err.status === 504 ||
-        err.message?.includes('Failed to fetch') ||
-        err.message?.includes('fetch') ||
-        err.message?.includes('Network') ||
-        err.message?.includes('connect') ||
-        err.message?.includes('proxy')
-
-      if (isOffline) {
-        console.warn('Backend user-service offline, logging in locally with demo session:', err.message)
-        const email = (identifier || 'demo@nexus.com').trim()
-        const normalizedEmail = email.includes('@') ? email : `${email}@nexus.com`
-        let role = 'BUYER'
-        const lower = normalizedEmail.toLowerCase()
-        if (lower.includes('admin')) {
-          role = 'ADMIN'
-        } else if (lower.includes('seller')) {
-          role = 'SELLER'
-        }
-
-        const name = lower.includes('maivankhanh')
-          ? 'Mai Van Khanh'
-          : normalizedEmail.split('@')[0] || 'User'
-        const userId = `usr-${role.toLowerCase()}-${Math.random().toString(36).substring(2, 7)}`
-
-        const b64 = (obj) => {
-          try {
-            return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
-          } catch {
-            return btoa(JSON.stringify(obj))
-          }
-        }
-
-        const header = b64({ alg: 'HS256', typ: 'JWT' })
-        const payload = b64({
-          sub: normalizedEmail,
-          userId,
-          email: normalizedEmail,
-          name,
-          fullName: name,
-          role,
-          iat: Math.floor(Date.now() / 1000),
-          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
-        })
-        const mockToken = `${header}.${payload}.mock_sig`
-
-        return {
-          accessToken: mockToken,
-          refreshToken: `refresh_${mockToken}`,
-          expiresIn: 86400 * 7,
-          user: {
-            id: userId,
-            email: normalizedEmail,
-            role,
-            name,
-          },
-        }
-      }
-      throw err
-    }
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier,
+        password,
+      }),
+    })
   },
 
   /**

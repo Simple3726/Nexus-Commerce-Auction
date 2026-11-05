@@ -49,6 +49,8 @@ const mockProductWithVariants = {
 describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
     productsApi.getFulfillmentInventory.mockResolvedValue({
       quantity_available: 8,
       warehouse: 'WH_HANOI',
@@ -128,15 +130,15 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Hết hàng \(Out of Stock\)/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Out of Stock/i).length).toBeGreaterThan(0);
     });
 
     // Add to cart button should be disabled
-    const outOfStockBtn = screen.getByRole('button', { name: /Hết hàng \(Out of Stock\)/i });
+    const [outOfStockBtn] = screen.getAllByRole('button', { name: /Out of Stock/i });
     expect(outOfStockBtn).toBeDisabled();
 
     // Buy now button should be disabled
-    const tempUnavailableBtn = screen.getByRole('button', { name: /Tạm hết hàng/i });
+    const tempUnavailableBtn = screen.getByRole('button', { name: /Temporarily Out of Stock/i });
     expect(tempUnavailableBtn).toBeDisabled();
   });
 
@@ -146,7 +148,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Còn 8 sản phẩm/i)).toBeInTheDocument();
+      expect(screen.getByText(/Only 8 left in stock/i)).toBeInTheDocument();
     });
 
     const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
@@ -182,7 +184,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     const { rerender } = render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      const stockBadge = screen.getByText('Còn 5 sản phẩm');
+      const stockBadge = screen.getByText('Only 5 left in stock');
       expect(stockBadge).toBeInTheDocument();
       // Verifies red text and no border/background container
       expect(stockBadge.closest('div').className).toContain('text-red-600');
@@ -191,7 +193,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     });
 
     // Verifies "Số lượng" label in front of quantity counter
-    expect(screen.getByText('Số lượng')).toBeInTheDocument();
+    expect(screen.getByText('Quantity')).toBeInTheDocument();
 
     const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
     expect(buyNowBtn).toBeInTheDocument();
@@ -213,7 +215,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     rerender(<ProductConfigPanel product={{ ...mockProductWithVariants, id: 'prod-variants-02' }} />);
 
     await waitFor(() => {
-      expect(screen.queryByText(/Còn 25 sản phẩm/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Only 25 left in stock/i)).not.toBeInTheDocument();
       expect(screen.getByText('In Stock')).toBeInTheDocument();
     });
   });
@@ -305,6 +307,24 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     expect(screen.getByText('4.5')).toBeInTheDocument();
     expect(screen.getByText('(11)')).toBeInTheDocument();
-    expect(screen.getByText(/Đã bán 28/i)).toBeInTheDocument();
+    expect(screen.getByText(/28 sold/i)).toBeInTheDocument();
+  });
+  it('renders dedicated seller view mode when authenticated user has SELLER role', () => {
+    localStorage.setItem('nexus_user', JSON.stringify({ id: 'seller-01', role: 'SELLER' }));
+
+    render(<ProductConfigPanel product={mockProductWithVariants} />);
+
+    // Assert seller preview banner and actions
+    expect(screen.getByText('Seller View Mode')).toBeInTheDocument();
+    expect(screen.getByText('View Only')).toBeInTheDocument();
+    expect(
+      screen.getByText(/You are viewing this product in Seller Partner mode. Purchasing is disabled for sellers./i)
+    ).toBeInTheDocument();
+    expect(screen.getByText('Back to Products')).toBeInTheDocument();
+
+    // Assert buyer purchase buttons are NOT present
+    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Buy now/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Increase quantity/i)).not.toBeInTheDocument();
   });
 });

@@ -7,9 +7,25 @@ import { ProductStoreBanner } from '../../components/catalog/ProductStoreBanner'
 import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
-import { getProductById, getProductVariants, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductById, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductVariants } from '../../api/seller/products';
+import { isSellerWorkspace } from '../../utils/auth';
+import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 
 export const ProductDetailContent = ({ product }) => {
+  const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
+
+  useEffect(() => {
+    const syncWorkspace = () => setIsSeller(isSellerWorkspace());
+    window.addEventListener('nexus_workspace_mode_changed', syncWorkspace);
+    window.addEventListener('nexus_user_updated', syncWorkspace);
+    window.addEventListener('storage', syncWorkspace);
+    return () => {
+      window.removeEventListener('nexus_workspace_mode_changed', syncWorkspace);
+      window.removeEventListener('nexus_user_updated', syncWorkspace);
+      window.removeEventListener('storage', syncWorkspace);
+    };
+  }, []);
   const primaryOptions = useMemo(
     () => product?.variant_types?.primary?.options || [],
     [product?.variant_types?.primary?.options]
@@ -86,6 +102,10 @@ export const ProductDetailContent = ({ product }) => {
     }
   }, [product]);
 
+  if (isSeller) {
+    return <SellerProductDetailView product={product} />;
+  }
+
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top App Bar */}
@@ -93,7 +113,7 @@ export const ProductDetailContent = ({ product }) => {
 
       {/* Breadcrumbs Bar */}
       <section className="w-full bg-surface border-b border-line/60">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
             <a href="/" className="hover:text-on-surface transition-colors">
               Home
@@ -117,6 +137,21 @@ export const ProductDetailContent = ({ product }) => {
               {product?.name || 'Product Details'}
             </span>
           </nav>
+          {isSeller && (
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30">
+                <span className="material-symbols-outlined text-[14px]">visibility</span>
+                Seller Preview Mode
+              </span>
+              <a
+                href="/seller/products"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                <span className="material-symbols-outlined text-[14px]">arrow_back</span>
+                Back to Seller Console
+              </a>
+            </div>
+          )}
         </div>
       </section>
 
@@ -124,7 +159,7 @@ export const ProductDetailContent = ({ product }) => {
       <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left Column: Balanced Product Showcase Gallery (6 Cols) */}
-          <div className="lg:col-span-6">
+          <div className="lg:col-span-6 lg:sticky lg:top-24">
             <ProductGallery
               product={product}
               activeImageUrl={activeImageUrl}

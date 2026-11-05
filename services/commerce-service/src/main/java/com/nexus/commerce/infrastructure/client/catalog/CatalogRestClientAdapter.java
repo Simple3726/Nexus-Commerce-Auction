@@ -1,6 +1,7 @@
 package com.nexus.commerce.infrastructure.client.catalog;
 
 import com.nexus.commerce.application.port.out.CatalogClientPort;
+import com.nexus.commerce.application.port.out.CatalogPropertyDetails;
 import com.nexus.commerce.application.port.out.CatalogVariantDetails;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.infrastructure.client.catalog.dto.CatalogProductDto;
@@ -123,6 +124,52 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         } catch (RestClientException ex) {
             log.warn("Catalog service is unavailable while fetching variant by id: {}", ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
+        }
+    }
+
+    @Override
+    public CatalogPropertyDetails getPropertyDetails(String propertyId) {
+        if (propertyId == null || propertyId.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND);
+        }
+
+        String trimmedId = propertyId.trim();
+        try {
+            ApiResponse<CatalogProductDto> response = catalogRestClient.get()
+                    .uri("/api/v1/products/{productId}", trimmedId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+
+            CatalogProductDto product = response != null && response.success()
+                    ? response.data() : null;
+
+            if (product == null) {
+                throw new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND);
+            }
+
+            String resolvedId = product.id() != null ? product.id().toString() : trimmedId;
+            return new CatalogPropertyDetails(
+                    resolvedId,
+                    product.name(),
+                    product.displayPrice(),
+                    product.location(),
+                    product.beds(),
+                    product.baths(),
+                    product.area(),
+                    product.status(),
+                    product.realEstateCategory()
+            );
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (RestClientResponseException ex) {
+            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()) {
+                throw new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND);
+            }
+            log.warn("Catalog service returned error while fetching property {}: status={}", trimmedId, ex.getStatusCode());
+            throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
+        } catch (RestClientException ex) {
+            log.warn("Catalog service is unavailable while fetching property {}: {}", trimmedId, ex.getMessage());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         }
     }

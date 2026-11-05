@@ -244,7 +244,7 @@ export function ProductsTable({
                         />
                         <div className="flex flex-col min-w-0">
                           <span
-                            onClick={() => navigate(`/products/${product.id}`)}
+                            onClick={() => navigate(`/seller/products/${product.id}`)}
                             className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
                             title={product.name}
                           >
@@ -288,7 +288,7 @@ export function ProductsTable({
                             })()}
                             <span>•</span>
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              {product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1)} phân loại
+                              {(() => { const count = product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1); return `${count} ${count === 1 ? "variant" : "variants"}`; })()}
                             </span>
                             <button
                               type="button"
@@ -300,7 +300,7 @@ export function ProductsTable({
                                 className="size-3.5"
                               />
                               <span>
-                                {expandedRowIds.includes(product.id) ? 'Thu gọn' : 'Xem biến thể'}
+                                {expandedRowIds.includes(product.id) ? 'Collapse' : 'View variants'}
                               </span>
                             </button>
                           </div>
@@ -350,7 +350,21 @@ export function ProductsTable({
 
                     {/* Stock status */}
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      {getStockBadge(product.stock, product.lowStockThreshold)}
+                      {(() => {
+                        const varsList =
+                          loadedVariantsMap[product.id]?.length > 0
+                            ? loadedVariantsMap[product.id]
+                            : Array.isArray(product.variants) && product.variants.length > 0
+                            ? product.variants
+                            : null
+                        const effectiveProdStock = varsList
+                          ? varsList.reduce((acc, v) => {
+                              const s = v.initialStock ?? v.stock
+                              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
+                            }, 0)
+                          : product.stock
+                        return getStockBadge(effectiveProdStock, product.lowStockThreshold)
+                      })()}
                     </td>
 
                     {/* Status Pill */}
@@ -394,7 +408,7 @@ export function ProductsTable({
                         {/* View in Storefront */}
                         <button
                           type="button"
-                          onClick={() => navigate(`/products/${product.id}`)}
+                          onClick={() => navigate(`/seller/products/${product.id}`)}
                           className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
                           title="View in storefront"
                         >
@@ -406,7 +420,7 @@ export function ProductsTable({
                           type="button"
                           onClick={() => setManagingVariantProduct(product)}
                           className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
-                          title="Quản lý biến thể (Variants)"
+                          title="Manage Variants"
                         >
                           <Icon name="tune" className="size-4" />
                         </button>
@@ -417,7 +431,19 @@ export function ProductsTable({
                           onClick={() => {
                             if (typeof window !== 'undefined') {
                               try {
-                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+                                const rawPrev = window.sessionStorage?.getItem(`nexus_edit_product_${product.id}`)
+                                const prev = rawPrev ? JSON.parse(rawPrev) : null
+                                const mergedToSave = {
+                                  ...(prev || {}),
+                                  ...product,
+                                  images:
+                                    Array.isArray(product.images) && product.images.length > (Array.isArray(prev?.images) ? prev.images.length : 0)
+                                      ? product.images
+                                      : Array.isArray(prev?.images) && prev.images.length > 0
+                                      ? prev.images
+                                      : product.images || [],
+                                }
+                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(mergedToSave))
                               } catch {
                                 // ignore
                               }
@@ -455,10 +481,10 @@ export function ProductsTable({
                           <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E2DA]">
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-bold text-[#222222]">
-                                Danh sách biến thể của &ldquo;{product.name}&rdquo;
+                                Variants for &ldquo;{product.name}&rdquo;
                               </span>
                               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
-                                {product.variants?.length || product.variantCount || 1} phân loại
+                                {(() => { const count = product.variants?.length || product.variantCount || 1; return `${count} ${count === 1 ? "variant" : "variants"}`; })()}
                               </span>
                             </div>
 
@@ -468,7 +494,7 @@ export function ProductsTable({
                               className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Icon name="tune" className="size-3.5" />
-                              <span>Quản lý biến thể (Modal)</span>
+                              <span>Manage Variants (Modal)</span>
                             </button>
                           </div>
 
@@ -478,10 +504,10 @@ export function ProductsTable({
                               <thead>
                                 <tr className="text-[10px] font-semibold text-[#737373] uppercase border-b border-[#E5E2DA]/60">
                                   <th className="py-1.5 px-2">SKU</th>
-                                  <th className="py-1.5 px-2">Tên biến thể</th>
-                                  <th className="py-1.5 px-2">Giá bán</th>
-                                  <th className="py-1.5 px-2">Tồn kho ban đầu</th>
-                                  <th className="py-1.5 px-2">Trạng thái</th>
+                                  <th className="py-1.5 px-2">Variant Name</th>
+                                  <th className="py-1.5 px-2">Price</th>
+                                  <th className="py-1.5 px-2">Initial Stock</th>
+                                  <th className="py-1.5 px-2">Status</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#EFECE6]">
@@ -492,7 +518,7 @@ export function ProductsTable({
                                   : [
                                       {
                                         sku: product.sku,
-                                        variantName: 'Bản Tiêu Chuẩn',
+                                        variantName: 'Standard Edition',
                                         price: product.displayPrice,
                                         stock: product.stock,
                                         status: product.status,
@@ -504,13 +530,13 @@ export function ProductsTable({
                                       {v.sku}
                                     </td>
                                     <td className="py-2 px-2 font-medium text-[#222222]">
-                                      {v.variantName || v.variant_name || 'Tiêu chuẩn'}
+                                      {v.variantName || v.variant_name || 'Standard'}
                                     </td>
                                     <td className="py-2 px-2 font-bold text-[#222222]">
                                       {formatVND(v.price)}
                                     </td>
                                     <td className="py-2 px-2 font-semibold text-[#444444]">
-                                      {v.stock ?? v.initialStock ?? 10} chiếc
+                                      {v.stock ?? v.initialStock ?? 10} units
                                     </td>
                                     <td className="py-2 px-2">
                                       <span

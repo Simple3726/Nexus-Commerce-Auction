@@ -1,3 +1,4 @@
+import { isSellerWorkspace } from './auth';
 import { getAccessToken } from '../api/client';
 import {
   isValidUuid,
@@ -101,6 +102,9 @@ export function getCartItemKey(item) {
  * @returns {Array} Updated cart items
  */
 export function addToCart(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace()) {
+    return getCartItems();
+  }
   if (!product) return getCartItems();
 
   const currentItems = getCartItems();

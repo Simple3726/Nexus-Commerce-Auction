@@ -60,6 +60,27 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
     expect(screen.getByRole('button', { name: /Create Category/i })).toBeInTheDocument()
   })
 
+  it('auto-generates clean kebab slug for Vietnamese category names with diacritics', () => {
+    render(
+      <CreateCategoryModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveCategory={vi.fn()}
+        allCategories={mockCategories}
+      />
+    )
+
+    const nameInput = screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)
+    fireEvent.change(nameInput, { target: { value: 'Thiết bị Điện tử & Công nghệ' } })
+
+    const slugInput = screen.getByPlaceholderText('/electronics/computing/keyboards')
+    expect(slugInput.value).toBe('/thiet-bi-dien-tu-cong-nghe')
+
+    const parentSelect = screen.getByRole('combobox')
+    expect(parentSelect.value).toBe('')
+    expect(screen.getByRole('option', { name: /None \(Root Category - Level 1\)/i })).toBeInTheDocument()
+  })
+
   it('auto-generates slug when typing category name', () => {
     render(
       <CreateCategoryModal

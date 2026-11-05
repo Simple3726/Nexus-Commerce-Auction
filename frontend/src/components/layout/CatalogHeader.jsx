@@ -1,3 +1,4 @@
+import { setWorkspaceMode, ROLES } from '../../utils/auth';
 import { useState, useEffect, useRef } from 'react';
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
@@ -421,19 +422,20 @@ export const CatalogHeader = ({
                   )}
                   {currentUser?.role === 'SELLER' && (
                     <a
-                      href="/seller"
+                      href="/seller/products"
                       onClick={(e) => {
                         e.preventDefault();
                         setIsDropdownOpen(false);
+                        setWorkspaceMode(ROLES.SELLER);
                         if (window.nexusNavigate) {
-                          window.nexusNavigate('/seller');
+                          window.nexusNavigate('/seller/products');
                         } else {
-                          window.location.assign('/seller');
+                          window.location.assign('/seller/products');
                         }
                       }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-[1.125rem] text-slate-500">storefront</span>
+                      <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">storefront</span>
                       <span>Seller Hub</span>
                     </a>
                   )}

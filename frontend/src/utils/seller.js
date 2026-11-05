@@ -12,10 +12,10 @@ export function resolveSellerInfo(product) {
       initials: 'NX',
       sellerId: null,
       rating: 4.9,
-      reviewCountFormatted: '4,4k',
+      reviewCountFormatted: '4.4k',
       productsCount: 142,
       responseRate: '90%',
-      responseTime: 'trong vài giờ',
+      responseTime: 'Within a few hours',
     };
   }
 
@@ -96,14 +96,16 @@ export function resolveSellerInfo(product) {
   const rating = product?.seller_info?.rating || matchedUser?.rating || 4.9;
   const reviewCountFormatted =
     product?.seller_info?.review_count_formatted ||
-    (product?.seller_info?.review_count ? `${product.seller_info.review_count}` : '4,4k');
+    (product?.seller_info?.review_count ? `${product.seller_info.review_count}` : '4.4k');
   const productsCount =
     product?.seller_info?.total_listings ||
     product?.seller_info?.total_products ||
     product?.seller?.product_count ||
     142;
   const responseRate = product?.seller_info?.response_rate || '90%';
-  const responseTime = product?.seller_info?.response_time || 'trong vài giờ';
+  const rawResponseTime = product?.seller_info?.response_time || 'Within a few hours';
+  const responseTime =
+    rawResponseTime === 'trong vài giờ' ? 'Within a few hours' : rawResponseTime;
 
   return {
     sellerId,

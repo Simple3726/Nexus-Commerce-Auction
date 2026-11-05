@@ -9,20 +9,36 @@ describe('SellerHeader Component', () => {
     // Reset cookie and localStorage
     document.cookie = 'access_token=; path=/; max-age=0'
     localStorage.clear()
+    sessionStorage.clear()
   })
 
-  it('renders "Back to Store" button and navigates back or to /products', () => {
+  it('allows switching to Buyer view strictly via the button under the avatar dropdown', () => {
     const navigateSpy = vi.spyOn(navigation, 'navigate').mockImplementation(() => {})
-    const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    localStorage.setItem(
+      'nexus_user',
+      JSON.stringify({
+        id: 'seller-1',
+        name: 'Khánh Vân',
+        role: 'SELLER',
+        storeName: 'Seller Partner',
+      })
+    )
 
     render(<SellerHeader />)
 
-    const backBtn = screen.getByRole('button', { name: /back to store/i })
-    expect(backBtn).toBeDefined()
+    // Top-left Back to Store button should not exist
+    expect(screen.queryByRole('button', { name: /back to store/i })).toBeNull()
 
-    fireEvent.click(backBtn)
-    // If history.length > 1, backSpy is called; otherwise navigate('/products')
-    expect(backSpy.mock.calls.length + navigateSpy.mock.calls.length).toBeGreaterThan(0)
+    // Open avatar dropdown
+    const avatarBtn = screen.getByTitle('Seller Account')
+    fireEvent.click(avatarBtn)
+
+    const switchBtn = screen.getByRole('button', { name: /switch to buyer/i })
+    expect(switchBtn).toBeDefined()
+
+    fireEvent.click(switchBtn)
+    expect(localStorage.getItem('nexus_workspace_mode')).toBe('BUYER')
+    expect(navigateSpy).toHaveBeenCalledWith('/products')
   })
 
   it('renders "Sign In" button when user is not authenticated', () => {

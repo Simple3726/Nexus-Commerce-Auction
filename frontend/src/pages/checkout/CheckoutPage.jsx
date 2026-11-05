@@ -1,3 +1,4 @@
+import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
@@ -18,6 +19,7 @@ import {
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
+  const isSeller = isSellerWorkspace();
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
   const [currentStep, setCurrentStep] = useState('checkout');
 
@@ -310,65 +312,96 @@ export const CheckoutPage = () => {
 
       {/* Main Multi-Step Checkout Body */}
       <main className="flex-1">
-        {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="max-w-xl mx-auto my-20 px-6 text-center text-sm font-semibold text-[#71717A] animate-pulse"
-          >
-            Đang chuẩn bị phiên thanh toán...
-          </div>
-        )}
-
-        {showEmptyState && (
-          <div className="max-w-xl mx-auto my-20 px-6 text-center space-y-4">
-            <span className="material-symbols-outlined text-5xl text-[#71717A]">shopping_bag</span>
-            <h2 className="text-xl font-bold text-[#222222]">Giỏ hàng của bạn đang trống</h2>
-            <p className="text-sm text-[#71717A]">
-              Hãy thêm sản phẩm vào giỏ hàng trước khi tiến hành thanh toán.
-            </p>
-            {checkoutError && (
-              <p role="alert" className="text-xs font-medium text-rose-600">
-                {checkoutError}
+        {isSeller ? (
+          <div className="max-w-[800px] mx-auto px-4 py-16 text-center space-y-6">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
+              <span className="material-symbols-outlined text-[36px]">storefront</span>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-ink">Checkout Restricted for Seller Accounts</h2>
+              <p className="text-secondary text-sm max-w-md mx-auto leading-relaxed">
+                You are currently signed in as a Seller Partner. Purchases are exclusively reserved for Buyer accounts. To purchase items, please log in with a Buyer account or return to your Seller Console.
               </p>
-            )}
-            <button
-              type="button"
-              onClick={() => navigate('/products')}
-              className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-colors cursor-pointer"
-            >
-              Khám phá sản phẩm
-            </button>
+            </div>
+            <div className="flex items-center justify-center gap-4 pt-2">
+              <a
+                href="/seller/products"
+                className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm hover:bg-primary-hover transition-colors inline-flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                <span>Back to Seller Console</span>
+              </a>
+              <a
+                href="/"
+                className="px-6 py-2.5 rounded-xl border border-line bg-surface hover:bg-neutral-50 text-ink font-semibold text-sm transition-colors"
+              >
+                Explore Marketplace
+              </a>
+            </div>
           </div>
-        )}
+        ) : (
+          <>
+            {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="max-w-xl mx-auto my-20 px-6 text-center text-sm font-semibold text-[#71717A] animate-pulse"
+              >
+                Đang chuẩn bị phiên thanh toán...
+              </div>
+            )}
 
-        {currentStep === 'checkout' && items.length > 0 && (
-          <CheckoutStepForm
-            items={items}
-            onSubmitCheckout={handleSubmitCheckout}
-            selectedAddress={selectedAddress}
-            setSelectedAddress={setSelectedAddress}
-            deliveryMethod={deliveryMethod}
-            setDeliveryMethod={setDeliveryMethod}
-            paymentMethod={paymentMethod}
-            setPaymentMethod={setPaymentMethod}
-            orderNote={orderNote}
-            setOrderNote={setOrderNote}
-            isRedirecting={isRedirecting}
-            checkoutSession={checkoutSession}
-            shippingOptions={shippingOptions}
-            shippingQuoteStatus={shippingQuoteStatus}
-            shippingQuoteError={shippingQuoteError}
-            onRefreshShippingOptions={handleRefreshShippingOptions}
-            onSelectShippingOption={handleSelectShippingOption}
-            onVoucherChange={handleVoucherChange}
-            isSubmittingOrder={isSubmittingOrder}
-            checkoutError={checkoutError}
-          />
-        )}
+            {showEmptyState && (
+              <div className="max-w-xl mx-auto my-20 px-6 text-center space-y-4">
+                <span className="material-symbols-outlined text-5xl text-[#71717A]">shopping_bag</span>
+                <h2 className="text-xl font-bold text-[#222222]">Giỏ hàng của bạn đang trống</h2>
+                <p className="text-sm text-[#71717A]">
+                  Hãy thêm sản phẩm vào giỏ hàng trước khi tiến hành thanh toán.
+                </p>
+                {checkoutError && (
+                  <p role="alert" className="text-xs font-medium text-rose-600">
+                    {checkoutError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate('/products')}
+                  className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Khám phá sản phẩm
+                </button>
+              </div>
+            )}
 
-        {currentStep === 'success' && (
-          <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+            {currentStep === 'checkout' && items.length > 0 && (
+              <CheckoutStepForm
+                items={items}
+                onSubmitCheckout={handleSubmitCheckout}
+                selectedAddress={selectedAddress}
+                setSelectedAddress={setSelectedAddress}
+                deliveryMethod={deliveryMethod}
+                setDeliveryMethod={setDeliveryMethod}
+                paymentMethod={paymentMethod}
+                setPaymentMethod={setPaymentMethod}
+                orderNote={orderNote}
+                setOrderNote={setOrderNote}
+                isRedirecting={isRedirecting}
+                checkoutSession={checkoutSession}
+                shippingOptions={shippingOptions}
+                shippingQuoteStatus={shippingQuoteStatus}
+                shippingQuoteError={shippingQuoteError}
+                onRefreshShippingOptions={handleRefreshShippingOptions}
+                onSelectShippingOption={handleSelectShippingOption}
+                onVoucherChange={handleVoucherChange}
+                isSubmittingOrder={isSubmittingOrder}
+                checkoutError={checkoutError}
+              />
+            )}
+
+            {currentStep === 'success' && (
+              <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+            )}
+          </>
         )}
       </main>
 
