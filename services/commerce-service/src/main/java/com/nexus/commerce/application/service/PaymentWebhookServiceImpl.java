@@ -140,24 +140,42 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
 
         String providerRef = queryParams.get("vnp_TxnRef");
         String responseCode = queryParams.get("vnp_ResponseCode");
+        String transactionNo = queryParams.get("vnp_TransactionNo");
+        String transactionStatus = queryParams.get("vnp_TransactionStatus");
+        String rawAmount = queryParams.get("vnp_Amount");
+
+        BigDecimal fallbackAmount = BigDecimal.ZERO;
+        if (rawAmount != null && !rawAmount.isBlank()) {
+            try {
+                fallbackAmount = new BigDecimal(rawAmount).divide(BigDecimal.valueOf(100));
+            } catch (Exception ignored) {}
+        }
 
         if (!verifyResult.isValid()) {
             log.warn("VNPAY Return URL invalid checksum for providerRef [{}]", providerRef);
             return PaymentReturnResponse.builder()
                     .providerRef(providerRef)
+                    .amount(fallbackAmount)
                     .success(false)
-                    .responseCode(responseCode)
+                    .responseCode(responseCode != null ? responseCode : "99")
                     .message("Invalid Checksum from VNPAY Return URL")
                     .build();
         }
 
         Optional<Payment> paymentOpt = paymentRepository.findByProviderAndProviderRef(VNPAY_PROVIDER, providerRef);
         if (paymentOpt.isEmpty()) {
+            boolean isCodeSuccess = "00".equals(responseCode);
+            String derivedOrderNum = providerRef != null && providerRef.contains("_")
+                    ? providerRef.substring(0, providerRef.lastIndexOf('_'))
+                    : (providerRef != null ? providerRef : "ORDER");
             return PaymentReturnResponse.builder()
+                    .orderNumber(derivedOrderNum)
                     .providerRef(providerRef)
-                    .success(false)
-                    .responseCode(responseCode)
-                    .message("Order not found")
+                    .amount(fallbackAmount)
+                    .status(isCodeSuccess ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED)
+                    .success(isCodeSuccess)
+                    .responseCode(responseCode != null ? responseCode : (isCodeSuccess ? "00" : "99"))
+                    .message(isCodeSuccess ? "Payment completed successfully" : "Payment failed or order not found")
                     .build();
         }
 
@@ -177,10 +195,10 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
                 .orderId(payment.getOrderId())
                 .orderNumber(orderNumber)
                 .providerRef(providerRef)
-                .amount(payment.getAmount())
+                .amount(payment.getAmount() != null ? payment.getAmount() : fallbackAmount)
                 .status(payment.getStatus())
                 .success(isSuccess)
-                .responseCode(responseCode)
+                .responseCode(responseCode != null ? responseCode : (isSuccess ? "00" : "99"))
                 .message(isSuccess ? "Payment completed successfully" : "Payment failed or cancelled by user")
                 .build();
     }

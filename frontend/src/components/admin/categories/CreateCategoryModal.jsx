@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
+import { toSlug } from '../../../api/adminCategories'
 
 const COMMON_ICONS = [
   'category',
@@ -51,19 +52,17 @@ function CategoryForm({
   }
 
   const generateSlug = (val, chosenParentId) => {
-    const generated = (val || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
+    const cleanKebab = toSlug(val)
+    if (!cleanKebab) return ''
 
     let basePrefix = ''
     if (chosenParentId) {
       const pCat = findCategoryInTree(allCategories, chosenParentId)
-      if (pCat) basePrefix = pCat.slug
+      if (pCat && pCat.slug) {
+        basePrefix = pCat.slug.replace(/\/+$/, '')
+      }
     }
-    return basePrefix ? `${basePrefix}/${generated}` : `/${generated}`
+    return basePrefix ? `${basePrefix}/${cleanKebab}` : `/${cleanKebab}`
   }
 
   // Auto-generate slug from name if not manually modified
@@ -179,15 +178,15 @@ function CategoryForm({
             }`}
             title={categoryToEdit ? 'Category parent cannot be moved after creation' : ''}
           >
-            <option value="">Root Level 1 (Top Level Parent)</option>
+            <option value="">None (Root Category - Level 1)</option>
             {allCategories.map((root) => {
               const isRootDisabled = Boolean(
                 categoryToEdit && String(categoryToEdit.id) === String(root.id)
               )
               return (
-                <optgroup key={root.id} label={`Root: ${root.name}`}>
-                  <option value={root.id} disabled={isRootDisabled}>
-                    └─ {root.name} (L1)
+                <Fragment key={root.id}>
+                  <option value={root.id} disabled={isRootDisabled} className="font-semibold text-[#222222]">
+                    [Level 1] {root.name}
                   </option>
                   {root.children &&
                     root.children.map((sub) => {
@@ -197,12 +196,12 @@ function CategoryForm({
                             String(categoryToEdit.id) === String(root.id))
                       )
                       return (
-                        <option key={sub.id} value={sub.id} disabled={isSubDisabled}>
-                          &nbsp;&nbsp;&nbsp;&nbsp;└─ {sub.name} (L2)
+                        <option key={sub.id} value={sub.id} disabled={isSubDisabled} className="text-[#555555]">
+                          &nbsp;&nbsp;&nbsp;&nbsp;└─ [Level 2] {sub.name}
                         </option>
                       )
                     })}
-                </optgroup>
+                </Fragment>
               )
             })}
           </select>

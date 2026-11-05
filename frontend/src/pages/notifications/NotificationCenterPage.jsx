@@ -7,7 +7,7 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { useNotifications } from '../../context/NotificationContext'
-import { getAuthUser, ROLES } from '../../utils/auth'
+import { getAuthUser, ROLES, isSellerWorkspace } from '../../utils/auth'
 
 function formatRelativeTime(dateString) {
   if (!dateString) return ''
@@ -261,8 +261,8 @@ export function NotificationCenterPage() {
     if (user?.role === ROLES.ADMIN) {
       return <AdminHeader />
     }
-    if (user?.role === ROLES.SELLER) {
-      return <SellerHeader />
+    if (isSellerWorkspace(user)) {
+      return <SellerHeader activeTab="" />
     }
     return <CatalogHeader cartCount={0} />
   }
@@ -271,7 +271,7 @@ export function NotificationCenterPage() {
     if (user?.role === ROLES.ADMIN) {
       return <AdminFooter />
     }
-    if (user?.role === ROLES.SELLER) {
+    if (isSellerWorkspace(user)) {
       return <SellerFooter />
     }
     return <CatalogFooter />

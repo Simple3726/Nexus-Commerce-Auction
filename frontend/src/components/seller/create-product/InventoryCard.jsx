@@ -10,6 +10,7 @@ import {
   detectProductType,
   DEFAULT_CATEGORY_VARIANT_ATTRIBUTES,
   KNOWN_ATTRIBUTE_MAP,
+  normalizeVariantAttribute,
 } from '../../../api/seller/products'
 import { uploadProductImages } from '../../../api/media'
 
@@ -516,13 +517,18 @@ function VariantAttributeDropdown({
     setNewOptionInput('')
   }
 
-  const attrLower = (attr.name || 'option').toLowerCase()
+  const normalizedAttr = normalizeVariantAttribute(attr)
+  const attrDisplayName = normalizedAttr?.name || attr.name || 'Option'
+  const attrPlaceholder = attrDisplayName.toLowerCase().includes('storage')
+    ? 'storage'
+    : attrDisplayName.toLowerCase()
+  const attrLower = attrPlaceholder
 
   return (
     <div ref={containerRef} className="relative">
       <div className="flex items-center justify-between mb-1">
         <label className="block text-[11px] font-semibold text-[#444444]">
-          {attr.name} {attr.is_required && <span className="text-red-500">*</span>}
+          {attrDisplayName} {attr.is_required && <span className="text-red-500">*</span>}
         </label>
         <div className="flex items-center gap-1.5">
           {selectedValues.length > 0 && (
@@ -565,7 +571,7 @@ function VariantAttributeDropdown({
           >
             {selectedValues.length === 0 ? (
               <span className="text-xs text-[#9ca3af] select-none truncate">
-                Select {attrLower} from dropdown...
+                Select {attrPlaceholder} from dropdown...
               </span>
             ) : (
               selectedValues.map((item) => (
@@ -788,7 +794,9 @@ function VariantRow({
       const aId = a.attributeId || a.attribute_id
       if (aId && attrObj.id && String(aId).toLowerCase() === String(attrObj.id).toLowerCase()) return true
       if (a.code && attrObj.code && String(a.code).toLowerCase() === String(attrObj.code).toLowerCase()) return true
-      if (a.name && attrObj.name && String(a.name).toLowerCase() === String(attrObj.name).toLowerCase()) return true
+      const aName = normalizeVariantAttribute(a)?.name || a.name || ''
+      const targetName = normalizeVariantAttribute(attrObj)?.name || attrObj.name || ''
+      if (aName && targetName && aName.toLowerCase() === targetName.toLowerCase()) return true
       return false
     })
     if (existingIndex >= 0) {
@@ -797,7 +805,7 @@ function VariantRow({
         attribute_id: attrObj.id,
         attributeId: attrObj.id,
         code: attrObj.code,
-        name: attrObj.name,
+        name: normalizeVariantAttribute(attrObj)?.name || attrObj.name,
         value: val,
       }
     } else {
@@ -805,7 +813,7 @@ function VariantRow({
         attribute_id: attrObj.id,
         attributeId: attrObj.id,
         code: attrObj.code,
-        name: attrObj.name,
+        name: normalizeVariantAttribute(attrObj)?.name || attrObj.name,
         value: val,
       })
     }
@@ -1224,7 +1232,9 @@ function VariantRow({
               const aId = a.attributeId || a.attribute_id
               if (aId && attr.id && String(aId).toLowerCase() === String(attr.id).toLowerCase()) return true
               if (a.code && attr.code && String(a.code).toLowerCase() === String(attr.code).toLowerCase()) return true
-              if (a.name && attr.name && String(a.name).toLowerCase() === String(attr.name).toLowerCase()) return true
+              const aName = normalizeVariantAttribute(a)?.name || a.name || ''
+              const targetName = normalizeVariantAttribute(attr)?.name || attr.name || ''
+              if (aName && targetName && aName.toLowerCase() === targetName.toLowerCase()) return true
               return false
             })
             const currentVal = current?.value || ''
@@ -1253,7 +1263,7 @@ function VariantRow({
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] font-semibold text-[#222222]">Variant Images</span>
             <span className="text-[10px] text-[#737373]">
-              ({variantImages.length} photo{variantImages.length !== 1 ? 's' : ''})
+              (Optional · {variantImages.length} photo{variantImages.length !== 1 ? 's' : ''})
             </span>
           </div>
 
@@ -1476,13 +1486,15 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
     const loadAttrs = async () => {
       if (Array.isArray(categoryAttributes) && categoryAttributes.length > 0) {
         setBackendAttrs(
-          categoryAttributes.filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+          categoryAttributes
+            .filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+            .map((a) => normalizeVariantAttribute(a))
         )
         return
       }
       const attrs = await getCategoryVariantAttributes(categoryId)
       if (!cancelled && Array.isArray(attrs)) {
-        setBackendAttrs(attrs)
+        setBackendAttrs(attrs.map((a) => normalizeVariantAttribute(a)))
       }
     }
     loadAttrs()

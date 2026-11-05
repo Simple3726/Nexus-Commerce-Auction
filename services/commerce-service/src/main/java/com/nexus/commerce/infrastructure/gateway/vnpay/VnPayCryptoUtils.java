@@ -58,7 +58,7 @@ public final class VnPayCryptoUtils {
                 try {
                     hashData.append(fieldName)
                             .append('=')
-                            .append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII.toString()))
+                            .append(URLEncoder.encode(fieldValue, StandardCharsets.UTF_8.toString()))
                             .append('&');
                 } catch (UnsupportedEncodingException e) {
                     hashData.append(fieldName).append('=').append(fieldValue).append('&');
@@ -87,9 +87,9 @@ public final class VnPayCryptoUtils {
                     && !"vnp_SecureHash".equals(fieldName)
                     && !"vnp_SecureHashType".equals(fieldName)) {
                 try {
-                    query.append(URLEncoder.encode(fieldName, StandardCharsets.US_ASCII.toString()))
+                    query.append(URLEncoder.encode(fieldName, StandardCharsets.UTF_8.toString()))
                             .append('=')
-                            .append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII.toString()))
+                            .append(URLEncoder.encode(fieldValue, StandardCharsets.UTF_8.toString()))
                             .append('&');
                 } catch (UnsupportedEncodingException e) {
                     query.append(fieldName).append('=').append(fieldValue).append('&');
