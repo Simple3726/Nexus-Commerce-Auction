@@ -22,7 +22,7 @@ backend:test:
     - backend
   image: maven:3.9.6-eclipse-temurin-21
   variables:
-    MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   cache:
     key: "maven-${CI_COMMIT_REF_SLUG}"
     paths:
