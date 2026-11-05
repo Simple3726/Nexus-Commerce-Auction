@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -18,12 +18,14 @@ export const CheckoutSelectAddressModal = ({
   onOpenAddAddressModal,
 }) => {
   const [currentSelectedId, setCurrentSelectedId] = useState(selectedAddressId);
+  const [prevSyncState, setPrevSyncState] = useState({ isOpen, selectedAddressId });
 
-  useEffect(() => {
+  if (prevSyncState.isOpen !== isOpen || prevSyncState.selectedAddressId !== selectedAddressId) {
+    setPrevSyncState({ isOpen, selectedAddressId });
     if (isOpen) {
       setCurrentSelectedId(selectedAddressId);
     }
-  }, [isOpen, selectedAddressId]);
+  }
 
   const handleConfirm = () => {
     const chosen = addresses.find((a) => a.id === currentSelectedId) || addresses[0];

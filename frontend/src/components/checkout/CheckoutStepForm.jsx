@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
 import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
@@ -140,6 +140,11 @@ export const CheckoutStepForm = ({
     handleSelectAddress(createdAddr);
   };
 
+  const onRefreshShippingRef = useRef(onRefreshShippingOptions);
+  useEffect(() => {
+    onRefreshShippingRef.current = onRefreshShippingOptions;
+  }, [onRefreshShippingOptions]);
+
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
   useEffect(() => {
     let active = true;
@@ -166,7 +171,24 @@ export const CheckoutStepForm = ({
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
         if (primary) {
-          handleSelectAddress(primary);
+          const parsed = parseDistrictAndCity(primary.city, primary.district, primary.ward);
+          setSelectedAddress(primary);
+          const nextAddress = {
+            fullName: primary.fullName || primary.recipientName || '',
+            phone: primary.phone || primary.phoneNumber || '',
+            street: primary.street || primary.addressLine || '',
+            ward: primary.ward || '',
+            district: primary.district || parsed.district,
+            city: primary.city || primary.province || '',
+            country: primary.country || 'Vietnam',
+          };
+          setAddressForm((prev) => ({
+            ...prev,
+            ...nextAddress,
+          }));
+          if (onRefreshShippingRef.current) {
+            onRefreshShippingRef.current(nextAddress);
+          }
         }
       })
       .catch(() => {

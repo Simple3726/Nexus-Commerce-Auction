@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import * as userApi from '../../api/user';
-import * as vietnamProvincesApi from '../../api/vietnamProvinces';
 
 vi.mock('../../api/user', () => ({
   addAddress: vi.fn(),

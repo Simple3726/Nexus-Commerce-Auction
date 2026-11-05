@@ -108,6 +108,36 @@ function composeFullAddress({ addressLine, ward, city, country } = {}) {
   return deduped.join(', ');
 }
 
+function buildInitialAddrState({
+  defaultRecipient = '',
+  defaultPhone = '',
+  defaultCity = '',
+  defaultAddressLine = '',
+} = {}) {
+  const initialCity = defaultCity || '';
+  const initialStreet = defaultAddressLine || '';
+  return {
+    label: 'Home',
+    recipientName: defaultRecipient || '',
+    phone: defaultPhone || '',
+    addressLine: initialStreet,
+    ward: '',
+    city: initialCity,
+    country: 'Vietnam',
+    fullAddress: composeFullAddress({
+      addressLine: initialStreet,
+      city: initialCity,
+      country: 'Vietnam',
+    }),
+    deliveryNotes: '',
+    latitude: null,
+    longitude: null,
+    providerPlaceId: null,
+    mapProvider: 'GOONG',
+    isDefault: true,
+  };
+}
+
 export const CheckoutAddAddressModal = ({
   isOpen,
   onClose,
@@ -118,32 +148,26 @@ export const CheckoutAddAddressModal = ({
   defaultAddressLine = '',
 }) => {
   const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
-  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState(() => {
+    const initialProvinces = vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || [];
+    const matched = defaultCity ? findMatchingProvince(defaultCity, initialProvinces) : null;
+    return matched ? String(matched.code) : '';
+  });
   const [wards, setWards] = useState([]);
-  const [isLoadingProvinces, setIsLoadingProvinces] = useState(false);
+  const [isLoadingProvinces, setIsLoadingProvinces] = useState(true);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [isManualLocation, setIsManualLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
-  const initialAddrState = {
-    label: 'Home',
-    recipientName: defaultRecipient || '',
-    phone: defaultPhone || '',
-    addressLine: defaultAddressLine || '',
-    ward: '',
-    city: defaultCity || '',
-    country: 'Vietnam',
-    fullAddress: '',
-    deliveryNotes: '',
-    latitude: null,
-    longitude: null,
-    providerPlaceId: null,
-    mapProvider: 'GOONG',
-    isDefault: true,
-  };
-
-  const [newAddr, setNewAddr] = useState(initialAddrState);
+  const [newAddr, setNewAddr] = useState(() =>
+    buildInitialAddrState({
+      defaultRecipient,
+      defaultPhone,
+      defaultCity,
+      defaultAddressLine,
+    })
+  );
   const [suggestedPlaceLabel, setSuggestedPlaceLabel] = useState('');
   const hasManualLabelEditRef = useRef(false);
   const hasManualFullAddressEditRef = useRef(false);
@@ -151,43 +175,52 @@ export const CheckoutAddAddressModal = ({
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
-      const initialCity = defaultCity || '';
-      const initialStreet = defaultAddressLine || '';
-      const initialFull = composeFullAddress({
-        addressLine: initialStreet,
-        city: initialCity,
-        country: 'Vietnam',
+      const nextInitial = buildInitialAddrState({
+        defaultRecipient,
+        defaultPhone,
+        defaultCity,
+        defaultAddressLine,
       });
-      setNewAddr({
-        ...initialAddrState,
-        recipientName: defaultRecipient || '',
-        phone: defaultPhone || '',
-        city: initialCity,
-        addressLine: initialStreet,
-        fullAddress: initialFull,
-      });
+      setNewAddr(nextInitial);
       setErrors({});
       setTouched({});
       setErrorMessage(null);
-      hasManualLabelEditRef.current = false;
-      hasManualFullAddressEditRef.current = false;
-
-      if (initialCity && provinces.length > 0) {
-        const matched = findMatchingProvince(initialCity, provinces);
-        if (matched) {
-          setSelectedProvinceCode(String(matched.code));
-          vietnamProvincesApi.fetchWardsByProvince(matched.code).then((w) => setWards(w || []));
-        }
+      setSuggestedPlaceLabel('');
+      setIsManualLocation(false);
+      const matched = nextInitial.city ? findMatchingProvince(nextInitial.city, provinces) : null;
+      setSelectedProvinceCode(matched ? String(matched.code) : '');
+      if (!matched) {
+        setWards([]);
       }
     }
-  }, [isOpen, defaultRecipient, defaultPhone, defaultCity, defaultAddressLine, provinces]);
+  }
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    hasManualLabelEditRef.current = false;
+    hasManualFullAddressEditRef.current = false;
+
+    let active = true;
+    const matched = defaultCity ? findMatchingProvince(defaultCity, provinces) : null;
+    if (matched) {
+      vietnamProvincesApi.fetchWardsByProvince(matched.code).then((w) => {
+        if (active) {
+          setWards(w || []);
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [isOpen, defaultCity, provinces]);
 
   useEffect(() => {
     let isMounted = true;
     const loadProvinces = async () => {
-      setIsLoadingProvinces(true);
       try {
         const data = await vietnamProvincesApi.fetchProvinces();
         if (isMounted && Array.isArray(data) && data.length > 0) {
