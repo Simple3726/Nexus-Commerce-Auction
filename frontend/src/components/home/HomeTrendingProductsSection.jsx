@@ -258,6 +258,12 @@ export const HomeTrendingProductsSection = () => {
                   <img
                     src={product.thumbnail}
                     alt={product.name}
+                    onError={(e) => {
+                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                      if (e.target.src !== placeholder) {
+                        e.target.src = placeholder;
+                      }
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute top-3 left-3">

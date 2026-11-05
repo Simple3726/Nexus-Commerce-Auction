@@ -94,6 +94,7 @@ public class PaymentExpiryWorker {
     }
 
     @Scheduled(fixedDelayString = "${nexus.payment.expiry-ms:60000}")
+    @Transactional
     public void expirePendingPayments() {
         if (!expiryEnabled) {
             return;
