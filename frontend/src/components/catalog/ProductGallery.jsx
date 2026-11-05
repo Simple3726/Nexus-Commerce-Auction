@@ -1,21 +1,35 @@
 import { useState, useRef, useEffect } from 'react';
 
 export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
-  const rawImages = Array.isArray(product?.images) && product.images.length > 0
-    ? product.images
-        .map((img, i) => {
-          if (typeof img === 'string') {
-            return { url: img, alt: `${product?.name || 'Product'} Image ${i + 1}` };
-          }
-          const url = img?.url || img?.imageUrl || img?.image_url || '';
-          return {
-            url,
-            alt: img?.alt || `${product?.name || 'Product'} Image ${i + 1}`,
-            isPrimary: Boolean(img?.isPrimary || img?.is_primary),
-          };
-        })
-        .filter((img) => Boolean(img.url))
-    : [];
+  const rawImages = (() => {
+    if (!Array.isArray(product?.images) || product.images.length === 0) return [];
+    const mainOnly = product.images.filter((img) => {
+      const u = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      return u && !String(u).includes('#variant=');
+    });
+    const source = mainOnly.length > 0 ? mainOnly : product.images;
+    const seen = new Map();
+    const deduped = [];
+    source.forEach((img, i) => {
+      const rawUrl = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      const clean = rawUrl ? String(rawUrl).split('#')[0] : '';
+      if (!clean) return;
+      const isPrimary = Boolean(typeof img === 'object' && (img?.isPrimary || img?.is_primary));
+      if (seen.has(clean)) {
+        if (isPrimary) {
+          deduped[seen.get(clean)].isPrimary = true;
+        }
+        return;
+      }
+      seen.set(clean, deduped.length);
+      deduped.push({
+        url: clean,
+        alt: (typeof img === 'object' && img?.alt) || `${product?.name || 'Product'} Image ${i + 1}`,
+        isPrimary,
+      });
+    });
+    return deduped;
+  })();
 
   const defaultThumbnail =
     product?.thumbnail || product?.primary_image_url || product?.primaryImageUrl || null;
@@ -32,7 +46,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           },
         ];
 
-  const [internalActiveIdx, setInternalActiveIdx] = useState(0);
+  const [internalActiveIdx, setInternalActiveIdx] = useState(null);
   const [isWishlisted, setIsWishlisted] = useState(false);
 
   // Zoom state
@@ -47,7 +61,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const matchingIdx = activeImageUrl
     ? images.findIndex((img) => cleanUrl(img.url) === cleanUrl(activeImageUrl))
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx >= 0 && internalActiveIdx < images.length ? internalActiveIdx : defaultIdx);
+  const activeIdx =
+    matchingIdx >= 0
+      ? matchingIdx
+      : internalActiveIdx !== null && internalActiveIdx >= 0 && internalActiveIdx < images.length
+      ? internalActiveIdx
+      : defaultIdx;
   const currentHeroUrl =
     activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
   const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
@@ -250,7 +269,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             onClick={handleScrollPrev}
             aria-label="Previous images"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Xem ảnh trước"
+            title="Previous image"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
           </button>
@@ -291,12 +310,27 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             onClick={handleScrollNext}
             aria-label="Next images"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Xem ảnh kế tiếp"
+            title="Next image"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
           </button>
         </div>
       )}
+      {/* Marketplace Guarantee & Quality Assurance Footer Bar */}
+      <div className="bg-white border border-line rounded-xl px-3.5 py-3 shadow-2xs grid grid-cols-3 gap-2 text-center">
+        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary">
+          <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">verified</span>
+          <span className="font-medium text-ink truncate">100% Authentic</span>
+        </div>
+        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary border-x border-line/70 px-2">
+          <span className="material-symbols-outlined text-[16px] text-emerald-600">shield_lock</span>
+          <span className="font-medium text-ink truncate">Escrow Protected</span>
+        </div>
+        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary">
+          <span className="material-symbols-outlined text-[16px] text-amber-600">workspace_premium</span>
+          <span className="font-medium text-ink truncate">Quality Inspected</span>
+        </div>
+      </div>
     </div>
   );
 };

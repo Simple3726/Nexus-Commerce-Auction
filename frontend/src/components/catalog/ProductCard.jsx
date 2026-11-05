@@ -1,6 +1,8 @@
 import { addToCart } from '../../utils/cart';
+import { isSellerWorkspace } from '../../utils/auth';
 
 export const ProductCard = ({ product }) => {
+  const isSeller = isSellerWorkspace();
   const {
     name,
     display_price,
@@ -191,7 +193,7 @@ export const ProductCard = ({ product }) => {
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            if (isRealEstate || isJob) {
+            if (isSeller || isRealEstate || isJob) {
               if (window.nexusNavigate) {
                 window.nexusNavigate(`/products/${product.id}`);
               } else {
@@ -219,7 +221,9 @@ export const ProductCard = ({ product }) => {
             }
           }}
           className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-            isRealEstate
+            isSeller
+              ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
+              : isRealEstate
               ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
               : isJob
               ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
@@ -227,7 +231,9 @@ export const ProductCard = ({ product }) => {
           }`}
         >
           <span className="material-symbols-outlined text-[1.15rem]">
-            {isRealEstate
+            {isSeller
+              ? 'visibility'
+              : isRealEstate
               ? 'apartment'
               : isJob
               ? 'work'
@@ -235,7 +241,9 @@ export const ProductCard = ({ product }) => {
               ? 'gavel'
               : 'shopping_bag'}
           </span>
-          {isRealEstate
+          {isSeller
+            ? 'View Details'
+            : isRealEstate
             ? 'View Property'
             : isJob
             ? 'Apply Now'

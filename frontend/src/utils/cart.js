@@ -1,3 +1,4 @@
+import { isSellerWorkspace } from './auth';
 const CART_STORAGE_KEY = 'nexus_cart_items';
 
 /**
@@ -43,6 +44,9 @@ export function saveCartItems(items) {
  * @returns {Array} Updated cart items
  */
 export function addToCart(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace()) {
+    return getCartItems();
+  }
   if (!product) return getCartItems();
 
   const currentItems = getCartItems();

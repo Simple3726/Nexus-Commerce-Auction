@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
+import SellerHeader from '../../components/layout/SellerHeader';
+import SellerFooter from '../../components/layout/SellerFooter';
+import { isSellerWorkspace } from '../../utils/auth';
 import { ProfileHeroCard } from '../../components/profile/ProfileHeroCard';
 import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonalInfoTab';
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
@@ -25,6 +28,7 @@ import {
 } from '../../api/user';
 
 export const UserProfilePage = () => {
+  const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
@@ -217,7 +221,7 @@ export const UserProfilePage = () => {
   if (isLoading || !profile) {
     return (
       <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
-        <CatalogHeader user={null} cartCount={0} />
+        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} cartCount={0} />}
         <main className="flex-1 flex items-center justify-center p-12">
           <div className="flex flex-col items-center space-y-3">
             <div className="w-8 h-8 border-2 border-line border-t-primary rounded-full animate-spin"></div>
@@ -234,13 +238,17 @@ export const UserProfilePage = () => {
   return (
     <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* 1. Global Navigation Header */}
-      <CatalogHeader
-        user={{
-          name: profile.fullName,
-          avatar: profile.avatar,
-        }}
-        cartCount={3}
-      />
+      {isSellerMode ? (
+        <SellerHeader activeTab="" />
+      ) : (
+        <CatalogHeader
+          user={{
+            name: profile.fullName,
+            avatar: profile.avatar,
+          }}
+          cartCount={3}
+        />
+      )}
 
       {/* Subtle Warm Editorial Header Glow */}
       <div className="relative flex-1">
@@ -339,7 +347,7 @@ export const UserProfilePage = () => {
       </div>
 
       {/* 4. Global Footer */}
-      <CatalogFooter />
+      {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
     </div>
   );
 };

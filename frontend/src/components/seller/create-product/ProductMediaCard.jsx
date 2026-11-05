@@ -25,14 +25,17 @@ function ProductMediaCard({ formData, onChange }) {
 
     try {
       const uploaded = await uploadProductImages(filesToUpload)
+      const hasExistingPrimary = images.some((item) => Boolean(item?.is_primary ?? item?.isPrimary))
       const newImages = uploaded.map((item, i) => ({
         media_id: item.mediaId,
         mediaId: item.mediaId,
         image_url: item.url,
         imageUrl: item.url,
         url: item.url,
-        is_primary: images.length === 0 && i === 0,
+        is_primary: !hasExistingPrimary && images.length === 0 && i === 0,
+        isPrimary: !hasExistingPrimary && images.length === 0 && i === 0,
         sort_order: images.length + i,
+        sortOrder: images.length + i,
         _file: item.name,
       }))
       onChange('images', [...images, ...newImages])
@@ -54,13 +57,17 @@ function ProductMediaCard({ formData, onChange }) {
       deleteUploadedImage(mediaId).catch(() => {})
     }
 
-    const updated = images
-      .filter((_, i) => i !== idx)
-      .map((img, i) => ({
-        ...img,
-        is_primary: i === 0, // first remaining becomes primary
-        sort_order: i,
-      }))
+    const filtered = images.filter((_, i) => i !== idx)
+    const remainingPrimaryIdx = filtered.findIndex((img) => Boolean(img?.is_primary ?? img?.isPrimary))
+    const nextPrimaryIdx = remainingPrimaryIdx >= 0 ? remainingPrimaryIdx : 0
+
+    const updated = filtered.map((img, i) => ({
+      ...img,
+      is_primary: i === nextPrimaryIdx,
+      isPrimary: i === nextPrimaryIdx,
+      sort_order: i,
+      sortOrder: i,
+    }))
     onChange('images', updated)
   }
 
@@ -68,6 +75,7 @@ function ProductMediaCard({ formData, onChange }) {
     const updated = images.map((img, i) => ({
       ...img,
       is_primary: i === idx,
+      isPrimary: i === idx,
     }))
     onChange('images', updated)
   }
@@ -79,7 +87,7 @@ function ProductMediaCard({ formData, onChange }) {
     ;[updated[idx], updated[swapIdx]] = [updated[swapIdx], updated[idx]]
     onChange(
       'images',
-      updated.map((img, i) => ({ ...img, sort_order: i }))
+      updated.map((img, i) => ({ ...img, sort_order: i, sortOrder: i }))
     )
   }
 
@@ -169,7 +177,12 @@ function ProductMediaCard({ formData, onChange }) {
             >
               <img
                 className="w-full h-full object-cover"
-                src={img.image_url}
+                src={
+                  img?.image_url ||
+                  img?.imageUrl ||
+                  img?.url ||
+                  (typeof img === 'string' ? img : '')
+                }
                 alt={`Media item ${idx + 1}`}
                 onError={(e) => {
                   e.target.style.display = 'none'
@@ -186,19 +199,19 @@ function ProductMediaCard({ formData, onChange }) {
 
               {/* Badges */}
               <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
-                {img.is_primary && (
+                {Boolean(img.is_primary ?? img.isPrimary) && (
                   <span className="bg-[#E46E2E] text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
                     {primaryBadgeLabel}
                   </span>
                 )}
                 <span className="bg-black/60 backdrop-blur-xs text-white text-[9px] font-mono px-1.5 py-0.5 rounded-full">
-                  #{img.sort_order}
+                  #{img.sort_order ?? img.sortOrder ?? idx}
                 </span>
               </div>
 
               {/* Hover Actions */}
               <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
-                {!img.is_primary && (
+                {!(img.is_primary ?? img.isPrimary) && (
                   <button
                     type="button"
                     onClick={() => setPrimary(idx)}

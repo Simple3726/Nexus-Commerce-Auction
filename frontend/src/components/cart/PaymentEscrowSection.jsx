@@ -73,7 +73,7 @@ export const PaymentEscrowSection = ({
                   <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
                     payments
                   </span>
-                  Tiền mặt khi nhận hàng (COD)
+                  Cash on Delivery (COD)
                 </span>
                 <span
                   className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
@@ -85,8 +85,8 @@ export const PaymentEscrowSection = ({
                   )}
                 </span>
               </div>
-              <p className="text-xs text-[#71717A]">Thanh toán trực tiếp bằng tiền mặt</p>
-              <p className="text-xs font-medium text-[#71717A] mt-1">Kiểm tra hàng trước khi thanh toán</p>
+              <p className="text-xs text-[#71717A]">Pay directly with cash upon delivery</p>
+              <p className="text-xs font-medium text-[#71717A] mt-1">Inspect item before paying</p>
             </div>
             <span className="inline-block mt-3 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
               PHYSICAL INSPECTION GUARANTEE

@@ -37,7 +37,7 @@ export const CheckoutStepForm = ({
       return [
         {
           id: 'addr-khanh-home',
-          tag: 'Nhà riêng (Mai Văn Khánh)',
+          tag: 'Home (Mai Văn Khánh)',
           fullName: 'Mai Văn Khánh',
           phone: defaultPhone,
           street: '123 Nguyễn Trãi, Phường 2',
@@ -47,7 +47,7 @@ export const CheckoutStepForm = ({
         },
         {
           id: 'addr-khanh-office',
-          tag: 'Văn phòng (Bitexco)',
+          tag: 'Office (Bitexco)',
           fullName: 'Mai Văn Khánh',
           phone: defaultPhone,
           street: 'Tòa nhà Bitexco, 2 Hải Triều',

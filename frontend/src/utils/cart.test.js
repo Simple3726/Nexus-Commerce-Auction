@@ -88,6 +88,19 @@ describe('Cart Persistence & Management Utility', () => {
       expect(items[0].cartItemId).toBe('prod-202_var-black');
       expect(items[0].variantDescription).toBe('Matte Black / Gold Buckle');
     });
+
+    it('prevents sellers from adding items to cart', () => {
+      localStorage.setItem('nexus_user', JSON.stringify({ role: 'SELLER', email: 'seller@nexus.test' }));
+      const product = {
+        id: 'prod-seller-test',
+        name: 'Seller Item',
+        price: 100,
+      };
+
+      const result = addToCart(product, 1);
+      expect(result).toHaveLength(0);
+      expect(getCartItems()).toHaveLength(0);
+    });
   });
 
   describe('updateCartQuantity', () => {

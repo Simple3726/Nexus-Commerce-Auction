@@ -21,13 +21,138 @@ import {
   getProductPricingCache,
   saveProductPricingCache,
   saveVariantImagesCache,
+  getVariantStockCache,
+  saveVariantStockCache,
+  getVariantAttributesCache,
+  saveVariantAttributesCache,
   extractVariantImagesFromProductImages,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
-import { getStoredSellerCategories, translateViToEn } from '../../api/seller/categories'
+import { getStoredSellerCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
+
+function normalizeOrgAttributes(rawAttrs) {
+  const defaultAttrs = [
+    { attribute_id: BRAND_ATTR_ID, value: '' },
+    { attribute_id: TYPE_ATTR_ID, value: '' },
+  ]
+  if (!Array.isArray(rawAttrs) || rawAttrs.length === 0) {
+    return defaultAttrs
+  }
+  const map = new Map()
+  rawAttrs.forEach((a) => {
+    const attrId = a?.attribute_id || a?.attributeId
+    if (attrId) {
+      map.set(attrId, {
+        ...a,
+        attribute_id: attrId,
+        attributeId: attrId,
+        value: a.value ?? '',
+      })
+    }
+  })
+  const result = defaultAttrs.map((def) => map.get(def.attribute_id) || def)
+  map.forEach((val, key) => {
+    if (key !== BRAND_ATTR_ID && key !== TYPE_ATTR_ID) {
+      result.push(val)
+    }
+  })
+  return result
+}
+
+/**
+ * Normalizes product images for the edit form so all unique photos from
+ * the product detail response (main images + any additional product images)
+ * are preserved with clean URLs.
+ */
+function normalizeEditProductImages(rawImages = [], fallbackThumbnail = '') {
+  const cleanThumb = fallbackThumbnail ? String(fallbackThumbnail).split('#')[0] : ''
+
+  if (Array.isArray(rawImages) && rawImages.length > 0) {
+    const { mainImages } = extractVariantImagesFromProductImages(rawImages)
+    const seen = new Map()
+    const combined = []
+
+    const pushImg = (img, idx) => {
+      const rawUrl =
+        typeof img === 'string'
+          ? img
+          : img?.imageUrl || img?.image_url || img?.url || ''
+      const cleanUrl = rawUrl ? String(rawUrl).split('#')[0] : ''
+      if (!cleanUrl) return
+
+      const isExplicitPrimary = Boolean(
+        typeof img === 'object' && (img?.is_primary ?? img?.isPrimary)
+      )
+
+      if (seen.has(cleanUrl)) {
+        if (isExplicitPrimary) {
+          const existingIdx = seen.get(cleanUrl)
+          combined[existingIdx].is_primary = true
+          combined[existingIdx].isPrimary = true
+        }
+        return
+      }
+
+      seen.set(cleanUrl, combined.length)
+      combined.push({
+        id: (typeof img === 'object' && img?.id) || `img-${combined.length}`,
+        media_id: typeof img === 'object' ? img?.mediaId || img?.media_id : undefined,
+        mediaId: typeof img === 'object' ? img?.mediaId || img?.media_id : undefined,
+        image_url: cleanUrl,
+        imageUrl: cleanUrl,
+        url: cleanUrl,
+        is_primary: isExplicitPrimary,
+        isPrimary: isExplicitPrimary,
+        sort_order: Number(
+          (typeof img === 'object' ? img?.sortOrder ?? img?.sort_order : undefined) ?? idx
+        ),
+        sortOrder: Number(
+          (typeof img === 'object' ? img?.sortOrder ?? img?.sort_order : undefined) ?? idx
+        ),
+      })
+    }
+
+    const sourceImages = mainImages.length > 0 ? mainImages : rawImages
+    sourceImages.forEach((img, idx) => pushImg(img, idx))
+
+    if (combined.length > 0) {
+      let primaryIdx = combined.findIndex((i) => i.is_primary)
+      if (primaryIdx < 0 && cleanThumb) {
+        primaryIdx = combined.findIndex((i) => i.image_url === cleanThumb)
+      }
+      if (primaryIdx < 0) {
+        primaryIdx = 0
+      }
+      return combined.map((item, idx) => ({
+        ...item,
+        is_primary: idx === primaryIdx,
+        isPrimary: idx === primaryIdx,
+        sort_order: idx,
+        sortOrder: idx,
+      }))
+    }
+  }
+
+  if (cleanThumb) {
+    return [
+      {
+        id: 'primary-img',
+        image_url: cleanThumb,
+        imageUrl: cleanThumb,
+        url: cleanThumb,
+        is_primary: true,
+        isPrimary: true,
+        sort_order: 0,
+        sortOrder: 0,
+      },
+    ]
+  }
+
+  return []
+}
 
 /**
  * Clean initial form state for standard E-Commerce & Auction products
@@ -91,6 +216,9 @@ function SellerCreateProductPage() {
       : null)
   const isEditMode = Boolean(editId)
   const initialCategoryId = useRef(null)
+  const userModifiedImagesRef = useRef(false)
+  const userModifiedOrgAttrsRef = useRef(false)
+  const userModifiedVariantsRef = useRef(false)
   const [isLoadingProduct, setIsLoadingProduct] = useState(isEditMode)
 
   const [formData, setFormData] = useState(() => {
@@ -107,7 +235,19 @@ function SellerCreateProductPage() {
           const sessionProduct = sessionProductRaw ? JSON.parse(sessionProductRaw) : null
           const cachedPricing = getProductPricingCache(targetId)
           const stored = getStoredSellerProducts()
-          const found = stored.find((p) => p.id === targetId) || sessionProduct
+          const storedItem = stored.find((p) => p.id === targetId)
+          const found =
+            storedItem && sessionProduct
+              ? {
+                  ...storedItem,
+                  ...sessionProduct,
+                  images:
+                    Array.isArray(sessionProduct.images) &&
+                    sessionProduct.images.length >= (storedItem.images?.length || 0)
+                      ? sessionProduct.images
+                      : storedItem.images || [],
+                }
+              : storedItem || sessionProduct
 
           const displayPrice =
             cachedPricing?.display_price ??
@@ -148,9 +288,25 @@ function SellerCreateProductPage() {
             ''
 
           if (found || cachedPricing) {
+            const {
+              pricingMeta: initImgMeta,
+              stockMap: initStockMap,
+              variantAttrsMap: initVariantAttrsMap,
+            } = extractVariantImagesFromProductImages(found?.images || [])
+            const initStockCache = getVariantStockCache(targetId)
+            const initAttrsCache = getVariantAttributesCache(targetId)
+            const rawOrgAttrs =
+              (Array.isArray(cachedPricing?.attributes) && cachedPricing.attributes.some((a) => a?.value))
+                ? cachedPricing.attributes
+                : (Array.isArray(found?.attributes) && found.attributes.some((a) => a?.value))
+                ? found.attributes
+                : (Array.isArray(initImgMeta?.attributes) && initImgMeta.attributes.some((a) => a?.value))
+                ? initImgMeta.attributes
+                : cachedPricing?.attributes || found?.attributes || initImgMeta?.attributes || INITIAL_FORM.attributes
+
             return {
               ...INITIAL_FORM,
-              name: translateViToEn(found?.name || ''),
+              name: restoreSellerOriginalName(found?.name || ''),
               description: found?.description || '',
               condition: normalizeCondition(found?.condition || 'NEW'),
               display_price: displayPrice,
@@ -160,26 +316,49 @@ function SellerCreateProductPage() {
               currency: found?.currency || 'VND',
               is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled),
               category_id: categoryId,
-              category_name: translateViToEn(categoryName),
-              images: Array.isArray(found?.images) && found.images.length > 0 ? found.images : [],
+              category_name: restoreSellerOriginalName(categoryName),
+              attributes: normalizeOrgAttributes(rawOrgAttrs),
+              images: normalizeEditProductImages(
+                found?.images,
+                found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl
+              ),
               variants: Array.isArray(found?.variants) && found.variants.length > 0
-                ? found.variants.map((v) => ({
-                    id: v.id,
-                    sku: v.sku || '',
-                    variant_name: v.variant_name || v.variantName || 'Standard',
-                    variantName: v.variant_name || v.variantName || 'Standard',
-                    price: v.price ?? displayPrice ?? '',
-                    stock: v.stock ?? v.initialStock ?? 10,
-                    initialStock: v.stock ?? v.initialStock ?? 10,
-                    status: v.status || 'ACTIVE',
-                    image_url: v.image_url || v.thumbnail || '',
-                    images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
-                    attributes: (v.attributes || []).map((a) => ({
-                      ...a,
-                      attribute_id: a.attributeId || a.attribute_id,
-                      attributeId: a.attributeId || a.attribute_id,
-                    })),
-                  }))
+                ? found.variants.map((v) => {
+                    const skuUpper = (v.sku || '').trim().toUpperCase()
+                    const resolvedVStock =
+                      initStockCache[v.id] ??
+                      (skuUpper && initStockCache[skuUpper]) ??
+                      (skuUpper && initStockMap?.[skuUpper]) ??
+                      v.stock ??
+                      v.initialStock ??
+                      10
+                    const vAttrs =
+                      Array.isArray(v.attributes) && v.attributes.length > 0
+                        ? v.attributes
+                        : initAttrsCache[v.id] ||
+                          (skuUpper && initAttrsCache[skuUpper]) ||
+                          (skuUpper && initVariantAttrsMap?.[skuUpper]) ||
+                          []
+                    return {
+                      id: v.id,
+                      sku: v.sku || '',
+                      variant_name: v.variant_name || v.variantName || 'Standard',
+                      variantName: v.variant_name || v.variantName || 'Standard',
+                      price: v.price ?? displayPrice ?? '',
+                      stock: resolvedVStock,
+                      initialStock: resolvedVStock,
+                      status: v.status || 'ACTIVE',
+                      image_url: v.image_url || v.thumbnail || '',
+                      images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                      attributes: (vAttrs || []).map((a) => ({
+                        ...a,
+                        attribute_id: a.attributeId || a.attribute_id,
+                        attributeId: a.attributeId || a.attribute_id,
+                        code: a.code || '',
+                        name: a.name || '',
+                      })),
+                    }
+                  })
                 : [
                     {
                       sku: found?.sku || '',
@@ -213,12 +392,49 @@ function SellerCreateProductPage() {
       let found = null
       try {
         const stored = getStoredSellerProducts()
-        found = stored.find((p) => p.id === editId)
+        const storedItem = stored.find((p) => p.id === editId)
+        if (storedItem) {
+          found = { ...storedItem }
+        }
 
-        if (!found && isUuid(editId)) {
+        // Always fetch full product detail from GET /api/v1/products/{id} when editId is a UUID,
+        // because the summary list endpoint (GET /api/v1/seller/products) only returns a single
+        // thumbnail and omits the full images array.
+        if (isUuid(editId)) {
           try {
             const detail = await getProductById(editId)
-            if (detail && !isCancelled) found = detail
+            if (detail && !isCancelled) {
+              const detailImages =
+                Array.isArray(detail.images) && detail.images.length > 0
+                  ? detail.images
+                  : Array.isArray(found?.images) && found.images.length > 0
+                  ? found.images
+                  : []
+              found = found
+                ? {
+                    ...found,
+                    ...detail,
+                    categoryId:
+                      detail.categoryId ||
+                      detail.category_id ||
+                      found.categoryId ||
+                      found.category_id,
+                    category_id:
+                      detail.category_id ||
+                      detail.categoryId ||
+                      found.category_id ||
+                      found.categoryId,
+                    category:
+                      detail.category &&
+                      (typeof detail.category === 'string'
+                        ? detail.category !== 'Store Category'
+                        : detail.category.name !== 'Store Category')
+                        ? detail.category
+                        : found.category || detail.category,
+                    images: detailImages,
+                  }
+                : { ...detail, images: detailImages }
+            }
           } catch {
             // ignore
           }
@@ -226,19 +442,19 @@ function SellerCreateProductPage() {
 
         if (found?.id) {
           try {
-            const vars = await getProductVariants(found.id, { productImages: found.images });
+            const vars = await getProductVariants(found.id, { productImages: found.images })
             if (Array.isArray(vars) && vars.length > 0) {
-              const prevVarMap = new Map();
+              const prevVarMap = new Map()
               if (Array.isArray(found.variants)) {
                 found.variants.forEach((pv) => {
-                  if (pv.id) prevVarMap.set(String(pv.id), pv);
-                  if (pv.sku) prevVarMap.set(String(pv.sku).trim().toUpperCase(), pv);
-                });
+                  if (pv.id) prevVarMap.set(String(pv.id), pv)
+                  if (pv.sku) prevVarMap.set(String(pv.sku).trim().toUpperCase(), pv)
+                })
               }
 
               found.variants = vars.map((v) => {
-                const skuUpper = (v.sku || '').trim().toUpperCase();
-                const prevV = (v.id && prevVarMap.get(String(v.id))) || (skuUpper && prevVarMap.get(skuUpper));
+                const skuUpper = (v.sku || '').trim().toUpperCase()
+                const prevV = (v.id && prevVarMap.get(String(v.id))) || (skuUpper && prevVarMap.get(skuUpper))
                 const resolvedImages =
                   Array.isArray(v.images) && v.images.length > 0
                     ? v.images
@@ -248,7 +464,14 @@ function SellerCreateProductPage() {
                     ? [v.image_url]
                     : prevV?.image_url
                     ? [prevV.image_url]
-                    : [];
+                    : []
+
+                const rawVAttrs =
+                  Array.isArray(v.attributes) && v.attributes.length > 0
+                    ? v.attributes
+                    : Array.isArray(prevV?.attributes) && prevV.attributes.length > 0
+                    ? prevV.attributes
+                    : []
 
                 return {
                   ...v,
@@ -256,13 +479,15 @@ function SellerCreateProductPage() {
                   image_url: resolvedImages[0] || v.image_url || '',
                   stock: v.stock ?? v.initialStock ?? prevV?.stock ?? 10,
                   initialStock: v.stock ?? v.initialStock ?? prevV?.initialStock ?? 10,
-                  attributes: (v.attributes || []).map((a) => ({
+                  attributes: (rawVAttrs || []).map((a) => ({
                     ...a,
                     attribute_id: a.attributeId || a.attribute_id,
                     attributeId: a.attributeId || a.attribute_id,
+                    code: a.code || '',
+                    name: a.name || '',
                   })),
-                };
-              });
+                }
+              })
             }
           } catch {
             // ignore
@@ -275,7 +500,36 @@ function SellerCreateProductPage() {
             if (Array.isArray(sellerList)) {
               const matched = sellerList.find((p) => p.id === editId)
               if (matched && !isCancelled) {
-                found = found ? { ...matched, ...found } : matched
+                const preservedImages =
+                  Array.isArray(found?.images) && found.images.length > 0
+                    ? found.images
+                    : Array.isArray(matched.images) && matched.images.length > 0
+                    ? matched.images
+                    : []
+                found = found
+                  ? {
+                      ...matched,
+                      ...found,
+                      categoryId:
+                        found.categoryId ||
+                        found.category_id ||
+                        matched.categoryId ||
+                        matched.category_id,
+                      category_id:
+                        found.category_id ||
+                        found.categoryId ||
+                        matched.category_id ||
+                        matched.categoryId,
+                      category:
+                        found.category &&
+                        (typeof found.category === 'string'
+                          ? found.category !== 'Store Category'
+                          : found.category.name !== 'Store Category')
+                          ? found.category
+                          : matched.category || found.category,
+                      images: preservedImages,
+                    }
+                  : matched
               }
             }
           } catch {
@@ -325,68 +579,85 @@ function SellerCreateProductPage() {
             initialCategoryId.current = resolvedCategoryId
           }
 
-          setFormData((prev) => ({
-            ...prev,
-            name: translateViToEn(found?.name || prev.name),
-            description: found?.description || found?.long_description || prev.description,
-            condition: normalizeCondition(found?.condition || prev.condition),
-            display_price: displayPrice !== '' ? displayPrice : prev.display_price,
-            compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
-            cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
-            status: prev.status !== INITIAL_FORM.status ? prev.status : (found?.status || prev.status),
-            currency: found?.currency || prev.currency,
-            is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
-            category_id: resolvedCategoryId || prev.category_id,
-            category_name: translateViToEn(found?.category?.name || (typeof found?.category === 'string' ? found.category : '') || prev.category_name),
-            images: Array.isArray(found?.images) && found.images.length > 0
-              ? extractVariantImagesFromProductImages(found.images).mainImages.map((img, idx) => ({
-                  id: img.id || ('img-' + idx),
-                  media_id: img.mediaId || img.media_id,
-                  mediaId: img.mediaId || img.media_id,
-                  image_url: img.imageUrl || img.image_url || img.url || '',
-                  imageUrl: img.imageUrl || img.image_url || img.url || '',
-                  url: img.imageUrl || img.image_url || img.url || '',
-                  is_primary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
-                  sort_order: Number(img.sortOrder ?? img.sort_order ?? idx),
-                }))
-              : (found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl)
-              ? [
-                  {
-                    id: 'primary-img',
-                    image_url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                    imageUrl: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                    url: found.thumbnail || found.primary_image_url || found.primaryImageUrl,
-                    is_primary: true,
-                    sort_order: 0,
-                  },
-                ]
-              : prev.images,
-            variants: Array.isArray(found?.variants) && found.variants.length > 0
-              ? found.variants.map((v) => ({
-                  ...v,
-                  variant_name: v.variant_name || v.variantName || 'Standard',
-                  variantName: v.variant_name || v.variantName || 'Standard',
-                  images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
-                  image_url: (Array.isArray(v.images) && v.images[0]) || v.image_url || '',
-                  attributes: (v.attributes || []).map((a) => ({
-                    ...a,
-                    attribute_id: a.attributeId || a.attribute_id,
-                    attributeId: a.attributeId || a.attribute_id,
-                  })),
-                }))
-              : [
-                  {
-                    sku: found?.sku || prev.variants?.[0]?.sku || '',
-                    variant_name: 'Standard',
-                    price: displayPrice !== '' ? displayPrice : prev.variants?.[0]?.price || '',
-                    stock: cachedPricing?.stock ?? found?.stock ?? prev.variants?.[0]?.stock ?? 10,
-                    status: 'ACTIVE',
-                    image_url: found?.thumbnail || prev.variants?.[0]?.image_url || '',
-                    images: [],
-                    attributes: [],
-                  },
-                ],
-          }))
+          setFormData((prev) => {
+            const normalizedImages = normalizeEditProductImages(
+              found?.images,
+              found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl
+            )
+            const rawOrgAttrs =
+              (Array.isArray(cachedPricing?.attributes) && cachedPricing.attributes.some((a) => a?.value))
+                ? cachedPricing.attributes
+                : (Array.isArray(imgPricingMeta?.attributes) && imgPricingMeta.attributes.some((a) => a?.value))
+                ? imgPricingMeta.attributes
+                : (Array.isArray(found?.attributes) && found.attributes.some((a) => a?.value))
+                ? found.attributes
+                : prev.attributes
+
+            return {
+              ...prev,
+              name: restoreSellerOriginalName(found?.name || prev.name),
+              description: found?.description || found?.long_description || prev.description,
+              condition: normalizeCondition(found?.condition || prev.condition),
+              display_price: displayPrice !== '' ? displayPrice : prev.display_price,
+              compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
+              cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
+              status: prev.status !== INITIAL_FORM.status ? prev.status : (found?.status || prev.status),
+              currency: found?.currency || prev.currency,
+              is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
+              category_id: resolvedCategoryId || prev.category_id,
+              category_name: restoreSellerOriginalName(
+                found?.category?.name ||
+                  (typeof found?.category === 'string' ? found.category : '') ||
+                  prev.category_name
+              ),
+              attributes: userModifiedOrgAttrsRef.current
+                ? prev.attributes
+                : normalizeOrgAttributes(rawOrgAttrs),
+              images: userModifiedImagesRef.current
+                ? prev.images
+                : normalizedImages.length > 0
+                ? normalizedImages
+                : prev.images,
+              variants: userModifiedVariantsRef.current
+                ? prev.variants
+                : Array.isArray(found?.variants) && found.variants.length > 0
+                ? found.variants.map((v, vIdx) => {
+                    const prevVar = prev.variants?.[vIdx]
+                    const vAttrs =
+                      Array.isArray(v.attributes) && v.attributes.length > 0
+                        ? v.attributes
+                        : Array.isArray(prevVar?.attributes) && prevVar.attributes.length > 0
+                        ? prevVar.attributes
+                        : []
+                    return {
+                      ...v,
+                      variant_name: v.variant_name || v.variantName || 'Standard',
+                      variantName: v.variant_name || v.variantName || 'Standard',
+                      images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                      image_url: (Array.isArray(v.images) && v.images[0]) || v.image_url || '',
+                      attributes: (vAttrs || []).map((a) => ({
+                        ...a,
+                        attribute_id: a.attributeId || a.attribute_id,
+                        attributeId: a.attributeId || a.attribute_id,
+                        code: a.code || '',
+                        name: a.name || '',
+                      })),
+                    }
+                  })
+                : [
+                    {
+                      sku: found?.sku || prev.variants?.[0]?.sku || '',
+                      variant_name: 'Standard',
+                      price: displayPrice !== '' ? displayPrice : prev.variants?.[0]?.price || '',
+                      stock: cachedPricing?.stock ?? found?.stock ?? prev.variants?.[0]?.stock ?? 10,
+                      status: 'ACTIVE',
+                      image_url: found?.thumbnail || prev.variants?.[0]?.image_url || '',
+                      images: [],
+                      attributes: prev.variants?.[0]?.attributes || [],
+                    },
+                  ],
+            }
+          })
         }
       } finally {
         if (!isCancelled) {
@@ -419,7 +690,57 @@ function SellerCreateProductPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+    if (field === 'images') {
+      userModifiedImagesRef.current = true
+    }
+    if (field === 'attributes') {
+      userModifiedOrgAttrsRef.current = true
+    }
+    if (field === 'variants') {
+      userModifiedVariantsRef.current = true
+    }
+    setFormData((prev) => {
+      const next = { ...prev, [field]: value }
+      if (field === 'images' && Array.isArray(prev.images) && Array.isArray(value)) {
+        const nextCleanSet = new Set(
+          value
+            .map((img) => {
+              const u = typeof img === 'string' ? img : (img?.image_url || img?.imageUrl || img?.url || '')
+              return u ? String(u).split('#')[0] : ''
+            })
+            .filter(Boolean)
+        )
+        const removedCleanSet = new Set(
+          prev.images
+            .map((img) => {
+              const u = typeof img === 'string' ? img : (img?.image_url || img?.imageUrl || img?.url || '')
+              return u ? String(u).split('#')[0] : ''
+            })
+            .filter((u) => u && !nextCleanSet.has(u))
+        )
+        if (removedCleanSet.size > 0 && Array.isArray(prev.variants)) {
+          next.variants = prev.variants.map((v) => {
+            const vImgs = (Array.isArray(v.images) ? v.images : []).filter((u) => {
+              const clean = typeof u === 'string' ? u.split('#')[0] : ''
+              return clean && !removedCleanSet.has(clean)
+            })
+            const vImgUrlClean = v.image_url ? String(v.image_url).split('#')[0] : ''
+            const nextImgUrl = removedCleanSet.has(vImgUrlClean) ? (vImgs[0] || '') : (v.image_url || vImgs[0] || '')
+            return {
+              ...v,
+              images: vImgs,
+              image_url: nextImgUrl,
+            }
+          })
+        }
+      }
+      if (field === 'display_price' && Array.isArray(prev.variants) && prev.variants.length === 1) {
+        if (!prev.variants[0].price || String(prev.variants[0].price) === String(prev.display_price)) {
+          next.variants = [{ ...prev.variants[0], price: value }]
+        }
+      }
+      return next
+    })
   }
 
   const showToast = (msg) => {
@@ -446,7 +767,7 @@ function SellerCreateProductPage() {
       const skus = formData.variants.map((v) => (v.sku || '').trim().toUpperCase()).filter(Boolean)
       const uniqueSkus = new Set(skus)
       if (uniqueSkus.size !== skus.length) {
-        showToast('Lỗi: Trùng mã SKU giữa các biến thể! Mỗi biến thể phải có SKU duy nhất.')
+        showToast('Duplicate SKU detected across variants! Each variant must have a unique SKU.')
         return false
       }
 
@@ -464,7 +785,7 @@ function SellerCreateProductPage() {
       const uniqueCombos = new Set(comboKeys)
       if (uniqueCombos.size !== comboKeys.length) {
         showToast(
-          'Lỗi: Phát hiện biến thể trùng tổ hợp thuộc tính! Vui lòng chọn tổ hợp khác nhau cho từng biến thể.'
+          'Duplicate variant attribute combination detected! Please select distinct attributes for each variant.'
         )
         return false
       }
@@ -487,8 +808,8 @@ function SellerCreateProductPage() {
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
-      formData.images?.find((i) => i.is_primary)?.image_url ||
-      formData.images?.find((i) => i.is_primary)?.imageUrl ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.imageUrl ||
       formData.images?.[0]?.image_url ||
       formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
@@ -507,6 +828,14 @@ function SellerCreateProductPage() {
       matchedStoreCat?.name ||
       ''
 
+    const totalVariantStock =
+      Array.isArray(formData.variants) && formData.variants.length > 0
+        ? formData.variants.reduce((sum, v) => {
+            const s = v?.stock ?? v?.initialStock
+            return sum + (s !== undefined && s !== null && s !== '' ? Math.max(0, parseInt(s, 10) || 0) : 0)
+          }, 0)
+        : 0
+
     try {
       if (isEditMode) {
         const updates = {
@@ -519,19 +848,22 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
-          stock: Number(formData.variants?.[0]?.stock || 0),
+          stock: totalVariantStock,
           status: 'DRAFT',
           ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
           ...(categoryName ? { category: categoryName, categoryName } : {}),
+          attributes: formData.attributes || [],
           variants: formData.variants || [],
         }
 
         saveProductPricingCache(editId, updates)
         if (Array.isArray(formData.variants)) {
           saveVariantImagesCache(editId, formData.variants)
+          saveVariantStockCache(editId, formData.variants)
+          saveVariantAttributesCache(editId, formData.variants)
         }
         if (typeof window !== 'undefined') {
           try {
@@ -558,7 +890,7 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
-          stock: Number(formData.variants?.[0]?.stock || 0),
+          stock: totalVariantStock,
           lowStockThreshold: 5,
           status: 'DRAFT',
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
@@ -566,6 +898,7 @@ function SellerCreateProductPage() {
           bidCount: 0,
           thumbnail: primaryImg,
           images: formData.images || [],
+          attributes: formData.attributes || [],
           variants: formData.variants || [],
           salesCount: 0,
           createdAt: new Date().toISOString(),
@@ -596,8 +929,8 @@ function SellerCreateProductPage() {
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
-      formData.images?.find((i) => i.is_primary)?.image_url ||
-      formData.images?.find((i) => i.is_primary)?.imageUrl ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.imageUrl ||
       formData.images?.[0]?.image_url ||
       formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
@@ -616,6 +949,14 @@ function SellerCreateProductPage() {
       matchedStoreCat?.name ||
       ''
 
+    const totalVariantStock =
+      Array.isArray(formData.variants) && formData.variants.length > 0
+        ? formData.variants.reduce((sum, v) => {
+            const s = v?.stock ?? v?.initialStock
+            return sum + (s !== undefined && s !== null && s !== '' ? Math.max(0, parseInt(s, 10) || 0) : 0)
+          }, 0)
+        : 15
+
     try {
       if (isEditMode) {
         const updates = {
@@ -628,19 +969,22 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
-          stock: Number(formData.variants?.[0]?.stock || 15),
+          stock: totalVariantStock,
           status: formData.status || 'ACTIVE',
           ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
           thumbnail: primaryImg,
           images: formData.images || [],
           ...(categoryName ? { category: categoryName, categoryName } : {}),
+          attributes: formData.attributes || [],
           variants: formData.variants || [],
         }
 
         saveProductPricingCache(editId, updates)
         if (Array.isArray(formData.variants)) {
           saveVariantImagesCache(editId, formData.variants)
+          saveVariantStockCache(editId, formData.variants)
+          saveVariantAttributesCache(editId, formData.variants)
         }
         if (typeof window !== 'undefined') {
           try {
@@ -667,7 +1011,7 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
-          stock: Number(formData.variants?.[0]?.stock || 15),
+          stock: totalVariantStock,
           lowStockThreshold: 5,
           status: formData.status || 'ACTIVE',
           isAuctionEnabled: Boolean(formData.is_auction_enabled),
@@ -675,6 +1019,7 @@ function SellerCreateProductPage() {
           bidCount: 0,
           thumbnail: primaryImg,
           images: formData.images || [],
+          attributes: formData.attributes || [],
           variants: formData.variants || [],
           salesCount: 0,
           createdAt: new Date().toISOString(),
