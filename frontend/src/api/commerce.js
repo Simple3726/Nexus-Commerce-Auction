@@ -220,7 +220,7 @@ export async function syncLocalCartToBackend(localItems = []) {
     isValidUuid(item?.id || item?.productId)
   );
 
-  let serverCart = null;
+  let serverCart;
   try {
     serverCart = await getCart();
   } catch {

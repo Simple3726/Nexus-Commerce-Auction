@@ -157,7 +157,7 @@ export const CheckoutPage = () => {
       }
       await fetchAndConfirmShippingOptions(checkoutSession.checkoutId, addressForm, savedCoupon);
     },
-    [checkoutSession?.checkoutId, fetchAndConfirmShippingOptions]
+    [checkoutSession, fetchAndConfirmShippingOptions]
   );
 
   const handleSelectShippingOption = useCallback(
@@ -177,7 +177,7 @@ export const CheckoutPage = () => {
         setCheckoutError(err?.message || '');
       }
     },
-    [checkoutSession?.checkoutId]
+    [checkoutSession]
   );
 
   const handleVoucherChange = useCallback(
@@ -197,7 +197,7 @@ export const CheckoutPage = () => {
         setCheckoutError(err?.message || '');
       }
     },
-    [checkoutSession?.checkoutId]
+    [checkoutSession]
   );
 
   // Numeric step for the Top Nav

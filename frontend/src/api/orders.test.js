@@ -2,14 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as clientModule from './client'
 import {
   normalizeOrderDetail,
-  fetchOrderDetail,
   fetchOrders,
   cancelOrder,
   fetchSellerOrders,
-  fetchSellerOrderDetail,
   updateSellerOrderStatus,
   fetchAdminOrders,
-  fetchAdminOrderDetail,
   updateAdminOrderStatus,
 } from './orders'
 
