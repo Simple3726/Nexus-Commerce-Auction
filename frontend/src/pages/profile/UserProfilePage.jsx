@@ -23,6 +23,7 @@ import {
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
   persistAddressesToLocalProfile,
+  getPaymentMethods as apiGetPaymentMethods,
   addPaymentMethod as apiAddPaymentMethod,
   updatePaymentMethod as apiUpdatePaymentMethod,
   deletePaymentMethod as apiDeletePaymentMethod,
@@ -40,7 +41,19 @@ export const UserProfilePage = () => {
       try {
         const res = await getUserProfile();
         if (res.success && res.data) {
-          setProfile(res.data);
+          let realPaymentMethods = res.data.paymentMethods;
+          try {
+            const pmList = await apiGetPaymentMethods();
+            if (Array.isArray(pmList)) {
+              realPaymentMethods = pmList;
+            }
+          } catch {
+            // Keep existing fallback
+          }
+          setProfile({
+            ...res.data,
+            paymentMethods: realPaymentMethods,
+          });
           if (typeof window !== 'undefined' && window.localStorage) {
             try {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
@@ -232,15 +245,11 @@ export const UserProfilePage = () => {
       isDefault: Boolean(newPayment.isDefault),
       isVerified: true,
     };
-    try {
-      if (typeof apiAddPaymentMethod === 'function') {
-        const apiRes = await apiAddPaymentMethod(newPayment);
-        if (apiRes && apiRes.id) {
-          savedItem = { ...savedItem, ...apiRes };
-        }
+    if (typeof apiAddPaymentMethod === 'function') {
+      const apiRes = await apiAddPaymentMethod(newPayment);
+      if (apiRes && apiRes.id) {
+        savedItem = { ...savedItem, ...apiRes };
       }
-    } catch {
-      // Fallback to local state if backend is offline
     }
     setProfile((prev) => {
       const paymentMethods = [...(prev.paymentMethods || [])];
@@ -265,15 +274,17 @@ export const UserProfilePage = () => {
         updatedPayment.vietQrUrl ||
         `https://img.vietqr.io/image/${encodeURIComponent(updatedPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(updatedPayment.accountHolderName || '')}`,
     };
-    try {
-      if (typeof apiUpdatePaymentMethod === 'function') {
-        const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
-        if (apiRes && apiRes.id) {
-          savedItem = { ...savedItem, ...apiRes };
-        }
+    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
+    if (isMockId && typeof apiAddPaymentMethod === 'function') {
+      const apiRes = await apiAddPaymentMethod(updatedPayment);
+      if (apiRes && apiRes.id) {
+        savedItem = { ...savedItem, ...apiRes };
       }
-    } catch {
-      // Fallback to local state if backend is offline
+    } else if (typeof apiUpdatePaymentMethod === 'function') {
+      const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
+      if (apiRes && apiRes.id) {
+        savedItem = { ...savedItem, ...apiRes };
+      }
     }
     setProfile((prev) => ({
       ...prev,
@@ -287,12 +298,9 @@ export const UserProfilePage = () => {
   };
 
   const handleDeletePaymentMethod = async (paymentId) => {
-    try {
-      if (typeof apiDeletePaymentMethod === 'function') {
-        await apiDeletePaymentMethod(paymentId);
-      }
-    } catch {
-      // Fallback to local state if backend is offline
+    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
+    if (!isMockId && typeof apiDeletePaymentMethod === 'function') {
+      await apiDeletePaymentMethod(paymentId);
     }
     setProfile((prev) => {
       const remaining = prev.paymentMethods?.filter((p) => p.id !== paymentId) || [];
@@ -305,12 +313,9 @@ export const UserProfilePage = () => {
   };
 
   const handleSetDefaultPaymentMethod = async (paymentId) => {
-    try {
-      if (typeof apiSetDefaultPaymentMethod === 'function') {
-        await apiSetDefaultPaymentMethod(paymentId);
-      }
-    } catch {
-      // Fallback to local state if backend is offline
+    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
+    if (!isMockId && typeof apiSetDefaultPaymentMethod === 'function') {
+      await apiSetDefaultPaymentMethod(paymentId);
     }
     setProfile((prev) => ({
       ...prev,
