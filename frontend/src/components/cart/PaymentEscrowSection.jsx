@@ -1,5 +1,5 @@
 export const PaymentEscrowSection = ({
-  selectedMethod = 'otp_pay', // 'otp_pay' | 'cod'
+  selectedMethod = 'vnpay', // 'vnpay' | 'cod'
   onSelectMethod,
 }) => {
   return (

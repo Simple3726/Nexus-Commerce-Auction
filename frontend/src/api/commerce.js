@@ -333,22 +333,62 @@ export function normalizeShippingOption(raw = {}, index = 0) {
   };
 }
 
+let inFlightInitializeCheckoutPromise = null;
+
 /**
  * POST /api/v1/checkout/initialize
  * Initializes a checkout session from the authenticated buyer's active cart.
+ * Reuses stable idempotency key and deduplicates in-flight requests to avoid React DEV double-mount conflicts.
  */
-export async function initializeCheckout({ cartId = null, idempotencyKey = null } = {}) {
+export async function initializeCheckout({ cartId = null, idempotencyKey = null, forceNew = false } = {}) {
+  if (inFlightInitializeCheckoutPromise && !forceNew) {
+    return inFlightInitializeCheckoutPromise;
+  }
+
+  const storageKey = cartId ? `nexus_chk_idemp_${cartId}` : 'nexus_chk_idemp_active';
+  let resolvedIdempKey = idempotencyKey;
+  if (!resolvedIdempKey && !forceNew) {
+    try {
+      resolvedIdempKey = sessionStorage.getItem(storageKey);
+    } catch {
+      // ignore
+    }
+  }
+  if (!resolvedIdempKey) {
+    resolvedIdempKey = generateIdempotencyKey('chk');
+    try {
+      sessionStorage.setItem(storageKey, resolvedIdempKey);
+    } catch {
+      // ignore
+    }
+  }
+
   const payload = {};
   if (cartId) payload.cartId = cartId;
-  payload.idempotencyKey = idempotencyKey || generateIdempotencyKey('chk');
+  payload.idempotencyKey = resolvedIdempKey;
 
-  const res = await request('/checkout/initialize', {
-    method: 'POST',
-    skipAuthRedirect: true,
-    body: JSON.stringify(payload),
-  });
+  inFlightInitializeCheckoutPromise = (async () => {
+    try {
+      const res = await request('/checkout/initialize', {
+        method: 'POST',
+        skipAuthRedirect: true,
+        body: JSON.stringify(payload),
+      });
 
-  return normalizeCheckoutResponse(res);
+      return normalizeCheckoutResponse(res);
+    } catch (err) {
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      throw err;
+    } finally {
+      inFlightInitializeCheckoutPromise = null;
+    }
+  })();
+
+  return inFlightInitializeCheckoutPromise;
 }
 
 /**

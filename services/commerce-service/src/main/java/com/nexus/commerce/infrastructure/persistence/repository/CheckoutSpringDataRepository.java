@@ -28,6 +28,9 @@ public interface CheckoutSpringDataRepository extends JpaRepository<CheckoutJpaE
     Optional<CheckoutJpaEntity> findByCartIdAndStatusIn(UUID cartId, Collection<CheckoutStatus> statuses);
 
     @EntityGraph(attributePaths = {"items"})
+    List<CheckoutJpaEntity> findByCartIdAndStatusInOrderByCreatedAtDesc(UUID cartId, Collection<CheckoutStatus> statuses);
+
+    @EntityGraph(attributePaths = {"items"})
     Optional<CheckoutJpaEntity> findByIdempotencyKey(String idempotencyKey);
 
     List<CheckoutJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);

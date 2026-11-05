@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
@@ -112,16 +112,19 @@ export const CheckoutPage = () => {
     []
   );
 
-  // Initialize checkout session on mount when authenticated
-  useEffect(() => {
-    let active = true;
-    if (!getAccessToken()) return () => { active = false; };
+  // Initialize checkout session once on mount when authenticated
+  const initAttemptedRef = useRef(false);
 
-    const initSession = async () => {
+  const initSession = useCallback(
+    async (options = {}) => {
+      if (!getAccessToken()) return;
+      setIsInitializingSession(true);
+      setCheckoutError('');
+
       try {
         await syncLocalCartToBackend(getCartItems());
-        const session = await initializeCheckout();
-        if (!active || !session?.checkoutId) return;
+        const session = await initializeCheckout(options);
+        if (!session?.checkoutId) return;
         setCheckoutSession(session);
 
         let savedCoupon = null;
@@ -134,21 +137,21 @@ export const CheckoutPage = () => {
 
         await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddress, savedCoupon);
       } catch (err) {
-        if (active) {
-          setCheckoutError(
-            err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng quay lại giỏ hàng và thử lại.'
-          );
-        }
+        setCheckoutError(
+          err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng quay lại giỏ hàng và thử lại.'
+        );
       } finally {
-        if (active) setIsInitializingSession(false);
+        setIsInitializingSession(false);
       }
-    };
+    },
+    [fetchAndConfirmShippingOptions, selectedAddress]
+  );
 
+  useEffect(() => {
+    if (initAttemptedRef.current) return;
+    initAttemptedRef.current = true;
     initSession();
-    return () => {
-      active = false;
-    };
-  }, [fetchAndConfirmShippingOptions, selectedAddress]);
+  }, [initSession]);
 
   const handleRefreshShippingOptions = useCallback(
     async (addressForm) => {

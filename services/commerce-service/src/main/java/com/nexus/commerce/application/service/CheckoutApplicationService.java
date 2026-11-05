@@ -186,11 +186,28 @@ public class CheckoutApplicationService {
         } catch (DataIntegrityViolationException ex) {
             log.warn("Data integrity violation on checkout initialize for cart {} idempotencyKey {}: {}",
                     cart.getCartId(), idempotencyKey, ex.getMessage());
-            if (ex.getMessage() != null && ex.getMessage().contains("uq_checkout_idempotency")) {
+
+            // Attempt to recover existing checkout session first if another thread or tab just created it
+            Optional<Checkout> existingOpen = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
+            if (existingOpen.isPresent() && !existingOpen.get().isExpired()) {
+                log.info("Recovered open checkout {} following concurrent insert for cart {}",
+                        existingOpen.get().getCheckoutId(), cart.getCartId());
+                return toResponse(existingOpen.get());
+            }
+
+            Optional<Checkout> recoveredByIdemp = checkoutRepositoryPort.findByIdempotencyKey(idempotencyKey);
+            if (recoveredByIdemp.isPresent() && buyerId.equals(recoveredByIdemp.get().getUserId())) {
+                log.info("Recovered checkout {} following concurrent insert with idempotency key {}",
+                        recoveredByIdemp.get().getCheckoutId(), idempotencyKey);
+                return toResponse(recoveredByIdemp.get());
+            }
+
+            String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+            if (msg.contains("uq_checkout_idempotency") || msg.contains("idempotency")) {
                 throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
                         "Idempotency key has already been used by another session");
             }
-            if (ex.getMessage() != null && ex.getMessage().contains("ux_checkout_one_open_per_cart")) {
+            if (msg.contains("ux_checkout_one_open_per_cart") || msg.contains("checkout")) {
                 throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
                         "An open checkout session already exists for this cart");
             }
