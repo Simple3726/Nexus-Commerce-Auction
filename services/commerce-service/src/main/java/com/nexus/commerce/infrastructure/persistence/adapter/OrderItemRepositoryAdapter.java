@@ -2,6 +2,7 @@ package com.nexus.commerce.infrastructure.persistence.adapter;
 
 import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.repository.OrderItemRepository;
+import com.nexus.commerce.infrastructure.persistence.entity.OrderJpaEntity;
 import com.nexus.commerce.infrastructure.persistence.entity.OrderItemJpaEntity;
 import com.nexus.commerce.infrastructure.persistence.repository.OrderItemSpringDataRepository;
 import org.springframework.stereotype.Component;
@@ -38,7 +39,7 @@ public class OrderItemRepositoryAdapter implements OrderItemRepository {
         Instant now = Instant.now();
         return OrderItemJpaEntity.builder()
                 .orderItemId(domain.getOrderItemId() != null ? domain.getOrderItemId() : UUID.randomUUID())
-                .orderId(domain.getOrderId())
+                .order(domain.getOrderId() != null ? OrderJpaEntity.builder().orderId(domain.getOrderId()).build() : null)
                 .productId(domain.getProductId())
                 .skuId(domain.getSkuId())
                 .sellerId(domain.getSellerId())

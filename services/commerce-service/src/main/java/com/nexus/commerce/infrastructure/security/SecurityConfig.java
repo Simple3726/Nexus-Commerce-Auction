@@ -28,7 +28,8 @@ public class SecurityConfig {
                                 "/api/v1/admin/promotions/**",
                                 "/api/v1/buyer/real-estate/**",
                                 "/api/v1/payments/webhook/**",
-                                "/api/v1/payments/vnpay/**"
+                                "/api/v1/payments/vnpay/return",
+                                "/api/v1/payments/vnpay/ipn"
                         ).permitAll()
                         .requestMatchers(
                                 "/api/v1/cart/**",

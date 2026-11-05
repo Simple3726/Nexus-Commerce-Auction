@@ -311,7 +311,7 @@ class PaymentWebhookServiceImplTest {
     }
 
     // --- In-Memory Test Doubles ---
-    private static class StubStringRedisTemplate extends StringRedisTemplate {
+    private static class StubStringRedisTemplate extends org.springframework.data.redis.core.StringRedisTemplate {
         private final ValueOperations<String, String> valOps;
 
         StubStringRedisTemplate(ValueOperations<String, String> valOps) {
@@ -341,6 +341,16 @@ class PaymentWebhookServiceImplTest {
         @Override
         public Optional<Order> findById(UUID orderId) {
             return Optional.ofNullable(store.get(orderId));
+        }
+
+        @Override
+        public Optional<Order> findByIdempotencyKey(String idempotencyKey) {
+            return store.values().stream().filter(o -> idempotencyKey != null && idempotencyKey.equals(o.getIdempotencyKey())).findFirst();
+        }
+
+        @Override
+        public Optional<Order> findByCheckoutId(UUID checkoutId) {
+            return store.values().stream().filter(o -> checkoutId != null && checkoutId.equals(o.getCheckoutId())).findFirst();
         }
 
         @Override

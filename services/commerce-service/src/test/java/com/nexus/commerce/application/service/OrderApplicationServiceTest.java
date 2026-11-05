@@ -1,0 +1,869 @@
+package com.nexus.commerce.application.service;
+
+import com.nexus.commerce.application.dto.InventoryReservationResult;
+import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.dto.ShippingQuoteResult;
+import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
+import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
+import com.nexus.commerce.domain.model.*;
+import com.nexus.commerce.domain.repository.OrderRepository;
+import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.common.exception.BusinessException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class OrderApplicationServiceTest {
+
+    @Mock
+    private OrderRepository orderRepository;
+
+    @Mock
+    private CheckoutRepositoryPort checkoutRepositoryPort;
+
+    @Mock
+    private CartRepositoryPort cartRepositoryPort;
+
+    @Mock
+    private OrderStatusHistoryRepository orderStatusHistoryRepository;
+
+    @Mock
+    private FulfillmentClientPort fulfillmentClientPort;
+
+    @Mock
+    private PaymentApplicationService paymentApplicationService;
+
+    @Mock
+    private CheckoutExpirationHelper checkoutExpirationHelper;
+
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
+    @InjectMocks
+    private OrderApplicationService service;
+
+    private UUID buyerId;
+    private UUID checkoutId;
+    private UUID cartId;
+    private UUID productId;
+    private UUID skuId;
+    private UUID sellerId;
+
+    @BeforeEach
+    void setUp() {
+        buyerId = UUID.randomUUID();
+        checkoutId = UUID.randomUUID();
+        cartId = UUID.randomUUID();
+        productId = UUID.randomUUID();
+        skuId = UUID.randomUUID();
+        sellerId = UUID.randomUUID();
+
+        lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
+            TransactionCallback<?> callback = inv.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+
+        lenient().when(fulfillmentClientPort.getShippingQuote(any(), any(), any()))
+                .thenReturn(new ShippingQuoteResult(BigDecimal.valueOf(25000), UUID.randomUUID(), "STANDARD", 3));
+    }
+
+    private Checkout createValidCheckout() {
+        Checkout checkout = Checkout.createNew(
+                cartId, buyerId, "idemp-ck-1", Instant.now().plus(15, ChronoUnit.MINUTES)
+        );
+        checkout.setCheckoutId(checkoutId);
+        checkout.setStatus(CheckoutStatus.CONFIRMED);
+        checkout.setShippingQuoteId("QUOTE-123");
+        checkout.setCarrierCode("GHN");
+        checkout.setCarrierServiceCode("STANDARD");
+        checkout.setCarrierCost(BigDecimal.valueOf(25000));
+        checkout.setEstimatedDeliveryAt(Instant.now().plus(3, ChronoUnit.DAYS));
+        checkout.setShippingAddress("{\"street\":\"123 Nguyen Trai\"}");
+        checkout.setShippingFee(BigDecimal.valueOf(25000));
+        checkout.setSubtotal(BigDecimal.valueOf(300000));
+        checkout.setTotalAmount(BigDecimal.valueOf(325000));
+
+        CheckoutItem item = CheckoutItem.create(
+                checkoutId, productId, skuId, sellerId, "Hi-Fi Headphones", "SKU-AUDIO-1", "Matte Black", 2, BigDecimal.valueOf(150000)
+        );
+        checkout.addItem(item);
+        return checkout;
+    }
+
+    private Cart createActiveCart() {
+        return new Cart(
+                cartId, buyerId, null, CartStatus.ACTIVE, "VND",
+                BigDecimal.valueOf(300000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.valueOf(300000), null, Instant.now(), Instant.now(), new ArrayList<>()
+        );
+    }
+
+    @Test
+    @DisplayName("placeOrder successfully creates order with VNPAY, reserves inventory and returns paymentUrl")
+    void placeOrder_success() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(paymentApplicationService.initiatePayment(any(), any(), any()))
+                .thenReturn(PaymentSessionResult.builder()
+                        .paymentUrl("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1")
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("REF-123")
+                        .expiresAt(Instant.now().plusSeconds(900))
+                        .build());
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-idemp-1", "{\"street\":\"123 Nguyễn Trãi\"}", "VNPAY", "Giao sáng"
+        );
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.checkoutId()).isEqualTo(checkoutId);
+        assertThat(response.userId()).isEqualTo(buyerId);
+        assertThat(response.source()).isEqualTo("CART");
+        assertThat(response.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(response.currency()).isEqualTo("VND");
+        assertThat(response.subtotal()).isEqualByComparingTo(BigDecimal.valueOf(300000));
+        assertThat(response.shippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(response.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(325000));
+        assertThat(response.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1");
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).productName()).isEqualTo("Hi-Fi Headphones");
+        assertThat(response.items().get(0).quantity()).isEqualTo(2);
+        assertThat(response.items().get(0).unitPrice()).isEqualByComparingTo(BigDecimal.valueOf(150000));
+
+        // Verify Order saved
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(orderCaptor.capture());
+        Order savedOrder = orderCaptor.getValue();
+        assertThat(savedOrder.getOrderNumber()).startsWith("ORD-");
+        assertThat(savedOrder.getShippingQuoteId()).isEqualTo("QUOTE-123");
+        assertThat(savedOrder.getCarrierCode()).isEqualTo("GHN");
+        assertThat(savedOrder.getCarrierCost()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        verify(fulfillmentClientPort, never()).getShippingQuote(any(), any(), any());
+
+        // Verify OrderStatusHistory saved
+        ArgumentCaptor<OrderStatusHistory> histCaptor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(orderStatusHistoryRepository).save(histCaptor.capture());
+        assertThat(histCaptor.getValue().getNewStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT.name());
+        assertThat(histCaptor.getValue().getChangedBy()).isEqualTo(buyerId);
+
+        // Verify Checkout marked COMPLETED
+        assertThat(checkout.getStatus()).isEqualTo(CheckoutStatus.COMPLETED);
+        verify(checkoutRepositoryPort).save(checkout);
+
+        // Verify Cart marked CONVERTED
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.CONVERTED);
+        verify(cartRepositoryPort).save(cart);
+
+        // Verify fulfillment reservation called
+        verify(fulfillmentClientPort).reserveInventory(eq(checkoutId), isNull(), anyList(), eq("ord-idemp-1"));
+    }
+
+    @Test
+    @DisplayName("placeOrder with COD creates order with PENDING_PAYMENT and null paymentUrl")
+    void placeOrder_withCod_returnsOrderWithoutPaymentUrl() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-idemp-cod", "{\"street\":\"123 Nguyễn Trãi\"}", "COD", "Thu tiền mặt khi nhận"
+        );
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(response.paymentUrl()).isNull();
+        verify(paymentApplicationService, never()).initiatePayment(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws FORBIDDEN_BUYER_ONLY when buyerId is null")
+    void placeOrder_nullBuyerId_throwsForbiddenBuyerOnly() {
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(null, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.FORBIDDEN_BUYER_ONLY);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_NOT_FOUND when request or checkoutId is null")
+    void placeOrder_nullCheckoutId_throwsCheckoutNotFound() {
+        assertThatThrownBy(() -> service.placeOrder(buyerId, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_FOUND);
+
+        CreateOrderRequest reqNoId = new CreateOrderRequest(null, null, null, null, null);
+        assertThatThrownBy(() -> service.placeOrder(buyerId, reqNoId))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("placeOrder returns existing Order when idempotencyKey already exists for same buyer")
+    void placeOrder_idempotencyKeyExists_sameBuyer_returnsExistingOrder() {
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-20261103-EXIST")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .source("CART")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(100000))
+                .totalAmount(BigDecimal.valueOf(100000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("idemp-duplicate")).thenReturn(Optional.of(existingOrder));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "idemp-duplicate", null, null, null);
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        assertThat(response.orderNumber()).isEqualTo("ORD-20261103-EXIST");
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws ORDER_IDEMPOTENCY_CONFLICT when idempotencyKey used by different buyer")
+    void placeOrder_idempotencyKeyExists_differentBuyer_throwsConflict() {
+        UUID otherBuyer = UUID.randomUUID();
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-OTHER")
+                .userId(otherBuyer)
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("idemp-shared")).thenReturn(Optional.of(existingOrder));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "idemp-shared", null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder returns existing Order when checkoutId already placed for same buyer")
+    void placeOrder_checkoutAlreadyHasOrder_sameBuyer_returnsExistingOrder() {
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-CHK-EXIST")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .source("CART")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(200000))
+                .totalAmount(BigDecimal.valueOf(200000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.of(existingOrder));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "idemp-fresh", null, null, null);
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        verify(checkoutRepositoryPort, never()).findByIdWithLock(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_NOT_FOUND when checkout session does not exist")
+    void placeOrder_checkoutNotFound_throwsCheckoutNotFound() {
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.empty());
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_FOUND);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_NOT_FOUND when checkout session does not belong to buyer")
+    void placeOrder_checkoutNotBelongToBuyer_throwsCheckoutNotFound() {
+        UUID otherBuyer = UUID.randomUUID();
+        Checkout checkout = createValidCheckout();
+        checkout.setUserId(otherBuyer);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("placeOrder marks expired checkout as EXPIRED and throws CHECKOUT_EXPIRED")
+    void placeOrder_checkoutExpired_marksExpiredAndThrowsCheckoutExpired() {
+        Checkout checkout = createValidCheckout();
+        checkout.setExpiresAt(Instant.now().minus(5, ChronoUnit.MINUTES));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_EXPIRED);
+
+        assertThat(checkout.getStatus()).isEqualTo(CheckoutStatus.EXPIRED);
+        verify(checkoutRepositoryPort).save(checkout);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder pre-lock expired checkout marks EXPIRED in separate transaction")
+    void placeOrder_preLockExpired_marksExpiredAndThrowsCheckoutExpired() {
+        Checkout checkout = createValidCheckout();
+        checkout.setExpiresAt(Instant.now().minus(10, ChronoUnit.MINUTES));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findById(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_EXPIRED);
+
+        verify(checkoutExpirationHelper).markExpiredInSeparateTransaction(checkoutId);
+        verify(checkoutRepositoryPort, never()).findByIdWithLock(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_ALREADY_COMPLETED when checkout is already COMPLETED")
+    void placeOrder_checkoutAlreadyCompleted_throwsCheckoutAlreadyCompleted() {
+        Checkout checkout = createValidCheckout();
+        checkout.setStatus(CheckoutStatus.COMPLETED);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CART_EMPTY when checkout has no items")
+    void placeOrder_checkoutItemsEmpty_throwsCartEmpty() {
+        Checkout checkout = Checkout.createNew(cartId, buyerId, "idemp-empty", Instant.now().plus(15, ChronoUnit.MINUTES));
+        checkout.setCheckoutId(checkoutId);
+        checkout.setStatus(CheckoutStatus.CONFIRMED);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CART_EMPTY);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws INVALID_PAYMENT_METHOD when payment method is unsupported")
+    void placeOrder_invalidPaymentMethod_throwsInvalidPaymentMethod() {
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, "BITCOIN", null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.INVALID_PAYMENT_METHOD);
+
+        verify(fulfillmentClientPort, never()).reserveInventory(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws INSUFFICIENT_STOCK when Fulfillment reservation is not active")
+    void placeOrder_fulfillmentInsufficientStock_throwsInsufficientStock() {
+        Checkout checkout = createValidCheckout();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(null, "INSUFFICIENT_STOCK", null));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, null, null, "COD", null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.INSUFFICIENT_STOCK);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder handles unique constraint violation on idempotency and throws ORDER_IDEMPOTENCY_CONFLICT")
+    void placeOrder_idempotencyUniqueConstraintViolation_throwsConflict() {
+        Checkout checkout = createValidCheckout();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(orderRepository.save(any(Order.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"uq_orders_idempotency\""));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "race-idemp", null, "COD", null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+
+        verify(fulfillmentClientPort).releaseReservation(any(), eq("race-idemp"));
+    }
+
+    @Test
+    @DisplayName("placeOrder handles unique constraint violation on checkout_id and throws ORDER_IDEMPOTENCY_CONFLICT")
+    void placeOrder_checkoutUniqueConstraintViolation_throwsConflict() {
+        Checkout checkout = createValidCheckout();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(orderRepository.save(any(Order.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique index \"ux_orders_checkout\""));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "race-chk", null, "COD", null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+
+        verify(fulfillmentClientPort).releaseReservation(any(), eq("race-chk"));
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_NOT_CONFIRMED when checkout is in STARTED status")
+    void placeOrder_checkoutInStartedStatus_throwsCheckoutNotConfirmed() {
+        Checkout checkout = createValidCheckout();
+        checkout.setStatus(CheckoutStatus.STARTED);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "test-started", null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_CONFIRMED);
+
+        verify(fulfillmentClientPort, never()).getShippingQuote(any(), any(), any());
+        verify(fulfillmentClientPort, never()).reserveInventory(any(), any(), any(), any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws SHIPPING_FEE_NOT_CONFIRMED when checkout has null shipping fee")
+    void placeOrder_missingShippingFee_throwsShippingFeeNotConfirmed() {
+        Checkout checkout = createValidCheckout();
+        checkout.setShippingFee(null);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "test-ship-fee-null", null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.SHIPPING_FEE_NOT_CONFIRMED);
+
+        verify(fulfillmentClientPort, never()).reserveInventory(any(), any(), any(), any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws CHECKOUT_NOT_CONFIRMED when shipping address is missing")
+    void placeOrder_missingShippingAddress_throwsCheckoutNotConfirmed() {
+        Checkout checkout = createValidCheckout();
+        checkout.setShippingAddress(null);
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "test-ship-addr-null", null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_NOT_CONFIRMED);
+
+        verify(fulfillmentClientPort, never()).reserveInventory(any(), any(), any(), any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder on completed checkout past expiresAt does not mark expired and throws CHECKOUT_ALREADY_COMPLETED")
+    void placeOrder_completedCheckoutPastExpiresAt_doesNotMarkExpired() {
+        Checkout checkout = createValidCheckout();
+        checkout.setStatus(CheckoutStatus.COMPLETED);
+        checkout.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findById(checkoutId)).thenReturn(Optional.of(checkout));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "test-completed-past", null, null, null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED);
+
+        verify(checkoutExpirationHelper, never()).markExpiredInSeparateTransaction(any());
+        assertThat(checkout.getStatus()).isEqualTo(CheckoutStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("placeOrder replay of completed order returns existing order without expiring or re-validating shipping")
+    void placeOrder_replayCompletedOrder_returnsExistingOrderWithoutExpiring() {
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-REPLAY-COMPLETED")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(300000))
+                .totalAmount(BigDecimal.valueOf(325000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("idemp-replay-completed")).thenReturn(Optional.of(existingOrder));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "idemp-replay-completed", null, null, null);
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        verify(checkoutRepositoryPort, never()).findById(any());
+        verify(checkoutRepositoryPort, never()).findByIdWithLock(any());
+        verify(fulfillmentClientPort, never()).getShippingQuote(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("placeOrder saves order and commits before payment gateway session is initiated")
+    void placeOrder_orderTransactionCommitsBeforePaymentInitiation() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(paymentApplicationService.initiatePayment(any(), any(), any()))
+                .thenReturn(PaymentSessionResult.builder()
+                        .paymentUrl("https://sandbox.vnpayment.vn/test")
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("REF-ORDER-TEST")
+                        .expiresAt(Instant.now().plusSeconds(900))
+                        .build());
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-seq-test", "{\"city\":\"Hanoi\"}", "VNPAY", null
+        );
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/test");
+
+        // Verify transactionTemplate was executed to persist order before payment gateway was called
+        verify(transactionTemplate).execute(any());
+        verify(paymentApplicationService).initiatePayment(any(), any(), eq("VNPAY"));
+    }
+
+    @Test
+    @DisplayName("placeOrder when payment initiation fails still preserves persisted order for retry")
+    void placeOrder_paymentInitiationFails_orderStillSavedForRetry() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(paymentApplicationService.initiatePayment(any(), any(), any()))
+                .thenThrow(new RuntimeException("VNPay network timeout"));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-pay-fail-1", "{\"city\":\"Hanoi\"}", "VNPAY", null
+        );
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(response.paymentUrl()).isNull();
+        verify(orderRepository).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("placeOrder replay for online order returns active paymentUrl")
+    void placeOrder_replayOnlineOrder_returnsValidPaymentUrl() {
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-REPLAY-ONLINE")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(300000))
+                .totalAmount(BigDecimal.valueOf(325000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("idemp-replay-online")).thenReturn(Optional.of(existingOrder));
+        when(paymentApplicationService.initiatePayment(eq(existingOrder), any(), eq("VNPAY")))
+                .thenReturn(PaymentSessionResult.builder()
+                        .paymentUrl("https://sandbox.vnpayment.vn/reused-session")
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("REF-REUSED")
+                        .expiresAt(Instant.now().plusSeconds(600))
+                        .build());
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "idemp-replay-online", null, "VNPAY", null);
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        assertThat(response.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/reused-session");
+        verify(paymentApplicationService).initiatePayment(eq(existingOrder), any(), eq("VNPAY"));
+    }
+
+    @Test
+    @DisplayName("placeOrder replay with same idempotency key for different checkout throws ORDER_IDEMPOTENCY_CONFLICT")
+    void placeOrder_replayDifferentCheckoutWithSameIdempotency_throwsConflict() {
+        UUID otherCheckoutId = UUID.randomUUID();
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-ORIGINAL")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("shared-key")).thenReturn(Optional.of(existingOrder));
+
+        CreateOrderRequest request = new CreateOrderRequest(otherCheckoutId, "shared-key", null, "COD", null);
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+    }
+
+    @Test
+    @DisplayName("placeOrder obeys TD-12 fixed shipping price: never re-quotes Fulfillment and snapshots confirmed shipping")
+    void placeOrder_confirmedShippingPriceIsFixed_neverReQuotesFulfillment() {
+        Checkout checkout = createValidCheckout();
+        checkout.setShippingFee(BigDecimal.valueOf(25000));
+        checkout.setCarrierCost(BigDecimal.valueOf(25000));
+        checkout.setShippingQuoteId("QUOTE-FIXED-123");
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "fixed-quote-idemp", null, "COD", null);
+
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.shippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(response.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(325000));
+        verify(fulfillmentClientPort, never()).getShippingQuote(any(), any(), any());
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(orderCaptor.capture());
+        Order placedOrder = orderCaptor.getValue();
+        assertThat(placedOrder.getShippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(placedOrder.getCarrierCost()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(placedOrder.getShippingQuoteId()).isEqualTo("QUOTE-FIXED-123");
+        assertThat(placedOrder.getCarrierCode()).isEqualTo("GHN");
+    }
+
+    @Test
+    @DisplayName("placeOrder regression: when losing concurrent request receives shared reservationId, it must NOT release the winning order's reservation")
+    void placeOrder_concurrentSameCheckoutSharedReservationId_losingRequestDoesNotReleaseSharedReservation() {
+        UUID sharedReservationId = UUID.randomUUID();
+
+        Checkout confirmedCheckout = createValidCheckout();
+
+        Checkout completedCheckout = createValidCheckout();
+        completedCheckout.setStatus(CheckoutStatus.COMPLETED);
+        completedCheckout.setInventoryReservationRef(sharedReservationId.toString());
+
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-WINNER-01")
+                .idempotencyKey("winning-idemp")
+                .source("CART")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(300000))
+                .shippingFee(BigDecimal.valueOf(25000))
+                .totalAmount(BigDecimal.valueOf(325000))
+                .items(new ArrayList<>())
+                .build();
+
+        // Losing request arrives with its own idempotency key
+        when(orderRepository.findByIdempotencyKey("losing-idemp")).thenReturn(Optional.empty());
+        // Before lock check returns empty, but after-lock check finds winning order
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty(), Optional.of(existingOrder));
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(completedCheckout));
+        when(checkoutRepositoryPort.findById(checkoutId))
+                .thenReturn(Optional.of(confirmedCheckout), Optional.of(confirmedCheckout), Optional.of(completedCheckout));
+        // Fulfillment returns the SHARED reservationId for the same checkout
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(sharedReservationId, "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest losingRequest = new CreateOrderRequest(checkoutId, "losing-idemp", null, "COD", null);
+
+        OrderResponse response = service.placeOrder(buyerId, losingRequest);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        // CRUCIAL: Losing thread must NOT release shared reservation of winning order!
+        verify(fulfillmentClientPort, never()).releaseReservation(eq(sharedReservationId), any());
+    }
+
+    @Test
+    @DisplayName("placeOrder regression: when losing concurrent request receives distinct orphan reservationId, it must release its orphan reservation")
+    void placeOrder_concurrentSameCheckoutDistinctReservationId_losingRequestReleasesOrphanReservation() {
+        UUID winningReservationId = UUID.randomUUID();
+        UUID orphanReservationId = UUID.randomUUID();
+
+        Checkout confirmedCheckout = createValidCheckout();
+
+        Checkout completedCheckout = createValidCheckout();
+        completedCheckout.setStatus(CheckoutStatus.COMPLETED);
+        completedCheckout.setInventoryReservationRef(winningReservationId.toString());
+
+        Order existingOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-WINNER-02")
+                .idempotencyKey("winning-idemp-2")
+                .source("CART")
+                .checkoutId(checkoutId)
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(300000))
+                .shippingFee(BigDecimal.valueOf(25000))
+                .totalAmount(BigDecimal.valueOf(325000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(orderRepository.findByIdempotencyKey("distinct-losing-idemp")).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty(), Optional.of(existingOrder));
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(completedCheckout));
+        when(checkoutRepositoryPort.findById(checkoutId))
+                .thenReturn(Optional.of(confirmedCheckout), Optional.of(confirmedCheckout), Optional.of(completedCheckout));
+        // Fulfillment returns a DISTINCT orphan reservationId for this losing request
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(orphanReservationId, "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest losingRequest = new CreateOrderRequest(checkoutId, "distinct-losing-idemp", null, "COD", null);
+
+        OrderResponse response = service.placeOrder(buyerId, losingRequest);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(existingOrder.getOrderId());
+        // Losing thread MUST release its orphan reservation, but NEVER touch winningReservationId
+        verify(fulfillmentClientPort).releaseReservation(eq(orphanReservationId), eq("distinct-losing-idemp"));
+        verify(fulfillmentClientPort, never()).releaseReservation(eq(winningReservationId), any());
+    }
+}

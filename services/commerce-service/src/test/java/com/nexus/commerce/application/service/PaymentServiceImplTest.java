@@ -178,6 +178,16 @@ class PaymentServiceImplTest {
         }
 
         @Override
+        public Optional<Order> findByIdempotencyKey(String idempotencyKey) {
+            return store.values().stream().filter(o -> idempotencyKey != null && idempotencyKey.equals(o.getIdempotencyKey())).findFirst();
+        }
+
+        @Override
+        public Optional<Order> findByCheckoutId(UUID checkoutId) {
+            return store.values().stream().filter(o -> checkoutId != null && checkoutId.equals(o.getCheckoutId())).findFirst();
+        }
+
+        @Override
         public Optional<Order> findByOrderNumber(String orderNumber) {
             return store.values().stream().filter(o -> o.getOrderNumber().equals(orderNumber)).findFirst();
         }
