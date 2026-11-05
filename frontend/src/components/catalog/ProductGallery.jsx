@@ -232,6 +232,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          onError={(e) => {
+            const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80';
+            if (e.target.src !== placeholder) {
+              e.target.src = placeholder;
+            }
+          }}
           style={{
             transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
             transformOrigin: 'center center',
@@ -278,6 +284,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                   <img
                     src={img.url}
                     alt={img.alt}
+                    onError={(e) => {
+                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                      if (e.target.src !== placeholder) {
+                        e.target.src = placeholder;
+                      }
+                    }}
                     className="w-full h-full object-contain rounded"
                   />
                 </button>
