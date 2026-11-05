@@ -14,7 +14,8 @@ export const CheckoutStepForm = ({
   paymentMethod,
   setPaymentMethod,
   orderNote,
-  setOrderNote
+  setOrderNote,
+  isRedirecting = false,
 }) => {
   const user = getAuthUser();
   const isKhanh = user?.email?.toLowerCase().includes('maivankhanh') || user?.name?.toLowerCase().includes('khanh');
@@ -330,16 +331,16 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select online OTP payment or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select VNPAY online payment gateway or cash on delivery.</p>
               </div>
             </div>
 
             <div className="space-y-3.5">
-              {/* Option 1: OTP_PAY (Default) */}
+              {/* Option 1: VNPAY Gateway (Default & Recommended) */}
               <div
-                onClick={() => setPaymentMethod('OTP_PAY')}
+                onClick={() => setPaymentMethod('VNPAY')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'
+                  paymentMethod === 'VNPAY'
                     ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                     : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                 }`}
@@ -349,30 +350,27 @@ export const CheckoutStepForm = ({
                     <input
                       type="radio"
                       name="paymentMethod"
-                      value="OTP_PAY"
-                      checked={paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'}
-                      onChange={() => setPaymentMethod('OTP_PAY')}
+                      value="VNPAY"
+                      checked={paymentMethod === 'VNPAY'}
+                      onChange={() => setPaymentMethod('VNPAY')}
                       className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
                     />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[#222222]">
-                          Online Payment (OTP Verification)
+                          Cổng thanh toán VNPAY (ATM / QR Code / Visa / Napas)
                         </span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
                           Recommended
                         </span>
                       </div>
-                      <p className="text-xs text-[#E46E2E] font-medium mt-1">
-                        Instant 3D Secure verification with 6-digit OTP sent via SMS/Email.
-                      </p>
-                      <p className="text-xs text-[#71717A] mt-0.5">
-                        Compatible with all Vietnam Banks, Domestic ATM & E-Wallets.
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Chuyển hướng an toàn tới Cổng thanh toán VNPAY Sandbox. Quét mã VietQR hoặc thanh toán thẻ ngân hàng.
                       </p>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-[#E46E2E] text-[24px]">
-                    password
+                  <span className="material-symbols-outlined text-blue-600 text-[24px]">
+                    credit_card
                   </span>
                 </div>
               </div>
@@ -412,12 +410,23 @@ export const CheckoutStepForm = ({
             <div className="pt-4 border-t border-[#E5E5E0] mt-4">
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                disabled={isRedirecting}
+                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
               >
-                {paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
+                {isRedirecting ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                    <span>Đang chuyển hướng tới VNPAY Sandbox...</span>
+                  </>
+                ) : paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
                   <>
                     <span className="material-symbols-outlined text-[20px]">lock</span>
                     <span>Payment • {formatVND(totalAmount)}</span>
+                  </>
+                ) : paymentMethod === 'VNPAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                    <span>Pay with VNPAY • {formatVND(totalAmount)}</span>
                   </>
                 ) : (
                   <>

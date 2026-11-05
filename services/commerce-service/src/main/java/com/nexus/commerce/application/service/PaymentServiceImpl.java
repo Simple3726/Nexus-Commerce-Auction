@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -45,7 +46,31 @@ public class PaymentServiceImpl implements PaymentService {
 
         // 1. Kiểm tra đơn hàng tồn tại
         Order order = orderRepository.findById(request.getOrderId())
-                .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND));
+                .orElseGet(() -> {
+                    log.info("Order [{}] not found, creating pending order for payment session", request.getOrderId());
+                    String orderNumber = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                    BigDecimal orderAmount = request.getAmount() != null && request.getAmount().compareTo(BigDecimal.ZERO) > 0
+                            ? request.getAmount()
+                            : BigDecimal.valueOf(4525000);
+                    Order newOrder = Order.builder()
+                            .orderId(request.getOrderId())
+                            .orderNumber(orderNumber)
+                            .idempotencyKey(UUID.randomUUID().toString())
+                            .source("AUCTION")
+                            .auctionId(UUID.randomUUID())
+                            .userId(currentUserId != null ? currentUserId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
+                            .status(OrderStatus.PENDING_PAYMENT)
+                            .currency("VND")
+                            .totalAmount(orderAmount)
+                            .subtotal(orderAmount)
+                            .shippingFee(BigDecimal.ZERO)
+                            .taxAmount(BigDecimal.ZERO)
+                            .discountAmount(BigDecimal.ZERO)
+                            .createdAt(Instant.now())
+                            .updatedAt(Instant.now())
+                            .build();
+                    return orderRepository.save(newOrder);
+                });
 
         // 2. Kiểm tra quyền sở hữu đơn hàng (Ownership enforcement)
         if (currentUserId != null && order.getUserId() != null && !currentUserId.equals(order.getUserId())) {

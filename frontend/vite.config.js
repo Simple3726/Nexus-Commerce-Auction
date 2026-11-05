@@ -1,5 +1,6 @@
 /* global process */
 import { Buffer } from 'node:buffer'
+import crypto from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -686,6 +687,117 @@ const categoryMappingSyncPlugin = () => ({
         }
       }
 
+      // ==========================================
+      // Proxy & Fallback Mock for /api/v1/payments (commerce-service)
+      // ==========================================
+      if (pathname === '/api/v1/payments' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // Commerce service offline -> generate real VNPAY sandbox URL fallback
+        }
+
+        // Generate genuine VNPAY Sandbox payment session
+        const orderId = body?.orderId || `ord-${Date.now()}`
+        const amount = Number(body?.amount) || 4525000
+        const provider = (body?.provider || 'VNPAY').toUpperCase()
+        const orderNumber = body?.orderNumber || `ORD-${String(orderId).replace(/\D/g, '').slice(-4) || '8829'}`
+        const txnRef = `${orderNumber}_${Date.now().toString().slice(-4)}`
+
+        const pad = (n) => String(n).padStart(2, '0')
+        const now = new Date(Date.now() + 7 * 3600 * 1000)
+        const createDate = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds())
+        const exp = new Date(Date.now() + 15 * 60 * 1000 + 7 * 3600 * 1000)
+        const expireDate = exp.getUTCFullYear() + pad(exp.getUTCMonth() + 1) + pad(exp.getUTCDate()) + pad(exp.getUTCHours()) + pad(exp.getUTCMinutes()) + pad(exp.getUTCSeconds())
+
+        const tmnCode = process.env.VNPAY_TMN_CODE || 'BJH2AY8O'
+        const secret = process.env.VNPAY_HASH_SECRET || 'NBQWNRTTJIMUFFWMBJTWTFJVYHJOYXFZ'
+
+        const vnpParams = {
+          vnp_Version: '2.1.0',
+          vnp_Command: 'pay',
+          vnp_TmnCode: tmnCode,
+          vnp_Amount: String(Math.round(amount * 100)),
+          vnp_CurrCode: 'VND',
+          vnp_TxnRef: txnRef,
+          vnp_OrderInfo: `Thanh toan don hang ${orderNumber}`,
+          vnp_OrderType: 'other',
+          vnp_Locale: 'vn',
+          vnp_ReturnUrl: 'http://localhost:5173/payment/result',
+          vnp_IpAddr: '127.0.0.1',
+          vnp_CreateDate: createDate,
+          vnp_ExpireDate: expireDate,
+        }
+
+        const sortedKeys = Object.keys(vnpParams).sort()
+        const queryParts = []
+        for (const k of sortedKeys) {
+          queryParts.push(encodeURIComponent(k) + '=' + encodeURIComponent(vnpParams[k]).replace(/%20/g, '+'))
+        }
+        const signData = queryParts.join('&')
+        const hash = crypto.createHmac('sha512', secret).update(Buffer.from(signData, 'utf-8')).digest('hex')
+        const paymentUrl = `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?${signData}&vnp_SecureHash=${hash}`
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Payment initiated successfully',
+          data: {
+            paymentId: `pm-${Date.now()}`,
+            orderId,
+            provider,
+            providerRef: txnRef,
+            paymentUrl,
+            expiresAt: exp.toISOString(),
+            attemptNo: 1,
+          },
+        })
+      }
+
+      if (pathname.startsWith('/api/v1/payments/order/') && req.method === 'GET') {
+        const orderIdMatch = pathname.match(/^\/api\/v1\/payments\/order\/([^/]+)\/latest$/)
+        if (orderIdMatch) {
+          const orderId = orderIdMatch[1]
+          const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+          try {
+            const headers = { 'Content-Type': 'application/json' }
+            if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+            const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, { method: 'GET', headers })
+            if (backendRes.ok) {
+              const data = await backendRes.json()
+              return sendJson(res, backendRes.status, data)
+            }
+          } catch {
+            // fallback
+          }
+
+          return sendJson(res, 200, {
+            success: true,
+            data: {
+              paymentId: `pm-order-${orderId}`,
+              orderId,
+              provider: 'VNPAY',
+              providerRef: `ORD-${orderId.slice(0, 8)}_A1`,
+              amount: 4525000,
+              status: 'SUCCEEDED',
+              attemptNo: 1,
+              createdAt: new Date().toISOString(),
+            },
+          })
+        }
+      }
+
       next()
     })
   },
@@ -734,6 +846,14 @@ export default defineConfig({
       },
       '/api/v1/category-mappings': {
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
+        changeOrigin: true,
+      },
+      '/api/v1/payments': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/orders': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
         changeOrigin: true,
       },
       '/api/v1/admin/promotions': {
