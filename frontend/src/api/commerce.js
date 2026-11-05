@@ -21,10 +21,9 @@ export function generateIdempotencyKey(prefix = 'nx') {
  * Parses combined city/district string such as "District 7, Ho Chi Minh City"
  * or "Quận 5, TP. Hồ Chí Minh" into { district, city }.
  */
-export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '') {
+export function parseDistrictAndCity(rawCity = '', rawDistrict = '') {
   const cleanDistrict = String(rawDistrict || '').trim();
   const cleanCity = String(rawCity || '').trim();
-  const cleanWard = String(rawWard || '').trim();
 
   if (cleanDistrict && cleanCity) {
     return { district: cleanDistrict, city: cleanCity };
@@ -41,7 +40,7 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
   }
 
   return {
-    district: cleanDistrict || cleanWard || cleanCity || 'District 1',
+    district: cleanDistrict || null,
     city: cleanCity || 'Ho Chi Minh City',
   };
 }
@@ -228,7 +227,17 @@ export async function syncLocalCartToBackend(localItems = []) {
   }
 
   if (validLocalItems.length === 0) {
-    return serverCart;
+    // When local cart has been emptied, remove any remaining items from backend cart
+    for (const serverItem of serverCart.items || []) {
+      if (serverItem.cartItemId) {
+        try {
+          await removeCartItemApi(serverItem.cartItemId);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return { items: [], subtotal: 0, currency: 'VND' };
   }
 
   const serverItemsByProduct = new Map(
@@ -251,6 +260,21 @@ export async function syncLocalCartToBackend(localItems = []) {
       }
     } catch {
       // Continue syncing remaining items if one item fails catalog validation
+    }
+  }
+
+  // Remove any stale/orphan items from server cart that are no longer in local items
+  const localProductIds = new Set(
+    validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
+  );
+  for (const serverItem of serverCart.items || []) {
+    const sPid = String(serverItem.productId || '').trim().toLowerCase();
+    if (sPid && !localProductIds.has(sPid) && serverItem.cartItemId) {
+      try {
+        await removeCartItemApi(serverItem.cartItemId);
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -356,18 +380,32 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null 
  * Queries carrier shipping quotes for a checkout session.
  * Note: commerce-service delegates quote calculation to fulfillment-service.
  */
-export async function getShippingOptions(checkoutId, shippingAddress) {
+export async function getShippingOptions(checkoutId, shippingAddress, parcelMetrics = null) {
   if (!checkoutId) {
     throw new Error('checkoutId is required to query shipping options');
   }
 
   const addressDto = buildShippingAddressDto(shippingAddress);
+  const payload = {
+    shippingAddress: addressDto,
+  };
+  if (parcelMetrics?.totalWeightGrams) {
+    payload.totalWeightGrams = parcelMetrics.totalWeightGrams;
+  }
+  if (parcelMetrics?.lengthCm) {
+    payload.lengthCm = parcelMetrics.lengthCm;
+  }
+  if (parcelMetrics?.widthCm) {
+    payload.widthCm = parcelMetrics.widthCm;
+  }
+  if (parcelMetrics?.heightCm) {
+    payload.heightCm = parcelMetrics.heightCm;
+  }
+
   const res = await request(`/checkout/${checkoutId}/shipping-options`, {
     method: 'POST',
     skipAuthRedirect: true,
-    body: JSON.stringify({
-      shippingAddress: addressDto,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];

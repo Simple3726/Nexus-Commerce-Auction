@@ -16,9 +16,15 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
 
   // Always store active tokens in sessionStorage to isolate sessions per browser tab
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
-    if (refreshToken) sessionStorage.setItem('nexus_refresh_token', refreshToken)
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+      if (refreshToken) sessionStorage.setItem('nexus_refresh_token', refreshToken)
+    }
+    if (remember && window.localStorage) {
+      if (accessToken) localStorage.setItem('nexus_access_token', accessToken)
+      if (refreshToken) localStorage.setItem('nexus_refresh_token', refreshToken)
+    }
 
     try {
       let userObj = tokenData.user || null
@@ -101,6 +107,8 @@ export function clearAuthCookies() {
             window.localStorage.removeItem('nexus_user')
             window.localStorage.removeItem('nexus_workspace_mode')
             window.localStorage.removeItem('nexus_user_profile')
+            window.localStorage.removeItem('nexus_access_token')
+            window.localStorage.removeItem('nexus_refresh_token')
           }
         }
       } catch {

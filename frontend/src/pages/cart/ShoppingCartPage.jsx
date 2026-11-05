@@ -117,16 +117,25 @@ export const ShoppingCartPage = () => {
   const handleUpdateQuantity = (itemId, newQty) => {
     const updated = updateCartQuantity(itemId, newQty);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveItem = (itemId) => {
     const updated = removeCartItem(itemId);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveSelected = (itemIds) => {
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleClearCart = async () => {
@@ -144,6 +153,9 @@ export const ShoppingCartPage = () => {
     if (ok) {
       const updated = clearCart();
       setItems(updated);
+      if (getAccessToken()) {
+        syncLocalCartToBackend(updated).catch(() => {});
+      }
     }
   };
 

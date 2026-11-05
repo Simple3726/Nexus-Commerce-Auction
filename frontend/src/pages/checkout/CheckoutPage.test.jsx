@@ -26,8 +26,8 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Shipping & Delivery
     expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText('Primary Residence')).toBeInTheDocument();
-    expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
+    expect(screen.getByText('Chưa chọn địa chỉ giao hàng.')).toBeInTheDocument();
+    expect(screen.getByText('Delivery Method')).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD (OTP removed)
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
@@ -145,7 +145,18 @@ describe('CheckoutPage Integration Tests', () => {
 
   it('integrates with commerce-service checkout initialize and displays pending fulfillment notice when shipping quote API is unavailable', async () => {
     sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
-    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    const mockAddr = {
+      id: 'addr-test-1',
+      label: 'Home',
+      recipientName: 'Test Buyer',
+      phone: '0901234567',
+      streetAddress: '123 Nguyen Trai',
+      ward: 'Phuong 2',
+      province: 'Thành phố Hồ Chí Minh',
+      city: 'Thành phố Hồ Chí Minh',
+      isDefault: true,
+    };
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([mockAddr]);
     vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({ items: [], subtotal: 0, currency: 'VND' });
     vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
       checkoutId: '8ae5566d-d23e-4c5c-b9ff-641e846f425e',
