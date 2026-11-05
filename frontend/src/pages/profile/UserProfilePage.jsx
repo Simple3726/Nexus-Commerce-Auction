@@ -119,33 +119,28 @@ export const UserProfilePage = () => {
     return { success: true, message: 'Session revoked successfully' };
   };
 
+  const isUuid = (id) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
   const handleAddAddress = async (newAddr) => {
-    let savedItem = {
-      id: newAddr.id || `addr-${Date.now()}`,
+    const apiRes = await apiAddAddress(newAddr);
+    const savedItem = {
       ...newAddr,
-      isDefault: Boolean(newAddr.isDefault),
+      ...apiRes,
+      id: apiRes?.id || newAddr.id,
+      fullAddress: newAddr.fullAddress || apiRes?.fullAddress,
+      isDefault: Boolean(apiRes?.isDefault ?? newAddr.isDefault),
     };
-    try {
-      const apiRes = await apiAddAddress(newAddr);
-      if (apiRes && apiRes.id) {
-        savedItem = {
-          ...savedItem,
-          ...apiRes,
-          fullAddress: newAddr.fullAddress || apiRes.fullAddress,
-        };
-      }
-    } catch {
-      // Fallback to local state if backend is offline
-    }
+
     setProfile((prev) => {
-      const existing = prev.addresses || [];
-      if (existing.length === 0) {
-        savedItem.isDefault = true;
-      }
-      const addresses = savedItem.isDefault
+      const existing = prev?.addresses || [];
+      const makeDefault = savedItem.isDefault || existing.length === 0;
+      savedItem.isDefault = makeDefault;
+      const addresses = makeDefault
         ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
         : [...existing, savedItem];
-      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
+      const primaryFull = makeDefault ? savedItem.fullAddress : null;
       persistAddressesToLocalProfile(addresses, primaryFull);
       return {
         ...prev,
@@ -157,24 +152,24 @@ export const UserProfilePage = () => {
   };
 
   const handleUpdateAddress = async (addressId, updatedAddr) => {
-    let savedItem = { ...updatedAddr, id: addressId };
-    try {
-      if (typeof apiUpdateAddress === 'function') {
-        const apiRes = await apiUpdateAddress(addressId, updatedAddr);
-        if (apiRes && apiRes.id) {
-          savedItem = {
-            ...savedItem,
-            ...apiRes,
-            fullAddress: updatedAddr.fullAddress || apiRes.fullAddress,
-          };
-        }
-      }
-    } catch {
-      // Fallback to local state if backend is offline
+    let apiRes;
+    if (isUuid(addressId)) {
+      apiRes = await apiUpdateAddress(addressId, updatedAddr);
+    } else {
+      apiRes = await apiAddAddress(updatedAddr);
     }
+
+    const savedItem = {
+      ...updatedAddr,
+      ...apiRes,
+      id: apiRes?.id || addressId,
+      fullAddress: updatedAddr.fullAddress || apiRes?.fullAddress,
+      isDefault: Boolean(apiRes?.isDefault ?? updatedAddr.isDefault),
+    };
+
     setProfile((prev) => {
       const addresses =
-        prev.addresses?.map((a) => {
+        prev?.addresses?.map((a) => {
           if (a.id === addressId) return savedItem;
           return savedItem.isDefault ? { ...a, isDefault: false } : a;
         }) || [];
@@ -190,13 +185,11 @@ export const UserProfilePage = () => {
   };
 
   const handleDeleteAddress = async (addressId) => {
-    try {
+    if (isUuid(addressId)) {
       await apiDeleteAddress(addressId);
-    } catch {
-      // Fallback to local state if backend is offline
     }
     setProfile((prev) => {
-      const addresses = prev.addresses?.filter((a) => a.id !== addressId) || [];
+      const addresses = prev?.addresses?.filter((a) => a.id !== addressId) || [];
       const defaultItem = addresses.find((a) => a.isDefault) || addresses[0] || null;
       persistAddressesToLocalProfile(addresses, defaultItem?.fullAddress || null);
       return {
@@ -208,14 +201,12 @@ export const UserProfilePage = () => {
   };
 
   const handleSetDefaultAddress = async (addressId) => {
-    try {
+    if (isUuid(addressId)) {
       await apiSetDefaultAddress(addressId);
-    } catch {
-      // Fallback to local state if backend is offline
     }
     setProfile((prev) => {
       const addresses =
-        prev.addresses?.map((a) => ({
+        prev?.addresses?.map((a) => ({
           ...a,
           isDefault: a.id === addressId,
         })) || [];
