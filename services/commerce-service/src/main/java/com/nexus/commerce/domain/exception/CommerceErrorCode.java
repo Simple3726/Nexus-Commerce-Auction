@@ -4,7 +4,7 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business error codes for commerce-service (Cart, Order, Payment, Dispute, Promotion & Real Estate).
+ * Business error codes for commerce-service (Cart, Checkout, Order, Payment, Dispute, Promotion & Real Estate).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
@@ -18,6 +18,21 @@ public enum CommerceErrorCode implements ErrorCode {
     INVALID_QUANTITY("COMMERCE_INVALID_QUANTITY", HttpStatus.BAD_REQUEST, "Quantity must be greater than zero"),
     CATALOG_SERVICE_UNAVAILABLE("COMMERCE_CATALOG_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service is temporarily unavailable"),
     INTERNAL_ERROR("COMMERCE_INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An internal error occurred"),
+
+    // Checkout Management
+    CHECKOUT_NOT_FOUND("COMMERCE_CHECKOUT_NOT_FOUND", HttpStatus.NOT_FOUND, "Checkout session not found"),
+    CHECKOUT_EXPIRED("COMMERCE_CHECKOUT_EXPIRED", HttpStatus.BAD_REQUEST, "Checkout session has expired"),
+    CHECKOUT_ALREADY_COMPLETED("COMMERCE_CHECKOUT_ALREADY_COMPLETED", HttpStatus.BAD_REQUEST, "Checkout session has already been completed"),
+    CART_EMPTY("COMMERCE_CART_EMPTY", HttpStatus.BAD_REQUEST, "Cannot checkout with an empty cart"),
+    CHECKOUT_NOT_CONFIRMED("COMMERCE_CHECKOUT_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Checkout session has not been confirmed"),
+    INSUFFICIENT_STOCK("COMMERCE_INSUFFICIENT_STOCK", HttpStatus.BAD_REQUEST, "One or more items in the order are out of stock"),
+    FULFILLMENT_SERVICE_UNAVAILABLE("COMMERCE_FULFILLMENT_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Fulfillment service is temporarily unavailable"),
+    SHIPPING_FEE_NOT_CONFIRMED("COMMERCE_SHIPPING_FEE_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Shipping fee has not been confirmed for this checkout session"),
+    SHIPPING_QUOTE_EXPIRED("COMMERCE_SHIPPING_QUOTE_EXPIRED", HttpStatus.BAD_REQUEST, "Shipping quote has expired. Please refresh shipping options."),
+    SHIPPING_ADDRESS_CHANGED("COMMERCE_SHIPPING_ADDRESS_CHANGED", HttpStatus.BAD_REQUEST, "Shipping address has changed. Please refresh shipping options."),
+    COUPON_NOT_FOUND("COMMERCE_COUPON_NOT_FOUND", HttpStatus.NOT_FOUND, "Coupon code not found"),
+    COUPON_INVALID("COMMERCE_COUPON_INVALID", HttpStatus.BAD_REQUEST, "Coupon code is invalid or has expired"),
+    COUPON_MIN_SPEND_NOT_MET("COMMERCE_COUPON_MIN_SPEND_NOT_MET", HttpStatus.BAD_REQUEST, "Order subtotal does not meet the minimum spend for this coupon"),
 
     // Dispute & Promotion Management
     COM_DISPUTE_NOT_FOUND(
@@ -54,7 +69,7 @@ public enum CommerceErrorCode implements ErrorCode {
     COMMERCE_ORDER_FORBIDDEN(
             "COMMERCE_ORDER_FORBIDDEN",
             HttpStatus.FORBIDDEN,
-            "You do not have permission to access this order"
+            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(
@@ -67,6 +82,18 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_ORDER_CANCELLED",
             HttpStatus.BAD_REQUEST,
             "Order has been cancelled"
+    ),
+
+    ORDER_IDEMPOTENCY_CONFLICT(
+            "COMMERCE_ORDER_IDEMPOTENCY_CONFLICT",
+            HttpStatus.CONFLICT,
+            "An order with this idempotency key already exists or is currently processing"
+    ),
+
+    INVALID_PAYMENT_METHOD(
+            "COMMERCE_INVALID_PAYMENT_METHOD",
+            HttpStatus.BAD_REQUEST,
+            "Invalid payment method specified"
     ),
 
     COMMERCE_PAYMENT_NOT_FOUND(

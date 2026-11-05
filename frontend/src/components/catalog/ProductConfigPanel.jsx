@@ -559,27 +559,54 @@ export const ProductConfigPanel = ({
       ? attrEntries.map(([k, v]) => `${k}: ${v}`).join(' / ')
       : '';
 
-    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
-    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+    const selectedFinish = hasLegacyVariantTypes
+      ? primaryType.options.find((o) => o.id === activeFinishId)
+      : null;
+    const selectedSecondary = hasLegacyVariantTypes
+      ? secondaryType.options.find((o) => o.id === activeSecondaryId)
+      : null;
 
-    const variantName =
+    const rawVariantName =
       selectedVariant?.variantName ||
       selectedVariant?.variant_name ||
-      attrSummary ||
-      selectedFinish?.name ||
-      product?.variant_name;
+      selectedVariant?.name ||
+      selectedVariant?.sku ||
+      '';
 
-    const variantId = selectedVariant?.id || activeFinishId || 'default-variant';
+    const variantName = hasVariants
+      ? (rawVariantName || attrSummary || '')
+      : (hasLegacyVariantTypes
+        ? (selectedFinish?.name || attrSummary || '')
+        : (product?.variant_name || ''));
+
+    const variantDescription = hasVariants
+      ? (attrSummary || rawVariantName || '')
+      : (hasLegacyVariantTypes
+        ? (attrSummary || selectedFinish?.label || selectedFinish?.name || '')
+        : '');
+
+    const variantId = hasVariants
+      ? (selectedVariant?.id || selectedVariant?.sku || rawVariantName || null)
+      : (hasLegacyVariantTypes ? activeFinishId : null);
+
     const variantThumbnail =
       (Array.isArray(selectedVariant?.images) && selectedVariant.images[0]) ||
       selectedVariant?.image_url ||
-      selectedFinish?.image ||
-      product?.thumbnail;
+      selectedVariant?.thumbnail ||
+      (hasLegacyVariantTypes ? selectedFinish?.image : null) ||
+      product?.thumbnail ||
+      (Array.isArray(product?.images) &&
+        (product.images[0]?.url ||
+          product.images[0]?.imageUrl ||
+          product.images[0]?.image_url ||
+          product.images[0])) ||
+      null;
 
     addToCart(
       {
         ...product,
         display_price: price,
+        price,
         sku: selectedVariant?.sku || product?.sku,
       },
       clampedQuantity,
@@ -588,7 +615,7 @@ export const ProductConfigPanel = ({
         selectedSecondary,
         variantName,
         variantId,
-        variantDescription: attrSummary || selectedFinish?.label || '',
+        variantDescription,
         thumbnail: variantThumbnail,
         price,
         sku: selectedVariant?.sku || product?.sku,

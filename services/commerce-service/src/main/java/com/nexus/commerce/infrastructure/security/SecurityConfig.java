@@ -26,9 +26,17 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/api/v1/admin/disputes/**",
                                 "/api/v1/admin/promotions/**",
-                                "/api/v1/buyer/real-estate/**"
+                                "/api/v1/buyer/real-estate/**",
+                                "/api/v1/payments/webhook/**",
+                                "/api/v1/payments/vnpay/return",
+                                "/api/v1/payments/vnpay/ipn"
                         ).permitAll()
-                        .requestMatchers("/api/v1/cart/**").authenticated()
+                        .requestMatchers(
+                                "/api/v1/cart/**",
+                                "/api/v1/checkout/**",
+                                "/api/v1/orders/**",
+                                "/api/v1/payments/**"
+                        ).authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

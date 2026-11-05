@@ -11,5 +11,20 @@ public record CatalogVariantDetails(
         BigDecimal price,
         String currency,
         String productStatus,
-        String variantStatus
-) {}
+        String variantStatus,
+        String productName,
+        String variantName
+) {
+    public CatalogVariantDetails(
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String sku,
+            BigDecimal price,
+            String currency,
+            String productStatus,
+            String variantStatus
+    ) {
+        this(productId, skuId, sellerId, sku, price, currency, productStatus, variantStatus, null, null);
+    }
+}

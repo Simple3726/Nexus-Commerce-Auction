@@ -6,7 +6,7 @@ export const CheckoutStepSuccess = ({
   orderId = '#ORD-2026-8829',
   transactionId = '#TXN-849201'
 }) => {
-  const isQr = orderData?.paymentMethod === 'QR_PAY';
+  const isOtp = orderData?.paymentMethod === 'OTP_PAY' || orderData?.paymentMethod === 'QR_PAY';
   const shipping = orderData?.shippingDetails;
   const pricing = orderData?.pricing;
   const items = orderData?.orderItems || [];
@@ -34,8 +34,8 @@ export const CheckoutStepSuccess = ({
         <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E5E0] text-xs font-semibold text-[#71717A] shadow-2xs">
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
           <span>
-            {isQr
-              ? `Paid via QR Code • Transaction ID: ${transactionId}`
+            {isOtp
+              ? `Paid via OTP Authentication • Transaction ID: ${transactionId}`
               : orderData?.paymentMethod === 'CARD'
               ? `Paid via Card • Transaction ID: ${transactionId}`
               : 'Payment Method: Cash on Delivery (COD)'}
@@ -107,6 +107,11 @@ export const CheckoutStepSuccess = ({
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                      {item.variantDescription && (
+                        <p className="text-[11px] text-[#71717A] truncate font-medium">
+                          {item.variantDescription}
+                        </p>
+                      )}
                       <p className="text-[11px] text-[#71717A]">
                         Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
@@ -220,7 +225,7 @@ export const CheckoutStepSuccess = ({
                 className="w-full h-11 rounded-xl border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
-                <span>Download QR E-Receipt</span>
+                <span>Download E-Receipt</span>
               </button>
             </div>
           </div>

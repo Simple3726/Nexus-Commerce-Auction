@@ -13,7 +13,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     // TopNav
     expect(screen.getByText('1. Checkout Details')).toBeInTheDocument();
-    expect(screen.getByText('2. QR Payment')).toBeInTheDocument();
+    expect(screen.getByText('2. OTP Payment')).toBeInTheDocument();
     expect(screen.getByText('3. Order Confirmed')).toBeInTheDocument();
     expect(screen.getByText('Back to Cart')).toBeInTheDocument();
     expect(screen.getByText('100% Secure Checkout')).toBeInTheDocument();
@@ -24,7 +24,7 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
 
     // Payment Methods
-    expect(screen.getByText('VietQR / E-Wallet Instant QR Scan')).toBeInTheDocument();
+    expect(screen.getByText('Online Payment (OTP Verification)')).toBeInTheDocument();
     expect(screen.queryByText('Credit / Debit Card')).not.toBeInTheDocument();
     expect(screen.getByText('Cash on Delivery (COD)')).toBeInTheDocument();
 
@@ -68,19 +68,18 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.queryByText('Voucher Discount')).not.toBeInTheDocument();
   });
 
-  it('navigates from Step 1 to Step 2 (QR Payment) when QR_PAY is selected', () => {
+  it('navigates from Step 1 to Step 2 (OTP Payment) when OTP_PAY is selected', () => {
     render(<CheckoutPage />);
 
     const submitBtn = screen.getByRole('button', { name: /Payment/i });
     fireEvent.click(submitBtn);
 
     // Step 2 elements
-    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for OTP payment verification/i)).toBeInTheDocument();
     expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
-    expect(screen.getByText('Techcombank (Saigon Corporate Banking Center)')).toBeInTheDocument();
-    expect(screen.getByText('19038472910028')).toBeInTheDocument();
-    expect(screen.getByText('NEXUS COMMERCE JSC')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Download QR Code/i })).toBeInTheDocument();
+    expect(screen.getByText('Nhập mã xác thực OTP (6 chữ số)')).toBeInTheDocument();
+    expect(screen.getByText(/Thông tin giao dịch \/ Order Info/i)).toBeInTheDocument();
+    expect(screen.getByText('Online OTP Payment')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
   });
 
@@ -88,7 +87,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
-    expect(screen.getByText(/Waiting for QR payment confirmation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for OTP payment verification/i)).toBeInTheDocument();
 
     const backBtn = screen.getByRole('button', { name: /Change Payment Method/i });
     fireEvent.click(backBtn);
@@ -97,19 +96,25 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByRole('button', { name: /Payment/i })).toBeInTheDocument();
   });
 
-  it('completes QR payment flow with 1.5s verified overlay then transitions to Step 3 Order Success', async () => {
+  it('completes OTP payment flow with 1.5s verified overlay then transitions to Step 3 Order Success', async () => {
     vi.useFakeTimers();
     render(<CheckoutPage />);
 
     // Step 1 -> Step 2
     fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
+    // Enter all 6 digits OTP
+    const inputs = screen.getAllByRole('textbox');
+    ['1', '2', '3', '4', '5', '6'].forEach((d, idx) => {
+      fireEvent.change(inputs[idx], { target: { value: d } });
+    });
+
     // Click payment button to verify
     const paidBtn = screen.getByRole('button', { name: /I Have Completed Payment/i });
     fireEvent.click(paidBtn);
 
-    // Micro-State 2B: QR_VERIFIED overlay is displayed
-    expect(screen.getByText('QR Payment Verified!')).toBeInTheDocument();
+    // Micro-State 2B: OTP_VERIFIED overlay is displayed
+    expect(screen.getByText('OTP Payment Verified!')).toBeInTheDocument();
     expect(screen.getByText('Settling transaction in escrow...')).toBeInTheDocument();
 
     // Fast-forward 1.5s
@@ -119,10 +124,10 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Step 3: Success Screen
     expect(screen.getByText('Payment Successful! Your Order is Confirmed')).toBeInTheDocument();
-    expect(screen.getByText(/Paid via QR Code/i)).toBeInTheDocument();
+    expect(screen.getByText(/Paid via OTP Authentication/i)).toBeInTheDocument();
     expect(screen.getByText('Digital E-Receipt & Delivery QR')).toBeInTheDocument();
     expect(screen.getByText('VERIFIED PAID')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Download QR E-Receipt/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download E-Receipt/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue Shopping/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Track My Order/i })).toBeInTheDocument();
 
@@ -143,24 +148,22 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('VERIFIED PAID')).toBeInTheDocument();
   });
 
-  it('copies bank account number and memo to clipboard with Copied! visual feedback', async () => {
-    // Mock navigator.clipboard
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: vi.fn().mockImplementation(() => Promise.resolve()),
-      },
-    });
-
+  it('allows entering all 6 digits across OTP input boxes', async () => {
     render(<CheckoutPage />);
     fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
 
-    const copyButtons = screen.getAllByRole('button', { name: /Copy/i });
-    expect(copyButtons.length).toBeGreaterThanOrEqual(2);
+    const digitInputs = screen.getAllByRole('textbox');
+    expect(digitInputs).toHaveLength(6);
+    ['6', '5', '4', '3', '2', '1'].forEach((d, idx) => {
+      fireEvent.change(digitInputs[idx], { target: { value: d } });
+    });
 
-    // Copy account number
-    fireEvent.click(copyButtons[0]);
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('19038472910028');
-    expect(screen.getByText('Copied!')).toBeInTheDocument();
+    expect(digitInputs[0].value).toBe('6');
+    expect(digitInputs[1].value).toBe('5');
+    expect(digitInputs[2].value).toBe('4');
+    expect(digitInputs[3].value).toBe('3');
+    expect(digitInputs[4].value).toBe('2');
+    expect(digitInputs[5].value).toBe('1');
   });
 
   it('renders 5-minute countdown badge on Step 2 next to payment action', () => {
@@ -171,4 +174,3 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
   });
 });
-

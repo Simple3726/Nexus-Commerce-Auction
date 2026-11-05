@@ -49,6 +49,13 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
     }
 
     @Override
+    public List<Payment> findAllByOrderId(UUID orderId) {
+        return repository.findAllByOrderIdOrderByAttemptNoAsc(orderId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Payment> findPendingExpired(Instant threshold) {
         return repository.findPendingExpired(threshold).stream()
                 .map(this::toDomain)
@@ -66,7 +73,7 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
                 .amount(domain.getAmount())
                 .currency(domain.getCurrency() != null ? domain.getCurrency() : "VND")
                 .providerRef(domain.getProviderRef())
-                .idempotencyKey(domain.getIdempotencyKey())
+                .idempotencyKey(domain.getIdempotencyKey() != null ? domain.getIdempotencyKey() : "PAY-" + UUID.randomUUID())
                 .expiresAt(domain.getExpiresAt())
                 .paidAt(domain.getPaidAt())
                 .failureCode(domain.getFailureCode())

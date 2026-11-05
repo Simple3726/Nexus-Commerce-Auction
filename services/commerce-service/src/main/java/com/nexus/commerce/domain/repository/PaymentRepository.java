@@ -19,5 +19,9 @@ public interface PaymentRepository {
 
     Optional<Payment> findLatestByOrderId(UUID orderId);
 
+    default List<Payment> findAllByOrderId(UUID orderId) {
+        return List.of();
+    }
+
     List<Payment> findPendingExpired(Instant threshold);
 }
