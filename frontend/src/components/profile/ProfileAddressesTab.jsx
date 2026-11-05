@@ -513,8 +513,8 @@ export const ProfileAddressesTab = ({
         prev.map((a) => ({ ...a, isDefault: a.id === id }))
       );
       showToast('Default delivery address updated.');
-    } catch {
-      showToast('Could not update default address.', true);
+    } catch (err) {
+      showToast(err?.message || 'Could not update default address.', true);
     }
   };
 
@@ -539,8 +539,8 @@ export const ProfileAddressesTab = ({
       }
       setAddresses((prev) => prev.filter((a) => a.id !== id));
       showToast('Address removed successfully.');
-    } catch {
-      showToast('Could not remove address.', true);
+    } catch (err) {
+      showToast(err?.message || 'Could not remove address.', true);
     }
   };
 
@@ -616,8 +616,8 @@ export const ProfileAddressesTab = ({
 
       handleCloseModal();
       showToast('New shipping address added successfully.');
-    } catch {
-      showToast('Could not save shipping address.', true);
+    } catch (err) {
+      showToast(err?.message || 'Could not save shipping address.', true);
     }
   };
 
