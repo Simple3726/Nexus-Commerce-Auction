@@ -344,3 +344,4 @@ export async function adminRejectStoreRegistration(id, reason) {
     throw err;
   }
 }
+

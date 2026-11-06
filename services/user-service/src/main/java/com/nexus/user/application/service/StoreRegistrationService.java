@@ -30,3 +30,4 @@ public interface StoreRegistrationService {
     /** Admin từ chối đơn đăng ký kèm lý do */
     StoreRegistrationResponse rejectRegistration(UUID adminId, UUID registrationId, String reason);
 }
+

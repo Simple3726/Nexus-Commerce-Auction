@@ -59,3 +59,4 @@ public record StoreRegistrationRequest(
         @JsonAlias({"description", "bio"})
         String description
 ) {}
+

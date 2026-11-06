@@ -84,3 +84,4 @@ public class StoreRegistrationJpaEntity {
         updatedAt = Instant.now();
     }
 }
+

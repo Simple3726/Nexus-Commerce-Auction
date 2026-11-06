@@ -267,3 +267,4 @@ class StoreRegistrationServiceTest {
         assertEquals(2L, result.rejectedCount());
     }
 }
+

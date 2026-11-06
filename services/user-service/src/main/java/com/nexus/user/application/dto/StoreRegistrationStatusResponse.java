@@ -26,3 +26,4 @@ public record StoreRegistrationStatusResponse(
         Instant submittedAt,
         Instant reviewedAt
 ) {}
+

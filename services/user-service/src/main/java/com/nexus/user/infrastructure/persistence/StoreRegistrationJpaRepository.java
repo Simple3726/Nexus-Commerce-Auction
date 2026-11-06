@@ -37,3 +37,4 @@ public interface StoreRegistrationJpaRepository extends JpaRepository<StoreRegis
             Pageable pageable
     );
 }
+

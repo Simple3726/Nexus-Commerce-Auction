@@ -36,3 +36,4 @@ CREATE INDEX IF NOT EXISTS idx_store_registrations_status_created
 
 COMMENT ON TABLE  store_registrations IS 'Hồ sơ đăng ký mở gian hàng từ Buyer lên Seller chờ Admin phê duyệt';
 COMMENT ON COLUMN store_registrations.status IS 'Trạng thái xét duyệt: PENDING_REVIEW, APPROVED, REJECTED';
+

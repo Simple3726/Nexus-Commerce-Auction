@@ -14,3 +14,4 @@ public record StoreRegistrationResponse(
         String status,
         String message
 ) {}
+

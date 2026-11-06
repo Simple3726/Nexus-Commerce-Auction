@@ -32,3 +32,4 @@ public record AdminStoreRegistrationDetailResponse(
         Instant createdAt,
         Instant updatedAt
 ) {}
+

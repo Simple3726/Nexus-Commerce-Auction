@@ -23,3 +23,4 @@ public record AdminStoreRegistrationSummaryDto(
         Instant createdAt,
         Instant reviewedAt
 ) {}
+

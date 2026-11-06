@@ -17,3 +17,4 @@ public record AdminStoreRegistrationPageResponse(
         long approvedCount,
         long rejectedCount
 ) {}
+
