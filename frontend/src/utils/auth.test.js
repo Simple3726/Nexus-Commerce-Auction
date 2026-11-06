@@ -57,6 +57,10 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/checkout')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support/tickets/456')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller/register')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/register-store')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller/store-register')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller-register')).toBe('AUTHENTICATED')
     })
   })
 
@@ -143,6 +147,13 @@ describe('RBAC Route Authorization Engine', () => {
       const resSeller = checkRouteAccess('/seller/dashboard', sellerUser)
       expect(resSeller.allowed).toBe(true)
       expect(resSeller.reason).toBe('OK')
+    })
+
+    it('allows BUYER to access store registration without 403 Forbidden', () => {
+      expect(checkRouteAccess('/seller/register', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/seller/register', buyerUser).reason).toBe('OK')
+      expect(checkRouteAccess('/register-store', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/seller/store-register', buyerUser).allowed).toBe(true)
     })
 
     it('requires authentication for /cart, /checkout, and /support', () => {

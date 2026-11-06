@@ -187,7 +187,12 @@ export function getRouteRequirement(pathname) {
   }
 
   // Seller registration & onboarding: open to any authenticated user (Buyer)
-  if (path === '/seller/register' || path === '/register-store') {
+  if (
+    path === '/seller/register' ||
+    path === '/register-store' ||
+    path === '/seller/store-register' ||
+    path === '/seller-register'
+  ) {
     return 'AUTHENTICATED'
   }
 

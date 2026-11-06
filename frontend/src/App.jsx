@@ -91,10 +91,10 @@ function App() {
     const currentFull = window.location.pathname + window.location.search + window.location.hash
     if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setRoutePath(targetPath)
-      setCurrentUser(getAuthUser())
-      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
+    setRoutePath(targetPath)
+    setCurrentUser(getAuthUser())
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
   useEffect(() => {
@@ -130,6 +130,20 @@ function App() {
     // When url is /login or /signin, always stay on LoginPage without redirecting away
     if (routePath === '/login' || routePath === '/signin') {
       return <LoginPage />
+    }
+
+    // Store Registration for Buyer / Onboarding: always accessible to logged-in buyers and guests
+    if (
+      routePath === '/seller/register' ||
+      routePath === '/register-store' ||
+      routePath === '/seller/store-register' ||
+      routePath === '/seller-register'
+    ) {
+      if (!currentUser) {
+        window.history.replaceState({}, '', `/login?redirect=${encodeURIComponent(routePath)}`)
+        return <LoginPage />
+      }
+      return <StoreRegisterPage />
     }
 
     const access = checkRouteAccess(routePath, currentUser)
@@ -356,7 +370,8 @@ function App() {
   if (
     currentPath === '/seller/register' ||
     currentPath === '/register-store' ||
-    currentPath === '/seller/store-register'
+    currentPath === '/seller/store-register' ||
+    currentPath === '/seller-register'
   ) {
     return <StoreRegisterPage />
   }
