@@ -7,12 +7,12 @@ export const CheckoutStepSuccess = ({
   orderId = '#ORD-2026-8829',
   transactionId = '#TXN-849201'
 }) => {
-  const isOtp = orderData?.paymentMethod === 'OTP_PAY' || orderData?.paymentMethod === 'QR_PAY';
+  const isVnpay = orderData?.paymentMethod === 'VNPAY';
   const shipping = orderData?.shippingDetails;
   const pricing = orderData?.pricing;
   const items = orderData?.orderItems || [];
 
-  const totalAmount = pricing?.totalAmount || 17489;
+  const totalAmount = pricing?.totalAmount || 0;
   const deliveryEstimate = shipping?.deliveryMethod?.estimate || '3–5 Business Days';
   const carrier = shipping?.deliveryMethod?.carrier || 'GHTK Secure Logistics';
 
@@ -29,18 +29,16 @@ export const CheckoutStepSuccess = ({
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222]">
-          Payment Successful! Your Order is Confirmed
+          Đặt hàng thành công!
         </h1>
 
         <div className="mt-3 flex justify-center">
           <Badge variant="outline" className="px-3.5 py-1 text-xs font-semibold text-secondary gap-2 shadow-2xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>
-              {isOtp
-                ? `Paid via OTP Authentication • Transaction ID: ${transactionId}`
-                : orderData?.paymentMethod === 'CARD'
-                ? `Paid via Card • Transaction ID: ${transactionId}`
-                : 'Payment Method: Cash on Delivery (COD)'}
+              {isVnpay
+                ? `Thanh toán qua VNPAY Gateway • Mã GD: ${transactionId}`
+                : 'Phương thức thanh toán: Tiền mặt khi nhận hàng (COD)'}
             </span>
           </Badge>
         </div>
@@ -82,10 +80,10 @@ export const CheckoutStepSuccess = ({
               Consignee & Shipping Destination
             </h3>
             <div className="text-xs text-[#71717A] space-y-1 leading-relaxed">
-              <p className="font-bold text-[#222222]">{shipping?.fullName || 'Alexander Vance'}</p>
-              <p>{shipping?.phone || '+84 912 345 678'}</p>
-              <p>{shipping?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.'}</p>
-              <p>{shipping?.city || 'District 7, Ho Chi Minh City, Vietnam'}</p>
+              <p className="font-bold text-[#222222]">{shipping?.fullName || ''}</p>
+              <p>{shipping?.phone || ''}</p>
+              <p>{shipping?.street || ''}</p>
+              <p>{shipping?.city || ''}</p>
               {shipping?.orderNote && (
                 <p className="mt-2 text-neutral-500 italic">
                   Note: "{shipping.orderNote}"

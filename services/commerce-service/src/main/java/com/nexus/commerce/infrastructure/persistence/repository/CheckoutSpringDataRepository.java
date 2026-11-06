@@ -28,6 +28,9 @@ public interface CheckoutSpringDataRepository extends JpaRepository<CheckoutJpaE
     Optional<CheckoutJpaEntity> findByCartIdAndStatusIn(UUID cartId, Collection<CheckoutStatus> statuses);
 
     @EntityGraph(attributePaths = {"items"})
+    List<CheckoutJpaEntity> findByCartIdAndStatusInOrderByCreatedAtDesc(UUID cartId, Collection<CheckoutStatus> statuses);
+
+    @EntityGraph(attributePaths = {"items"})
     Optional<CheckoutJpaEntity> findByIdempotencyKey(String idempotencyKey);
 
     List<CheckoutJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);
@@ -35,7 +38,6 @@ public interface CheckoutSpringDataRepository extends JpaRepository<CheckoutJpaE
     List<CheckoutJpaEntity> findByCartId(UUID cartId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @EntityGraph(attributePaths = {"items"})
     @Query("SELECT c FROM CheckoutJpaEntity c WHERE c.checkoutId = :checkoutId")
     Optional<CheckoutJpaEntity> findByIdWithLock(@Param("checkoutId") UUID checkoutId);
 

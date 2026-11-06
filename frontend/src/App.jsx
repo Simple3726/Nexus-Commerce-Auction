@@ -471,8 +471,7 @@ function App() {
   if (
     currentPath === '/checkout' ||
     currentPath === '/commerce/checkout' ||
-    currentPath === '/payment/qr' ||
-    currentPath === '/payment/otp'
+    currentPath === '/payment/qr'
   ) {
     return <CheckoutPage />
   }

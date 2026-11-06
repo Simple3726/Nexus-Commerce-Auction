@@ -1,4 +1,4 @@
-import { addToCart } from '../../utils/cart';
+import { addToCart, buyNowSingleProduct } from '../../utils/cart';
 import { isSellerWorkspace } from '../../utils/auth';
 
 export const ProductCard = ({ product }) => {
@@ -197,7 +197,7 @@ export const ProductCard = ({ product }) => {
 
         <button
           type="button"
-          onClick={(e) => {
+          onClick={async (e) => {
             e.preventDefault();
             if (isSeller || isRealEstate || isJob) {
               if (window.nexusNavigate) {
@@ -217,7 +217,38 @@ export const ProductCard = ({ product }) => {
               }
               return;
             }
-            // Direct buy product -> Add to cart & navigate
+            const hasMultipleVariants =
+              (Array.isArray(product?.variants) && product.variants.length > 1) ||
+              Number(product?.variant_count) > 1 ||
+              (Array.isArray(product?.variant_types?.primary?.options) &&
+                product.variant_types.primary.options.length > 1);
+
+            if (!hasMultipleVariants) {
+              // Single specific product (không phải nhiều loại): tự thêm vào cart rồi tự chuyển sang bước xác nhận thanh toán
+              const singleVariant = Array.isArray(product?.variants) ? product.variants[0] : null;
+              await buyNowSingleProduct(
+                {
+                  ...product,
+                  sku: singleVariant?.sku || product?.sku,
+                },
+                1,
+                {
+                  variantId: singleVariant?.id || product?.default_variant_id || null,
+                  variantName: singleVariant?.variantName || singleVariant?.variant_name || '',
+                  sku: singleVariant?.sku || product?.sku,
+                  price: singleVariant?.price ?? display_price,
+                }
+              );
+              if (window.nexusNavigate) {
+                window.nexusNavigate('/checkout');
+              } else {
+                window.history.pushState({}, '', '/checkout');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
+              return;
+            }
+
+            // Multi-variant product -> Add default to cart & navigate
             addToCart(product, 1);
             if (window.nexusNavigate) {
               window.nexusNavigate('/cart');

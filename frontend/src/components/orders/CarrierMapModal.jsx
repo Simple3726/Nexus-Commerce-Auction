@@ -1,5 +1,17 @@
-export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
+import { Button } from '../ui';
+
+export const CarrierMapModal = ({ isOpen, onClose, carrier = {} }) => {
   if (!isOpen) return null;
+
+  const driver = carrier.driver || {
+    name: 'Nhân viên giao nhận đối tác',
+    badge: 'NEXUS Courier',
+    phone: '1900 6092',
+    vehicle: 'Xe giao nhận chuyên dụng',
+    tamperSeal: 'Niêm phong NEXUS Authentic',
+  };
+
+  const trackingCode = carrier.trackingCode || 'TRK-NEXUS';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
@@ -15,17 +27,19 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
                 Live Delivery Route & Tracking
               </h3>
               <p className="text-[11px] text-muted">
-                Tracking Code: <span className="font-mono font-bold text-ink">{carrier.trackingCode}</span>
+                Tracking Code: <span className="font-mono font-bold text-ink">{trackingCode}</span>
               </p>
             </div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-secondary hover:text-ink hover:bg-surface-container-high transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full text-secondary hover:text-ink"
           >
             <span className="material-symbols-outlined text-base">close</span>
-          </button>
+          </Button>
         </div>
 
         {/* Modal Map Simulation View */}
@@ -106,40 +120,41 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier }) => {
                 VM
               </div>
               <div>
-                <p className="font-bold text-ink text-sm">{carrier.driver.name}</p>
-                <p className="text-muted text-[11px]">Courier Driver ({carrier.driver.badge})</p>
+                <p className="font-bold text-ink text-sm">{driver.name}</p>
+                <p className="text-muted text-[11px]">Courier Driver ({driver.badge})</p>
               </div>
             </div>
             <a
-              href={`tel:${carrier.driver.phone}`}
+              href={`tel:${driver.phone}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-container text-ink font-semibold border border-line transition-colors"
             >
               <span className="material-symbols-outlined text-sm text-brand">call</span>
-              <span>{carrier.driver.phone}</span>
+              <span>{driver.phone}</span>
             </a>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-line text-muted">
             <div>
               <span className="text-[10px] uppercase font-bold text-secondary block">Assigned Vehicle</span>
-              <span className="font-semibold text-ink">{carrier.driver.vehicle}</span>
+              <span className="font-semibold text-ink">{driver.vehicle}</span>
             </div>
             <div>
               <span className="text-[10px] uppercase font-bold text-secondary block">Package Security Seal</span>
-              <span className="font-semibold text-primary">{carrier.driver.tamperSeal}</span>
+              <span className="font-semibold text-primary">{driver.tamperSeal}</span>
             </div>
           </div>
         </div>
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-line bg-surface flex justify-end">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={onClose}
-            className="px-4 py-2 bg-ink hover:bg-black text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold"
           >
             Close Map View
-          </button>
+          </Button>
         </div>
       </div>
     </div>

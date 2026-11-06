@@ -119,7 +119,9 @@ public class CheckoutRepositoryAdapter implements CheckoutRepositoryPort {
 
     @Override
     public Optional<Checkout> findOpenByCartId(UUID cartId) {
-        return checkoutRepository.findByCartIdAndStatusIn(cartId, List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED))
+        return checkoutRepository.findByCartIdAndStatusInOrderByCreatedAtDesc(cartId, List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED))
+                .stream()
+                .findFirst()
                 .map(this::toDomain);
     }
 
