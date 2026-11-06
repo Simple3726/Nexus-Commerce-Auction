@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { DEFAULT_USER_AVATAR } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import {
@@ -48,15 +48,90 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const [aspect, setAspect] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [activeDrag, setActiveDrag] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef(null);
+  const dragStartRef = useRef({ mouseX: 0, mouseY: 0, panX: 0, panY: 0, zoom: 1, aspect: 1 });
 
   const resetTransform = () => {
     setZoom(1);
     setAspect(1);
     setPanX(0);
     setPanY(0);
+    setActiveDrag(null);
   };
+
+  const handleMouseDownPan = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    setActiveDrag('pan');
+    dragStartRef.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      panX,
+      panY,
+      zoom,
+      aspect,
+    };
+  };
+
+  const handleMouseDownHandle = (e, handleType) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setActiveDrag(handleType);
+    dragStartRef.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      panX,
+      panY,
+      zoom,
+      aspect,
+    };
+  };
+
+  const handleWheelZoom = (e) => {
+    e.preventDefault();
+    const delta = -e.deltaY * 0.0012;
+    setZoom((z) => Math.max(0.4, Math.min(3.5, +(z + delta).toFixed(3))));
+  };
+
+  useEffect(() => {
+    if (!activeDrag) return;
+
+    const handleMouseMove = (e) => {
+      const dx = e.clientX - dragStartRef.current.mouseX;
+      const dy = e.clientY - dragStartRef.current.mouseY;
+
+      if (activeDrag === 'pan') {
+        setPanX(dragStartRef.current.panX + dx);
+        setPanY(dragStartRef.current.panY + dy);
+      } else if (activeDrag === 'corner-br' || activeDrag === 'corner-tr') {
+        const delta = (dx + dy) * 0.008;
+        setZoom(Math.max(0.4, Math.min(3.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+      } else if (activeDrag === 'corner-tl' || activeDrag === 'corner-bl') {
+        const delta = (-dx + dy) * 0.008;
+        setZoom(Math.max(0.4, Math.min(3.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+      } else if (activeDrag === 'side-right') {
+        const delta = dx * 0.008;
+        setAspect(Math.max(0.5, Math.min(2.0, +(dragStartRef.current.aspect + delta).toFixed(2))));
+      } else if (activeDrag === 'side-left') {
+        const delta = -dx * 0.008;
+        setAspect(Math.max(0.5, Math.min(2.0, +(dragStartRef.current.aspect + delta).toFixed(2))));
+      }
+    };
+
+    const handleMouseUp = () => {
+      setActiveDrag(null);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [activeDrag]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -468,156 +543,100 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Avatar Preview & Adjustment Viewport */}
-          <div className="flex flex-col items-center justify-center p-3.5 bg-surface-container-low/60 rounded-2xl border border-line">
-            <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-primary/50 overflow-hidden shadow-md bg-surface-container mb-2 ring-4 ring-primary/10">
-              <img
-                src={tempAvatar || DEFAULT_USER_AVATAR}
-                alt="Avatar Preview"
-                style={{
-                  transform: `translate(${panX}px, ${panY}px) scale(${zoom * aspect}, ${zoom})`,
-                  transformOrigin: 'center center',
-                  transition: 'transform 0.05s ease-out',
-                }}
-                className="w-full h-full object-cover select-none pointer-events-none"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = DEFAULT_USER_AVATAR;
-                }}
-              />
-            </div>
-            <span className="text-[11px] text-secondary font-medium">Xem trước ảnh đại diện</span>
+          {/* Avatar Preview & Direct Mouse Interactive Viewport */}
+          <div className="flex flex-col items-center justify-center p-4 bg-surface-container-low/60 rounded-2xl border border-line">
+            {/* Viewport Frame with Resize Handles */}
+            <div className="relative p-2.5 select-none">
+              {/* Avatar Circular Crop Area */}
+              <div
+                onMouseDown={handleMouseDownPan}
+                onWheel={handleWheelZoom}
+                title="Nhấn giữ và kéo chuột để di chuyển • Cuộn chuột để phóng to/nhỏ"
+                className={`relative w-36 h-36 sm:w-40 sm:h-40 rounded-full border-2 border-primary/60 overflow-hidden shadow-lg bg-surface-container ring-4 ring-primary/10 transition-shadow ${
+                  activeDrag === 'pan' ? 'cursor-grabbing ring-primary/30 shadow-xl' : 'cursor-grab hover:ring-primary/25'
+                }`}
+              >
+                <img
+                  src={tempAvatar || DEFAULT_USER_AVATAR}
+                  alt="Avatar Preview"
+                  draggable={false}
+                  style={{
+                    transform: `translate(${panX}px, ${panY}px) scale(${zoom * aspect}, ${zoom})`,
+                    transformOrigin: 'center center',
+                    transition: activeDrag ? 'none' : 'transform 0.05s ease-out',
+                  }}
+                  className="w-full h-full object-cover select-none pointer-events-none"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = DEFAULT_USER_AVATAR;
+                  }}
+                />
 
-            {/* Adjustment Controls (To / Nhỏ & Rộng / Hẹp) */}
-            <div className="w-full mt-3 pt-3 border-t border-line space-y-2.5">
-              {/* Slider 1: To / Nhỏ (Zoom) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-on-surface flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[15px] text-primary">zoom_in</span>
-                    <span>Kích thước ảnh (To / Nhỏ):</span>
-                  </span>
-                  <span className="font-mono text-secondary tabular-nums text-[11px]">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}
-                    title="Thu nhỏ"
-                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
-                  >
-                    -
-                  </button>
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="2.5"
-                    step="0.05"
-                    value={zoom}
-                    onChange={(e) => setZoom(parseFloat(e.target.value))}
-                    className="flex-1 accent-primary h-1.5 bg-line rounded-lg cursor-pointer"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}
-                    title="Phóng to"
-                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {/* Slider 2: Rộng / Hẹp (Aspect / Width ratio) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-on-surface flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[15px] text-primary">swap_horiz</span>
-                    <span>Tỉ lệ chiều ngang (Rộng / Hẹp):</span>
-                  </span>
-                  <span className="font-mono text-secondary tabular-nums text-[11px]">
-                    {Math.round(aspect * 100)}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAspect((a) => Math.max(0.6, +(a - 0.05).toFixed(2)))}
-                    title="Thu hẹp"
-                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
-                  >
-                    -
-                  </button>
-                  <input
-                    type="range"
-                    min="0.6"
-                    max="1.4"
-                    step="0.05"
-                    value={aspect}
-                    onChange={(e) => setAspect(parseFloat(e.target.value))}
-                    className="flex-1 accent-primary h-1.5 bg-line rounded-lg cursor-pointer"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setAspect((a) => Math.min(1.4, +(a + 0.05).toFixed(2)))}
-                    title="Mở rộng"
-                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {/* Vị trí căn lề & Đặt lại */}
-              <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-1 text-[11px] text-secondary">
-                  <span>Căn giữa:</span>
-                  <button
-                    type="button"
-                    onClick={() => setPanY((y) => y - 5)}
-                    title="Lên trên"
-                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPanY((y) => y + 5)}
-                    title="Xuống dưới"
-                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
-                  >
-                    ▼
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPanX((x) => x - 5)}
-                    title="Sang trái"
-                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
-                  >
-                    ◄
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPanX((x) => x + 5)}
-                    title="Sang phải"
-                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
-                  >
-                    ►
-                  </button>
-                </div>
-
-                {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0) && (
-                  <button
-                    type="button"
-                    onClick={resetTransform}
-                    className="text-[11px] text-primary hover:underline font-medium"
-                  >
-                    Đặt lại mặc định
-                  </button>
+                {/* Subtle Crosshair Guide Overlay while dragging */}
+                {activeDrag && (
+                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                    <div className="w-full h-[1px] bg-white/40 shadow-xs" />
+                    <div className="absolute h-full w-[1px] bg-white/40 shadow-xs" />
+                  </div>
                 )}
               </div>
+
+              {/* Edge Handles: Left & Right (Chỉnh Rộng / Hẹp bằng chuột) */}
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'side-left')}
+                title="Kéo sang trái / phải để chỉnh độ rộng hẹp"
+                className="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-7 bg-primary border-2 border-white rounded-full shadow-md cursor-ew-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'side-right')}
+                title="Kéo sang trái / phải để chỉnh độ rộng hẹp"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-7 bg-primary border-2 border-white rounded-full shadow-md cursor-ew-resize hover:scale-125 transition-transform"
+              />
+
+              {/* Corner Handles: 4 Góc (Chỉnh To / Nhỏ bằng chuột) */}
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-tl')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute left-0.5 top-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nwse-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-tr')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute right-0.5 top-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nesw-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-bl')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute left-0.5 bottom-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nesw-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-br')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute right-0.5 bottom-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nwse-resize hover:scale-125 transition-transform"
+              />
+            </div>
+
+            {/* Direct Mouse Interaction Guide & Reset Pill */}
+            <div className="w-full mt-2.5 pt-2.5 border-t border-line flex flex-col items-center gap-1 text-center">
+              <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium">
+                <span className="material-symbols-outlined text-[15px] text-primary">pan_tool</span>
+                <span>Nhấn giữ kéo ảnh để di chuyển • Cuộn chuột để phóng to / thu nhỏ</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-secondary">
+                <span className="material-symbols-outlined text-[13px] text-primary">drag_indicator</span>
+                <span>Kéo các chốt tròn viền để chỉnh rộng / hẹp hoặc to / nhỏ bằng chuột</span>
+              </div>
+
+              {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0) && (
+                <button
+                  type="button"
+                  onClick={resetTransform}
+                  className="mt-1 text-[11px] text-primary hover:underline font-semibold flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[14px]">restart_alt</span>
+                  <span>Đặt lại ban đầu</span>
+                </button>
+              )}
             </div>
           </div>
 
