@@ -292,7 +292,11 @@ export const CheckoutPage = () => {
     if (orderPayload.paymentMethod === 'VNPAY') {
       setIsRedirecting(true);
       const validUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-      const existingId = orderPayload.orderId || orderPayload.id;
+      const existingId =
+        orderPayload.orderId ||
+        orderPayload.id ||
+        orderPayload.backendOrder?.orderId ||
+        orderPayload.backendOrder?.id;
       const targetOrderId = validUuidPattern.test(existingId)
         ? existingId
         : (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
