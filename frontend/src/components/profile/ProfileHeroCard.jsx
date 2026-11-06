@@ -44,7 +44,19 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [tempAvatar, setTempAvatar] = useState(profile?.avatar || DEFAULT_USER_AVATAR);
   const [urlInput, setUrlInput] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const [aspect, setAspect] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+  const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef(null);
+
+  const resetTransform = () => {
+    setZoom(1);
+    setAspect(1);
+    setPanX(0);
+    setPanY(0);
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -76,12 +88,14 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const handleOpenModal = () => {
     setTempAvatar(profile?.avatar || DEFAULT_USER_AVATAR);
     setUrlInput('');
+    resetTransform();
     setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setUrlInput('');
+    resetTransform();
   };
 
   const handleFileSelect = (e) => {
@@ -103,6 +117,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
       const dataUrl = event.target?.result;
       if (dataUrl) {
         setTempAvatar(dataUrl);
+        resetTransform();
         showToast('Đã tải ảnh lên! Nhấn "Lưu ảnh đại diện" để áp dụng.');
       }
     };
@@ -117,15 +132,87 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     }
     const cleanUrl = urlInput.trim();
     setTempAvatar(cleanUrl);
+    resetTransform();
     showToast('Đã tải ảnh từ URL!');
   };
 
-  const handleSaveAvatar = () => {
-    if (tempAvatar && onAvatarUpdate) {
-      onAvatarUpdate(tempAvatar);
-      showToast('Cập nhật ảnh đại diện thành công!');
+  const exportTransformedImage = () => {
+    return new Promise((resolve) => {
+      if (zoom === 1 && aspect === 1 && panX === 0 && panY === 0) {
+        resolve(tempAvatar);
+        return;
+      }
+
+      try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            const size = 320;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(tempAvatar);
+              return;
+            }
+
+            ctx.clearRect(0, 0, size, size);
+            ctx.save();
+            ctx.translate(size / 2 + panX, size / 2 + panY);
+            ctx.scale(zoom * aspect, zoom);
+
+            const imgAspect = img.width / img.height;
+            let drawW = size;
+            let drawH = size;
+            if (imgAspect > 1) {
+              drawH = size;
+              drawW = size * imgAspect;
+            } else {
+              drawW = size;
+              drawH = size / imgAspect;
+            }
+
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            resolve(dataUrl);
+          } catch {
+            resolve(tempAvatar);
+          }
+        };
+        img.onerror = () => resolve(tempAvatar);
+        img.src = tempAvatar;
+      } catch {
+        resolve(tempAvatar);
+      }
+    });
+  };
+
+  const handleSaveAvatar = async () => {
+    if (!tempAvatar) {
+      setIsModalOpen(false);
+      return;
     }
-    setIsModalOpen(false);
+
+    setIsProcessing(true);
+    try {
+      const finalAvatar = await exportTransformedImage();
+      if (onAvatarUpdate) {
+        await onAvatarUpdate(finalAvatar);
+      }
+      showToast('Cập nhật ảnh đại diện thành công!');
+    } catch {
+      if (onAvatarUpdate) {
+        onAvatarUpdate(tempAvatar);
+      }
+      showToast('Cập nhật ảnh đại diện thành công!');
+    } finally {
+      setIsProcessing(false);
+      setIsModalOpen(false);
+    }
   };
 
   const rep = profile.reputation || {
@@ -381,20 +468,157 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Avatar Preview */}
-          <div className="flex flex-col items-center justify-center py-1">
-            <div className="w-24 h-24 rounded-full border-2 border-primary/40 overflow-hidden shadow-md bg-surface-container-low mb-2 ring-4 ring-brand-light">
+          {/* Avatar Preview & Adjustment Viewport */}
+          <div className="flex flex-col items-center justify-center p-3.5 bg-surface-container-low/60 rounded-2xl border border-line">
+            <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-primary/50 overflow-hidden shadow-md bg-surface-container mb-2 ring-4 ring-primary/10">
               <img
                 src={tempAvatar || DEFAULT_USER_AVATAR}
                 alt="Avatar Preview"
-                className="w-full h-full object-cover"
+                style={{
+                  transform: `translate(${panX}px, ${panY}px) scale(${zoom * aspect}, ${zoom})`,
+                  transformOrigin: 'center center',
+                  transition: 'transform 0.05s ease-out',
+                }}
+                className="w-full h-full object-cover select-none pointer-events-none"
                 onError={(e) => {
                   e.target.onerror = null;
                   e.target.src = DEFAULT_USER_AVATAR;
                 }}
               />
             </div>
-            <span className="text-xs text-secondary">Xem trước ảnh đại diện</span>
+            <span className="text-[11px] text-secondary font-medium">Xem trước ảnh đại diện</span>
+
+            {/* Adjustment Controls (To / Nhỏ & Rộng / Hẹp) */}
+            <div className="w-full mt-3 pt-3 border-t border-line space-y-2.5">
+              {/* Slider 1: To / Nhỏ (Zoom) */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-on-surface flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[15px] text-primary">zoom_in</span>
+                    <span>Kích thước ảnh (To / Nhỏ):</span>
+                  </span>
+                  <span className="font-mono text-secondary tabular-nums text-[11px]">
+                    {Math.round(zoom * 100)}%
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}
+                    title="Thu nhỏ"
+                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="2.5"
+                    step="0.05"
+                    value={zoom}
+                    onChange={(e) => setZoom(parseFloat(e.target.value))}
+                    className="flex-1 accent-primary h-1.5 bg-line rounded-lg cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}
+                    title="Phóng to"
+                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Slider 2: Rộng / Hẹp (Aspect / Width ratio) */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-on-surface flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[15px] text-primary">swap_horiz</span>
+                    <span>Tỉ lệ chiều ngang (Rộng / Hẹp):</span>
+                  </span>
+                  <span className="font-mono text-secondary tabular-nums text-[11px]">
+                    {Math.round(aspect * 100)}%
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAspect((a) => Math.max(0.6, +(a - 0.05).toFixed(2)))}
+                    title="Thu hẹp"
+                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="range"
+                    min="0.6"
+                    max="1.4"
+                    step="0.05"
+                    value={aspect}
+                    onChange={(e) => setAspect(parseFloat(e.target.value))}
+                    className="flex-1 accent-primary h-1.5 bg-line rounded-lg cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAspect((a) => Math.min(1.4, +(a + 0.05).toFixed(2)))}
+                    title="Mở rộng"
+                    className="w-6 h-6 rounded-md border border-line hover:border-primary flex items-center justify-center text-secondary hover:text-primary transition-colors text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Vị trí căn lề & Đặt lại */}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-1 text-[11px] text-secondary">
+                  <span>Căn giữa:</span>
+                  <button
+                    type="button"
+                    onClick={() => setPanY((y) => y - 5)}
+                    title="Lên trên"
+                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanY((y) => y + 5)}
+                    title="Xuống dưới"
+                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
+                  >
+                    ▼
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanX((x) => x - 5)}
+                    title="Sang trái"
+                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
+                  >
+                    ◄
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanX((x) => x + 5)}
+                    title="Sang phải"
+                    className="px-1.5 py-0.5 rounded border border-line hover:bg-surface-container"
+                  >
+                    ►
+                  </button>
+                </div>
+
+                {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0) && (
+                  <button
+                    type="button"
+                    onClick={resetTransform}
+                    className="text-[11px] text-primary hover:underline font-medium"
+                  >
+                    Đặt lại mặc định
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Option 1: Upload from Device */}
@@ -457,12 +681,21 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
           </div>
 
           <DialogFooter>
-            <Button variant="secondary" size="sm" onClick={handleCloseModal}>
+            <Button variant="secondary" size="sm" onClick={handleCloseModal} disabled={isProcessing}>
               Hủy bỏ
             </Button>
-            <Button variant="default" size="sm" onClick={handleSaveAvatar}>
-              <span className="material-symbols-outlined text-[16px]">check</span>
-              <span>Lưu ảnh đại diện</span>
+            <Button variant="default" size="sm" onClick={handleSaveAvatar} disabled={isProcessing}>
+              {isProcessing ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                  <span>Đang xử lý...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[16px]">check</span>
+                  <span>Lưu ảnh đại diện</span>
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

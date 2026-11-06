@@ -384,7 +384,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
               className="flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">edit_note</span>
-              <span>Chỉnh sửa thông tin</span>
+              <span>Chỉnh sửa</span>
             </Button>
           )}
         </div>
@@ -433,16 +433,9 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
                   Date of Birth (Ngày sinh)
                 </span>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold text-on-surface">
-                    {dobDay && dobMonth && dobYear ? `${dobDay}/${dobMonth}/${dobYear}` : (formData.dob || '—')}
-                  </p>
-                  {dobDay && dobMonth && dobYear && (
-                    <Badge variant="warm" className="font-mono text-[11px] rounded-md px-2 py-0.5">
-                      {dobDay}/{dobMonth}/{dobYear}
-                    </Badge>
-                  )}
-                </div>
+                <p className="text-sm font-semibold text-on-surface">
+                  {dobDay && dobMonth && dobYear ? `${dobDay}/${dobMonth}/${dobYear}` : (formData.dob || '—')}
+                </p>
               </div>
 
               {/* Gender */}
@@ -537,7 +530,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 className="flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">edit_note</span>
-                <span>Chỉnh sửa thông tin</span>
+                <span>Chỉnh sửa</span>
               </Button>
             </div>
           </div>

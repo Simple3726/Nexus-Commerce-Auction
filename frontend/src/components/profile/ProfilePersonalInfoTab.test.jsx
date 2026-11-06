@@ -27,8 +27,8 @@ describe('ProfilePersonalInfoTab Component', () => {
     expect(screen.getByText('Hanoi, Vietnam')).toBeInTheDocument();
     expect(screen.getByText('Horology enthusiast & art collector.')).toBeInTheDocument();
 
-    // Verify "Chỉnh sửa thông tin" button is displayed
-    const editButtons = screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i });
+    // Verify "Chỉnh sửa" button is displayed
+    const editButtons = screen.getAllByRole('button', { name: /Chỉnh sửa/i });
     expect(editButtons.length).toBeGreaterThanOrEqual(1);
 
     // Verify "Reset" and "Save Changes" are NOT displayed in default view
@@ -36,11 +36,11 @@ describe('ProfilePersonalInfoTab Component', () => {
     expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
   });
 
-  it('switches to edit mode on clicking "Chỉnh sửa thông tin" and reverts on "Hủy"', () => {
+  it('switches to edit mode on clicking "Chỉnh sửa" and reverts on "Hủy"', () => {
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} />);
 
-    // Click "Chỉnh sửa thông tin"
-    const editBtn = screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i })[0];
+    // Click "Chỉnh sửa"
+    const editBtn = screen.getAllByRole('button', { name: /Chỉnh sửa/i })[0];
     fireEvent.click(editBtn);
 
     // Now edit form is visible
@@ -54,7 +54,7 @@ describe('ProfilePersonalInfoTab Component', () => {
     // Reverts back to static view
     expect(screen.queryByDisplayValue('Alexander Vance')).not.toBeInTheDocument();
     expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /Chỉnh sửa/i }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders Date of Birth ordered with Day first, Month second, and Year third in edit mode', () => {
