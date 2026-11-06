@@ -34,6 +34,18 @@ public enum UserErrorCode implements ErrorCode {
             "Account has been disabled"
     ),
 
+    USR_FORBIDDEN(
+            "USR_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "Access denied"
+    ),
+
+    USR_VALIDATION_FAILED(
+            "USR_VALIDATION_FAILED",
+            HttpStatus.BAD_REQUEST,
+            "Validation failed"
+    ),
+
     USR_ACCOUNT_LOCKED(
             "USR_ACCOUNT_LOCKED",
             HttpStatus.LOCKED,                    // HTTP 423
@@ -260,6 +272,73 @@ public enum UserErrorCode implements ErrorCode {
             "USR_STORE_REJECTION_REASON_REQUIRED",
             HttpStatus.BAD_REQUEST,
             "A clear rejection reason must be provided when rejecting a store application"
+    ),
+
+    USR_STORE_ALREADY_EXISTS(
+            "USR_STORE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "User already owns an active store"
+    ),
+
+    USR_SELLER_REGISTRATION_ALREADY_PENDING(
+            "USR_SELLER_REGISTRATION_ALREADY_PENDING",
+            HttpStatus.CONFLICT,
+            "An application for seller store registration is already pending review"
+    ),
+
+    USR_SELLER_REGISTRATION_NOT_FOUND(
+            "USR_SELLER_REGISTRATION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Seller registration application not found"
+    ),
+
+    USR_SELLER_REGISTRATION_ALREADY_PROCESSED(
+            "USR_SELLER_REGISTRATION_ALREADY_PROCESSED",
+            HttpStatus.CONFLICT,
+            "This seller registration has already been approved or rejected"
+    ),
+
+    USR_STORE_SLUG_ALREADY_EXISTS(
+            "USR_STORE_SLUG_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "This store slug is already registered. Please choose another"
+    ),
+
+    USR_STORE_NOT_FOUND(
+            "USR_STORE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Store not found"
+    ),
+
+    USR_WALLET_NOT_FOUND(
+            "USR_WALLET_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Wallet not found"
+    ),
+
+    USR_WALLET_INSUFFICIENT_BALANCE(
+            "USR_WALLET_INSUFFICIENT_BALANCE",
+            HttpStatus.BAD_REQUEST,
+            "Insufficient wallet balance for this operation"
+    ),
+
+    USR_WALLET_INVALID_AMOUNT(
+            "USR_WALLET_INVALID_AMOUNT",
+            HttpStatus.BAD_REQUEST,
+            "Invalid transaction amount"
+    ),
+
+    USR_WALLET_TOPUP_FAILED(
+            "USR_WALLET_TOPUP_FAILED",
+            HttpStatus.BAD_REQUEST,
+            "Top-up payment processing failed or invalid checksum signature"
+    ),
+
+    USR_WALLET_PAYOUT_NOT_FOUND(
+            "USR_WALLET_PAYOUT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Payout request not found"
+>>>>>>> origin/dev
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

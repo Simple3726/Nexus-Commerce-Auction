@@ -34,6 +34,7 @@ function getStoredUser(propUser) {
 export const CatalogHeader = ({
   searchTerm = '',
   onSearchChange,
+  onSearchSubmit,
   cartCount: propCartCount,
   user = null,
   disableCartAnimation = false,
@@ -42,8 +43,34 @@ export const CatalogHeader = ({
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCartBouncing, setIsCartBouncing] = useState(false);
+  const [localSearch, setLocalSearch] = useState(searchTerm || '');
+  const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
   const disableCartAnimationRef = useRef(disableCartAnimation);
+
+  // Sync state during render when prop changes (avoids cascading renders from useEffect)
+  if (searchTerm !== prevSearchTerm) {
+    setPrevSearchTerm(searchTerm);
+    setLocalSearch(searchTerm || '');
+  }
+
+  const handleSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    const query = (localSearch || '').trim();
+    if (onSearchSubmit) {
+      onSearchSubmit(query);
+    } else if (onSearchChange) {
+      onSearchChange(query);
+    } else {
+      const targetUrl = query ? `/products?q=${encodeURIComponent(query)}` : '/products';
+      if (window.nexusNavigate) {
+        window.nexusNavigate(targetUrl);
+      } else {
+        window.history.pushState({}, '', targetUrl);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
+  };
   useEffect(() => {
     disableCartAnimationRef.current = disableCartAnimation;
   }, [disableCartAnimation]);
@@ -224,23 +251,39 @@ export const CatalogHeader = ({
           </a>
 
           {/* Search Bar with Shortcut */}
-          <div className="relative max-w-md w-full hidden sm:block">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="relative max-w-md w-full hidden sm:block"
+          >
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-secondary">
               <span className="material-symbols-outlined text-[1.2rem]">search</span>
             </div>
             <input
               type="text"
-              value={searchTerm}
-              onChange={(e) => onSearchChange?.(e.target.value)}
+              value={localSearch}
+              onChange={(e) => {
+                setLocalSearch(e.target.value);
+                onSearchChange?.(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSearchSubmit(e);
+                }
+              }}
               placeholder="Search products, verified lots, collections... ⌘K"
               className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
             />
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-              <kbd className="px-1.5 py-0.5 text-[0.6875rem] font-semibold text-secondary bg-surface-container-highest rounded border border-surface-container-high">
-                ⌘K
-              </kbd>
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+              <button
+                type="submit"
+                aria-label="Submit search"
+                className="px-1.5 py-0.5 text-[0.6875rem] font-semibold text-secondary hover:text-primary bg-surface-container-highest rounded border border-surface-container-high cursor-pointer transition-colors"
+              >
+                ↵
+              </button>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* Navigation Links */}
@@ -421,6 +464,22 @@ export const CatalogHeader = ({
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
                     <span>My Profile</span>
+                  </a>
+                  <a
+                    href="/orders"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setIsDropdownOpen(false);
+                      if (window.nexusNavigate) {
+                        window.nexusNavigate('/orders');
+                      } else {
+                        window.location.assign('/orders');
+                      }
+                    }}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
+                    <span>Đơn hàng của tôi</span>
                   </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
