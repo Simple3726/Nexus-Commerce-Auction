@@ -15,8 +15,50 @@ describe('ProfilePersonalInfoTab Component', () => {
     idCardNumber: '001092******',
   };
 
-  it('renders Date of Birth ordered with Day first, Month second, and Year third', () => {
+  it('renders fixed read-only profile by default without Reset and Save Changes buttons', () => {
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} />);
+
+    // Shows static information
+    expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
+    expect(screen.getByText('Alex Vance')).toBeInTheDocument();
+    expect(screen.getAllByText('08/02/2005').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('0987654321')).toBeInTheDocument();
+    expect(screen.getByText('alex@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Hanoi, Vietnam')).toBeInTheDocument();
+    expect(screen.getByText('Horology enthusiast & art collector.')).toBeInTheDocument();
+
+    // Verify "Chỉnh sửa thông tin" button is displayed
+    const editButtons = screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i });
+    expect(editButtons.length).toBeGreaterThanOrEqual(1);
+
+    // Verify "Reset" and "Save Changes" are NOT displayed in default view
+    expect(screen.queryByRole('button', { name: /^Reset$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
+  });
+
+  it('switches to edit mode on clicking "Chỉnh sửa thông tin" and reverts on "Hủy"', () => {
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} />);
+
+    // Click "Chỉnh sửa thông tin"
+    const editBtn = screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i })[0];
+    fireEvent.click(editBtn);
+
+    // Now edit form is visible
+    expect(screen.getByDisplayValue('Alexander Vance')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Hủy/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeInTheDocument();
+
+    // Click "Hủy"
+    fireEvent.click(screen.getByRole('button', { name: /Hủy/i }));
+
+    // Reverts back to static view
+    expect(screen.queryByDisplayValue('Alexander Vance')).not.toBeInTheDocument();
+    expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Chỉnh sửa thông tin/i }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders Date of Birth ordered with Day first, Month second, and Year third in edit mode', () => {
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} initialIsEditing={true} />);
 
     // Date of Birth label shows Day / Month / Year guidance
     expect(screen.getByText(/Date of Birth/i)).toBeInTheDocument();
@@ -41,7 +83,7 @@ describe('ProfilePersonalInfoTab Component', () => {
 
   it('updates dob correctly when day, month, or year is modified', () => {
     const handleSave = vi.fn();
-    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
     const daySelect = screen.getByLabelText('Day of Birth');
     const monthSelect = screen.getByLabelText('Month of Birth');
@@ -67,7 +109,7 @@ describe('ProfilePersonalInfoTab Component', () => {
 
   it('allows editing display name, phone, location, and about bio', () => {
     const handleSave = vi.fn();
-    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
     const aliasInput = screen.getByDisplayValue('Alex Vance');
     const phoneInput = screen.getByDisplayValue('0987654321');
@@ -94,7 +136,7 @@ describe('ProfilePersonalInfoTab Component', () => {
 
   it('prevents submission and displays inline validation error when full name is empty', () => {
     const handleSave = vi.fn();
-    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
     const fullNameInput = screen.getByDisplayValue('Alexander Vance');
     fireEvent.change(fullNameInput, { target: { value: '' } });
@@ -109,7 +151,7 @@ describe('ProfilePersonalInfoTab Component', () => {
 
   it('prevents submission when phone number is invalid format', () => {
     const handleSave = vi.fn();
-    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
     const phoneInput = screen.getByDisplayValue('0987654321');
     fireEvent.change(phoneInput, { target: { value: '123' } });
@@ -124,7 +166,7 @@ describe('ProfilePersonalInfoTab Component', () => {
 
   it('prevents submission when email is invalid', () => {
     const handleSave = vi.fn();
-    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} />);
+    render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
     const emailInput = screen.getByDisplayValue('alex@example.com');
     fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
