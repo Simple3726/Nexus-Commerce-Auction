@@ -38,7 +38,9 @@ describe('ProductListPage', () => {
     render(<ProductListPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('All Products')).toBeInTheDocument();
+      expect(screen.getByText('Buy Now Products')).toBeInTheDocument();
+      expect(screen.queryByText('Browse verified authentic products with secure buyer protection.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Direct Atelier Consignment')).not.toBeInTheDocument();
     });
 
     // Click "Haute Horology & Timepieces" category button
@@ -92,7 +94,9 @@ describe('ProductListPage', () => {
 
     // In All Products & All Categories mode: pagination nav bar should NOT exist
     await waitFor(() => {
-      expect(screen.getByText('All Products')).toBeInTheDocument();
+      expect(screen.getByText('Buy Now Products')).toBeInTheDocument();
+      expect(screen.queryByText('Browse verified authentic products with secure buyer protection.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Direct Atelier Consignment')).not.toBeInTheDocument();
     });
     expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
 
