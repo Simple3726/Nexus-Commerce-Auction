@@ -14,6 +14,7 @@ public record OrderResponse(
         UUID userId,
         String source,
         OrderStatus status,
+        String statusLabel,
         String currency,
         BigDecimal subtotal,
         BigDecimal taxAmount,
@@ -21,11 +22,18 @@ public record OrderResponse(
         BigDecimal shippingFee,
         BigDecimal totalAmount,
         String shippingAddress,
+        OrderReceiverDto receiver,
+        String carrierCode,
+        String carrierServiceCode,
+        String trackingNumber,
+        boolean statusLockedByAdmin,
         List<OrderItemResponse> items,
+        List<OrderStatusHistoryResponse> statusHistory,
         Instant paymentDeadlineAt,
         Instant paidAt,
         Instant cancelledAt,
         String cancelReason,
+        Instant completedAt,
         Instant createdAt,
         Instant updatedAt,
         String paymentUrl
@@ -50,10 +58,44 @@ public record OrderResponse(
             Instant cancelledAt,
             String cancelReason,
             Instant createdAt,
+            Instant updatedAt,
+            String paymentUrl
+    ) {
+        this(orderId, orderNumber, checkoutId, userId, source, status,
+                status != null ? status.getLabelVi() : null,
+                currency, subtotal, taxAmount, discountAmount, shippingFee, totalAmount,
+                shippingAddress, null, null, null, null, false,
+                items, List.of(), paymentDeadlineAt, paidAt, cancelledAt, cancelReason, null,
+                createdAt, updatedAt, paymentUrl);
+    }
+
+    public OrderResponse(
+            UUID orderId,
+            String orderNumber,
+            UUID checkoutId,
+            UUID userId,
+            String source,
+            OrderStatus status,
+            String currency,
+            BigDecimal subtotal,
+            BigDecimal taxAmount,
+            BigDecimal discountAmount,
+            BigDecimal shippingFee,
+            BigDecimal totalAmount,
+            String shippingAddress,
+            List<OrderItemResponse> items,
+            Instant paymentDeadlineAt,
+            Instant paidAt,
+            Instant cancelledAt,
+            String cancelReason,
+            Instant createdAt,
             Instant updatedAt
     ) {
-        this(orderId, orderNumber, checkoutId, userId, source, status, currency, subtotal, taxAmount, discountAmount,
-                shippingFee, totalAmount, shippingAddress, items, paymentDeadlineAt, paidAt, cancelledAt, cancelReason,
+        this(orderId, orderNumber, checkoutId, userId, source, status,
+                status != null ? status.getLabelVi() : null,
+                currency, subtotal, taxAmount, discountAmount, shippingFee, totalAmount,
+                shippingAddress, null, null, null, null, false,
+                items, List.of(), paymentDeadlineAt, paidAt, cancelledAt, cancelReason, null,
                 createdAt, updatedAt, null);
     }
 }

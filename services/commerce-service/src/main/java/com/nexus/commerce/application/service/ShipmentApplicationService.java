@@ -89,6 +89,13 @@ public class ShipmentApplicationService {
         payload.put("note", "Nexus order " + order.getOrderNumber());
 
         Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
+        String trackingNumber = shipment.get("trackingNumber") != null ? shipment.get("trackingNumber").toString() : null;
+        if (trackingNumber != null && !trackingNumber.isBlank()) {
+            Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
+            fresh.setTrackingNumber(trackingNumber);
+            fresh.setCarrierCode("GHN");
+            orderRepository.save(fresh);
+        }
         // fulfillment also notifies via callback; re-apply on a fresh entity so the UI is correct immediately (idempotent, forward-only)
         applyShipmentCallback(order.getOrderId(), OrderStatus.PROCESSING.name(), "GHN waybill " + shipment.get("trackingNumber"));
         return shipment;
@@ -150,6 +157,11 @@ public class ShipmentApplicationService {
 
     /** Moves the order forward only; never touches cancelled / refunded / pending-payment orders. */
     private void applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
+        if (order.isStatusLockedByAdmin()) {
+            log.info("Order {} status is locked by admin (currently {}). Skipping automatic status change to {}.",
+                    order.getOrderId(), order.getStatus(), target);
+            return;
+        }
         Integer cur = RANK.get(order.getStatus());
         Integer next = RANK.get(target);
         if (cur == null || next == null || next <= cur) {
@@ -169,6 +181,7 @@ public class ShipmentApplicationService {
                 .oldStatus(old.name())
                 .newStatus(target.name())
                 .changedBy(changedBy)
+                .actorRole("CARRIER")
                 .changedAt(Instant.now())
                 .note(note)
                 .build());

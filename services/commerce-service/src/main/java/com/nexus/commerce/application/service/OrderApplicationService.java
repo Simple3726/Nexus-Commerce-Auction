@@ -1,11 +1,15 @@
 package com.nexus.commerce.application.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
+import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
@@ -387,6 +391,27 @@ public class OrderApplicationService {
         return "ORD-" + dateStr + "-" + randSuffix;
     }
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private OrderReceiverDto parseReceiver(String shippingAddressJson) {
+        if (shippingAddressJson == null || shippingAddressJson.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode n = objectMapper.readTree(shippingAddressJson);
+            String fullName = n.path("fullName").asText(n.path("recipientName").asText(null));
+            String phone = n.path("phone").asText(null);
+            String street = n.path("street").asText(n.path("address").asText(null));
+            String ward = n.path("ward").asText(null);
+            String district = n.path("district").asText(null);
+            String city = n.path("city").asText(n.path("province").asText(null));
+            String country = n.path("country").asText("VN");
+            return new OrderReceiverDto(fullName, phone, street, ward, district, city, country);
+        } catch (Exception ex) {
+            return new OrderReceiverDto(null, null, shippingAddressJson, null, null, null, "VN");
+        }
+    }
+
     private OrderResponse toResponse(Order order, String paymentUrl) {
         List<OrderItemResponse> itemResponses = order.getItems() != null
                 ? order.getItems().stream()
@@ -407,6 +432,35 @@ public class OrderApplicationService {
                 .toList()
                 : List.of();
 
+        List<OrderStatusHistoryResponse> historyResponses = List.of();
+        try {
+            List<OrderStatusHistory> historyList = orderStatusHistoryRepository.findByOrderId(order.getOrderId());
+            if (historyList != null && !historyList.isEmpty()) {
+                historyResponses = historyList.stream()
+                        .map(h -> {
+                            OrderStatus oldSt = parseStatus(h.getOldStatus());
+                            OrderStatus newSt = parseStatus(h.getNewStatus());
+                            return new OrderStatusHistoryResponse(
+                                    h.getHistoryId(),
+                                    h.getOldStatus(),
+                                    oldSt != null ? oldSt.getLabelVi() : h.getOldStatus(),
+                                    h.getNewStatus(),
+                                    newSt != null ? newSt.getLabelVi() : h.getNewStatus(),
+                                    h.getChangedBy(),
+                                    h.getActorRole(),
+                                    h.getChangedAt(),
+                                    h.getNote()
+                            );
+                        })
+                        .toList();
+            }
+        } catch (Exception e) {
+            log.warn("Failed to load status history for order {}: {}", order.getOrderId(), e.getMessage());
+        }
+
+        OrderReceiverDto receiver = parseReceiver(order.getShippingAddress());
+        String statusLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : null;
+
         return new OrderResponse(
                 order.getOrderId(),
                 order.getOrderNumber(),
@@ -414,6 +468,7 @@ public class OrderApplicationService {
                 order.getUserId(),
                 order.getSource(),
                 order.getStatus(),
+                statusLabel,
                 order.getCurrency(),
                 order.getSubtotal(),
                 order.getTaxAmount(),
@@ -421,11 +476,18 @@ public class OrderApplicationService {
                 order.getShippingFee(),
                 order.getTotalAmount(),
                 order.getShippingAddress(),
+                receiver,
+                order.getCarrierCode(),
+                order.getCarrierServiceCode(),
+                order.getTrackingNumber(),
+                order.isStatusLockedByAdmin(),
                 itemResponses,
+                historyResponses,
                 order.getPaymentDeadlineAt(),
                 order.getPaidAt(),
                 order.getCancelledAt(),
                 order.getCancelReason(),
+                order.getCompletedAt(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 paymentUrl
@@ -549,12 +611,19 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + targetStatusStr);
         }
 
+        if (!OrderStatusPolicy.canSellerTransition(order.getStatus(), targetStatus)) {
+            String fromLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : String.valueOf(order.getStatus());
+            String toLabel = targetStatus.getLabelVi();
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Người bán không thể chuyển trạng thái từ [" + fromLabel + "] sang [" + toLabel + "]");
+        }
+
         OrderStatus oldStatus = order.getStatus();
         order.setStatus(targetStatus);
         order.setUpdatedAt(Instant.now());
         if (targetStatus == OrderStatus.CANCELLED) {
             order.setCancelledAt(Instant.now());
-            order.setCancelReason(note != null ? note : "Cancelled by seller");
+            order.setCancelReason(note != null && !note.isBlank() ? note : "Cancelled by seller");
         }
 
         Order savedOrder = orderRepository.save(order);
@@ -565,6 +634,7 @@ public class OrderApplicationService {
                 .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(targetStatus.name())
                 .changedBy(sellerId)
+                .actorRole("SELLER")
                 .changedAt(Instant.now())
                 .note(note)
                 .build();
@@ -587,6 +657,15 @@ public class OrderApplicationService {
 
     @Transactional
     public OrderResponse updateAdminOrderStatus(UUID adminId, String orderId, String targetStatusStr, String note) {
+        return updateAdminOrderStatus(adminId, orderId, targetStatusStr, note, false);
+    }
+
+    @Transactional
+    public OrderResponse updateAdminOrderStatus(UUID adminId, String orderId, String targetStatusStr, String note, Boolean resumeCarrierSync) {
+        if (note == null || note.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Vui lòng nhập lý do thay đổi trạng thái đơn hàng");
+        }
+
         Order order = findOrderByIdentifier(orderId);
 
         OrderStatus targetStatus;
@@ -599,9 +678,24 @@ public class OrderApplicationService {
         OrderStatus oldStatus = order.getStatus();
         order.setStatus(targetStatus);
         order.setUpdatedAt(Instant.now());
+
+        if (Boolean.TRUE.equals(resumeCarrierSync)) {
+            order.setStatusLockedByAdmin(false);
+        } else {
+            order.setStatusLockedByAdmin(true);
+        }
+
         if (targetStatus == OrderStatus.CANCELLED) {
             order.setCancelledAt(Instant.now());
-            order.setCancelReason(note != null ? note : "Cancelled by admin");
+            order.setCancelReason(note.trim());
+        } else if (targetStatus == OrderStatus.PAID) {
+            if (order.getPaidAt() == null) {
+                order.setPaidAt(Instant.now());
+            }
+        } else if (targetStatus == OrderStatus.DELIVERED) {
+            if (order.getCompletedAt() == null) {
+                order.setCompletedAt(Instant.now());
+            }
         }
 
         Order savedOrder = orderRepository.save(order);
@@ -612,8 +706,9 @@ public class OrderApplicationService {
                 .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(targetStatus.name())
                 .changedBy(adminId != null ? adminId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
+                .actorRole("ADMIN")
                 .changedAt(Instant.now())
-                .note(note)
+                .note(note.trim())
                 .build();
         orderStatusHistoryRepository.save(history);
 

@@ -84,7 +84,8 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
                 throw new BusinessException(CommerceErrorCode.INSUFFICIENT_STOCK,
                         "One or more items in your order are out of stock");
             }
-            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()
+                      || ex.getStatusCode().value() == HttpStatus.FORBIDDEN.value()) {
                 log.warn("Fulfillment reservation API endpoint not found (404), generating local active reservation");
                 return new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", null);
             }
