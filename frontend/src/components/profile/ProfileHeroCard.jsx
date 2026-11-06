@@ -377,7 +377,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               <div className="space-y-1.5">
                 <div className="flex items-center flex-wrap gap-2.5">
                   <h1 className="text-xl md:text-2xl font-semibold text-on-surface tracking-tight">
-                    {profile.fullName}
+                    {profile.alias || profile.fullName}
                   </h1>
                   <Badge variant="warm" className="py-0.5 px-2.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>

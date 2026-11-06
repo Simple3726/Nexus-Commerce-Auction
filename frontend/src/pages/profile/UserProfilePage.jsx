@@ -63,7 +63,8 @@ export const UserProfilePage = () => {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
               const updated = {
                 ...saved,
-                name: res.data.fullName || saved.name,
+                name: res.data.alias || res.data.fullName || saved.name,
+                alias: res.data.alias || saved.alias,
                 avatar: res.data.avatar || saved.avatar,
                 email: res.data.email || saved.email,
               };
@@ -92,7 +93,8 @@ export const UserProfilePage = () => {
         const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
         const updated = {
           ...saved,
-          name: profile.fullName || saved.name,
+          name: profile.alias || profile.fullName || saved.name,
+          alias: profile.alias || saved.alias,
           avatar: newAvatarUrl,
           email: profile.email || saved.email,
         };

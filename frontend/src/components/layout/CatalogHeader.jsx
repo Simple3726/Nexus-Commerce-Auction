@@ -104,7 +104,8 @@ export const CatalogHeader = ({
               ).toUpperCase();
               return {
                 ...(prev || fallback),
-                name: res.data.fullName || prev?.name || fallback.name,
+                name: res.data.alias || res.data.fullName || prev?.name || fallback.name,
+                alias: res.data.alias || prev?.alias,
                 email: res.data.email || prev?.email || fallback.email,
                 avatar: res.data.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
                 role: effectiveRole,
@@ -357,7 +358,7 @@ export const CatalogHeader = ({
                   }}
                 />
                 <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                  {currentUser.name}
+                  {currentUser.alias || currentUser.displayName || currentUser.name}
                 </span>
                 <span
                   className={`material-symbols-outlined text-[1.125rem] text-secondary group-hover:text-on-surface transition-transform duration-150 ${
@@ -372,7 +373,9 @@ export const CatalogHeader = ({
               {isDropdownOpen && (
                 <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
-                    <p className="text-xs font-semibold text-slate-800 truncate">{currentUser.name}</p>
+                    <p className="text-xs font-semibold text-slate-800 truncate">
+                      {currentUser.alias || currentUser.displayName || currentUser.name}
+                    </p>
                     <p className="text-[11px] text-slate-500 truncate">{currentUser.email || 'user@nexus.io'}</p>
                   </div>
                   <a

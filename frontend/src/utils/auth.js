@@ -132,7 +132,8 @@ export function getAuthUser() {
       id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
       email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.name || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      name: savedUser.alias || savedUser.name || payload.alias || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      alias: savedUser.alias || payload.alias || null,
       avatar: savedUser.avatar || payload.avatar || null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }

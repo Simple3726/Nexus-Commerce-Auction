@@ -378,7 +378,8 @@ export async function getUserProfile() {
       const updatedUser = {
         ...saved,
         id: profile.id || saved.id,
-        name: profile.fullName || profile.alias || saved.name,
+        name: profile.alias || profile.fullName || saved.name,
+        alias: profile.alias,
         email: profile.email || saved.email,
         role: profile.role || saved.role,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
@@ -452,7 +453,8 @@ export async function updateUserProfile(updateData) {
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       const updatedUser = {
         ...saved,
-        name: mergedProfile.fullName || mergedProfile.alias || saved.name,
+        name: mergedProfile.alias || mergedProfile.fullName || saved.name,
+        alias: mergedProfile.alias,
         avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
         phone: mergedProfile.phone,
       };
