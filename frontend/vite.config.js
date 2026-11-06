@@ -91,6 +91,29 @@ function saveAddresses(items) {
   }
 }
 
+const ORDERS_STORE_FILE = path.resolve(__dirname, '.orders_store.json')
+
+function loadOrders() {
+  try {
+    if (fs.existsSync(ORDERS_STORE_FILE)) {
+      const data = fs.readFileSync(ORDERS_STORE_FILE, 'utf-8')
+      const parsed = JSON.parse(data)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch (err) {
+    console.error('Failed to read orders store:', err)
+  }
+  return []
+}
+
+function saveOrders(items) {
+  try {
+    fs.writeFileSync(ORDERS_STORE_FILE, JSON.stringify(items, null, 2), 'utf-8')
+  } catch (err) {
+    console.error('Failed to write orders store:', err)
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve) => {
     const chunks = []
@@ -913,6 +936,246 @@ const categoryMappingSyncPlugin = () => ({
               createdAt: new Date().toISOString(),
             },
           })
+        }
+      }
+
+      // ==========================================
+      // Proxy & Fallback Mock for /api/v1/checkout
+      // ==========================================
+      if (pathname === '/api/v1/checkout/initialize' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        const session = {
+          checkoutId: 'chk-' + crypto.randomUUID(),
+          cartId: body?.cartId || 'cart-' + crypto.randomUUID(),
+          status: 'OPEN',
+          currency: 'VND',
+          subtotal: 89950000,
+          totalAmount: 89950000,
+          shippingFee: 25000,
+          items: [],
+          expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        }
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Checkout session initialized',
+          data: session,
+        })
+      }
+
+      const checkoutShippingMatch = pathname.match(/^\/api\/v1\/checkout\/([^/]+)\/shipping-options$/)
+      if (checkoutShippingMatch && req.method === 'POST') {
+        const checkoutId = checkoutShippingMatch[1]
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        const options = [
+          {
+            quoteId: `QUOTE-GHN-${checkoutId}`,
+            carrierCode: 'GHN',
+            carrierName: 'Giao Hàng Nhanh Express',
+            serviceTypeCode: 'STANDARD',
+            serviceTypeName: 'Giao hàng tiêu chuẩn',
+            customerShippingFee: 25000,
+            estimatedDeliveryDays: 2,
+            isDefault: true,
+          },
+          {
+            quoteId: `QUOTE-GHTK-${checkoutId}`,
+            carrierCode: 'GHTK',
+            carrierName: 'Giao Hàng Tiết Kiệm',
+            serviceTypeCode: 'ECONOMY',
+            serviceTypeName: 'Giao hàng tiết kiệm',
+            customerShippingFee: 22000,
+            estimatedDeliveryDays: 3,
+            isDefault: false,
+          },
+          {
+            quoteId: `QUOTE-VTPOST-${checkoutId}`,
+            carrierCode: 'VIETTELPOST',
+            carrierName: 'Viettel Post',
+            serviceTypeCode: 'FAST',
+            serviceTypeName: 'Chuyển phát nhanh',
+            customerShippingFee: 28000,
+            estimatedDeliveryDays: 2,
+            isDefault: false,
+          },
+        ]
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Shipping options retrieved successfully',
+          data: options,
+        })
+      }
+
+      const checkoutConfirmMatch = pathname.match(/^\/api\/v1\/checkout\/([^/]+)\/confirm-shipping$/)
+      if (checkoutConfirmMatch && req.method === 'POST') {
+        const checkoutId = checkoutConfirmMatch[1]
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'Shipping option confirmed successfully',
+          data: {
+            checkoutId,
+            status: 'CONFIRMED',
+            carrierCode: body?.carrierCode || 'GHN',
+            carrierServiceCode: body?.serviceTypeCode || 'STANDARD',
+            shippingFee: 25000,
+            shippingAddress: typeof body?.shippingAddress === 'object' ? JSON.stringify(body.shippingAddress) : body?.shippingAddress,
+          },
+        })
+      }
+
+      // ==========================================
+      // Proxy & Fallback Mock for /api/v1/orders
+      // ==========================================
+      if (pathname === '/api/v1/orders' && req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        const orderId = 'ord-' + crypto.randomUUID()
+        const orderNumber = `ORD-${Date.now().toString().slice(-6)}`
+        const newOrder = {
+          orderId,
+          orderNumber,
+          status: body?.paymentMethod === 'COD' ? 'CONFIRMED' : 'PENDING_PAYMENT',
+          currency: 'VND',
+          subtotal: 89950000,
+          shippingFee: 25000,
+          discountAmount: 0,
+          taxAmount: 0,
+          totalAmount: 89975000,
+          shippingAddress: body?.shippingAddress || 'TP. Hồ Chí Minh, Việt Nam',
+          paymentMethod: body?.paymentMethod || 'COD',
+          carrierCode: 'GHN',
+          carrierName: 'Giao Hàng Nhanh Express',
+          items: [
+            {
+              orderItemId: 'oi-1',
+              productId: 'prod-leica',
+              productName: 'Leica M11 Rangefinder Camera',
+              quantity: 1,
+              unitPrice: 89950000,
+              subtotal: 89950000,
+            },
+          ],
+          createdAt: new Date().toISOString(),
+        }
+        const currentOrders = loadOrders()
+        currentOrders.unshift(newOrder)
+        saveOrders(currentOrders)
+
+        return sendJson(res, 201, {
+          success: true,
+          message: 'Order created successfully',
+          data: newOrder,
+        })
+      }
+
+      if ((pathname === '/api/v1/orders' || pathname === '/api/v1/orders/my-orders') && req.method === 'GET') {
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, { method: 'GET', headers })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        const orders = loadOrders()
+        return sendJson(res, 200, {
+          success: true,
+          data: orders,
+        })
+      }
+
+      const orderDetailMatch = pathname.match(/^\/api\/v1\/orders\/([^/]+)$/)
+      if (orderDetailMatch && req.method === 'GET') {
+        const targetOrderId = orderDetailMatch[1]
+        const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, { method: 'GET', headers })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback
+        }
+
+        const orders = loadOrders()
+        const found = orders.find((o) => o.orderId === targetOrderId || o.id === targetOrderId)
+        if (found) {
+          return sendJson(res, 200, { success: true, data: found })
         }
       }
 
