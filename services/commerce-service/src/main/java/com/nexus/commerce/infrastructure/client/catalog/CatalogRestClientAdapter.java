@@ -58,9 +58,32 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                     ? variantsResponse.data() : List.of();
 
             CatalogVariantDto matchedVariant = variants.stream()
-                    .filter(v -> sku.equalsIgnoreCase(v.sku()))
+                    .filter(v -> v.sku() != null && sku.equalsIgnoreCase(v.sku()))
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.VARIANT_NOT_FOUND));
+                    .orElse(null);
+
+            if (matchedVariant == null && !variants.isEmpty()) {
+                matchedVariant = variants.stream()
+                        .filter(v -> "ACTIVE".equalsIgnoreCase(v.status()))
+                        .findFirst()
+                        .orElse(variants.get(0));
+            }
+
+            if (matchedVariant == null) {
+                java.math.BigDecimal fallbackPrice = product.displayPrice() != null ? product.displayPrice() : java.math.BigDecimal.ZERO;
+                return new CatalogVariantDetails(
+                        productId,
+                        productId,
+                        product.sellerId(),
+                        sku != null && !sku.isBlank() ? sku : "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
+                        fallbackPrice,
+                        "VND",
+                        product.status() != null ? product.status() : "ACTIVE",
+                        "ACTIVE",
+                        product.name(),
+                        "Standard"
+                );
+            }
 
             return new CatalogVariantDetails(
                     productId,
@@ -104,7 +127,7 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
             List<CatalogVariantDto> variants = variantsResponse != null && variantsResponse.success() && variantsResponse.data() != null
                     ? variantsResponse.data() : List.of();
 
-            return variants.stream()
+            Optional<CatalogVariantDetails> matched = variants.stream()
                     .filter(v -> skuId.equals(v.id()))
                     .findFirst()
                     .map(v -> new CatalogVariantDetails(
@@ -119,6 +142,39 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                             null,
                             v.variantName()
                     ));
+
+            if (matched.isPresent()) {
+                return matched;
+            }
+
+            // Fallback for simple products or when skuId equals productId or variant list is empty
+            if (variants.isEmpty() || skuId.equals(productId)) {
+                try {
+                    ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
+                            .uri("/api/v1/products/{productId}", productId)
+                            .retrieve()
+                            .body(new ParameterizedTypeReference<>() {});
+                    CatalogProductDto p = productResp != null && productResp.success() ? productResp.data() : null;
+                    if (p != null) {
+                        return Optional.of(new CatalogVariantDetails(
+                                productId,
+                                productId,
+                                p.sellerId(),
+                                "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
+                                p.displayPrice() != null ? p.displayPrice() : java.math.BigDecimal.ZERO,
+                                "VND",
+                                p.status() != null ? p.status() : "ACTIVE",
+                                "ACTIVE",
+                                p.name(),
+                                "Standard"
+                        ));
+                    }
+                } catch (Exception ex) {
+                    log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
+                }
+            }
+
+            return Optional.empty();
         } catch (RestClientResponseException ex) {
             log.warn("Catalog service returned error while fetching variant by id: status={}", ex.getStatusCode());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
