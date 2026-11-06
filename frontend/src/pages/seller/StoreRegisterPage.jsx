@@ -1,7 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { Select } from '../../components/ui';
+import {
+  Button,
+  Badge,
+  Card,
+  Input,
+  Textarea,
+  Label,
+  Select,
+} from '../../components/ui';
 import { getAuthUser, setWorkspaceMode, ROLES } from '../../utils/auth';
 import {
   submitStoreRegistration,
@@ -266,27 +274,32 @@ export const StoreRegisterPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex flex-col font-sans text-[#222222]">
+    <div
+      className="min-h-screen bg-[#FAF9F5] flex flex-col font-sans text-[#222222]"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       <CatalogHeader />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         {/* Loading Spinner */}
         {loadingStatus ? (
-          <div className="py-24 text-center">
+          <Card className="py-24 text-center max-w-md mx-auto bg-white/80 border-neutral-200">
             <div className="w-10 h-10 border-4 border-[#E46E2E]/20 border-t-[#E46E2E] rounded-full animate-spin mx-auto mb-4" />
             <p className="text-sm font-medium text-neutral-500">Đang kiểm tra trạng thái hồ sơ gian hàng...</p>
-          </div>
+          </Card>
         ) : appStatus.status === 'APPROVED' ? (
           /* =========================================================================
              VIEW 1: ĐÃ ĐƯỢC PHÊ DUYỆT (APPROVED)
              ========================================================================= */
-          <div className="bg-white rounded-3xl border border-emerald-100 p-8 sm:p-12 shadow-sm text-center max-w-2xl mx-auto">
+          <Card className="bg-white rounded-3xl border border-emerald-100 p-8 sm:p-12 shadow-sm text-center max-w-2xl mx-auto">
             <div className="w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-6 shadow-xs ring-8 ring-emerald-50/50">
               <span className="material-symbols-outlined text-[42px]">verified</span>
             </div>
-            <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-3">
-              Gian hàng chính thức
-            </span>
+            <div className="mb-3">
+              <Badge variant="success" className="px-3.5 py-1 text-xs font-bold uppercase tracking-wider">
+                Gian hàng chính thức
+              </Badge>
+            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] mb-3">
               Chúc mừng! Gian hàng đã được kích hoạt
             </h1>
@@ -294,7 +307,7 @@ export const StoreRegisterPage = () => {
               Hồ sơ đăng ký gian hàng <strong className="text-[#222222] font-semibold">{appStatus.storeName || 'NEXUS Merchant'}</strong> đã được phê duyệt thành công. Tài khoản của bạn đã được nâng cấp quyền Người bán (SELLER).
             </p>
 
-            <div className="bg-neutral-50 rounded-2xl p-4 sm:p-6 border border-neutral-100 text-left mb-8 space-y-2 text-xs text-neutral-600">
+            <Card className="bg-neutral-50 rounded-2xl p-4 sm:p-6 border border-neutral-100 text-left mb-8 space-y-2 text-xs text-neutral-600">
               <div className="flex justify-between py-1 border-b border-neutral-200/60">
                 <span className="text-neutral-500 font-medium">Tên gian hàng</span>
                 <span className="font-bold text-[#222222]">{appStatus.storeName || 'NEXUS Store'}</span>
@@ -310,29 +323,33 @@ export const StoreRegisterPage = () => {
                 <span className="text-neutral-500 font-medium">Quyền hạn</span>
                 <span className="font-bold text-[#222222]">Đăng sản phẩm, Tạo phiên đấu giá & Voucher</span>
               </div>
-            </div>
+            </Card>
 
-            <button
+            <Button
               type="button"
+              variant="brand"
+              size="lg"
               onClick={handleEnterSellerHub}
-              className="w-full sm:w-auto px-8 py-3.5 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 mx-auto"
+              className="w-full sm:w-auto px-8 py-3.5 text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all mx-auto"
             >
               <span className="material-symbols-outlined text-[20px]">storefront</span>
               <span>Truy cập Kênh Người Bán (Seller Hub)</span>
-            </button>
-          </div>
+            </Button>
+          </Card>
         ) : appStatus.status === 'PENDING_REVIEW' ? (
           /* =========================================================================
              VIEW 2: ĐANG CHỜ PHÊ DUYỆT (PENDING_REVIEW)
              ========================================================================= */
-          <div className="bg-white rounded-3xl border border-amber-100 p-8 sm:p-12 shadow-sm text-center max-w-2xl mx-auto">
+          <Card className="bg-white rounded-3xl border border-amber-100 p-8 sm:p-12 shadow-sm text-center max-w-2xl mx-auto">
             <div className="w-20 h-20 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-6 shadow-xs ring-8 ring-amber-50/50 animate-pulse">
               <span className="material-symbols-outlined text-[42px]">hourglass_top</span>
             </div>
 
-            <span className="inline-block px-3.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider mb-3">
-              Đang xét duyệt
-            </span>
+            <div className="mb-3">
+              <Badge variant="warning" className="px-3.5 py-1 text-xs font-bold uppercase tracking-wider">
+                Đang xét duyệt
+              </Badge>
+            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] mb-3">
               Hồ sơ đang chờ Admin phê duyệt
             </h1>
@@ -343,7 +360,7 @@ export const StoreRegisterPage = () => {
             </p>
 
             {/* Application Overview Box */}
-            <div className="bg-[#FAF9F5] rounded-2xl p-5 sm:p-6 border border-neutral-200/80 text-left mb-8 space-y-3 text-xs">
+            <Card className="bg-[#FAF9F5] rounded-2xl p-5 sm:p-6 border border-neutral-200/80 text-left mb-8 space-y-3 text-xs">
               <div className="flex justify-between items-center py-1 border-b border-neutral-200">
                 <span className="text-neutral-500 font-medium">Tên gian hàng đã nộp</span>
                 <span className="font-bold text-[#222222] text-sm">{appStatus.storeName || form.storeName}</span>
@@ -364,24 +381,34 @@ export const StoreRegisterPage = () => {
                   {appStatus.submittedAt ? new Date(appStatus.submittedAt).toLocaleString('vi-VN') : 'Vừa xong'}
                 </span>
               </div>
-            </div>
+            </Card>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <a
-                href="/"
-                className="w-full sm:w-auto px-6 py-3 border border-neutral-300 hover:border-neutral-400 text-neutral-700 font-semibold text-xs rounded-xl hover:bg-neutral-50 transition-colors"
+              <Button
+                variant="outline"
+                size="default"
+                onClick={() => {
+                  if (window.nexusNavigate) window.nexusNavigate('/');
+                  else window.location.assign('/');
+                }}
+                className="w-full sm:w-auto px-6 py-3 font-semibold text-xs rounded-xl"
               >
                 Quay về Trang chủ mua sắm
-              </a>
-              <a
-                href="/support/tickets"
-                className="w-full sm:w-auto px-6 py-3 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
+              </Button>
+              <Button
+                variant="brand"
+                size="default"
+                onClick={() => {
+                  if (window.nexusNavigate) window.nexusNavigate('/support/tickets');
+                  else window.location.assign('/support/tickets');
+                }}
+                className="w-full sm:w-auto px-6 py-3 font-bold text-xs rounded-xl shadow-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">support_agent</span>
                 <span>Hỗ trợ xét duyệt ưu tiên</span>
-              </a>
+              </Button>
             </div>
-          </div>
+          </Card>
         ) : (
           /* =========================================================================
              VIEW 3: FORM ĐĂNG KÝ MỞ GIAN HÀNG (MULTI-STEP WIZARD)
@@ -389,10 +416,12 @@ export const StoreRegisterPage = () => {
           <div className="space-y-8">
             {/* Page Header */}
             <div className="text-center max-w-2xl mx-auto">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F5] text-[#E46E2E] text-xs font-bold border border-[#E46E2E]/20 mb-3">
-                <span className="material-symbols-outlined text-[15px]">store</span>
-                <span>NEXUS Seller Verification & KYC</span>
-              </span>
+              <div className="mb-3">
+                <Badge variant="warm" className="px-3 py-1 text-xs font-bold gap-1.5">
+                  <span className="material-symbols-outlined text-[15px]">store</span>
+                  <span>NEXUS Seller Verification & KYC</span>
+                </Badge>
+              </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
                 Đăng ký mở Cửa hàng trên NEXUS
               </h1>
@@ -422,7 +451,7 @@ export const StoreRegisterPage = () => {
             )}
 
             {/* Stepper Bar */}
-            <div className="bg-white rounded-2xl border border-neutral-200 p-4 sm:p-5 shadow-xs">
+            <Card className="bg-white rounded-2xl border border-neutral-200 p-4 sm:p-5 shadow-xs">
               <div className="grid grid-cols-3 gap-2 sm:gap-4 relative">
                 {/* Step 1 Indicator */}
                 <div
@@ -501,7 +530,7 @@ export const StoreRegisterPage = () => {
                   </div>
                 </div>
               </div>
-            </div>
+            </Card>
 
             {/* Error Banner */}
             {submitError && (
@@ -527,16 +556,17 @@ export const StoreRegisterPage = () => {
 
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                      <Label htmlFor="storeName" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Tên gian hàng / Store Name <span className="text-[#E46E2E]">*</span>
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="storeName"
                         type="text"
                         required
                         value={form.storeName}
                         onChange={(e) => setForm({ ...form, storeName: e.target.value })}
                         placeholder="VD: NEXUS High-End Audio, Vintage Watch Vault..."
-                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                       <p className="text-[11px] text-neutral-400 mt-1">
                         Khuyên dùng: Đặt tên ngắn gọn, phản ánh phong cách hoặc dòng sản phẩm kinh doanh chính.
@@ -545,44 +575,47 @@ export const StoreRegisterPage = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                        <Label htmlFor="phone" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                           Hotline liên hệ gian hàng <span className="text-[#E46E2E]">*</span>
-                        </label>
-                        <input
+                        </Label>
+                        <Input
+                          id="phone"
                           type="tel"
                           required
                           value={form.phone}
                           onChange={(e) => setForm({ ...form, phone: e.target.value })}
                           placeholder="VD: 0916671227"
-                          className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                          className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                        <Label htmlFor="email" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                           Email chăm sóc khách hàng <span className="text-[#E46E2E]">*</span>
-                        </label>
-                        <input
+                        </Label>
+                        <Input
+                          id="email"
                           type="email"
                           required
                           value={form.email}
                           onChange={(e) => setForm({ ...form, email: e.target.value })}
                           placeholder="VD: store@nexus.io"
-                          className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                          className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                      <Label htmlFor="description" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Mô tả tóm tắt gian hàng (Bio / Giới thiệu)
-                      </label>
-                      <textarea
+                      </Label>
+                      <Textarea
+                        id="description"
                         rows={3}
                         value={form.description}
                         onChange={(e) => setForm({ ...form, description: e.target.value })}
                         placeholder="Giới thiệu đôi nét về kinh nghiệm sưu tầm, nguồn gốc xuất xứ hàng hóa hoặc các cam kết đặc biệt của bạn..."
-                        className="w-full p-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                        className="w-full p-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                     </div>
                   </div>
@@ -604,9 +637,9 @@ export const StoreRegisterPage = () => {
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                        <Label className="text-xs font-bold text-neutral-700 mb-1.5 block">
                           1. Tỉnh / Thành phố kho hàng <span className="text-[#E46E2E]">*</span>
-                        </label>
+                        </Label>
                         <Select
                           value={selectedProvince}
                           onValueChange={handleProvinceChange}
@@ -621,9 +654,9 @@ export const StoreRegisterPage = () => {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                        <Label className="text-xs font-bold text-neutral-700 mb-1.5 block">
                           2. Phường / Xã kho hàng
-                        </label>
+                        </Label>
                         <Select
                           value={form.ward || ''}
                           onValueChange={(val) => setForm((prev) => ({ ...prev, ward: val }))}
@@ -647,27 +680,28 @@ export const StoreRegisterPage = () => {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                      <Label htmlFor="pickupAddress" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         3. Địa chỉ cụ thể kho hàng (Số nhà, tên đường, tòa nhà) <span className="text-[#E46E2E]">*</span>
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="pickupAddress"
                         type="text"
                         required
                         value={form.pickupAddress}
                         onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })}
                         placeholder="VD: 215 Đường 138, Khu phố 3, Tòa nhà Văn phòng..."
-                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                     </div>
 
-                    <div className="bg-[#FAF9F5] p-4 rounded-xl border border-neutral-200 text-xs text-neutral-600 flex items-start gap-2.5">
+                    <Card className="bg-[#FAF9F5] p-4 rounded-xl border border-neutral-200 text-xs text-neutral-600 flex items-start gap-2.5">
                       <span className="material-symbols-outlined text-[20px] text-[#E46E2E] shrink-0 mt-0.5">
                         local_shipping
                       </span>
                       <p>
                         Địa chỉ này sẽ được lưu mặc định vào danh bạ vận chuyển của tài khoản Seller để đồng bộ biểu phí với Fulfillment Service.
                       </p>
-                    </div>
+                    </Card>
                   </div>
                 </div>
               )}
@@ -687,16 +721,16 @@ export const StoreRegisterPage = () => {
                   <div className="space-y-5">
                     {/* Business Type Selector */}
                     <div>
-                      <label className="block text-xs font-bold text-neutral-700 mb-2">
+                      <Label className="text-xs font-bold text-neutral-700 mb-2 block">
                         Loại hình kinh doanh <span className="text-[#E46E2E]">*</span>
-                      </label>
+                      </Label>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {[
                           { id: 'INDIVIDUAL', title: 'Cá nhân tự do', desc: 'Người sưu tầm, cá nhân bán lại hàng đã qua sử dụng' },
                           { id: 'HOUSEHOLD', title: 'Hộ kinh doanh', desc: 'Cửa hàng bán lẻ truyền thống, shop thời trang/phụ kiện' },
                           { id: 'ENTERPRISE', title: 'Doanh nghiệp / Brand', desc: 'Công ty phân phối, thương hiệu chính hãng có VAT' },
                         ].map((t) => (
-                          <div
+                          <Card
                             key={t.id}
                             onClick={() => setForm({ ...form, businessType: t.id })}
                             className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
@@ -717,23 +751,24 @@ export const StoreRegisterPage = () => {
                               <span className="text-xs font-bold text-[#222222]">{t.title}</span>
                             </div>
                             <p className="text-[11px] text-neutral-500 pl-6 leading-relaxed">{t.desc}</p>
-                          </div>
+                          </Card>
                         ))}
                       </div>
                     </div>
 
                     {/* Citizen ID / Tax Code */}
                     <div>
-                      <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                      <Label htmlFor="identificationNumber" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Số Căn cước công dân (CCCD) / Hộ chiếu hoặc Mã số thuế <span className="text-[#E46E2E]">*</span>
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="identificationNumber"
                         type="text"
                         required
                         value={form.identificationNumber}
                         onChange={(e) => setForm({ ...form, identificationNumber: e.target.value })}
                         placeholder="VD: 001092003847 hoặc Mã số thuế doanh nghiệp..."
-                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent transition-all"
+                        className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                       <p className="text-[11px] text-neutral-400 mt-1">
                         Thông tin được bảo mật và chỉ dùng để Admin đối chiếu tài khoản thanh toán nhận tiền bán hàng.
@@ -765,32 +800,35 @@ export const StoreRegisterPage = () => {
               {/* Form Navigation Buttons */}
               <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-4">
                 {currentStep > 1 ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={handlePrevStep}
-                    className="px-5 py-2.5 rounded-xl border border-neutral-200 hover:border-neutral-300 text-neutral-700 font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl text-neutral-700 font-semibold text-xs"
                   >
                     <span className="material-symbols-outlined text-[16px]">arrow_back</span>
                     <span>Quay lại</span>
-                  </button>
+                  </Button>
                 ) : (
                   <div />
                 )}
 
                 {currentStep < 3 ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="brand"
                     onClick={handleNextStep}
-                    className="px-6 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                    className="px-6 py-2.5 rounded-xl text-white font-bold text-xs shadow-xs"
                   >
                     <span>Tiếp tục</span>
                     <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="submit"
+                    variant="brand"
                     disabled={isSubmitting}
-                    className="px-8 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="px-8 py-2.5 rounded-xl text-white font-bold text-xs shadow-md disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <>
@@ -803,7 +841,7 @@ export const StoreRegisterPage = () => {
                         <span>Gửi hồ sơ đăng ký mở gian hàng</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>

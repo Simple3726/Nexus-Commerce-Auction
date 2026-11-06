@@ -2,6 +2,21 @@ import { useState, useEffect, useCallback } from 'react';
 import AdminHeader from '../../components/layout/AdminHeader';
 import AdminFooter from '../../components/layout/AdminFooter';
 import {
+  Button,
+  Badge,
+  Card,
+  CardContent,
+  Input,
+  Textarea,
+  Label,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../../components/ui';
+import {
   adminListStoreRegistrations,
   adminGetStoreRegistrationDetail,
   adminApproveStoreRegistration,
@@ -161,7 +176,10 @@ export default function AdminStoreApprovalsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-neutral-800">
+    <div
+      className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-neutral-800"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       <AdminHeader activeNav="store-approvals" />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -172,7 +190,11 @@ export default function AdminStoreApprovalsPage() {
               <span className="material-symbols-outlined text-[20px] text-emerald-600">check_circle</span>
               <span>{feedbackToast}</span>
             </div>
-            <button onClick={() => setFeedbackToast('')} className="text-emerald-600 hover:text-emerald-900">
+            <button
+              type="button"
+              onClick={() => setFeedbackToast('')}
+              className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
+            >
               <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
           </div>
@@ -195,112 +217,126 @@ export default function AdminStoreApprovalsPage() {
               Thẩm định hồ sơ Merchant KYC từ Người mua (Buyer) muốn kinh doanh trên sàn NEXUS.
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={fetchList}
-            className="self-start sm:self-auto px-4 py-2 bg-white border border-neutral-200 hover:bg-neutral-50 rounded-xl text-xs font-semibold text-neutral-700 flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            className="self-start sm:self-auto rounded-xl gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">refresh</span>
             <span>Làm mới danh sách</span>
-          </button>
+          </Button>
         </div>
 
         {/* Metric Overview Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Chờ xét duyệt</span>
-              <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-[18px]">hourglass_top</span>
-              </span>
-            </div>
-            <div className="text-2xl font-black text-amber-600">{counts.pendingCount}</div>
-            <p className="text-[11px] text-neutral-400 mt-1">Cần Admin thẩm định để mở quyền Seller</p>
-          </div>
+          <Card className="bg-white border-neutral-200 shadow-2xs">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Chờ xét duyệt</span>
+                <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[18px]">hourglass_top</span>
+                </span>
+              </div>
+              <div className="text-2xl font-black text-amber-600">{counts.pendingCount}</div>
+              <p className="text-[11px] text-neutral-400 mt-1">Cần Admin thẩm định để mở quyền Seller</p>
+            </CardContent>
+          </Card>
 
-          <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Đã phê duyệt</span>
-              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-[18px]">check_circle</span>
-              </span>
-            </div>
-            <div className="text-2xl font-black text-emerald-600">{counts.approvedCount}</div>
-            <p className="text-[11px] text-neutral-400 mt-1">Đã kích hoạt gian hàng và Seller Hub</p>
-          </div>
+          <Card className="bg-white border-neutral-200 shadow-2xs">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Đã phê duyệt</span>
+                <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                </span>
+              </div>
+              <div className="text-2xl font-black text-emerald-600">{counts.approvedCount}</div>
+              <p className="text-[11px] text-neutral-400 mt-1">Đã kích hoạt gian hàng và Seller Hub</p>
+            </CardContent>
+          </Card>
 
-          <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Đã từ chối</span>
-              <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-[18px]">cancel</span>
-              </span>
-            </div>
-            <div className="text-2xl font-black text-rose-600">{counts.rejectedCount}</div>
-            <p className="text-[11px] text-neutral-400 mt-1">Không đạt chuẩn KYC / Đang đợi nộp lại</p>
-          </div>
+          <Card className="bg-white border-neutral-200 shadow-2xs">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Đã từ chối</span>
+                <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[18px]">cancel</span>
+                </span>
+              </div>
+              <div className="text-2xl font-black text-rose-600">{counts.rejectedCount}</div>
+              <p className="text-[11px] text-neutral-400 mt-1">Không đạt chuẩn KYC / Đang đợi nộp lại</p>
+            </CardContent>
+          </Card>
 
-          <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Tổng số đơn</span>
-              <span className="w-8 h-8 rounded-lg bg-neutral-100 text-neutral-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-[18px]">store</span>
-              </span>
-            </div>
-            <div className="text-2xl font-black text-neutral-800">{counts.totalItems}</div>
-            <p className="text-[11px] text-neutral-400 mt-1">Tất cả hồ sơ đăng ký trong hệ thống</p>
-          </div>
+          <Card className="bg-white border-neutral-200 shadow-2xs">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Tổng số đơn</span>
+                <span className="w-8 h-8 rounded-lg bg-neutral-100 text-neutral-600 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[18px]">store</span>
+                </span>
+              </div>
+              <div className="text-2xl font-black text-neutral-800">{counts.totalItems}</div>
+              <p className="text-[11px] text-neutral-400 mt-1">Tất cả hồ sơ đăng ký trong hệ thống</p>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Filter Bar & Search */}
-        <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            {[
-              { id: 'ALL', label: 'Tất cả' },
-              { id: 'PENDING_REVIEW', label: `Chờ duyệt (${counts.pendingCount})` },
-              { id: 'APPROVED', label: `Đã duyệt (${counts.approvedCount})` },
-              { id: 'REJECTED', label: `Từ chối (${counts.rejectedCount})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-[#E46E2E] text-white shadow-2xs'
-                    : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Search Form */}
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-md w-full">
-            <div className="relative flex-1">
-              <span className="material-symbols-outlined absolute left-3 top-2.5 text-neutral-400 text-[18px]">
-                search
-              </span>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Tìm theo tên shop, người nộp, CCCD..."
-                className="w-full h-9 pl-9 pr-3 text-xs rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]"
-              />
+        <Card className="bg-white border-neutral-200 shadow-2xs">
+          <CardContent className="p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            {/* Status Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+              {[
+                { id: 'ALL', label: 'Tất cả' },
+                { id: 'PENDING_REVIEW', label: `Chờ duyệt (${counts.pendingCount})` },
+                { id: 'APPROVED', label: `Đã duyệt (${counts.approvedCount})` },
+                { id: 'REJECTED', label: `Từ chối (${counts.rejectedCount})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    activeTab === tab.id
+                      ? 'bg-[#E46E2E] text-white shadow-2xs'
+                      : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
-            <button
-              type="submit"
-              className="px-3.5 h-9 bg-neutral-800 hover:bg-neutral-900 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
-            >
-              Tìm
-            </button>
-          </form>
-        </div>
+
+            {/* Search Form */}
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-md w-full">
+              <div className="relative flex-1">
+                <span className="material-symbols-outlined absolute left-3 top-2.5 text-neutral-400 text-[18px]">
+                  search
+                </span>
+                <Input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Tìm theo tên shop, người nộp, CCCD..."
+                  className="h-9 pl-9 pr-3 text-xs rounded-xl border-neutral-200"
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                className="px-3.5 h-9 bg-neutral-800 hover:bg-neutral-900 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors shrink-0"
+              >
+                Tìm
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
 
         {/* Data Table */}
-        <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xs overflow-hidden">
+        <Card className="bg-white border-neutral-200 shadow-2xs overflow-hidden">
           {loading ? (
             <div className="py-20 text-center text-neutral-400 text-xs">
               <div className="w-8 h-8 border-3 border-[#E46E2E]/20 border-t-[#E46E2E] rounded-full animate-spin mx-auto mb-2" />
@@ -354,19 +390,22 @@ export default function AdminStoreApprovalsPage() {
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-semibold text-[10px] mb-1 ${
-                          (item.businessType || item.business_type) === 'ENTERPRISE'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : (item.businessType || item.business_type) === 'HOUSEHOLD'
-                              ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        }`}>
+                        <Badge
+                          variant={
+                            (item.businessType || item.business_type) === 'ENTERPRISE'
+                              ? 'default'
+                              : (item.businessType || item.business_type) === 'HOUSEHOLD'
+                                ? 'warm'
+                                : 'success'
+                          }
+                          className="mb-1 text-[10px]"
+                        >
                           {(item.businessType || item.business_type) === 'ENTERPRISE'
                             ? 'Doanh nghiệp'
                             : (item.businessType || item.business_type) === 'HOUSEHOLD'
                               ? 'Hộ kinh doanh'
                               : 'Cá nhân'}
-                        </span>
+                        </Badge>
                         <div className="text-neutral-700 font-mono text-[11px] font-medium tracking-wide flex items-center gap-1">
                           <span className="text-neutral-400 text-[10px]">
                             {(item.businessType || item.business_type) === 'ENTERPRISE' ? 'MST:' : 'CCCD:'}
@@ -382,20 +421,20 @@ export default function AdminStoreApprovalsPage() {
 
                       <td className="px-5 py-3.5">
                         {item.status === 'PENDING_REVIEW' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          <Badge variant="warning" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                             Chờ duyệt
-                          </span>
+                          </Badge>
                         ) : item.status === 'APPROVED' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <Badge variant="success" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                             Đã duyệt
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <Badge variant="destructive" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                             Từ chối
-                          </span>
+                          </Badge>
                         )}
                       </td>
 
@@ -413,35 +452,41 @@ export default function AdminStoreApprovalsPage() {
 
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon"
                             title="Xem chi tiết"
                             onClick={() => handleOpenDetail(item)}
-                            className="p-1.5 hover:bg-neutral-100 rounded-lg text-neutral-500 hover:text-neutral-800 transition-colors"
+                            className="h-7 w-7 text-neutral-500 hover:text-neutral-800"
                           >
                             <span className="material-symbols-outlined text-[18px]">visibility</span>
-                          </button>
+                          </Button>
 
                           {item.status === 'PENDING_REVIEW' && (
                             <>
-                              <button
+                              <Button
                                 type="button"
+                                variant="success"
+                                size="xs"
                                 title="Phê duyệt mở shop"
                                 onClick={(e) => handlePromptApprove(item, e)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] shadow-2xs transition-colors flex items-center gap-1"
+                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
                               >
                                 <span className="material-symbols-outlined text-[14px]">check</span>
                                 <span>Duyệt</span>
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="destructive"
+                                size="xs"
                                 title="Từ chối hồ sơ"
                                 onClick={(e) => handlePromptReject(item, e)}
-                                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] shadow-2xs transition-colors flex items-center gap-1"
+                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
                               >
                                 <span className="material-symbols-outlined text-[14px]">close</span>
                                 <span>Từ chối</span>
-                              </button>
+                              </Button>
                             </>
                           )}
                         </div>
@@ -452,32 +497,34 @@ export default function AdminStoreApprovalsPage() {
               </table>
             </div>
           )}
-        </div>
+        </Card>
       </main>
 
       {/* DETAIL DRAWER */}
       {isDetailOpen && selectedDetail && (
         <div className="fixed inset-0 z-50 overflow-hidden flex justify-end animate-fadeIn">
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-2xs transition-opacity"
+            className="fixed inset-0 bg-black/40 backdrop-blur-2xs transition-opacity cursor-pointer"
             onClick={() => setIsDetailOpen(false)}
           />
           <div className="relative w-full max-w-lg bg-white shadow-2xl z-10 flex flex-col h-full overflow-y-auto">
             {/* Drawer Header */}
             <div className="p-6 border-b border-neutral-100 flex items-center justify-between bg-[#FAF9F5]">
               <div>
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/20 mb-1">
+                <Badge variant="warm" className="mb-1 text-[10px] font-bold uppercase tracking-wider">
                   Merchant KYC Dossier
-                </span>
+                </Badge>
                 <h3 className="text-lg font-bold text-neutral-900">{selectedDetail.storeName}</h3>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => setIsDetailOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-neutral-200 flex items-center justify-center text-neutral-500"
+                className="w-8 h-8 rounded-full text-neutral-500 hover:bg-neutral-200"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
+              </Button>
             </div>
 
             {/* Drawer Content */}
@@ -514,7 +561,7 @@ export default function AdminStoreApprovalsPage() {
               </div>
 
               {/* Identity & Legal Info */}
-              <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">
+              <Card className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">
                 <h4 className="font-bold text-neutral-700 uppercase tracking-wider text-[10px]">
                   Thông tin định danh & Pháp lý
                 </h4>
@@ -532,13 +579,13 @@ export default function AdminStoreApprovalsPage() {
                 </div>
                 <div className="flex justify-between py-1 border-b border-neutral-200/50">
                   <span className="text-neutral-500">Loại hình kinh doanh:</span>
-                  <span className="font-bold text-[#E46E2E]">
+                  <Badge variant="warm" className="font-bold text-[#E46E2E]">
                     {(selectedDetail.businessType || selectedDetail.business_type) === 'ENTERPRISE'
                       ? 'Doanh nghiệp'
                       : (selectedDetail.businessType || selectedDetail.business_type) === 'HOUSEHOLD'
                         ? 'Hộ kinh doanh'
                         : 'Cá nhân'}
-                  </span>
+                  </Badge>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-neutral-500">
@@ -550,10 +597,10 @@ export default function AdminStoreApprovalsPage() {
                     {selectedDetail.identificationNumber || selectedDetail.identification_number || 'Chưa cung cấp'}
                   </span>
                 </div>
-              </div>
+              </Card>
 
               {/* Warehouse & Logistics */}
-              <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">
+              <Card className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">
                 <h4 className="font-bold text-neutral-700 uppercase tracking-wider text-[10px]">
                   Địa chỉ kho lấy hàng
                 </h4>
@@ -571,60 +618,68 @@ export default function AdminStoreApprovalsPage() {
                     {selectedDetail.pickupAddress}
                   </p>
                 </div>
-              </div>
+              </Card>
 
               {/* Bio / Description */}
               {selectedDetail.description && (
-                <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-1.5">
+                <Card className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-1.5">
                   <h4 className="font-bold text-neutral-700 uppercase tracking-wider text-[10px]">
                     Giới thiệu gian hàng
                   </h4>
                   <p className="text-neutral-700 leading-relaxed bg-white p-2.5 rounded-lg border border-neutral-200">
                     {selectedDetail.description}
                   </p>
-                </div>
+                </Card>
               )}
             </div>
 
             {/* Drawer Actions */}
             {selectedDetail.status === 'PENDING_REVIEW' && (
               <div className="p-4 border-t border-neutral-100 bg-[#FAF9F5] flex items-center justify-end gap-2.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => handlePromptReject(selectedDetail)}
-                  className="px-4 py-2 bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-xl font-bold text-xs transition-colors"
+                  className="border-rose-200 text-rose-600 hover:bg-rose-50 rounded-xl font-bold text-xs"
                 >
                   Từ chối hồ sơ
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="brand"
+                  size="sm"
                   onClick={() => handlePromptApprove(selectedDetail)}
-                  className="px-5 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white rounded-xl font-bold text-xs shadow-xs transition-all flex items-center gap-1"
+                  className="rounded-xl font-bold text-xs gap-1"
                 >
                   <span className="material-symbols-outlined text-[16px]">check</span>
                   <span>Phê duyệt ngay</span>
-                </button>
+                </Button>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* APPROVE CONFIRM MODAL */}
-      {isApproveModalOpen && actionItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-neutral-100 space-y-5">
+      {/* APPROVE CONFIRM DIALOG */}
+      <Dialog open={isApproveModalOpen} onOpenChange={setIsApproveModalOpen}>
+        {actionItem && (
+          <DialogContent
+            size="sm"
+            className="rounded-3xl p-6 space-y-5 bg-white border-neutral-100 shadow-2xl"
+            onClose={() => setIsApproveModalOpen(false)}
+          >
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <span className="material-symbols-outlined text-[28px]">verified</span>
             </div>
-            <div>
-              <h3 className="text-base font-bold text-neutral-900">
+            <DialogHeader className="p-0 border-0 space-y-1.5">
+              <DialogTitle className="text-base font-bold text-neutral-900">
                 Xác nhận phê duyệt gian hàng?
-              </h3>
-              <p className="text-xs text-neutral-500 mt-1.5 leading-relaxed">
+              </DialogTitle>
+              <DialogDescription className="text-xs text-neutral-500 leading-relaxed">
                 Sau khi phê duyệt, tài khoản <strong className="text-neutral-800">{actionItem.applicantName}</strong> sẽ chính thức được nâng quyền thành <strong className="text-[#E46E2E]">SELLER</strong> và kích hoạt tên shop <strong className="text-neutral-800">{actionItem.storeName}</strong>.
-              </p>
-            </div>
+              </DialogDescription>
+            </DialogHeader>
 
             {actionError && (
               <div className="bg-rose-50 text-rose-700 text-xs p-3 rounded-xl border border-rose-200">
@@ -632,54 +687,63 @@ export default function AdminStoreApprovalsPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-neutral-100">
-              <button
+            <DialogFooter className="p-0 pt-2 border-t border-neutral-100 flex items-center justify-end gap-2.5">
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setIsApproveModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 rounded-xl transition-colors"
+                className="text-xs font-semibold text-neutral-600 hover:bg-neutral-100 rounded-xl"
               >
                 Hủy
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="success"
+                size="sm"
                 disabled={actionLoading}
                 onClick={handleConfirmApprove}
-                className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl gap-1.5"
               >
                 {actionLoading ? 'Đang duyệt...' : 'Xác nhận duyệt'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
-      {/* REJECT MODAL */}
-      {isRejectModalOpen && actionItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-neutral-100 space-y-4">
+      {/* REJECT DIALOG */}
+      <Dialog open={isRejectModalOpen} onOpenChange={setIsRejectModalOpen}>
+        {actionItem && (
+          <DialogContent
+            size="sm"
+            className="rounded-3xl p-6 space-y-4 bg-white border-neutral-100 shadow-2xl"
+            onClose={() => setIsRejectModalOpen(false)}
+          >
             <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
               <span className="material-symbols-outlined text-[28px]">cancel</span>
             </div>
-            <div>
-              <h3 className="text-base font-bold text-neutral-900">
+            <DialogHeader className="p-0 border-0 space-y-1">
+              <DialogTitle className="text-base font-bold text-neutral-900">
                 Từ chối hồ sơ mở gian hàng
-              </h3>
-              <p className="text-xs text-neutral-500 mt-1">
+              </DialogTitle>
+              <DialogDescription className="text-xs text-neutral-500">
                 Vui lòng cung cấp lý do từ chối để thông báo cho <strong className="text-neutral-800">{actionItem.applicantName}</strong> biết và bổ sung lại.
-              </p>
-            </div>
+              </DialogDescription>
+            </DialogHeader>
 
-            <div>
-              <label className="block text-xs font-bold text-neutral-700 mb-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="reject-reason" className="text-xs font-bold text-neutral-700">
                 Lý do từ chối <span className="text-rose-500">*</span>
-              </label>
-              <textarea
+              </Label>
+              <Textarea
+                id="reject-reason"
                 rows={3}
                 required
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 placeholder="VD: Số CCCD không rõ nét, địa chỉ kho chưa đủ số nhà hoặc tên gian hàng vi phạm bản quyền..."
-                className="w-full p-3 text-xs rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-transparent"
+                className="text-xs rounded-xl border-neutral-200 focus:ring-rose-500"
               />
             </div>
 
@@ -689,26 +753,30 @@ export default function AdminStoreApprovalsPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-neutral-100">
-              <button
+            <DialogFooter className="p-0 pt-2 border-t border-neutral-100 flex items-center justify-end gap-2.5">
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setIsRejectModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 rounded-xl transition-colors"
+                className="text-xs font-semibold text-neutral-600 hover:bg-neutral-100 rounded-xl"
               >
                 Hủy
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="destructive"
+                size="sm"
                 disabled={actionLoading}
                 onClick={handleConfirmReject}
-                className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl gap-1.5"
               >
                 {actionLoading ? 'Đang gửi...' : 'Xác nhận từ chối'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       <AdminFooter />
     </div>
