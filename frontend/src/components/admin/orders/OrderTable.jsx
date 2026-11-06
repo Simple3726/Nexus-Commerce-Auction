@@ -9,7 +9,6 @@ export default function OrderTable({
   onToggleSelectAll,
   onToggleSelectOrder,
   onInspectOrder,
-  onOpenEscrowModal,
   onCopyTracking,
 }) {
   const isAllSelected =

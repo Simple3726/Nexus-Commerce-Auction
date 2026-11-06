@@ -99,6 +99,11 @@ function normalizeAdminOrder(raw) {
 
 export default function AdminOrderManagementPage() {
   const [orders, setOrders] = useState([])
+  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
+  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
+  const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
+  const [isEscrowModalOpen, setIsEscrowModalOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState(null)
 
   const loadOrders = useCallback(async () => {
     try {
@@ -116,7 +121,11 @@ export default function AdminOrderManagementPage() {
   }, [])
 
   useEffect(() => {
-    loadOrders()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadOrders()
+    })
+    return () => { active = false }
   }, [loadOrders])
 
   const metrics = useMemo(() => {
@@ -157,13 +166,6 @@ export default function AdminOrderManagementPage() {
 
   // Selection State
   const [selectedOrderIds, setSelectedOrderIds] = useState([])
-
-  // Modal / Drawer State
-  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
-  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
-  const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
-  const [isEscrowModalOpen, setIsEscrowModalOpen] = useState(false)
-  const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = (message, icon = 'check_circle') => {
     setToastMessage({ message, icon })

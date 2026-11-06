@@ -358,7 +358,11 @@ export function SellerOrdersPage({ initialOrders } = {}) {
 
   useEffect(() => {
     if (isTestEnv || initialOrders) return;
-    loadOrders();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadOrders();
+    });
+    return () => { active = false; };
   }, [initialOrders, loadOrders]);
 
   // Filters & Search state

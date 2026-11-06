@@ -34,10 +34,15 @@ export default function OrderDetailDrawer({
 
   useEffect(() => {
     if (order?.status) {
-      setAdminStatus(order.status)
-      setAdminNote('')
-      setResumeCarrierSync(false)
-      setStatusFeedback(null)
+      let active = true
+      Promise.resolve().then(() => {
+        if (!active) return
+        setAdminStatus(order.status)
+        setAdminNote('')
+        setResumeCarrierSync(false)
+        setStatusFeedback(null)
+      })
+      return () => { active = false }
     }
   }, [order?.id, order?.status])
 
