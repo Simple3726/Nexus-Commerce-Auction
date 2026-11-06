@@ -48,6 +48,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const [aspect, setAspect] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [fitMode, setFitMode] = useState('contain'); // 'contain' (giữ nguyên đầy đủ ảnh gốc) | 'cover'
   const [activeDrag, setActiveDrag] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef(null);
@@ -58,6 +59,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     setAspect(1);
     setPanX(0);
     setPanY(0);
+    setFitMode('contain');
     setActiveDrag(null);
   };
 
@@ -93,7 +95,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const handleWheelZoom = (e) => {
     e.preventDefault();
     const delta = -e.deltaY * 0.0012;
-    setZoom((z) => Math.max(0.4, Math.min(3.5, +(z + delta).toFixed(3))));
+    setZoom((z) => Math.max(0.15, Math.min(4.5, +(z + delta).toFixed(3))));
   };
 
   useEffect(() => {
@@ -108,16 +110,16 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
         setPanY(dragStartRef.current.panY + dy);
       } else if (activeDrag === 'corner-br' || activeDrag === 'corner-tr') {
         const delta = (dx + dy) * 0.008;
-        setZoom(Math.max(0.4, Math.min(3.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+        setZoom(Math.max(0.15, Math.min(4.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
       } else if (activeDrag === 'corner-tl' || activeDrag === 'corner-bl') {
         const delta = (-dx + dy) * 0.008;
-        setZoom(Math.max(0.4, Math.min(3.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+        setZoom(Math.max(0.15, Math.min(4.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
       } else if (activeDrag === 'side-right') {
         const delta = dx * 0.008;
-        setAspect(Math.max(0.5, Math.min(2.0, +(dragStartRef.current.aspect + delta).toFixed(2))));
+        setAspect(Math.max(0.4, Math.min(2.5, +(dragStartRef.current.aspect + delta).toFixed(2))));
       } else if (activeDrag === 'side-left') {
         const delta = -dx * 0.008;
-        setAspect(Math.max(0.5, Math.min(2.0, +(dragStartRef.current.aspect + delta).toFixed(2))));
+        setAspect(Math.max(0.4, Math.min(2.5, +(dragStartRef.current.aspect + delta).toFixed(2))));
       }
     };
 
@@ -233,7 +235,10 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               return;
             }
 
-            ctx.clearRect(0, 0, size, size);
+            // Clean white background for avatar
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+
             ctx.save();
             ctx.translate(size / 2 + panX, size / 2 + panY);
             ctx.scale(zoom * aspect, zoom);
@@ -241,12 +246,24 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             const imgAspect = img.width / img.height;
             let drawW = size;
             let drawH = size;
-            if (imgAspect > 1) {
-              drawH = size;
-              drawW = size * imgAspect;
+
+            if (fitMode === 'contain') {
+              if (imgAspect > 1) {
+                drawW = size;
+                drawH = size / imgAspect;
+              } else {
+                drawH = size;
+                drawW = size * imgAspect;
+              }
             } else {
-              drawW = size;
-              drawH = size / imgAspect;
+              // cover
+              if (imgAspect > 1) {
+                drawH = size;
+                drawW = size * imgAspect;
+              } else {
+                drawW = size;
+                drawH = size / imgAspect;
+              }
             }
 
             ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -552,7 +569,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                 onMouseDown={handleMouseDownPan}
                 onWheel={handleWheelZoom}
                 title="Nhấn giữ và kéo chuột để di chuyển • Cuộn chuột để phóng to/nhỏ"
-                className={`relative w-36 h-36 sm:w-40 sm:h-40 rounded-full border-2 border-primary/60 overflow-hidden shadow-lg bg-surface-container ring-4 ring-primary/10 transition-shadow ${
+                className={`relative w-40 h-40 sm:w-44 sm:h-44 rounded-full border-2 border-primary/60 overflow-hidden shadow-lg bg-white ring-4 ring-primary/10 transition-shadow ${
                   activeDrag === 'pan' ? 'cursor-grabbing ring-primary/30 shadow-xl' : 'cursor-grab hover:ring-primary/25'
                 }`}
               >
@@ -565,7 +582,9 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                     transformOrigin: 'center center',
                     transition: activeDrag ? 'none' : 'transform 0.05s ease-out',
                   }}
-                  className="w-full h-full object-cover select-none pointer-events-none"
+                  className={`w-full h-full select-none pointer-events-none ${
+                    fitMode === 'contain' ? 'object-contain' : 'object-cover'
+                  }`}
                   onError={(e) => {
                     e.target.onerror = null;
                     e.target.src = DEFAULT_USER_AVATAR;
@@ -575,8 +594,8 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                 {/* Subtle Crosshair Guide Overlay while dragging */}
                 {activeDrag && (
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                    <div className="w-full h-[1px] bg-white/40 shadow-xs" />
-                    <div className="absolute h-full w-[1px] bg-white/40 shadow-xs" />
+                    <div className="w-full h-[1px] bg-primary/40 shadow-xs" />
+                    <div className="absolute h-full w-[1px] bg-primary/40 shadow-xs" />
                   </div>
                 )}
               </div>
@@ -616,8 +635,34 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               />
             </div>
 
+            {/* Chế độ hiển thị: Vừa khung (đầy đủ) vs Lấp đầy */}
+            <div className="flex items-center gap-1.5 my-1.5 bg-surface-container p-1 rounded-xl border border-line">
+              <button
+                type="button"
+                onClick={() => setFitMode('contain')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  fitMode === 'contain'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                Vừa khung (Đầy đủ ảnh gốc)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFitMode('cover')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  fitMode === 'cover'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                Lấp đầy (Cắt viền)
+              </button>
+            </div>
+
             {/* Direct Mouse Interaction Guide & Reset Pill */}
-            <div className="w-full mt-2.5 pt-2.5 border-t border-line flex flex-col items-center gap-1 text-center">
+            <div className="w-full mt-2 pt-2 border-t border-line flex flex-col items-center gap-1 text-center">
               <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium">
                 <span className="material-symbols-outlined text-[15px] text-primary">pan_tool</span>
                 <span>Nhấn giữ kéo ảnh để di chuyển • Cuộn chuột để phóng to / thu nhỏ</span>
@@ -627,7 +672,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                 <span>Kéo các chốt tròn viền để chỉnh rộng / hẹp hoặc to / nhỏ bằng chuột</span>
               </div>
 
-              {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0) && (
+              {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0 || fitMode !== 'contain') && (
                 <button
                   type="button"
                   onClick={resetTransform}

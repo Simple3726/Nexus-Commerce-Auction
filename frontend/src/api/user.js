@@ -435,6 +435,7 @@ export async function updateUserProfile(updateData) {
     dob: updateData.dob !== undefined ? updateData.dob : savedProfile.dob,
     gender: updateData.gender !== undefined ? updateData.gender : savedProfile.gender,
     email: updateData.email !== undefined ? updateData.email : savedProfile.email,
+    idCardNumber: updateData.idCardNumber !== undefined ? updateData.idCardNumber : (savedProfile.idCardNumber || '001092******'),
     avatar: updateData.avatar || savedProfile.avatar || DEFAULT_USER_AVATAR,
   };
 

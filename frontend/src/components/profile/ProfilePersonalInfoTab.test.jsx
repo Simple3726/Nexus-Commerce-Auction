@@ -107,7 +107,7 @@ describe('ProfilePersonalInfoTab Component', () => {
     );
   });
 
-  it('allows editing display name, phone, location, and about bio', () => {
+  it('allows editing display name, phone, location, about bio, and citizen ID', () => {
     const handleSave = vi.fn();
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
@@ -115,11 +115,13 @@ describe('ProfilePersonalInfoTab Component', () => {
     const phoneInput = screen.getByDisplayValue('0987654321');
     const locationInput = screen.getByDisplayValue('Hanoi, Vietnam');
     const bioInput = screen.getByDisplayValue('Horology enthusiast & art collector.');
+    const idCardInput = screen.getByDisplayValue('001092******');
 
     fireEvent.change(aliasInput, { target: { value: 'New Alias' } });
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
     fireEvent.change(locationInput, { target: { value: 'Danang, Vietnam' } });
     fireEvent.change(bioInput, { target: { value: 'New bio description' } });
+    fireEvent.change(idCardInput, { target: { value: '079201009999' } });
 
     const saveButton = screen.getByRole('button', { name: /Save Changes/i });
     fireEvent.click(saveButton);
@@ -130,6 +132,7 @@ describe('ProfilePersonalInfoTab Component', () => {
         phone: '0912345678',
         residences: 'Danang, Vietnam',
         bio: 'New bio description',
+        idCardNumber: '079201009999',
       })
     );
   });

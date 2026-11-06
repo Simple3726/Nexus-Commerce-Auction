@@ -29,20 +29,10 @@ const daySelectOptions = Array.from({ length: 31 }, (_, i) => {
   return { value: val, label: val };
 });
 
-const monthOptions = [
-  { value: '01', label: '01 - Jan' },
-  { value: '02', label: '02 - Feb' },
-  { value: '03', label: '03 - Mar' },
-  { value: '04', label: '04 - Apr' },
-  { value: '05', label: '05 - May' },
-  { value: '06', label: '06 - Jun' },
-  { value: '07', label: '07 - Jul' },
-  { value: '08', label: '08 - Aug' },
-  { value: '09', label: '09 - Sep' },
-  { value: '10', label: '10 - Oct' },
-  { value: '11', label: '11 - Nov' },
-  { value: '12', label: '12 - Dec' },
-];
+const monthOptions = Array.from({ length: 12 }, (_, i) => {
+  const val = String(i + 1).padStart(2, '0');
+  return { value: val, label: val };
+});
 
 const currentYear = new Date().getFullYear();
 const yearSelectOptions = Array.from({ length: currentYear - 1930 + 1 }, (_, i) => {
@@ -93,6 +83,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
     email: profile?.email || '',
     residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
     bio: profile?.bio || '',
+    idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
   });
 
   const [errors, setErrors] = useState({});
@@ -239,6 +230,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
       email: profile?.email || '',
       residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
       bio: profile?.bio || '',
+      idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
     });
     setErrors({});
     setTouched({});
@@ -312,6 +304,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
       email: profile?.email || '',
       residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
       bio: profile?.bio || '',
+      idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
     });
     setErrors({});
     setTouched({});
@@ -487,11 +480,11 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                     Citizen ID / Passport Number (CCCD)
                   </span>
                   <Badge variant="secondary" className="text-[10px] py-0 px-2">
-                    Encrypted
+                    Verified
                   </Badge>
                 </div>
                 <p className="text-sm font-mono font-semibold text-on-surface">
-                  {profile?.idCardNumber || '001092******'}
+                  {formData.idCardNumber || profile?.idCardNumber || '001092******'}
                 </p>
               </div>
 
@@ -752,19 +745,22 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
           {/* National ID / CCCD */}
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
-              <Label>Citizen ID / Passport Number</Label>
+              <Label htmlFor="idCardNumber">Citizen ID / Passport Number (CCCD)</Label>
               <Badge variant="secondary" className="text-[10px] py-0 px-2">
-                Encrypted
+                Editable
               </Badge>
             </div>
             <Input
+              id="idCardNumber"
               type="text"
-              readOnly
-              value={profile?.idCardNumber || '001092******'}
-              className="font-mono select-all cursor-not-allowed"
+              name="idCardNumber"
+              value={formData.idCardNumber}
+              onChange={handleChange}
+              placeholder="e.g. 001092123456"
+              className="font-mono"
             />
             <span className="text-xs text-secondary block">
-              Verified via Citizen Identity Database. Contact support to update.
+              Dùng để xác thực danh tính và xuất hóa đơn đấu giá / mua hàng.
             </span>
           </div>
 
