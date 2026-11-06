@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatVND } from '../../../utils/currency'
+import { formatVND, formatPriceInput, parsePriceTyping, parseVNDAmount } from '../../../utils/currency'
 
 function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
   const [code, setCode] = useState(promoToEdit?.code || '')
@@ -9,24 +9,24 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
   const [discountType, setDiscountType] = useState(
     promoToEdit?.discountType || 'PERCENTAGE'
   )
-  const [discountValue, setDiscountValue] = useState(
-    promoToEdit
-      ? String(promoToEdit.discountValue ?? (discountType === 'FIXED' ? '50000' : '20'))
-      : discountType === 'FIXED'
-        ? '50000'
-        : '20'
-  )
+  const [discountValue, setDiscountValue] = useState(() => {
+    if (promoToEdit?.discountValue !== undefined && promoToEdit?.discountValue !== null) {
+      return promoToEdit.discountType === 'FIXED'
+        ? formatPriceInput(promoToEdit.discountValue, 'VND')
+        : String(promoToEdit.discountValue)
+    }
+    return promoToEdit?.discountType === 'FIXED' ? '50.000' : '20'
+  })
 
-  const [minSpend, setMinSpend] = useState(
-    promoToEdit
-      ? String(promoToEdit.minSpendValue ?? promoToEdit.min_spend ?? '200000')
-      : '200000'
-  )
-  const [maxCap, setMaxCap] = useState(
-    promoToEdit
-      ? String(promoToEdit.maxCapValue ?? promoToEdit.max_cap ?? (promoToEdit.maxCap?.toLowerCase().includes('không') ? '' : '50000'))
-      : '50000'
-  )
+  const [minSpend, setMinSpend] = useState(() => {
+    const raw = promoToEdit?.minSpendValue ?? promoToEdit?.min_spend ?? '200000'
+    return formatPriceInput(parseVNDAmount(raw) || 200000, 'VND')
+  })
+  const [maxCap, setMaxCap] = useState(() => {
+    const raw = promoToEdit?.maxCapValue ?? promoToEdit?.max_cap ?? (promoToEdit?.maxCap?.toLowerCase().includes('không') ? '' : '50000')
+    const parsed = parseVNDAmount(raw)
+    return parsed > 0 ? formatPriceInput(parsed, 'VND') : ''
+  })
   const [limit, setLimit] = useState(promoToEdit?.limit ? String(promoToEdit.limit) : '1000')
   const [startDate, setStartDate] = useState(promoToEdit?.startDate || new Date().toISOString().slice(0, 10))
   const [endDate, setEndDate] = useState(() => {
@@ -47,10 +47,12 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
     if (!code.trim() || !name.trim()) return
 
     const cleanCode = code.trim().toUpperCase().replace(/\s+/g, '_')
-    const valNum = parseFloat(discountValue) || 0
-    const limitNum = parseInt(limit, 10) || 1000
-    const minSpendNum = parseFloat(minSpend) || 0
-    const maxCapNum = maxCap ? parseFloat(maxCap) || null : null
+    const valNum = discountType === 'PERCENTAGE'
+      ? parseFloat(discountValue) || 0
+      : parseVNDAmount(discountValue)
+    const limitNum = parseInt(String(limit).replace(/\D/g, ''), 10) || 1000
+    const minSpendNum = parseVNDAmount(minSpend)
+    const maxCapNum = maxCap ? parseVNDAmount(maxCap) || null : null
 
     const label = discountType === 'PERCENTAGE' ? `${valNum}% OFF` : `${formatVND(valNum)} Flat OFF`
 
@@ -140,9 +142,9 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             onChange={(e) => {
               const nextType = e.target.value
               setDiscountType(nextType)
-              if (nextType === 'FIXED' && discountValue === '20') {
-                setDiscountValue('50000')
-              } else if (nextType === 'PERCENTAGE' && discountValue === '50000') {
+              if (nextType === 'FIXED') {
+                setDiscountValue('50.000')
+              } else {
                 setDiscountValue('20')
               }
             }}
@@ -157,15 +159,34 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           <label className="block text-xs font-semibold text-[#222222] mb-1">
             Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(VNĐ)'} *
           </label>
-          <input
-            type="number"
-            min="1"
-            required
-            placeholder={discountType === 'PERCENTAGE' ? 'Ví dụ: 20' : 'Ví dụ: 50000'}
-            value={discountValue}
-            onChange={(e) => setDiscountValue(e.target.value)}
-            className="w-full px-3.5 py-2 text-xs font-bold text-[#E46E2E] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-          />
+          {discountType === 'PERCENTAGE' ? (
+            <input
+              type="number"
+              min="1"
+              max="100"
+              required
+              placeholder="Ví dụ: 20"
+              value={discountValue}
+              onChange={(e) => setDiscountValue(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs font-bold text-[#E46E2E] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            />
+          ) : (
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              placeholder="Ví dụ: 50.000"
+              value={discountValue}
+              onChange={(e) => {
+                const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                setDiscountValue(displayStr)
+              }}
+              className="w-full px-3.5 py-2 text-xs font-bold text-[#E46E2E] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            />
+          )}
+          {discountType === 'FIXED' && parseVNDAmount(discountValue) > 0 && (
+            <p className="text-[10px] text-[#737373] mt-0.5">Giảm trực tiếp: {formatVND(discountValue)}</p>
+          )}
         </div>
       </div>
 
@@ -176,16 +197,18 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             Đơn tối thiểu (Min Spend VNĐ)
           </label>
           <input
-            type="number"
-            min="0"
-            step="1000"
-            placeholder="VD: 200000"
+            type="text"
+            inputMode="numeric"
+            placeholder="VD: 200.000"
             value={minSpend}
-            onChange={(e) => setMinSpend(e.target.value)}
+            onChange={(e) => {
+              const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+              setMinSpend(displayStr)
+            }}
             className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
           />
-          {Number(minSpend) > 0 && (
-            <p className="text-[10px] text-[#737373] mt-0.5">Áp dụng từ: {formatVND(Number(minSpend))}</p>
+          {parseVNDAmount(minSpend) > 0 && (
+            <p className="text-[10px] text-[#737373] mt-0.5">Áp dụng từ: {formatVND(minSpend)}</p>
           )}
         </div>
 
@@ -195,16 +218,18 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
               Giảm tối đa (Max Cap VNĐ)
             </label>
             <input
-              type="number"
-              min="0"
-              step="1000"
-              placeholder="VD: 100000 (Để trống nếu không giới hạn)"
+              type="text"
+              inputMode="numeric"
+              placeholder="VD: 100.000 (Để trống nếu không giới hạn)"
               value={maxCap}
-              onChange={(e) => setMaxCap(e.target.value)}
+              onChange={(e) => {
+                const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                setMaxCap(displayStr)
+              }}
               className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
             />
-            {Number(maxCap) > 0 && (
-              <p className="text-[10px] text-[#737373] mt-0.5">Tối đa: {formatVND(Number(maxCap))}</p>
+            {parseVNDAmount(maxCap) > 0 && (
+              <p className="text-[10px] text-[#737373] mt-0.5">Tối đa: {formatVND(maxCap)}</p>
             )}
           </div>
         ) : (

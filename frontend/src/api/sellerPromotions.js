@@ -1,5 +1,5 @@
 import { request } from './client'
-import { formatVND } from '../utils/currency'
+import { formatVND, parseVNDAmount } from '../utils/currency'
 import { getStoredSellerProducts } from './seller/products'
 
 const SELLER_PROMOTIONS_STORAGE_KEY = 'nexus_seller_promotions_v1'
@@ -142,7 +142,7 @@ export function normalizeSellerPromotion(p) {
     ? p.min_order_value
     : typeof p.minOrderValue === 'number'
       ? p.minOrderValue
-      : parseFloat(String(p.min_order_value || p.minOrderValue || p.minSpend || '0').replace(/[^\d.]/g, '')) || 0
+      : parseVNDAmount(p.min_order_value || p.minOrderValue || p.minSpend || 0)
 
   const maxCapNum = typeof p.max_discount_amount === 'number'
     ? p.max_discount_amount
@@ -150,7 +150,7 @@ export function normalizeSellerPromotion(p) {
       ? p.maxDiscountAmount
       : p.maxCap && (String(p.maxCap).toLowerCase().includes('không') || String(p.maxCap).toLowerCase().includes('no'))
         ? null
-        : parseFloat(String(p.max_discount_amount || p.maxDiscountAmount || p.maxCap || '0').replace(/[^\d.]/g, '')) || null
+        : parseVNDAmount(p.max_discount_amount || p.maxDiscountAmount || p.maxCap || 0) || null
 
   const used = Number(p.used_count ?? p.usedCount ?? p.used ?? 0)
   const limit = Number(p.usage_limit_total ?? p.usageLimitTotal ?? p.limit ?? 500)

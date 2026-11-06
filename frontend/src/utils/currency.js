@@ -15,13 +15,41 @@ export const CURRENCY_SYMBOLS = {
 }
 
 /**
+ * Robustly parses a Vietnamese Dong amount from various possible formats:
+ * - number: 200000 -> 200000
+ * - string with dots: "200.000" -> 200000
+ * - string with commas: "200,000" -> 200000
+ * - formatted string: "200.000 đ", "200.000 ₫", "200.000 VND" -> 200000
+ * - SQL decimal representation: "200000.00" -> 200000
+ */
+export function parseVNDAmount(value) {
+  if (value === null || value === undefined || value === '') return 0
+  if (typeof value === 'number') return isNaN(value) ? 0 : Math.round(value)
+
+  const str = String(value).trim()
+  if (!str) return 0
+
+  // If string ends with .0 or .00 (e.g. backend BigDecimal serialized as "200000.00" or "50000.0")
+  if (/^\d+\.00?$/.test(str)) {
+    return parseInt(str.split('.')[0], 10) || 0
+  }
+
+  // Strip all non-digit characters. In VNĐ, dots and commas are thousand separators.
+  const digits = str.replace(/\D/g, '')
+  if (!digits) return 0
+  const n = parseInt(digits, 10)
+  return isNaN(n) ? 0 : n
+}
+
+/**
  * Format a numeric amount to Vietnamese dong string.
  * e.g. 24680000  → "24.680.000 đ"
  * e.g. 12340     → "12.340 đ"
+ * e.g. "200.000" → "200.000 đ"
  */
 export function formatVND(amount) {
   if (amount === null || amount === undefined || amount === '') return ''
-  const n = typeof amount === 'string' ? Number(amount.replace(/[^0-9.-]/g, '')) : amount
+  const n = typeof amount === 'number' ? amount : parseVNDAmount(amount)
   if (isNaN(n)) return ''
   return new Intl.NumberFormat('vi-VN').format(n) + ' đ'
 }

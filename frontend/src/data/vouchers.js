@@ -2,7 +2,7 @@
  * Universal Vouchers & Promotions Catalog for NEXUS
  * Shared across Product Detail, Shopping Cart, and Checkout flows.
  */
-import { formatVND } from '../utils/currency';
+import { formatVND, parseVNDAmount } from '../utils/currency';
 
 export const PRODUCT_VOUCHERS = [
   {
@@ -265,9 +265,13 @@ export function findVoucherByCode(code) {
           if (match) {
             const rawType = (match.discount_type || match.discountType || 'PERCENTAGE').toUpperCase();
             const isPercent = rawType.includes('PERCENT');
-            const discountValue = Number(match.discount_value ?? match.discountValue ?? 0);
-            const minOrder = Number(match.min_order_value ?? match.minOrderValue ?? match.minSpend ?? 0);
-            const maxCap = Number(match.max_discount_amount ?? match.maxDiscountAmount ?? match.maxCap ?? 0) || null;
+            const discountValue = isPercent
+              ? Number(match.discount_value ?? match.discountValue ?? 0)
+              : parseVNDAmount(match.discount_value ?? match.discountValue ?? 0);
+            const minOrder = parseVNDAmount(match.min_order_value ?? match.minOrderValue ?? match.minSpend ?? 0);
+            const maxCap = (match.maxCap && String(match.maxCap).toLowerCase().includes('không'))
+              ? null
+              : parseVNDAmount(match.max_discount_amount ?? match.maxDiscountAmount ?? match.maxCap ?? 0) || null;
 
             return {
               id: match.id || `seller-${clean}`,
@@ -310,9 +314,13 @@ export function findVoucherByCode(code) {
           if (match) {
             const rawType = (match.discountType || match.discount_type || 'PERCENTAGE').toUpperCase();
             const isPercent = rawType.includes('PERCENT');
-            const discountValue = Number(match.discountValue ?? match.discount_value ?? 0);
-            const minOrder = Number(match.minSpendValue ?? match.min_spend ?? 0);
-            const maxCap = Number(match.maxCapValue ?? match.max_cap ?? 0) || null;
+            const discountValue = isPercent
+              ? Number(match.discountValue ?? match.discount_value ?? 0)
+              : parseVNDAmount(match.discountValue ?? match.discount_value ?? 0);
+            const minOrder = parseVNDAmount(match.minSpendValue ?? match.min_spend ?? match.minSpend ?? 0);
+            const maxCap = (match.maxCap && String(match.maxCap).toLowerCase().includes('không'))
+              ? null
+              : parseVNDAmount(match.maxCapValue ?? match.max_cap ?? match.maxCap ?? 0) || null;
 
             return {
               id: match.id || `admin-${clean}`,
