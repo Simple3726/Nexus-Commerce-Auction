@@ -226,12 +226,32 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
 
         List<AdminStoreRegistrationSummaryDto> items = pageResult.getContent().stream().map(reg -> {
             UserJpaEntity applicant = userMap.get(reg.getUserId());
+            String applicantName = "N/A";
+            if (applicant != null) {
+                if (applicant.getFullName() != null && !applicant.getFullName().isBlank()) {
+                    applicantName = applicant.getFullName();
+                } else if (applicant.getAlias() != null && !applicant.getAlias().isBlank()) {
+                    applicantName = applicant.getAlias();
+                } else if (applicant.getEmail() != null) {
+                    applicantName = applicant.getEmail().split("@")[0];
+                }
+            } else if (reg.getEmail() != null && !reg.getEmail().isBlank()) {
+                applicantName = reg.getEmail().split("@")[0];
+            }
+
+            String applicantEmail = applicant != null && applicant.getEmail() != null && !applicant.getEmail().isBlank()
+                    ? applicant.getEmail()
+                    : reg.getEmail();
+            String applicantPhone = reg.getPhone() != null && !reg.getPhone().isBlank()
+                    ? reg.getPhone()
+                    : (applicant != null && applicant.getPhone() != null ? applicant.getPhone() : "");
+
             return new AdminStoreRegistrationSummaryDto(
                     reg.getId(),
                     reg.getUserId(),
-                    applicant != null ? applicant.getFullName() : "N/A",
-                    applicant != null ? applicant.getEmail() : reg.getEmail(),
-                    applicant != null ? applicant.getPhone() : reg.getPhone(),
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
                     reg.getStoreName(),
                     reg.getBusinessType(),
                     reg.getIdentificationNumber(),
@@ -266,12 +286,29 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         UserJpaEntity applicant = userRepository.findByIdAndDeletedAtIsNull(reg.getUserId()).orElse(null);
         UserJpaEntity reviewer = reg.getReviewedBy() != null ? userRepository.findById(reg.getReviewedBy()).orElse(null) : null;
 
+        String applicantName = "N/A";
+        if (applicant != null) {
+            if (applicant.getFullName() != null && !applicant.getFullName().isBlank()) {
+                applicantName = applicant.getFullName();
+            } else if (applicant.getAlias() != null && !applicant.getAlias().isBlank()) {
+                applicantName = applicant.getAlias();
+            } else if (applicant.getEmail() != null) {
+                applicantName = applicant.getEmail().split("@")[0];
+            }
+        } else if (reg.getEmail() != null && !reg.getEmail().isBlank()) {
+            applicantName = reg.getEmail().split("@")[0];
+        }
+
+        String reviewerName = reviewer != null
+                ? (reviewer.getFullName() != null && !reviewer.getFullName().isBlank() ? reviewer.getFullName() : reviewer.getAlias())
+                : null;
+
         return new AdminStoreRegistrationDetailResponse(
                 reg.getId(),
                 reg.getUserId(),
-                applicant != null ? applicant.getFullName() : "N/A",
-                applicant != null ? applicant.getEmail() : reg.getEmail(),
-                applicant != null ? applicant.getPhone() : reg.getPhone(),
+                applicantName,
+                applicant != null && applicant.getEmail() != null ? applicant.getEmail() : reg.getEmail(),
+                reg.getPhone() != null && !reg.getPhone().isBlank() ? reg.getPhone() : (applicant != null ? applicant.getPhone() : ""),
                 reg.getStoreName(),
                 reg.getPhone(),
                 reg.getEmail(),
@@ -284,7 +321,7 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 reg.getStatus(),
                 reg.getRejectionReason(),
                 reg.getReviewedBy(),
-                reviewer != null ? reviewer.getFullName() : null,
+                reviewerName,
                 reg.getReviewedAt(),
                 reg.getCreatedAt(),
                 reg.getUpdatedAt()

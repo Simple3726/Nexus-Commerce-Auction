@@ -35,10 +35,10 @@ export default function AdminStoreApprovalsPage() {
         if (res && res.items) {
           setRegistrations(res.items);
           setCounts({
-            pendingCount: res.pendingCount || 0,
-            approvedCount: res.approvedCount || 0,
-            rejectedCount: res.rejectedCount || 0,
-            totalItems: res.totalItems || res.items.length,
+            pendingCount: res.pendingCount ?? res.pending_count ?? 0,
+            approvedCount: res.approvedCount ?? res.approved_count ?? 0,
+            rejectedCount: res.rejectedCount ?? res.rejected_count ?? 0,
+            totalItems: res.totalItems ?? res.total_items ?? res.items.length,
           });
         }
       })
@@ -59,10 +59,10 @@ export default function AdminStoreApprovalsPage() {
         if (res && res.items) {
           setRegistrations(res.items);
           setCounts({
-            pendingCount: res.pendingCount || 0,
-            approvedCount: res.approvedCount || 0,
-            rejectedCount: res.rejectedCount || 0,
-            totalItems: res.totalItems || res.items.length,
+            pendingCount: res.pendingCount ?? res.pending_count ?? 0,
+            approvedCount: res.approvedCount ?? res.approved_count ?? 0,
+            rejectedCount: res.rejectedCount ?? res.rejected_count ?? 0,
+            totalItems: res.totalItems ?? res.total_items ?? res.items.length,
           });
         }
       })
@@ -335,29 +335,49 @@ export default function AdminStoreApprovalsPage() {
                     >
                       <td className="px-5 py-3.5">
                         <div className="font-bold text-neutral-900 text-sm group-hover:text-[#E46E2E] transition-colors">
-                          {item.storeName}
+                          {item.storeName || item.store_name || 'Chưa đặt tên'}
                         </div>
-                        <div className="text-neutral-400 text-[11px] truncate max-w-xs">{item.phone}</div>
+                        <div className="text-neutral-500 text-[11px] truncate max-w-xs flex items-center gap-1 mt-0.5">
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400">call</span>
+                          <span>{item.phone || item.applicantPhone || item.applicant_phone || 'Chưa có SĐT'}</span>
+                        </div>
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <div className="font-semibold text-neutral-800">{item.applicantName}</div>
-                        <div className="text-neutral-400 text-[11px]">{item.applicantEmail}</div>
+                        <div className="font-semibold text-neutral-800">
+                          {item.applicantName || item.applicant_name || 'Người dùng'}
+                        </div>
+                        <div className="text-neutral-500 text-[11px] flex items-center gap-1 mt-0.5">
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400">mail</span>
+                          <span>{item.applicantEmail || item.applicant_email || item.email || 'N/A'}</span>
+                        </div>
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-700 font-semibold text-[10px] mb-0.5">
-                          {item.businessType === 'ENTERPRISE'
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-semibold text-[10px] mb-1 ${
+                          (item.businessType || item.business_type) === 'ENTERPRISE'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : (item.businessType || item.business_type) === 'HOUSEHOLD'
+                              ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}>
+                          {(item.businessType || item.business_type) === 'ENTERPRISE'
                             ? 'Doanh nghiệp'
-                            : item.businessType === 'HOUSEHOLD'
+                            : (item.businessType || item.business_type) === 'HOUSEHOLD'
                               ? 'Hộ kinh doanh'
                               : 'Cá nhân'}
                         </span>
-                        <div className="text-neutral-600 font-mono text-[11px]">{item.identificationNumber}</div>
+                        <div className="text-neutral-700 font-mono text-[11px] font-medium tracking-wide flex items-center gap-1">
+                          <span className="text-neutral-400 text-[10px]">
+                            {(item.businessType || item.business_type) === 'ENTERPRISE' ? 'MST:' : 'CCCD:'}
+                          </span>
+                          <span>{item.identificationNumber || item.identification_number || 'Chưa cung cấp'}</span>
+                        </div>
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <span className="text-neutral-700 font-medium">{item.city || 'N/A'}</span>
+                        <div className="text-neutral-800 font-medium">{item.city || 'N/A'}</div>
+                        {item.ward && <div className="text-neutral-400 text-[11px]">{item.ward}</div>}
                       </td>
 
                       <td className="px-5 py-3.5">
@@ -380,7 +400,15 @@ export default function AdminStoreApprovalsPage() {
                       </td>
 
                       <td className="px-5 py-3.5 text-neutral-500 text-[11px]">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN') : 'N/A'}
+                        {(item.createdAt || item.created_at)
+                          ? new Date(item.createdAt || item.created_at).toLocaleDateString('vi-VN', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : 'N/A'}
                       </td>
 
                       <td className="px-5 py-3.5 text-right">
@@ -504,11 +532,23 @@ export default function AdminStoreApprovalsPage() {
                 </div>
                 <div className="flex justify-between py-1 border-b border-neutral-200/50">
                   <span className="text-neutral-500">Loại hình kinh doanh:</span>
-                  <span className="font-bold text-[#E46E2E]">{selectedDetail.businessType}</span>
+                  <span className="font-bold text-[#E46E2E]">
+                    {(selectedDetail.businessType || selectedDetail.business_type) === 'ENTERPRISE'
+                      ? 'Doanh nghiệp'
+                      : (selectedDetail.businessType || selectedDetail.business_type) === 'HOUSEHOLD'
+                        ? 'Hộ kinh doanh'
+                        : 'Cá nhân'}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-neutral-500">Số CCCD / Mã số thuế:</span>
-                  <span className="font-mono font-bold text-neutral-900">{selectedDetail.identificationNumber}</span>
+                  <span className="text-neutral-500">
+                    {(selectedDetail.businessType || selectedDetail.business_type) === 'ENTERPRISE'
+                      ? 'Mã số thuế doanh nghiệp:'
+                      : 'Số CCCD người đại diện:'}
+                  </span>
+                  <span className="font-mono font-bold text-neutral-900">
+                    {selectedDetail.identificationNumber || selectedDetail.identification_number || 'Chưa cung cấp'}
+                  </span>
                 </div>
               </div>
 
