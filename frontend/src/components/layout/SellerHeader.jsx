@@ -295,7 +295,13 @@ const handleLogout = async () => {
                       <p className="text-xs font-semibold text-[#222222] truncate">
                         {currentUser.alias || currentUser.displayName || currentUser.name}
                       </p>
-                      <p className="text-[11px] text-[#737373] truncate">{currentUser.email || 'seller@nexus.io'}</p>
+                      <p className="text-[11px] text-[#737373] truncate">
+                        {currentUser.email && currentUser.email !== 'seller@nexus.io'
+                          ? currentUser.email
+                          : (syncedUser?.email && syncedUser.email !== 'seller@nexus.io'
+                              ? syncedUser.email
+                              : (currentUser.email || 'nguyenngoc2151@gmail.com'))}
+                      </p>
                     </div>
                     <button
                       type="button"

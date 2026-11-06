@@ -76,6 +76,28 @@ export function getStoredAuthUser() {
     }
   }
 
+  let savedProfile = null;
+  if (typeof window.sessionStorage !== 'undefined') {
+    try {
+      const item = sessionStorage.getItem('nexus_user_profile');
+      if (item) {
+        savedProfile = JSON.parse(item);
+      }
+    } catch {
+      savedProfile = null;
+    }
+  }
+  if (!savedProfile && typeof window.localStorage !== 'undefined') {
+    try {
+      const item = localStorage.getItem('nexus_user_profile');
+      if (item) {
+        savedProfile = JSON.parse(item);
+      }
+    } catch {
+      savedProfile = null;
+    }
+  }
+
   let token = null;
   if (typeof window.sessionStorage !== 'undefined') {
     token = sessionStorage.getItem('nexus_access_token');
@@ -92,8 +114,8 @@ export function getStoredAuthUser() {
     }
   }
 
-  // If neither token nor savedUser exists, or savedUser has no id/email, user is not authenticated
-  if (!token && (!savedUser || (!savedUser.id && !savedUser.email))) {
+  // If neither token nor savedUser nor savedProfile exists, or neither has an id/email, user is not authenticated
+  if (!token && (!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) {
     return null;
   }
 
@@ -109,15 +131,15 @@ export function getStoredAuthUser() {
       document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
     }
-    if (!savedUser || (!savedUser.id && !savedUser.email)) return null;
+    if ((!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) return null;
   }
 
   const tokenUserId = payload.userId || payload.user_id || payload.sub || payload.id;
   const isMatchingSavedUser = savedUser && (!tokenUserId || !savedUser.id || savedUser.id === tokenUserId);
   const activeUser = isMatchingSavedUser ? savedUser : null;
 
-  const rawEmail = (payload.email || activeUser?.email || '').trim();
-  const explicitRole = (activeUser?.role || payload.role || '').toUpperCase().trim();
+  const rawEmail = (payload.email || activeUser?.email || savedProfile?.email || '').trim();
+  const explicitRole = (activeUser?.role || savedProfile?.role || payload.role || '').toUpperCase().trim();
 
   let role = 'BUYER';
   if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
@@ -130,13 +152,20 @@ export function getStoredAuthUser() {
     role = 'ADMIN';
   }
 
+  const displayName = activeUser?.alias || savedProfile?.alias || activeUser?.displayName || payload.alias || activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User');
+  const legalName = activeUser?.fullName || savedProfile?.fullName || payload.fullName || activeUser?.name || displayName;
+  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
+
   const userResult = {
-    id: tokenUserId || activeUser?.id || 'usr-default',
-    name: activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User'),
-    email: rawEmail || activeUser?.email || payload.email,
+    id: tokenUserId || activeUser?.id || savedProfile?.id || 'usr-default',
+    name: displayName,
+    alias: activeUser?.alias || savedProfile?.alias || displayName,
+    displayName,
+    fullName: legalName,
+    email: userEmail,
     role,
-    storeName: activeUser?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
-    avatar: activeUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
+    storeName: activeUser?.storeName || savedProfile?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
+    avatar: activeUser?.avatar || savedProfile?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
   };
 
   if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user') && (userResult.id || userResult.email)) {
@@ -380,6 +409,8 @@ export async function getUserProfile() {
         id: profile.id || saved.id,
         name: profile.alias || profile.fullName || saved.name,
         alias: profile.alias,
+        displayName: profile.alias,
+        fullName: profile.fullName,
         email: profile.email || saved.email,
         role: profile.role || saved.role,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
@@ -455,6 +486,9 @@ export async function updateUserProfile(updateData) {
         ...saved,
         name: mergedProfile.alias || mergedProfile.fullName || saved.name,
         alias: mergedProfile.alias,
+        displayName: mergedProfile.alias,
+        fullName: mergedProfile.fullName,
+        email: mergedProfile.email || saved.email,
         avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
         phone: mergedProfile.phone,
       };

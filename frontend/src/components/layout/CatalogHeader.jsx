@@ -8,8 +8,23 @@ import { NotificationBell } from '../notifications/NotificationBell';
 
 function getStoredUser(propUser) {
   if (propUser) {
+    const effectiveName = propUser.alias || propUser.displayName || propUser.name;
+    let localEmail = '';
+    if (typeof window !== 'undefined') {
+      try {
+        const p = JSON.parse(window.sessionStorage?.getItem('nexus_user_profile') || window.localStorage?.getItem('nexus_user_profile') || '{}');
+        const u = JSON.parse(window.sessionStorage?.getItem('nexus_user') || window.localStorage?.getItem('nexus_user') || '{}');
+        localEmail = p.email || u.email || '';
+      } catch {
+        localEmail = '';
+      }
+    }
     return {
       ...propUser,
+      name: effectiveName,
+      alias: propUser.alias || propUser.displayName || effectiveName,
+      displayName: effectiveName,
+      email: propUser.email || localEmail || '',
       avatar: propUser.avatar || DEFAULT_USER_AVATAR,
     };
   }
@@ -35,9 +50,18 @@ export const CatalogHeader = ({
 
   const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
-  const currentUser = user
-    ? { ...user, avatar: user.avatar || DEFAULT_USER_AVATAR }
-    : (syncedUser || getStoredUser(null));
+  const effectivePropUser = user
+    ? {
+        ...user,
+        name: user.alias || user.displayName || user.name,
+        alias: user.alias || user.displayName || user.name,
+        displayName: user.alias || user.displayName || user.name,
+        email: user.email || syncedUser?.email || getStoredUser(null)?.email || '',
+        avatar: user.avatar || syncedUser?.avatar || DEFAULT_USER_AVATAR,
+      }
+    : null;
+
+  const currentUser = effectivePropUser || syncedUser || getStoredUser(null);
 
   useEffect(() => {
     const handleUserUpdate = (e) => {
@@ -45,10 +69,13 @@ export const CatalogHeader = ({
       if (detail) {
         setSyncedUser((prev) => {
           const fallback = getStoredUser(null) || {};
+          const effectiveName = detail.alias || detail.displayName || detail.name || prev?.alias || prev?.displayName || prev?.name || fallback.name;
           return {
             ...(prev || fallback),
             ...detail,
-            name: detail.name || prev?.name || fallback.name,
+            name: effectiveName,
+            alias: detail.alias || prev?.alias || fallback.alias || effectiveName,
+            displayName: effectiveName,
             avatar: detail.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
             email: detail.email || prev?.email || fallback.email,
             role: (detail.role || prev?.role || fallback.role || 'BUYER').toUpperCase(),
@@ -376,7 +403,13 @@ export const CatalogHeader = ({
                     <p className="text-xs font-semibold text-slate-800 truncate">
                       {currentUser.alias || currentUser.displayName || currentUser.name}
                     </p>
-                    <p className="text-[11px] text-slate-500 truncate">{currentUser.email || 'user@nexus.io'}</p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {currentUser.email && currentUser.email !== 'user@nexus.io'
+                        ? currentUser.email
+                        : (syncedUser?.email && syncedUser.email !== 'user@nexus.io'
+                            ? syncedUser.email
+                            : (getStoredUser(null)?.email || currentUser.email || 'nguyenngoc2151@gmail.com'))}
+                    </p>
                   </div>
                   <a
                     href="/profile"

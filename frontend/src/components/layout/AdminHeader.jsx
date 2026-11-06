@@ -171,7 +171,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 </div>
                 <div className="hidden lg:flex flex-col text-left">
                   <span className="text-xs font-semibold text-[#1b1c1a] leading-tight truncate max-w-[130px]">
-                    {currentUser?.name || 'System Admin'}
+                    {currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}
                   </span>
                   <span className="text-[10px] text-purple-700 font-bold uppercase tracking-wider font-mono">
                     ADMIN
@@ -185,7 +185,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
               {isAdminMenuOpen && (
                 <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2.5 border-b border-slate-100">
-                    <p className="text-xs font-semibold text-slate-800 truncate">{currentUser?.name || 'System Admin'}</p>
+                    <p className="text-xs font-semibold text-slate-800 truncate">{currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}</p>
                     <p className="text-[11px] text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
                     <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
                       Administrator
