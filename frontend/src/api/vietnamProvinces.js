@@ -97,6 +97,13 @@ export const FALLBACK_VIETNAM_WARDS = {
     { code: 105, name: 'Xã Tiên Phương', division_type: 'xã', province_code: 1 },
   ],
   79: [ // TP. Hồ Chí Minh
+    { code: 26842, name: 'Phường Tăng Nhơn Phú', division_type: 'phường', province_code: 79 },
+    { code: 26836, name: 'Phường Tân Phú', division_type: 'phường', province_code: 79 },
+    { code: 26839, name: 'Phường Hiệp Phú', division_type: 'phường', province_code: 79 },
+    { code: 26800, name: 'Phường Linh Trung', division_type: 'phường', province_code: 79 },
+    { code: 26815, name: 'Phường Linh Chiểu', division_type: 'phường', province_code: 79 },
+    { code: 27490, name: 'Phường Tân Phong', division_type: 'phường', province_code: 79 },
+    { code: 27493, name: 'Phường Phú Mỹ', division_type: 'phường', province_code: 79 },
     { code: 26734, name: 'Phường Bến Nghé', division_type: 'phường', province_code: 79 },
     { code: 26737, name: 'Phường Bến Thành', division_type: 'phường', province_code: 79 },
     { code: 26740, name: 'Phường Tân Định', division_type: 'phường', province_code: 79 },

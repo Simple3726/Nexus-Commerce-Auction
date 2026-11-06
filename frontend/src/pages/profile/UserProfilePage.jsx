@@ -167,12 +167,10 @@ export const UserProfilePage = () => {
       const addresses = makeDefault
         ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
         : [...existing, savedItem];
-      const primaryFull = makeDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -200,12 +198,10 @@ export const UserProfilePage = () => {
           if (a.id === addressId) return savedItem;
           return savedItem.isDefault ? { ...a, isDefault: false } : a;
         }) || [];
-      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -237,14 +233,10 @@ export const UserProfilePage = () => {
           ...a,
           isDefault: a.id === addressId,
         })) || [];
-      const target = addresses.find((a) => a.id === addressId);
-      persistAddressesToLocalProfile(addresses, target?.fullAddress || null);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(target?.fullAddress
-          ? { residences: target.fullAddress, address: target.fullAddress }
-          : {}),
       };
     });
     return { success: true, message: 'Default address updated' };

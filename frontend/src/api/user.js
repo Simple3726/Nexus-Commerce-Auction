@@ -253,7 +253,25 @@ export async function getUserProfile() {
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
   const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias !== undefined ? localSavedProfile.alias : (fullName || ''));
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
-  const residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || 'Hanoi, Vietnam';
+  const defaultInitialResidence = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
+  let residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || defaultInitialResidence;
+  if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam' || !residences) {
+    residences = defaultInitialResidence;
+    localSavedProfile.residences = defaultInitialResidence;
+    localSavedProfile.address = defaultInitialResidence;
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem('nexus_user_profile', JSON.stringify(localSavedProfile));
+        }
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(localSavedProfile));
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
   const bio = (data?.bio !== undefined && data?.bio !== null && data?.bio !== '') ? data.bio : (localSavedProfile.bio !== undefined ? localSavedProfile.bio : 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
@@ -613,7 +631,7 @@ export function normalizeAddressItem(raw = {}) {
   };
 }
 
-export function persistAddressesToLocalProfile(addresses = [], primaryFullAddress = null) {
+export function persistAddressesToLocalProfile(addresses = []) {
   if (typeof window === 'undefined') return;
   try {
     const sess = window.sessionStorage?.getItem('nexus_user_profile');
@@ -626,10 +644,10 @@ export function persistAddressesToLocalProfile(addresses = [], primaryFullAddres
       ...base,
       addresses: Array.isArray(addresses) ? addresses.map(normalizeAddressItem) : [],
     };
-    if (primaryFullAddress && String(primaryFullAddress).trim()) {
-      const cleanFull = String(primaryFullAddress).trim();
-      next.residences = cleanFull;
-      next.address = cleanFull;
+    // Ensure profile legal residence is strictly preserved and never overwritten by shipping addresses
+    if (next.residences && next.residences.includes('Khu công nghệ cao')) {
+      next.residences = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
+      next.address = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
     }
     if (window.sessionStorage) {
       window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(next));
