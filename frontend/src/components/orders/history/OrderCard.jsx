@@ -1,6 +1,39 @@
+import { useState } from 'react';
 import { formatVND } from '../../../utils/currency';
+import { addToCart } from '../../../utils/cart';
+import { ProductReviewModal } from '../ProductReviewModal';
+import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
 
 export const OrderCard = ({ order, onCancelOrder }) => {
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isRefundOpen, setIsRefundOpen] = useState(false);
+
+  const handleReorder = (e) => {
+    e.stopPropagation();
+    if (!order.items || order.items.length === 0) return;
+    order.items.forEach((item) => {
+      addToCart(
+        {
+          id: item.productId || item.id,
+          title: item.title,
+          price: item.unitPrice,
+          thumbnail: item.image,
+          display_price: item.unitPrice,
+        },
+        item.quantity || 1,
+        {
+          variantName: item.variantName,
+          sku: item.skuCode,
+          price: item.unitPrice,
+        }
+      );
+    });
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/cart');
+    } else {
+      window.location.assign('/cart');
+    }
+  };
   const handleNavigateProduct = (e, productId) => {
     e.stopPropagation();
     if (!productId) return;
@@ -62,7 +95,13 @@ export const OrderCard = ({ order, onCancelOrder }) => {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {order.isWithin7Days && (
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[13px]">verified_user</span>
+              <span>Đổi trả 7 ngày (còn {order.daysRemaining} ngày)</span>
+            </span>
+          )}
           <span
             className={`px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 ${toneClass}`}
           >
@@ -177,6 +216,42 @@ export const OrderCard = ({ order, onCancelOrder }) => {
             </a>
           )}
 
+          {/* Mua lại (Reorder) */}
+          <button
+            type="button"
+            onClick={handleReorder}
+            className="px-3.5 py-2 bg-white hover:bg-neutral-50 text-[#222222] border border-[#E5E5E0] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+            title="Thêm các sản phẩm trong đơn này vào giỏ hàng và mua lại"
+          >
+            <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">shopping_bag</span>
+            <span>Mua lại</span>
+          </button>
+
+          {/* 7-Day Actions: Đánh giá & Yêu cầu hoàn tiền */}
+          {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsReviewOpen(true)}
+                className="px-3.5 py-2 bg-white hover:bg-amber-50/50 text-amber-800 border border-amber-200 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                title="Đánh giá chất lượng sản phẩm trong vòng 7 ngày"
+              >
+                <span className="material-symbols-outlined text-[16px] text-amber-500 fill-icon">star</span>
+                <span>Đánh giá</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsRefundOpen(true)}
+                className="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                title="Yêu cầu trả hàng & hoàn tiền trong vòng 7 ngày"
+              >
+                <span className="material-symbols-outlined text-[16px] text-rose-600">assignment_return</span>
+                <span>Đổi trả / Hoàn tiền</span>
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={handleNavigateDetail}
@@ -187,6 +262,20 @@ export const OrderCard = ({ order, onCancelOrder }) => {
           </button>
         </div>
       </div>
+
+      {/* Review Modal */}
+      <ProductReviewModal
+        isOpen={isReviewOpen}
+        onClose={() => setIsReviewOpen(false)}
+        order={order}
+      />
+
+      {/* Refund / Return Modal */}
+      <OrderRefundReturnModal
+        isOpen={isRefundOpen}
+        onClose={() => setIsRefundOpen(false)}
+        order={order}
+      />
     </article>
   );
 };

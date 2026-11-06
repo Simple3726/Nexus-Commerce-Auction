@@ -116,5 +116,52 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     expect(screen.queryByText('Leica M11 Rangefinder Camera')).not.toBeInTheDocument();
     expect(screen.getByText('Chưa có đơn hàng nào')).toBeInTheDocument();
   });
+
+  it('allows buyer to click "Mua lại" to add all products in the order to cart', async () => {
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Mua lại/i })).toBeInTheDocument();
+    });
+
+    const reorderBtn = screen.getByRole('button', { name: /Mua lại/i });
+    fireEvent.click(reorderBtn);
+
+    expect(window.nexusNavigate).toHaveBeenCalledWith('/cart');
+  });
+
+  it('displays 7-day policy badge and allows opening review and refund modals', async () => {
+    const recentOrder = {
+      ...mockOrders[0],
+      createdAt: new Date().toISOString(),
+      isWithin7Days: true,
+      daysRemaining: 7,
+    };
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([recentOrder]);
+
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Đổi trả 7 ngày/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Đánh giá/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Đổi trả \/ Hoàn tiền/i })).toBeInTheDocument();
+    });
+
+    // Click "Đánh giá" opens review modal
+    const reviewBtn = screen.getByRole('button', { name: /Đánh giá/i });
+    fireEvent.click(reviewBtn);
+
+    expect(screen.getByText('Đánh giá chất lượng sản phẩm')).toBeInTheDocument();
+
+    // Close review modal
+    const closeBtn = screen.getAllByRole('button').find((b) => b.querySelector('span.material-symbols-outlined')?.textContent === 'close');
+    if (closeBtn) fireEvent.click(closeBtn);
+
+    // Click "Đổi trả / Hoàn tiền" opens refund modal
+    const refundBtn = screen.getByRole('button', { name: /Đổi trả \/ Hoàn tiền/i });
+    fireEvent.click(refundBtn);
+
+    expect(screen.getByText('Yêu cầu hoàn tiền / Đổi trả sản phẩm')).toBeInTheDocument();
+  });
 });
 

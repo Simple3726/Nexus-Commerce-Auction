@@ -8,8 +8,10 @@ import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSum
 import { DeliveryDestinationCard } from '../../components/orders/DeliveryDestinationCard';
 import { CarrierSecurityCard } from '../../components/orders/CarrierSecurityCard';
 import { SellerReviewCard } from '../../components/orders/SellerReviewCard';
-import { ConsignmentBanner } from '../../components/orders/ConsignmentBanner';
+import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
+import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
 import { fetchOrderDetail } from '../../api/orders';
+import { addToCart } from '../../utils/cart';
 
 export const OrderDetailPage = ({ orderId }) => {
   const [orderState, setOrderState] = useState({
@@ -17,6 +19,42 @@ export const OrderDetailPage = ({ orderId }) => {
     loading: true,
     error: null,
   });
+
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isRefundOpen, setIsRefundOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3500);
+  };
+
+  const handleReorder = () => {
+    if (!order?.items || order.items.length === 0) return;
+    order.items.forEach((item) => {
+      addToCart(
+        {
+          id: item.productId || item.id,
+          title: item.title,
+          price: item.unitPrice,
+          thumbnail: item.image,
+          display_price: item.unitPrice,
+        },
+        item.quantity || 1,
+        {
+          variantName: item.variantName,
+          sku: item.skuCode,
+          price: item.unitPrice,
+        }
+      );
+    });
+    showToast(`Đã thêm ${order.items.length} sản phẩm vào giỏ hàng thành công!`);
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/cart');
+    } else {
+      window.location.assign('/cart');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -89,13 +127,85 @@ export const OrderDetailPage = ({ orderId }) => {
           </div>
         ) : (
           <>
+            {/* Toast Notification */}
+            {toastMessage && (
+              <div className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-medium animate-fadeIn border border-white/10">
+                <span className="material-symbols-outlined text-[#E46E2E] text-base">check_circle</span>
+                <span>{toastMessage}</span>
+              </div>
+            )}
+
             {/* 1. Breadcrumbs & Order Header Bar */}
             <OrderHeaderBar order={order} />
 
-            {/* 2. Hero Shipment Tracking Stepper & Carrier Telemetry Module */}
+            {/* 2. 7-Day Guarantee Banner & Quick Fulfillment Actions */}
+            <div className="bg-white border border-[#E5E5E0] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">verified_user</span>
+                    <span>Quyền lợi người mua NEXUS</span>
+                  </span>
+                  {order.isWithin7Days ? (
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[15px]">schedule</span>
+                      <span>Hỗ trợ đổi trả & đánh giá 7 ngày (Còn {order.daysRemaining} ngày)</span>
+                    </span>
+                  ) : (
+                    <span className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-[#71717A] border border-neutral-200">
+                      Đã qua thời hạn 7 ngày đổi trả
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#71717A] leading-relaxed pt-1">
+                  {order.isWithin7Days
+                    ? 'Bạn có thể gửi đánh giá chất lượng sản phẩm thực tế hoặc yêu cầu hoàn tiền / đổi trả nếu sản phẩm có lỗi hay sai sót.'
+                    : 'Đơn hàng đã hoàn tất quá 7 ngày. Bạn vẫn có thể mua lại các sản phẩm này hoặc liên hệ hotline để được hỗ trợ bảo hành.'}
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap shrink-0">
+                {/* Mua lại (Reorder) */}
+                <button
+                  type="button"
+                  onClick={handleReorder}
+                  className="px-4 py-2.5 bg-white hover:bg-neutral-50 text-[#222222] border border-[#E5E5E0] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                  title="Thêm toàn bộ sản phẩm trong đơn này vào giỏ hàng"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">shopping_bag</span>
+                  <span>Mua lại tất cả</span>
+                </button>
+
+                {/* 7-Day Actions */}
+                {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsReviewOpen(true)}
+                      className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
+                      <span>Đánh giá sản phẩm</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsRefundOpen(true)}
+                      className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
+                      <span>Yêu cầu hoàn tiền / Đổi trả</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Hero Shipment Tracking Stepper & Carrier Telemetry Module */}
             <ShipmentTrackingHero order={order} />
 
-            {/* 3. Two-Column Split Details (7 cols : 5 cols) */}
+            {/* 4. Two-Column Split Details (7 cols : 5 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* Left Column: Purchased Lots & Financial Custody Breakdown */}
               <div className="lg:col-span-7 space-y-6">
@@ -111,8 +221,36 @@ export const OrderDetailPage = ({ orderId }) => {
               </div>
             </div>
 
-            {/* 4. Bottom Curated Consignment Portal CTA */}
-            <ConsignmentBanner />
+            {/* 5. Bottom Fulfillment & Buyer Protection Assurance */}
+            <div className="bg-[#FAF9F5] border border-[#E5E5E0] rounded-2xl p-6 text-xs text-[#71717A] space-y-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#222222]">
+                <span className="material-symbols-outlined text-[#E46E2E]">security</span>
+                <span>Chính sách Thực hiện Giao nhận & Bảo chứng NEXUS</span>
+              </div>
+              <p className="leading-relaxed">
+                Tất cả đơn hàng thực hiện trên sàn giao dịch NEXUS đều được bảo chứng 100% bằng tài khoản ký quỹ trung gian NEXUS Escrow. Tiền chỉ được giải ngân cho người bán sau khi kiện hàng được bàn giao an toàn và người mua không có khiếu nại trong thời hạn bảo vệ 7 ngày.
+              </p>
+            </div>
+
+            {/* Review Modal */}
+            <ProductReviewModal
+              isOpen={isReviewOpen}
+              onClose={() => setIsReviewOpen(false)}
+              order={order}
+              onSubmitSuccess={() => {
+                showToast('Đánh giá sản phẩm đã được gửi thành công!');
+              }}
+            />
+
+            {/* Refund / Return Modal */}
+            <OrderRefundReturnModal
+              isOpen={isRefundOpen}
+              onClose={() => setIsRefundOpen(false)}
+              order={order}
+              onSubmitSuccess={() => {
+                showToast('Hồ sơ yêu cầu đổi trả / hoàn tiền đã được tiếp nhận!');
+              }}
+            />
           </>
         )}
       </main>

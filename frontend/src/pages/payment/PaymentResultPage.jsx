@@ -216,15 +216,37 @@ export const PaymentResultPage = () => {
 
             {/* Action Buttons using shadcn Button */}
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              {queryParams.orderId && (
+              {(queryParams.orderId || queryParams.orderNumber) ? (
                 <Button
                   variant="default"
                   size="lg"
-                  onClick={() => navigate(`/orders/${queryParams.orderId}`)}
+                  onClick={() => navigate(`/orders/${queryParams.orderId || queryParams.orderNumber}`)}
                   className="w-full sm:w-auto px-6 h-12 bg-on-surface text-surface hover:bg-black font-bold text-sm tracking-wide shadow-sm"
                 >
                   <span className="material-symbols-outlined text-[20px]">receipt_long</span>
                   <span>Xem chi tiết đơn hàng</span>
+                </Button>
+              ) : (
+                <Button
+                  variant="default"
+                  size="lg"
+                  onClick={() => navigate('/orders')}
+                  className="w-full sm:w-auto px-6 h-12 bg-on-surface text-surface hover:bg-black font-bold text-sm tracking-wide shadow-sm"
+                >
+                  <span className="material-symbols-outlined text-[20px]">receipt_long</span>
+                  <span>Xem đơn hàng của tôi</span>
+                </Button>
+              )}
+
+              {isSuccess && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => navigate('/orders')}
+                  className="w-full sm:w-auto px-6 h-12 font-bold text-sm tracking-wide border-line text-on-surface hover:bg-surface-container"
+                >
+                  <span className="material-symbols-outlined text-[20px]">inventory_2</span>
+                  <span>Lịch sử đơn hàng</span>
                 </Button>
               )}
 
