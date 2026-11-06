@@ -14,22 +14,28 @@ export function OrdersFilterToolbar({
   stats,
 }) {
   const tabs = [
-    { id: 'ALL', label: 'All Orders', count: stats.totalOrders },
+    { id: 'ALL', label: 'Tất cả đơn', count: stats.totalOrders },
     {
-      id: 'PENDING',
-      label: 'Pending Action',
-      count: stats.pendingConfirmation,
+      id: 'PAID',
+      label: 'Chờ xác nhận',
+      count: stats.pendingConfirmation || 0,
       badgeColor: 'bg-amber-100 text-amber-800',
     },
     {
-      id: 'READY_TO_SHIP',
-      label: 'Awaiting Pickup',
-      count: stats.readyToShip,
+      id: 'CONFIRMED',
+      label: 'Chờ tạo vận đơn',
+      count: stats.readyToShip || 0,
       badgeColor: 'bg-blue-100 text-blue-800',
     },
-    { id: 'IN_TRANSIT', label: 'In Transit', count: stats.inTransit },
-    { id: 'DELIVERED', label: 'Delivered', count: stats.delivered },
-    { id: 'CANCELLED_RETURN', label: 'Cancelled / Returned', count: stats.cancelledReturns },
+    {
+      id: 'PROCESSING',
+      label: 'Chờ GHN lấy',
+      count: stats.processing || 0,
+      badgeColor: 'bg-purple-100 text-purple-800',
+    },
+    { id: 'SHIPPED', label: 'Đang giao', count: stats.inTransit || 0, badgeColor: 'bg-orange-100 text-orange-800' },
+    { id: 'DELIVERED', label: 'Đã giao', count: stats.delivered || 0, badgeColor: 'bg-emerald-100 text-emerald-800' },
+    { id: 'CANCELLED', label: 'Đã hủy', count: stats.cancelledReturns || 0, badgeColor: 'bg-rose-100 text-rose-800' },
   ];
 
   return (
@@ -77,7 +83,7 @@ export function OrdersFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by Order ID (#NX-...), buyer name, tracking no, or product..."
+            placeholder="Tìm theo mã đơn (#ORD-...), tên khách, mã vận đơn, sản phẩm..."
             className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-white border border-[#DDD8CE] rounded-lg text-[#222222] placeholder-[#888888] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -95,46 +101,42 @@ export function OrdersFilterToolbar({
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
           {/* Order Type Filter */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Type:</span>
+            <span className="text-xs text-[#737373]">Hình thức:</span>
             <select
               value={selectedType}
               onChange={(e) => onTypeChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Order Types</option>
-              <option value="AUCTION_WIN">Auction Won</option>
-              <option value="RETAIL_BUY">Buy Now (Retail)</option>
+              <option value="ALL">Tất cả hình thức</option>
+              <option value="AUCTION_WIN">Đấu giá thắng</option>
+              <option value="RETAIL_BUY">Mua trực tiếp</option>
             </select>
           </div>
 
           {/* Carrier Filter */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Carrier:</span>
+            <span className="text-xs text-[#737373]">ĐVVC:</span>
             <select
               value={selectedCarrier}
               onChange={(e) => onCarrierChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Carriers</option>
+              <option value="ALL">Tất cả ĐVVC</option>
               <option value="GHN">GHN Express</option>
-              <option value="GHTK">GHTK</option>
-              <option value="Viettel">Viettel Post</option>
-              <option value="DHL">DHL Express</option>
             </select>
           </div>
 
           {/* Sort By */}
           <div className="flex items-center gap-1.5 bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-[#737373]">Sort by:</span>
+            <span className="text-xs text-[#737373]">Sắp xếp:</span>
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="NEWEST">Newest</option>
-              <option value="OLDEST">Oldest</option>
-              <option value="SLA_URGENT">SLA Urgency</option>
-              <option value="PRICE_DESC">Highest Value</option>
+              <option value="NEWEST">Mới nhất</option>
+              <option value="OLDEST">Cũ nhất</option>
+              <option value="PRICE_DESC">Giá trị cao nhất</option>
             </select>
           </div>
         </div>
