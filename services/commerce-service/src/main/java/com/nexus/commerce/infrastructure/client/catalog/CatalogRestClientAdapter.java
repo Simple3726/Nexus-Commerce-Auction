@@ -214,7 +214,11 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                     product.baths(),
                     product.area(),
                     product.status(),
-                    product.realEstateCategory()
+                    product.realEstateCategory(),
+                    product.sellerId(),
+                    product.agentName(),
+                    product.agentPhone(),
+                    product.configuredTimeSlots()
             );
         } catch (BusinessException ex) {
             throw ex;

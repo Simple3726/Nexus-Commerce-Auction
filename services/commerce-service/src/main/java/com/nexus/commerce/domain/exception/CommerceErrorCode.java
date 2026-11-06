@@ -195,6 +195,31 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_RE_PROPERTY_NOT_AVAILABLE",
             HttpStatus.BAD_REQUEST,
             "Property is not available for favorites"
+    ),
+    RE_APPOINTMENT_NOT_FOUND(
+            "COM_RE_APPOINTMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate appointment not found"
+    ),
+    RE_APPOINTMENT_SLOT_UNAVAILABLE(
+            "COM_RE_APPOINTMENT_SLOT_UNAVAILABLE",
+            HttpStatus.CONFLICT,
+            "Selected viewing time slot is already booked"
+    ),
+    RE_APPOINTMENT_INVALID_STATE(
+            "COM_RE_APPOINTMENT_INVALID_STATE",
+            HttpStatus.BAD_REQUEST,
+            "Appointment cannot be modified in its current status"
+    ),
+    RE_APPOINTMENT_SLOTS_NOT_CONFIGURED(
+            "COM_RE_APPOINTMENT_SLOTS_NOT_CONFIGURED",
+            HttpStatus.BAD_REQUEST,
+            "Viewing time slots are not configured for this property"
+    ),
+    RE_SELF_BOOKING_NOT_ALLOWED(
+            "COM_RE_SELF_BOOKING_NOT_ALLOWED",
+            HttpStatus.BAD_REQUEST,
+            "Cannot book a viewing appointment for your own property"
     );
 
     private final String code;
