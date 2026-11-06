@@ -129,9 +129,227 @@ export const FALLBACK_VIETNAM_WARDS = {
   ],
 };
 
+/**
+ * Fallback list of Districts (Quận / Huyện / Thị xã / Thành phố) for major provinces.
+ */
+export const FALLBACK_VIETNAM_DISTRICTS = {
+  79: [ // TP. Hồ Chí Minh
+    { code: 769, name: 'Thành phố Thủ Đức' },
+    { code: 760, name: 'Quận 1' },
+    { code: 770, name: 'Quận 3' },
+    { code: 773, name: 'Quận 4' },
+    { code: 774, name: 'Quận 5' },
+    { code: 775, name: 'Quận 6' },
+    { code: 778, name: 'Quận 7' },
+    { code: 776, name: 'Quận 8' },
+    { code: 771, name: 'Quận 10' },
+    { code: 772, name: 'Quận 11' },
+    { code: 761, name: 'Quận 12' },
+    { code: 765, name: 'Quận Bình Thạnh' },
+    { code: 764, name: 'Quận Gò Vấp' },
+    { code: 768, name: 'Quận Phú Nhuận' },
+    { code: 766, name: 'Quận Tân Bình' },
+    { code: 767, name: 'Quận Tân Phú' },
+    { code: 777, name: 'Quận Bình Tân' },
+    { code: 785, name: 'Huyện Bình Chánh' },
+    { code: 783, name: 'Huyện Củ Chi' },
+    { code: 784, name: 'Huyện Hóc Môn' },
+    { code: 786, name: 'Huyện Nhà Bè' },
+    { code: 787, name: 'Huyện Cần Giờ' },
+  ],
+  1: [ // Hà Nội
+    { code: 1, name: 'Quận Ba Đình' },
+    { code: 2, name: 'Quận Hoàn Kiếm' },
+    { code: 3, name: 'Quận Tây Hồ' },
+    { code: 4, name: 'Quận Long Biên' },
+    { code: 5, name: 'Quận Cầu Giấy' },
+    { code: 6, name: 'Quận Đống Đa' },
+    { code: 7, name: 'Quận Hai Bà Trưng' },
+    { code: 8, name: 'Quận Hoàng Mai' },
+    { code: 9, name: 'Quận Thanh Xuân' },
+    { code: 19, name: 'Quận Nam Từ Liêm' },
+    { code: 21, name: 'Quận Bắc Từ Liêm' },
+    { code: 268, name: 'Quận Hà Đông' },
+    { code: 269, name: 'Thị xã Sơn Tây' },
+    { code: 16, name: 'Huyện Sóc Sơn' },
+    { code: 17, name: 'Huyện Đông Anh' },
+    { code: 18, name: 'Huyện Gia Lâm' },
+    { code: 20, name: 'Huyện Thanh Trì' },
+    { code: 250, name: 'Huyện Mê Linh' },
+    { code: 274, name: 'Huyện Hoài Đức' },
+  ],
+  48: [ // Đà Nẵng
+    { code: 492, name: 'Quận Hải Châu' },
+    { code: 491, name: 'Quận Thanh Khê' },
+    { code: 493, name: 'Quận Sơn Trà' },
+    { code: 494, name: 'Quận Ngũ Hành Sơn' },
+    { code: 490, name: 'Quận Liên Chiểu' },
+    { code: 495, name: 'Quận Cẩm Lệ' },
+    { code: 497, name: 'Huyện Hòa Vang' },
+    { code: 498, name: 'Huyện Hoàng Sa' },
+  ],
+  31: [ // Hải Phòng
+    { code: 303, name: 'Quận Hồng Bàng' },
+    { code: 304, name: 'Quận Ngô Quyền' },
+    { code: 305, name: 'Quận Lê Chân' },
+    { code: 306, name: 'Quận Hải An' },
+    { code: 307, name: 'Quận Kiến An' },
+    { code: 308, name: 'Quận Đồ Sơn' },
+    { code: 309, name: 'Quận Dương Kinh' },
+    { code: 311, name: 'Huyện Thủy Nguyên' },
+    { code: 312, name: 'Huyện An Dương' },
+  ],
+  92: [ // Cần Thơ
+    { code: 916, name: 'Quận Ninh Kiều' },
+    { code: 917, name: 'Quận Ô Môn' },
+    { code: 918, name: 'Quận Bình Thủy' },
+    { code: 919, name: 'Quận Cái Răng' },
+    { code: 923, name: 'Quận Thốt Nốt' },
+    { code: 924, name: 'Huyện Vĩnh Thạnh' },
+    { code: 925, name: 'Huyện Cờ Đỏ' },
+    { code: 926, name: 'Huyện Phong Điền' },
+    { code: 927, name: 'Huyện Thới Lai' },
+  ],
+  74: [ // Bình Dương
+    { code: 718, name: 'Thành phố Thủ Dầu Một' },
+    { code: 721, name: 'Thành phố Thuận An' },
+    { code: 722, name: 'Thành phố Dĩ An' },
+    { code: 723, name: 'Thành phố Tân Uyên' },
+    { code: 720, name: 'Thành phố Bến Cát' },
+    { code: 719, name: 'Huyện Bàu Bàng' },
+  ],
+  75: [ // Đồng Nai
+    { code: 731, name: 'Thành phố Biên Hòa' },
+    { code: 732, name: 'Thành phố Long Khánh' },
+    { code: 734, name: 'Huyện Long Thành' },
+    { code: 735, name: 'Huyện Nhơn Trạch' },
+    { code: 736, name: 'Huyện Trảng Bom' },
+  ],
+  77: [ // Bà Rịa - Vũng Tàu
+    { code: 747, name: 'Thành phố Vũng Tàu' },
+    { code: 748, name: 'Thành phố Bà Rịa' },
+    { code: 750, name: 'Thị xã Phú Mỹ' },
+    { code: 751, name: 'Huyện Châu Đức' },
+  ],
+};
+
+/**
+ * Fallback list of Wards (Phường / Xã) grouped by district code.
+ */
+export const FALLBACK_VIETNAM_DISTRICT_WARDS = {
+  769: [ // Thành phố Thủ Đức
+    { code: 26842, name: 'Phường Tăng Nhơn Phú A' },
+    { code: 26845, name: 'Phường Tăng Nhơn Phú B' },
+    { code: 26839, name: 'Phường Hiệp Phú' },
+    { code: 26848, name: 'Phường Phước Long B' },
+    { code: 26851, name: 'Phường Phước Long A' },
+    { code: 26794, name: 'Phường Linh Xuân' },
+    { code: 26797, name: 'Phường Bình Chiểu' },
+    { code: 26800, name: 'Phường Linh Trung' },
+    { code: 26803, name: 'Phường Tam Bình' },
+    { code: 26806, name: 'Phường Tam Phú' },
+    { code: 26809, name: 'Phường Hiệp Bình Phước' },
+    { code: 26812, name: 'Phường Hiệp Bình Chánh' },
+    { code: 26815, name: 'Phường Linh Chiểu' },
+    { code: 26818, name: 'Phường Linh Tây' },
+    { code: 26821, name: 'Phường Linh Đông' },
+    { code: 26824, name: 'Phường Bình Thọ' },
+    { code: 26827, name: 'Phường Trường Thọ' },
+    { code: 26830, name: 'Phường Long Bình' },
+    { code: 26833, name: 'Phường Long Thạnh Mỹ' },
+    { code: 26836, name: 'Phường Tân Phú' },
+    { code: 26854, name: 'Phường Trường Thạnh' },
+    { code: 26857, name: 'Phường Long Phước' },
+    { code: 26860, name: 'Phường Long Trường' },
+    { code: 26863, name: 'Phường Phước Bình' },
+    { code: 26866, name: 'Phường Phú Hữu' },
+    { code: 27088, name: 'Phường Thảo Điền' },
+    { code: 27091, name: 'Phường An Phú' },
+    { code: 27094, name: 'Phường An Khánh' },
+    { code: 27097, name: 'Phường Bình Trưng Đông' },
+    { code: 27100, name: 'Phường Bình Trưng Tây' },
+    { code: 27109, name: 'Phường Cát Lái' },
+    { code: 27112, name: 'Phường Thạnh Mỹ Lợi' },
+    { code: 27115, name: 'Phường An Lợi Đông' },
+    { code: 27118, name: 'Phường Thủ Thiêm' },
+  ],
+  760: [ // Quận 1
+    { code: 26734, name: 'Phường Tân Định' },
+    { code: 26737, name: 'Phường Đa Kao' },
+    { code: 26740, name: 'Phường Bến Nghé' },
+    { code: 26743, name: 'Phường Bến Thành' },
+    { code: 26746, name: 'Phường Nguyễn Thái Bình' },
+    { code: 26749, name: 'Phường Phạm Ngũ Lão' },
+    { code: 26752, name: 'Phường Cầu Ông Lãnh' },
+    { code: 26755, name: 'Phường Cô Giang' },
+    { code: 26758, name: 'Phường Nguyễn Cư Trinh' },
+    { code: 26761, name: 'Phường Cầu Kho' },
+  ],
+  778: [ // Quận 7
+    { code: 27466, name: 'Phường Tân Thuận Đông' },
+    { code: 27469, name: 'Phường Tân Thuận Tây' },
+    { code: 27472, name: 'Phường Tân Kiểng' },
+    { code: 27475, name: 'Phường Tân Hưng' },
+    { code: 27478, name: 'Phường Bình Thuận' },
+    { code: 27481, name: 'Phường Tân Quy' },
+    { code: 27484, name: 'Phường Phú Thuận' },
+    { code: 27487, name: 'Phường Tân Phú' },
+    { code: 27490, name: 'Phường Tân Phong' },
+    { code: 27493, name: 'Phường Phú Mỹ' },
+  ],
+  1: [ // Quận Ba Đình
+    { code: 1, name: 'Phường Phúc Xá' },
+    { code: 4, name: 'Phường Trúc Bạch' },
+    { code: 6, name: 'Phường Vĩnh Phúc' },
+    { code: 7, name: 'Phường Cống Vị' },
+    { code: 8, name: 'Phường Liễu Giai' },
+    { code: 13, name: 'Phường Quán Thánh' },
+    { code: 16, name: 'Phường Ngọc Hà' },
+    { code: 19, name: 'Phường Điện Biên' },
+    { code: 22, name: 'Phường Đội Cấn' },
+    { code: 25, name: 'Phường Ngọc Khánh' },
+    { code: 28, name: 'Phường Kim Mã' },
+    { code: 31, name: 'Phường Giảng Võ' },
+    { code: 34, name: 'Phường Thành Công' },
+  ],
+  2: [ // Quận Hoàn Kiếm
+    { code: 37, name: 'Phường Phúc Tân' },
+    { code: 40, name: 'Phường Đồng Xuân' },
+    { code: 43, name: 'Phường Hàng Mã' },
+    { code: 46, name: 'Phường Hàng Buồm' },
+    { code: 49, name: 'Phường Hàng Đào' },
+    { code: 52, name: 'Phường Hàng Bồ' },
+    { code: 55, name: 'Phường Cửa Đông' },
+    { code: 58, name: 'Phường Lý Thái Tổ' },
+    { code: 61, name: 'Phường Hàng Bạc' },
+    { code: 64, name: 'Phường Hàng Gai' },
+    { code: 67, name: 'Phường Chương Dương' },
+    { code: 70, name: 'Phường Hàng Trống' },
+    { code: 73, name: 'Phường Cửa Nam' },
+    { code: 76, name: 'Phường Hàng Bông' },
+    { code: 79, name: 'Phường Tràng Tiền' },
+    { code: 82, name: 'Phường Trần Hưng Đạo' },
+    { code: 85, name: 'Phường Phan Chu Trinh' },
+    { code: 88, name: 'Phường Hàng Bài' },
+  ],
+  492: [ // Quận Hải Châu
+    { code: 20227, name: 'Phường Thanh Bình' },
+    { code: 20230, name: 'Phường Thuận Phước' },
+    { code: 20233, name: 'Phường Thạch Thang' },
+    { code: 20236, name: 'Phường Hải Châu' },
+    { code: 20242, name: 'Phường Phước Ninh' },
+    { code: 20245, name: 'Phường Hòa Thuận Tây' },
+    { code: 20254, name: 'Phường Bình Thuận' },
+    { code: 20257, name: 'Phường Hòa Cường Bắc' },
+    { code: 20258, name: 'Phường Hòa Cường Nam' },
+  ],
+};
+
 // In-memory cache for API calls to minimize redundant network traffic
 let provincesCache = null;
 const wardsCache = new Map();
+const districtsCache = new Map();
+const districtWardsCache = new Map();
 
 /**
  * Fetch list of all provinces and centrally-run cities.
@@ -239,6 +457,126 @@ export async function fetchWardsByProvince(provinceCode, { useCache = true, sign
 export function clearProvincesCache() {
   provincesCache = null;
   wardsCache.clear();
+  districtsCache.clear();
+  districtWardsCache.clear();
+}
+
+/**
+ * Fetch districts for a province by code or name.
+ * Uses official Open API v1 endpoint (depth=2) with fast in-memory caching and comprehensive fallbacks.
+ * @param {number|string} provinceCodeOrName
+ * @param {Object} options
+ * @returns {Promise<Array<{ code: number, name: string }>>}
+ */
+export async function fetchDistrictsByProvince(provinceCodeOrName, { useCache = true, signal } = {}) {
+  if (!provinceCodeOrName) return [];
+
+  let code = provinceCodeOrName;
+  if (isNaN(Number(code))) {
+    const prov = findProvince(FALLBACK_VIETNAM_PROVINCES, provinceCodeOrName);
+    if (prov) code = prov.code;
+  }
+  const key = String(code);
+  if (useCache && districtsCache.has(key)) {
+    return districtsCache.get(key);
+  }
+
+  try {
+    const response = await fetch(`https://provinces.open-api.vn/api/p/${encodeURIComponent(key)}?depth=2`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to fetch districts: HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    let districts = data?.districts || [];
+    if (districts.length === 0 && FALLBACK_VIETNAM_DISTRICTS[key]) {
+      districts = FALLBACK_VIETNAM_DISTRICTS[key];
+    }
+    if (useCache && districts.length > 0) {
+      districtsCache.set(key, districts);
+    }
+    return districts;
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    const fallback = FALLBACK_VIETNAM_DISTRICTS[key] || [];
+    return districtsCache.get(key) || fallback;
+  }
+}
+
+/**
+ * Fetch wards / communes for a specific district.
+ * @param {number|string} districtCodeOrName
+ * @param {number|string} [provinceCodeOrName]
+ * @param {Object} options
+ * @returns {Promise<Array<{ code: number, name: string }>>}
+ */
+export async function fetchWardsByDistrict(districtCodeOrName, provinceCodeOrName, { useCache = true, signal } = {}) {
+  if (!districtCodeOrName) return [];
+
+  let code = districtCodeOrName;
+  if (isNaN(Number(code))) {
+    let provCode = provinceCodeOrName;
+    if (provCode && isNaN(Number(provCode))) {
+      const p = findProvince(FALLBACK_VIETNAM_PROVINCES, provCode);
+      if (p) provCode = p.code;
+    }
+    const candidateDistricts = districtsCache.get(String(provCode)) || FALLBACK_VIETNAM_DISTRICTS[String(provCode)] || [];
+    const matched = findDistrict(candidateDistricts, districtCodeOrName);
+    if (matched) code = matched.code;
+  }
+
+  const key = String(code);
+  if (useCache && districtWardsCache.has(key)) {
+    return districtWardsCache.get(key);
+  }
+
+  try {
+    const response = await fetch(`https://provinces.open-api.vn/api/d/${encodeURIComponent(key)}?depth=2`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to fetch wards: HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    let wards = data?.wards || [];
+    if (wards.length === 0 && FALLBACK_VIETNAM_DISTRICT_WARDS[key]) {
+      wards = FALLBACK_VIETNAM_DISTRICT_WARDS[key];
+    }
+    if (useCache && wards.length > 0) {
+      districtWardsCache.set(key, wards);
+    }
+    return wards;
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    const fallback = FALLBACK_VIETNAM_DISTRICT_WARDS[key] || [];
+    return districtWardsCache.get(key) || fallback;
+  }
+}
+
+/**
+ * Find district by code or name match.
+ * @param {Array} districts
+ * @param {string|number} identifier - Code or district name
+ * @returns {Object|null}
+ */
+export function findDistrict(districts, identifier) {
+  if (!districts || !identifier) return null;
+  const strId = String(identifier).trim().toLowerCase();
+
+  return (
+    districts.find(
+      (d) =>
+        String(d.code) === strId ||
+        d.name?.toLowerCase() === strId ||
+        d.codename?.toLowerCase() === strId ||
+        d.name?.toLowerCase().includes(strId)
+    ) || null
+  );
 }
 
 /**

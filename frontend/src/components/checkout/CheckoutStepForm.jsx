@@ -10,7 +10,13 @@ import {
   persistAddressesToLocalProfile,
   getProfileShippingAddresses,
 } from '../../api/user';
-import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
+import {
+  FALLBACK_VIETNAM_PROVINCES,
+  FALLBACK_VIETNAM_DISTRICTS,
+  fetchProvinces,
+  fetchDistrictsByProvince,
+  fetchWardsByDistrict,
+} from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
@@ -109,6 +115,15 @@ export const CheckoutStepForm = ({
   const [isAddAddressModalOpen, setIsAddAddressModalOpen] = useState(false);
   const [isSavingNewAddress, setIsSavingNewAddress] = useState(false);
   const [modalError, setModalError] = useState('');
+  const [modalSelectedProvince, setModalSelectedProvince] = useState('Thành phố Hồ Chí Minh');
+  const [modalProvincesList, setModalProvincesList] = useState(FALLBACK_VIETNAM_PROVINCES);
+  const [modalDistrictsList, setModalDistrictsList] = useState(() => FALLBACK_VIETNAM_DISTRICTS[79] || []);
+  const [modalWardsList, setModalWardsList] = useState([]);
+
+  // Main checkout form districts and wards
+  const [mainDistrictsList, setMainDistrictsList] = useState(() => FALLBACK_VIETNAM_DISTRICTS[79] || []);
+  const [mainWardsList, setMainWardsList] = useState([]);
+
   const [newAddressForm, setNewAddressForm] = useState({
     tag: '',
     fullName: defaultFullName,
@@ -119,6 +134,101 @@ export const CheckoutStepForm = ({
     street: '',
     isDefault: false,
   });
+
+  // Preload administrative divisions (provinces, districts, wards)
+  useEffect(() => {
+    let active = true;
+    fetchProvinces()
+      .then((data) => {
+        if (active && Array.isArray(data) && data.length > 0) {
+          setModalProvincesList(data);
+        }
+      })
+      .catch(() => {});
+
+    fetchDistrictsByProvince('Thành phố Hồ Chí Minh')
+      .then((districts) => {
+        if (active && Array.isArray(districts) && districts.length > 0) {
+          setModalDistrictsList(districts);
+          setMainDistrictsList(districts);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Update main districts list whenever addressForm.city changes
+  useEffect(() => {
+    let active = true;
+    if (!addressForm.city) return () => { active = false; };
+    fetchDistrictsByProvince(addressForm.city)
+      .then((districts) => {
+        if (active && Array.isArray(districts) && districts.length > 0) {
+          setMainDistrictsList(districts);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [addressForm.city]);
+
+  // Update main wards list whenever addressForm.district changes
+  useEffect(() => {
+    let active = true;
+    if (addressForm.district) {
+      fetchWardsByDistrict(addressForm.district, addressForm.city)
+        .then((wards) => {
+          if (active && Array.isArray(wards) && wards.length > 0) {
+            setMainWardsList(wards);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [addressForm.district, addressForm.city]);
+
+  const handleModalProvinceChange = async (provinceName) => {
+    setModalSelectedProvince(provinceName);
+    setNewAddressForm((prev) => ({
+      ...prev,
+      city: provinceName,
+      district: '',
+      ward: '',
+    }));
+    setModalDistrictsList([]);
+    setModalWardsList([]);
+
+    if (!provinceName) return;
+    try {
+      const districts = await fetchDistrictsByProvince(provinceName);
+      setModalDistrictsList(districts || []);
+    } catch {
+      // fallback handled in fetchDistrictsByProvince
+    }
+  };
+
+  const handleModalDistrictChange = async (districtName) => {
+    setNewAddressForm((prev) => ({
+      ...prev,
+      district: districtName,
+      ward: '',
+    }));
+    setModalWardsList([]);
+
+    if (!districtName) return;
+    try {
+      const wards = await fetchWardsByDistrict(districtName, modalSelectedProvince);
+      setModalWardsList(wards || []);
+    } catch {
+      // fallback handled in fetchWardsByDistrict
+    }
+  };
 
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
   useEffect(() => {
@@ -228,12 +338,20 @@ export const CheckoutStepForm = ({
       setModalError('Vui lòng nhập số điện thoại nhận hàng.');
       return;
     }
-    if (!newAddressForm.street.trim()) {
-      setModalError('Vui lòng nhập địa chỉ cụ thể (số nhà, tên đường).');
+    if (!newAddressForm.city.trim()) {
+      setModalError('Vui lòng chọn Tỉnh / Thành phố.');
       return;
     }
-    if (!newAddressForm.city.trim()) {
-      setModalError('Vui lòng chọn hoặc nhập Tỉnh / Thành phố.');
+    if (!newAddressForm.district.trim()) {
+      setModalError('Vui lòng chọn Quận / Huyện.');
+      return;
+    }
+    if (!newAddressForm.ward.trim()) {
+      setModalError('Vui lòng chọn Phường / Xã.');
+      return;
+    }
+    if (!newAddressForm.street.trim()) {
+      setModalError('Vui lòng nhập địa chỉ cụ thể (số nhà, tên đường).');
       return;
     }
 
@@ -304,6 +422,9 @@ export const CheckoutStepForm = ({
         street: '',
         isDefault: false,
       });
+      setModalSelectedProvince('Thành phố Hồ Chí Minh');
+      fetchDistrictsByProvince('Thành phố Hồ Chí Minh').then((d) => setModalDistrictsList(d || [])).catch(() => {});
+      setModalWardsList([]);
       if (window.nexusToast?.success) {
         window.nexusToast.success('Đã thêm và áp dụng địa chỉ giao hàng mới!');
       }
@@ -478,7 +599,7 @@ export const CheckoutStepForm = ({
                   className="text-xs font-semibold text-[#E46E2E] hover:text-[#CE5E20] flex items-center gap-1 transition-colors cursor-pointer py-1 px-2.5 rounded-lg hover:bg-[#FFF5ED]"
                 >
                   <span className="material-symbols-outlined text-[16px]">add_location_alt</span>
-                  <span>+ Thêm địa chỉ mới</span>
+                  <span>+ Thêm địa chỉ nhận hàng</span>
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -517,21 +638,6 @@ export const CheckoutStepForm = ({
                     </button>
                   );
                 })}
-
-                {/* Additional Card for quick adding */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModalError('');
-                    setIsAddAddressModalOpen(true);
-                  }}
-                  className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-dashed border-[#dec0b4] hover:border-[#E46E2E] bg-[#FFFBF8] hover:bg-[#FFF5ED] text-[#E46E2E] transition-all cursor-pointer min-h-[92px] group text-left"
-                >
-                  <span className="material-symbols-outlined text-[24px] mb-1 group-hover:scale-110 transition-transform">
-                    add_circle
-                  </span>
-                  <span className="text-xs font-semibold text-center">Thêm địa chỉ nhận hàng khác</span>
-                </button>
               </div>
             </div>
 
@@ -585,11 +691,17 @@ export const CheckoutStepForm = ({
                 </label>
                 <input
                   type="text"
+                  list="nexus-main-wards-datalist"
                   value={addressForm.ward || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
                   placeholder="Phường Tăng Nhơn Phú"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
+                <datalist id="nexus-main-wards-datalist">
+                  {mainWardsList.map((w) => (
+                    <option key={w.code || w.name} value={w.name} />
+                  ))}
+                </datalist>
               </div>
 
               <div>
@@ -599,11 +711,17 @@ export const CheckoutStepForm = ({
                 <input
                   type="text"
                   required
+                  list="nexus-main-districts-datalist"
                   value={addressForm.district || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
                   placeholder="TP. Thủ Đức"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
+                <datalist id="nexus-main-districts-datalist">
+                  {mainDistrictsList.map((d) => (
+                    <option key={d.code || d.name} value={d.name} />
+                  ))}
+                </datalist>
               </div>
 
               <div className="sm:col-span-2">
@@ -625,7 +743,7 @@ export const CheckoutStepForm = ({
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
                 <datalist id="nexus-vietnam-provinces">
-                  {FALLBACK_VIETNAM_PROVINCES.map((prov) => (
+                  {modalProvincesList.map((prov) => (
                     <option key={prov.code} value={prov.name} />
                   ))}
                 </datalist>
@@ -1024,20 +1142,22 @@ export const CheckoutStepForm = ({
                 <label className="block font-semibold text-neutral-700 mb-1">
                   Tỉnh / Thành phố <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
-                  type="text"
+                <select
                   required
-                  list="nexus-new-address-provinces"
-                  value={newAddressForm.city}
-                  onChange={(e) => setNewAddressForm({ ...newAddressForm, city: e.target.value })}
-                  placeholder="Chọn hoặc nhập Tỉnh/Thành phố..."
-                  className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]"
-                />
-                <datalist id="nexus-new-address-provinces">
-                  {FALLBACK_VIETNAM_PROVINCES.map((p) => (
-                    <option key={p.code} value={p.name} />
+                  value={modalSelectedProvince}
+                  onChange={(e) => handleModalProvinceChange(e.target.value)}
+                  className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#E46E2E] cursor-pointer"
+                >
+                  <option value="">-- Chọn Tỉnh / Thành phố --</option>
+                  {modalProvincesList.map((p) => (
+                    <option key={p.code} value={p.name}>
+                      {p.name}
+                    </option>
                   ))}
-                </datalist>
+                  {modalSelectedProvince && !modalProvincesList.some((p) => p.name === modalSelectedProvince) && (
+                    <option value={modalSelectedProvince}>{modalSelectedProvince}</option>
+                  )}
+                </select>
               </div>
 
               {/* District & Ward */}
@@ -1046,27 +1166,53 @@ export const CheckoutStepForm = ({
                   <label className="block font-semibold text-neutral-700 mb-1">
                     Quận / Huyện <span className="text-[#E46E2E]">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={newAddressForm.district}
-                    onChange={(e) => setNewAddressForm({ ...newAddressForm, district: e.target.value })}
-                    placeholder="VD: TP. Thủ Đức, Quận 1..."
-                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]"
-                  />
+                    onChange={(e) => handleModalDistrictChange(e.target.value)}
+                    disabled={!modalSelectedProvince}
+                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#E46E2E] cursor-pointer disabled:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-400"
+                  >
+                    <option value="">
+                      {modalSelectedProvince
+                        ? (modalDistrictsList.length > 0 ? '-- Chọn Quận / Huyện --' : 'Đang tải danh sách...')
+                        : '-- Chọn Tỉnh / TP trước --'}
+                    </option>
+                    {modalDistrictsList.map((d) => (
+                      <option key={d.code || d.name} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
+                    {newAddressForm.district && !modalDistrictsList.some((d) => d.name === newAddressForm.district) && (
+                      <option value={newAddressForm.district}>{newAddressForm.district}</option>
+                    )}
+                  </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-neutral-700 mb-1">
                     Phường / Xã <span className="text-[#E46E2E]">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={newAddressForm.ward}
-                    onChange={(e) => setNewAddressForm({ ...newAddressForm, ward: e.target.value })}
-                    placeholder="VD: Phường Tăng Nhơn Phú..."
-                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]"
-                  />
+                    onChange={(e) => setNewAddressForm((prev) => ({ ...prev, ward: e.target.value }))}
+                    disabled={!newAddressForm.district}
+                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#E46E2E] cursor-pointer disabled:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-400"
+                  >
+                    <option value="">
+                      {newAddressForm.district
+                        ? (modalWardsList.length > 0 ? '-- Chọn Phường / Xã --' : 'Đang tải danh sách...')
+                        : '-- Chọn Quận / Huyện trước --'}
+                    </option>
+                    {modalWardsList.map((w) => (
+                      <option key={w.code || w.name} value={w.name}>
+                        {w.name}
+                      </option>
+                    ))}
+                    {newAddressForm.ward && !modalWardsList.some((w) => w.name === newAddressForm.ward) && (
+                      <option value={newAddressForm.ward}>{newAddressForm.ward}</option>
+                    )}
+                  </select>
                 </div>
               </div>
 
