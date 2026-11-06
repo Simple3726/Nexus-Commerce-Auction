@@ -290,16 +290,6 @@ export default function AdminAuctionManagementPage() {
     showToast(`Viewing lot details for ${auction.id}: ${auction.title}`)
   }
 
-  const handleDownloadEscrowAudit = (e) => {
-    e.preventDefault()
-    showToast('Downloading cryptographically signed Escrow Audit ledger package...')
-  }
-
-  const handleViewProtocolSpec = (e) => {
-    e.preventDefault()
-    showToast('Opening RFC-AUC-402 Technical Specification Whitepaper...')
-  }
-
   return (
     <div className="bg-[#FAF9F5] font-sans text-[#222222] antialiased min-h-screen flex flex-col">
       {/* Toast Notification Banner */}
@@ -647,42 +637,6 @@ export default function AdminAuctionManagementPage() {
           onRowsPerPageChange={setRowsPerPage}
           isLoading={isLoading}
         />
-
-        {/* Section 4: Real-Time Protocol Specification Advisory Card */}
-        <div className="p-5 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0 text-[#E46E2E]">
-              <span className="material-symbols-outlined text-[22px]">gavel</span>
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-sm font-bold text-[#222222]">
-                Nexus Dynamic Sniping &amp; Settlement Architecture
-              </h2>
-              <p className="text-[13px] text-[#434343] leading-relaxed">
-                Platform-wide auctions operate under strict real-time consensus. When a bid arrives within the final 120 seconds of scheduled closing, the automated anti-sniping mechanism introduces an immediate rollover window. All winning allocations automatically lock buyer settlement bonds into the multi-signature escrow protocol.
-              </p>
-              <div className="flex flex-wrap items-center gap-4 mt-1 text-[12px] font-semibold">
-                <a
-                  href="#rfc-auc-402"
-                  onClick={handleViewProtocolSpec}
-                  className="text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <span>View Protocol RFC-AUC-402 Specifications</span>
-                  <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                </a>
-                <span className="text-[#cfc4c5]">•</span>
-                <a
-                  href="#download-escrow"
-                  onClick={handleDownloadEscrowAudit}
-                  className="text-[#434343] hover:text-[#222222] flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Download Escrow Auditing Ledger</span>
-                  <span className="material-symbols-outlined text-[14px]">file_open</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
       </main>
 
       {/* Admin Footer */}
