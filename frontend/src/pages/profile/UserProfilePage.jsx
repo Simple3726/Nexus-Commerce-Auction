@@ -9,7 +9,6 @@ import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonal
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
-import { ProfilePaymentMethodsTab } from '../../components/profile/ProfilePaymentMethodsTab';
 import {
   Tabs,
   TabsList,
@@ -26,18 +25,13 @@ import {
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
   persistAddressesToLocalProfile,
-  getPaymentMethods as apiGetPaymentMethods,
-  addPaymentMethod as apiAddPaymentMethod,
-  updatePaymentMethod as apiUpdatePaymentMethod,
-  deletePaymentMethod as apiDeletePaymentMethod,
-  setDefaultPaymentMethod as apiSetDefaultPaymentMethod,
 } from '../../api/user';
 
 export const UserProfilePage = () => {
   const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses | payments
+  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
 
   useEffect(() => {
     async function loadData() {
@@ -45,19 +39,7 @@ export const UserProfilePage = () => {
       try {
         const res = await getUserProfile();
         if (res.success && res.data) {
-          let realPaymentMethods = res.data.paymentMethods;
-          try {
-            const pmList = await apiGetPaymentMethods();
-            if (Array.isArray(pmList)) {
-              realPaymentMethods = pmList;
-            }
-          } catch {
-            // Keep existing fallback
-          }
-          setProfile({
-            ...res.data,
-            paymentMethods: realPaymentMethods,
-          });
+          setProfile(res.data);
           if (typeof window !== 'undefined' && window.localStorage) {
             try {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
@@ -227,101 +209,6 @@ export const UserProfilePage = () => {
     return { success: true, message: 'Default address updated' };
   };
 
-  const handleAddPaymentMethod = async (newPayment) => {
-    const cleanAcct = String(newPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      id: newPayment.id || `pm-${Date.now()}`,
-      ...newPayment,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        newPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(newPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(newPayment.accountHolderName || '')}`,
-      isDefault: Boolean(newPayment.isDefault),
-      isVerified: true,
-    };
-    if (typeof apiAddPaymentMethod === 'function') {
-      const apiRes = await apiAddPaymentMethod(newPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    }
-    setProfile((prev) => {
-      const paymentMethods = [...(prev.paymentMethods || [])];
-      if (savedItem.isDefault || paymentMethods.length === 0) {
-        savedItem.isDefault = true;
-        paymentMethods.forEach((p) => (p.isDefault = false));
-      }
-      paymentMethods.push(savedItem);
-      return { ...prev, paymentMethods };
-    });
-    return { success: true, data: savedItem };
-  };
-
-  const handleUpdatePaymentMethod = async (paymentId, updatedPayment) => {
-    const cleanAcct = String(updatedPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      ...updatedPayment,
-      id: paymentId,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        updatedPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(updatedPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(updatedPayment.accountHolderName || '')}`,
-    };
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (isMockId && typeof apiAddPaymentMethod === 'function') {
-      const apiRes = await apiAddPaymentMethod(updatedPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    } else if (typeof apiUpdatePaymentMethod === 'function') {
-      const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => {
-          if (p.id === paymentId) return { ...p, ...savedItem };
-          return savedItem.isDefault ? { ...p, isDefault: false } : p;
-        }) || [],
-    }));
-    return { success: true, data: savedItem };
-  };
-
-  const handleDeletePaymentMethod = async (paymentId) => {
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (!isMockId && typeof apiDeletePaymentMethod === 'function') {
-      await apiDeletePaymentMethod(paymentId);
-    }
-    setProfile((prev) => {
-      const remaining = prev.paymentMethods?.filter((p) => p.id !== paymentId) || [];
-      if (remaining.length > 0 && !remaining.some((p) => p.isDefault)) {
-        remaining[0] = { ...remaining[0], isDefault: true };
-      }
-      return { ...prev, paymentMethods: remaining };
-    });
-    return { success: true, message: 'Payment method removed successfully' };
-  };
-
-  const handleSetDefaultPaymentMethod = async (paymentId) => {
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (!isMockId && typeof apiSetDefaultPaymentMethod === 'function') {
-      await apiSetDefaultPaymentMethod(paymentId);
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => ({
-          ...p,
-          isDefault: p.id === paymentId,
-        })) || [],
-    }));
-    return { success: true, message: 'Default payment method updated' };
-  };
 
   if (isLoading || !profile) {
     return (
@@ -418,16 +305,6 @@ export const UserProfilePage = () => {
                 </Badge>
               </TabsTrigger>
 
-              <TabsTrigger value="payments">
-                <span className="material-symbols-outlined text-[18px]">account_balance</span>
-                <span>Payment Methods</span>
-                <Badge
-                  variant={activeTab === 'payments' ? 'warm' : 'outline'}
-                  className="text-[10px] px-2 py-0 tabular-nums"
-                >
-                  {profile.paymentMethods?.length ?? 0}
-                </Badge>
-              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="personal">
@@ -459,15 +336,6 @@ export const UserProfilePage = () => {
               />
             </TabsContent>
 
-            <TabsContent value="payments">
-              <ProfilePaymentMethodsTab
-                profile={profile}
-                onAddPaymentMethod={handleAddPaymentMethod}
-                onUpdatePaymentMethod={handleUpdatePaymentMethod}
-                onDeletePaymentMethod={handleDeletePaymentMethod}
-                onSetDefaultPaymentMethod={handleSetDefaultPaymentMethod}
-              />
-            </TabsContent>
           </Tabs>
         </main>
       </div>

@@ -229,7 +229,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
     <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto flex-1 max-h-[82vh]">
       {/* 1. Scope Type Selector */}
       <div>
-        <label className="block text-xs font-bold text-[#222222] mb-1.5 uppercase tracking-wider">
+        <label className="block text-sm font-bold text-[#222222] mb-1.5 uppercase tracking-wider">
           Loại Voucher &amp; Phạm vi Áp dụng (Scope) *
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -246,8 +246,8 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
               local_shipping
             </span>
             <div>
-              <div className="text-xs font-bold">Vận chuyển</div>
-              <div className="text-[10px] text-muted">Free Ship &amp; Giảm phí ship</div>
+              <div className="text-sm font-bold">Vận chuyển</div>
+              <div className="text-xs text-muted">Free Ship &amp; Giảm phí ship</div>
             </div>
           </button>
 
@@ -264,8 +264,8 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
               category
             </span>
             <div>
-              <div className="text-xs font-bold">Theo Danh mục</div>
-              <div className="text-[10px] text-muted">Category Specific</div>
+              <div className="text-sm font-bold">Theo Danh mục</div>
+              <div className="text-xs text-muted">Category Specific</div>
             </div>
           </button>
 
@@ -282,8 +282,8 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
               public
             </span>
             <div>
-              <div className="text-xs font-bold">Toàn sàn (Sitewide)</div>
-              <div className="text-[10px] text-muted">Tất cả sản phẩm sàn</div>
+              <div className="text-sm font-bold">Toàn sàn (Sitewide)</div>
+              <div className="text-xs text-muted">Tất cả sản phẩm sàn</div>
             </div>
           </button>
         </div>
@@ -293,13 +293,13 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="block text-xs font-semibold text-[#222222]">
+            <label className="block text-sm font-semibold text-[#222222]">
               Mã Voucher (Promo Code) *
             </label>
             <button
               type="button"
               onClick={handleGenerateCode}
-              className="text-[11px] font-medium text-[#E46E2E] hover:underline cursor-pointer flex items-center gap-1"
+              className="text-[13px] font-medium text-[#E46E2E] hover:underline cursor-pointer flex items-center gap-1"
             >
               <span className="material-symbols-outlined text-[13px]">autorenew</span>
               Tạo mã tự động
@@ -311,12 +311,12 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             placeholder="e.g. FREESHIP_50K hoặc SALE_100K"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            className="w-full font-mono font-bold tracking-wider px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full font-mono font-bold tracking-wider px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Tên Chiến dịch / Campaign Name *
           </label>
           <input
@@ -325,14 +325,14 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             placeholder="e.g. Miễn phí vận chuyển toàn quốc"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
       </div>
 
       {/* 3. Description */}
       <div>
-        <label className="block text-xs font-semibold text-[#222222] mb-1">
+        <label className="block text-sm font-semibold text-[#222222] mb-1">
           Mô tả điều khoản khuyến mãi
         </label>
         <textarea
@@ -340,7 +340,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           placeholder="Mô tả điều kiện sử dụng cho khách hàng và bộ phận kiểm toán..."
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+          className="w-full px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
         />
       </div>
 
@@ -348,20 +348,20 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       {/* 4A. If SHIPPING Scope */}
       {scope === 'SHIPPING' && (
         <div className="rounded-xl border border-cyan-200 bg-cyan-50/50 p-4 space-y-3.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-cyan-950">
+          <div className="flex items-center gap-2 text-sm font-bold text-cyan-950">
             <span className="material-symbols-outlined text-[18px] text-cyan-700">local_shipping</span>
             <span>Cấu hình Voucher Vận chuyển (Shipping Configuration)</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-cyan-900 mb-1">
+              <label className="block text-sm font-semibold text-cyan-900 mb-1">
                 Kiểu Miễn/Giảm Ship *
               </label>
               <select
                 value={freeShipType}
                 onChange={(e) => setFreeShipType(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 font-medium cursor-pointer"
+                className="w-full px-3 py-2 text-sm bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 font-medium cursor-pointer"
               >
                 <option value="FULL">Miễn phí 100% vận chuyển (Free 100%)</option>
                 <option value="PARTIAL_FIXED">Giảm số tiền cố định (VNĐ Flat Off)</option>
@@ -371,7 +371,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
 
             {freeShipType !== 'FULL' && (
               <div>
-                <label className="block text-xs font-semibold text-cyan-900 mb-1">
+                <label className="block text-sm font-semibold text-cyan-900 mb-1">
                   Giá trị giảm {freeShipType === 'PARTIAL_PERCENT' ? '(%)' : '(VNĐ)'} *
                 </label>
                 <input
@@ -381,19 +381,19 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                   value={discountValue}
                   onChange={(e) => setDiscountValue(e.target.value)}
                   placeholder={freeShipType === 'PARTIAL_PERCENT' ? '50' : '30000'}
-                  className="w-full px-3 py-2 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 font-medium"
+                  className="w-full px-3 py-2 text-sm bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 font-medium"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-cyan-900 mb-1">
+              <label className="block text-sm font-semibold text-cyan-900 mb-1">
                 Phương thức Vận chuyển
               </label>
               <select
                 value={carrier}
                 onChange={(e) => setCarrier(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 cursor-pointer"
+                className="w-full px-3 py-2 text-sm bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950 cursor-pointer"
               >
                 <option value="ALL">Tất cả phương thức (Standard &amp; Express)</option>
                 <option value="WHITE_GLOVE">Chỉ White-Glove Transit (Bọc giáp bảo mật)</option>
@@ -403,7 +403,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-cyan-900 mb-1">
+              <label className="block text-sm font-semibold text-cyan-900 mb-1">
                 Giảm tối đa phí ship (VNĐ)
               </label>
               <input
@@ -413,7 +413,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                 value={maxShippingDiscount}
                 onChange={(e) => setMaxShippingDiscount(e.target.value)}
                 placeholder="e.g. 30000"
-                className="w-full px-3 py-2 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950"
+                className="w-full px-3 py-2 text-sm bg-white border border-cyan-300 rounded-lg focus:outline-none focus:border-cyan-600 text-cyan-950"
               />
             </div>
           </div>
@@ -424,14 +424,14 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       {scope === 'CATEGORY' && (
         <div className="rounded-xl border border-purple-200 bg-purple-50/50 p-4 space-y-3.5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-purple-950">
+            <div className="flex items-center gap-2 text-sm font-bold text-purple-950">
               <span className="material-symbols-outlined text-[18px] text-purple-700">category</span>
               <span>Đồng bộ Dropdown Danh mục Áp dụng (Category Hierarchy Dropdown)</span>
             </div>
             <button
               type="button"
               onClick={handleSelectAllCategories}
-              className="text-[11px] font-semibold text-purple-700 hover:underline cursor-pointer"
+              className="text-[13px] font-semibold text-purple-700 hover:underline cursor-pointer"
             >
               {selectedCategoryIds.length === categoryMap.size ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
             </button>
@@ -439,7 +439,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
 
           {/* Synchronized Hierarchical Category Dropdown */}
           <div>
-            <label className="block text-[11px] font-semibold text-purple-950 mb-1">
+            <label className="block text-[13px] font-semibold text-purple-950 mb-1">
               Chọn danh mục từ cây phân cấp (L1 / L2 / L3) để thêm vào voucher:
             </label>
             <select
@@ -449,7 +449,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                   handleToggleCategory(e.target.value)
                 }
               }}
-              className="w-full px-3 py-2 text-xs bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 font-medium cursor-pointer shadow-2xs"
+              className="w-full px-3 py-2 text-sm bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 font-medium cursor-pointer shadow-2xs"
             >
               <option value="">-- Bấm để chọn danh mục thêm vào danh sách ưu đãi --</option>
               {categoryTree.map((root) => {
@@ -488,14 +488,14 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           {/* Selected Categories Chips */}
           {selectedCategoryIds.length > 0 ? (
             <div className="space-y-1">
-              <span className="text-[10px] font-semibold text-purple-900 uppercase tracking-wide block">
+              <span className="text-xs font-semibold text-purple-900 uppercase tracking-wide block">
                 Danh mục đã chọn ({selectedCategoryIds.length}):
               </span>
               <div className="flex flex-wrap gap-1.5 p-2.5 bg-white/90 rounded-lg border border-purple-200 max-h-32 overflow-y-auto">
                 {selectedCategoryIds.map((catId) => (
                   <span
                     key={catId}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-100 text-purple-950 text-[11px] font-medium border border-purple-300 shadow-2xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-100 text-purple-950 text-[13px] font-medium border border-purple-300 shadow-2xs"
                   >
                     <span>{categoryMap.get(catId) || catId}</span>
                     <button
@@ -511,7 +511,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
               </div>
             </div>
           ) : (
-            <p className="text-[11px] text-purple-700 italic">
+            <p className="text-[13px] text-purple-700 italic">
               * Chưa có danh mục nào được chọn. Hãy chọn ít nhất 1 danh mục từ dropdown phía trên.
             </p>
           )}
@@ -519,7 +519,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           {/* Discount Settings for Category */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-purple-200/70">
             <div>
-              <label className="block text-xs font-semibold text-purple-950 mb-1">
+              <label className="block text-sm font-semibold text-purple-950 mb-1">
                 Hình thức giảm giá *
               </label>
               <select
@@ -533,7 +533,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                     setDiscountValue('20')
                   }
                 }}
-                className="w-full px-3 py-2 text-xs bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 cursor-pointer"
+                className="w-full px-3 py-2 text-sm bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 cursor-pointer"
               >
                 <option value="PERCENTAGE">Giảm theo phần trăm (% OFF)</option>
                 <option value="FIXED">Giảm số tiền cố định (VNĐ Flat OFF)</option>
@@ -541,7 +541,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-purple-950 mb-1">
+              <label className="block text-sm font-semibold text-purple-950 mb-1">
                 Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(VNĐ)'} *
               </label>
               <input
@@ -551,7 +551,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                 value={discountValue}
                 onChange={(e) => setDiscountValue(e.target.value)}
                 placeholder={discountType === 'PERCENTAGE' ? 'e.g. 15' : 'e.g. 50000'}
-                className="w-full px-3 py-2 text-xs bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 font-bold"
+                className="w-full px-3 py-2 text-sm bg-white border border-purple-300 rounded-lg focus:outline-none focus:border-purple-600 text-purple-950 font-bold"
               />
             </div>
           </div>
@@ -561,14 +561,14 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       {/* 4C. If GLOBAL Scope */}
       {scope === 'GLOBAL' && (
         <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+          <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
             <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">public</span>
             <span>Cấu hình Giảm giá Toàn sàn (Sitewide Discount)</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-amber-950 mb-1">
+              <label className="block text-sm font-semibold text-amber-950 mb-1">
                 Hình thức giảm giá *
               </label>
               <select
@@ -582,7 +582,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                     setDiscountValue('20')
                   }
                 }}
-                className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#E46E2E] text-amber-950 cursor-pointer"
+                className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#E46E2E] text-amber-950 cursor-pointer"
               >
                 <option value="PERCENTAGE">Giảm theo phần trăm (% OFF)</option>
                 <option value="FIXED">Giảm số tiền cố định (VNĐ Flat OFF)</option>
@@ -590,7 +590,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-amber-950 mb-1">
+              <label className="block text-sm font-semibold text-amber-950 mb-1">
                 Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(VNĐ)'} *
               </label>
               <input
@@ -600,7 +600,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
                 value={discountValue}
                 onChange={(e) => setDiscountValue(e.target.value)}
                 placeholder={discountType === 'PERCENTAGE' ? 'e.g. 20' : 'e.g. 100000'}
-                className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#E46E2E] text-amber-950 font-bold"
+                className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#E46E2E] text-amber-950 font-bold"
               />
             </div>
           </div>
@@ -610,7 +610,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       {/* 5. Financial Guardrails in VNĐ (Đơn tối thiểu & Giảm tối đa) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Đơn tối thiểu (Min Spend VNĐ)
           </label>
           <input
@@ -620,12 +620,12 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             placeholder="e.g. 200000"
             value={minSpend}
             onChange={(e) => setMinSpend(e.target.value)}
-            className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Giảm tối đa (Max Cap VNĐ)
           </label>
           <input
@@ -635,12 +635,12 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             placeholder="e.g. 50000 (Không giới hạn nếu trống)"
             value={maxCap}
             onChange={(e) => setMaxCap(e.target.value)}
-            className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Số lượng phát hành (Limit)
           </label>
           <input
@@ -649,7 +649,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             placeholder="1000"
             value={limit}
             onChange={(e) => setLimit(e.target.value)}
-            className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3.5 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
       </div>
@@ -657,13 +657,13 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       {/* 6. Target Audience & Dates */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Đối tượng áp dụng
           </label>
           <select
             value={audience}
             onChange={(e) => setAudience(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
+            className="w-full px-3 py-2 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
           >
             <option value="all">Tất cả khách hàng (All Customers)</option>
             <option value="first_time">Khách hàng mới (First-Time Buyers)</option>
@@ -673,32 +673,32 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Ngày bắt đầu
           </label>
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3 py-1.5 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#222222] mb-1">
+          <label className="block text-sm font-semibold text-[#222222] mb-1">
             Ngày kết thúc
           </label>
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+            className="w-full px-3 py-1.5 text-sm bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
       </div>
 
       {/* 7. Abuse Protection Notice */}
-      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2">
+      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-900 flex items-start gap-2">
         <span className="material-symbols-outlined text-[18px] text-emerald-700 shrink-0 mt-0.5">
           verified_user
         </span>
@@ -713,13 +713,13 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+          className="px-4 py-2 rounded-lg text-sm font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
         >
           Hủy bỏ
         </button>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">
             {promoToEdit ? 'save' : 'add'}
@@ -752,7 +752,7 @@ export default function CreatePromotionModal({
             <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
               confirmation_number
             </span>
-            <h2 className="text-base font-bold text-[#222222]">
+            <h2 className="text-lg font-bold text-[#222222]">
               {promoToEdit ? 'Chỉnh sửa Khuyến mãi (Edit Promotion)' : 'Tạo mới Voucher Khuyến Mãi (New Promotion)'}
             </h2>
           </div>
