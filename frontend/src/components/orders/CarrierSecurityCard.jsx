@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CarrierMapModal } from './CarrierMapModal';
+import { Card, Badge, Button } from '../ui';
 
 export const CarrierSecurityCard = ({ carrier = {} }) => {
   const [isMapModalOpen, setIsMapModalOpen] = useState(false);
@@ -13,39 +14,39 @@ export const CarrierSecurityCard = ({ carrier = {} }) => {
 
   return (
     <>
-      <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E0]">
-          <h3 className="text-base font-bold text-[#222222] flex items-center gap-2">
-            <span className="material-symbols-outlined text-[#E46E2E]">local_shipping</span>
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-surface-container-high">
+          <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
+            <span className="material-symbols-outlined text-primary">local_shipping</span>
             <span>Đơn vị & Nhân viên giao hàng</span>
           </h3>
-          <span className="text-xs text-[#71717A] font-semibold bg-[#FAF9F5] px-2 py-0.5 rounded-md border border-[#E5E5E0]">
+          <Badge variant="outline" className="text-xs font-semibold">
             {carrier.provider || 'GHTK / Viettel Post'}
-          </span>
+          </Badge>
         </div>
 
         <div className="space-y-3 text-xs sm:text-sm">
-          <div className="flex justify-between items-center py-1 border-b border-[#E5E5E0]">
-            <span className="text-[#71717A]">Dịch vụ giao vận</span>
-            <span className="font-semibold text-[#222222]">{carrier.fullName || 'Giao hàng tiêu chuẩn'}</span>
+          <div className="flex justify-between items-center py-1 border-b border-surface-container-high">
+            <span className="text-secondary">Dịch vụ giao vận</span>
+            <span className="font-semibold text-on-surface">{carrier.fullName || 'Giao hàng tiêu chuẩn'}</span>
           </div>
 
-          <div className="flex justify-between items-center py-1 border-b border-[#E5E5E0]">
-            <span className="text-[#71717A]">Nhân viên phụ trách</span>
-            <span className="font-semibold text-[#222222]">
+          <div className="flex justify-between items-center py-1 border-b border-surface-container-high">
+            <span className="text-secondary">Nhân viên phụ trách</span>
+            <span className="font-semibold text-on-surface">
               {driver.name} {driver.badge ? `(${driver.badge})` : ''}
             </span>
           </div>
 
-          <div className="flex justify-between items-center py-1 border-b border-[#E5E5E0]">
-            <span className="text-[#71717A]">Phương tiện di chuyển</span>
-            <span className="font-semibold text-[#222222] tabular-nums">
+          <div className="flex justify-between items-center py-1 border-b border-surface-container-high">
+            <span className="text-secondary">Phương tiện di chuyển</span>
+            <span className="font-semibold text-on-surface tabular-nums">
               {driver.vehicle || 'Xe chuyên dụng'}
             </span>
           </div>
 
           <div className="flex justify-between items-center py-1">
-            <span className="text-[#71717A]">Niêm phong an toàn</span>
+            <span className="text-secondary">Niêm phong an toàn</span>
             <span className="font-semibold text-emerald-700 flex items-center gap-1">
               <span className="material-symbols-outlined text-sm text-emerald-600">verified</span>
               <span>{driver.tamperSeal}</span>
@@ -53,15 +54,16 @@ export const CarrierSecurityCard = ({ carrier = {} }) => {
           </div>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={() => setIsMapModalOpen(true)}
-          className="w-full mt-2 py-2.5 px-4 bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 rounded-xl text-xs font-bold text-[#222222] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
+          className="w-full mt-2 py-2.5 px-4 bg-surface text-xs font-bold text-on-surface flex items-center justify-center gap-2"
         >
-          <span className="material-symbols-outlined text-base text-[#E46E2E]">map</span>
+          <span className="material-symbols-outlined text-base text-primary">map</span>
           <span>Xem bản đồ hành trình giao vận</span>
-        </button>
-      </div>
+        </Button>
+      </Card>
 
       <CarrierMapModal
         isOpen={isMapModalOpen}

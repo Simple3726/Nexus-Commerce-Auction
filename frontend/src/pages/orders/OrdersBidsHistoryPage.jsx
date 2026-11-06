@@ -3,6 +3,19 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { OrderCard } from '../../components/orders/history/OrderCard';
 import { fetchOrders, cancelOrder, ORDER_STATUS_TABS } from '../../api/orders';
+import {
+  Button,
+  Input,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../../components/ui';
 
 export const OrdersBidsHistoryPage = () => {
   const [orders, setOrders] = useState([]);
@@ -123,53 +136,48 @@ export const OrdersBidsHistoryPage = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <a
-              href="/products"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={(e) => {
                 e.preventDefault();
                 if (window.nexusNavigate) window.nexusNavigate('/products');
                 else window.location.assign('/products');
               }}
-              className="px-4 py-2 bg-white hover:bg-neutral-50 border border-[#E5E5E0] text-xs font-semibold text-[#222222] rounded-xl flex items-center gap-1.5 transition-colors shadow-2xs"
+              className="gap-1.5 shadow-2xs font-semibold"
             >
               <span className="material-symbols-outlined text-[16px]">storefront</span>
               <span>Mua sắm tiếp</span>
-            </a>
+            </Button>
           </div>
         </div>
 
         {/* 2. Status Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-[#E5E5E0]">
-          {ORDER_STATUS_TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="w-full justify-start overflow-x-auto scrollbar-none pb-1 bg-surface-container-low/95 border-line">
+            {ORDER_STATUS_TABS.map((tab) => (
+              <TabsTrigger
                 key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 text-xs font-bold rounded-xl whitespace-nowrap transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#E46E2E] text-white shadow-xs'
-                    : 'bg-white text-[#71717A] hover:text-[#222222] hover:bg-neutral-100/60 border border-[#E5E5E0]'
-                }`}
+                value={tab.id}
+                className="font-bold text-xs"
               >
                 {tab.label}
-              </button>
-            );
-          })}
-        </div>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
         {/* 3. Search Bar */}
         <div className="relative max-w-md">
           <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
             <span className="material-symbols-outlined text-[18px]">search</span>
           </span>
-          <input
+          <Input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Tìm theo Mã đơn hàng hoặc Tên sản phẩm..."
-            className="w-full pl-10 pr-4 py-2 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] placeholder:text-[#A1A1AA] focus:outline-hidden focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]/30 transition-all"
+            className="pl-10 pr-9 text-xs"
           />
           {searchTerm && (
             <button
@@ -207,13 +215,14 @@ export const OrdersBidsHistoryPage = () => {
             <span className="material-symbols-outlined text-4xl text-rose-500">error_outline</span>
             <h3 className="text-base font-bold text-[#222222]">Không thể tải danh sách đơn hàng</h3>
             <p className="text-xs text-[#71717A] max-w-md mx-auto">{error}</p>
-            <button
-              type="button"
+            <Button
+              variant="brand"
+              size="sm"
               onClick={reloadOrders}
-              className="px-4 py-2 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              className="mt-2"
             >
               Thử lại
-            </button>
+            </Button>
           </div>
         ) : filteredOrders.length > 0 ? (
           <div className="space-y-5">
@@ -237,89 +246,82 @@ export const OrdersBidsHistoryPage = () => {
                 : 'Bạn chưa có đơn hàng nào ở mục này. Hãy khám phá và mua sắm các sản phẩm chính hãng ngay!'}
             </p>
             <div className="pt-2">
-              <a
-                href="/products"
+              <Button
+                variant="brand"
+                size="sm"
                 onClick={(e) => {
                   e.preventDefault();
                   if (window.nexusNavigate) window.nexusNavigate('/products');
                   else window.location.assign('/products');
                 }}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+                className="gap-1.5 shadow-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">shopping_bag</span>
                 <span>Khám phá sản phẩm ngay</span>
-              </a>
+              </Button>
             </div>
           </div>
         )}
       </main>
 
       {/* Cancel Order Confirmation Modal */}
-      {cancellingOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white rounded-2xl border border-[#E5E5E0] max-w-md w-full p-6 shadow-2xl relative space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E0]">
-              <h3 className="text-sm font-bold text-[#222222] flex items-center gap-2">
-                <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
-                <span>Hủy đơn hàng #{cancellingOrder.orderNumber || cancellingOrder.id}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCancellingOrder(null)}
-                className="text-[#71717A] hover:text-[#222222] cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-lg">close</span>
-              </button>
-            </div>
-
-            <p className="text-xs text-[#71717A] leading-relaxed">
+      <Dialog open={Boolean(cancellingOrder)} onOpenChange={(open) => !open && setCancellingOrder(null)}>
+        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4">
+          <DialogHeader className="pb-3 border-b border-[#E5E5E0]">
+            <DialogTitle className="text-sm font-bold text-[#222222] flex items-center gap-2">
+              <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
+              <span>Hủy đơn hàng #{cancellingOrder?.orderNumber || cancellingOrder?.id}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#71717A] leading-relaxed pt-1">
               Bạn có chắc chắn muốn hủy đơn hàng này không? Sau khi hủy, bạn sẽ không thể khôi phục lại đơn hàng.
-            </p>
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#222222] block">
-                Lý do hủy đơn:
-              </label>
-              <select
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full p-2.5 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] focus:outline-hidden focus:border-[#E46E2E]"
-              >
-                <option value="Tôi muốn thay đổi thông tin nhận hàng">Tôi muốn thay đổi thông tin nhận hàng</option>
-                <option value="Tôi muốn đổi phương thức thanh toán">Tôi muốn đổi phương thức thanh toán</option>
-                <option value="Tôi tìm thấy sản phẩm giá tốt hơn">Tôi tìm thấy sản phẩm giá tốt hơn</option>
-                <option value="Tôi không có nhu cầu mua nữa">Tôi không có nhu cầu mua nữa</option>
-                <option value="Khác">Khác</option>
-              </select>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E5E5E0]">
-              <button
-                type="button"
-                onClick={() => setCancellingOrder(null)}
-                className="px-4 py-2 border border-[#E5E5E0] text-xs font-semibold text-[#71717A] hover:bg-neutral-50 rounded-xl transition-colors cursor-pointer"
-              >
-                Quay lại
-              </button>
-              <button
-                type="button"
-                disabled={isSubmittingCancel}
-                onClick={handleConfirmCancel}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-              >
-                {isSubmittingCancel ? (
-                  <>
-                    <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
-                    <span>Đang hủy...</span>
-                  </>
-                ) : (
-                  <span>Xác nhận hủy</span>
-                )}
-              </button>
-            </div>
+          <div className="space-y-1.5 py-1">
+            <label className="text-xs font-semibold text-[#222222] block">
+              Lý do hủy đơn:
+            </label>
+            <select
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="w-full p-2.5 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] focus:outline-hidden focus:border-[#E46E2E]"
+            >
+              <option value="Tôi muốn thay đổi thông tin nhận hàng">Tôi muốn thay đổi thông tin nhận hàng</option>
+              <option value="Tôi muốn đổi phương thức thanh toán">Tôi muốn đổi phương thức thanh toán</option>
+              <option value="Tôi tìm thấy sản phẩm giá tốt hơn">Tôi tìm thấy sản phẩm giá tốt hơn</option>
+              <option value="Tôi không có nhu cầu mua nữa">Tôi không có nhu cầu mua nữa</option>
+              <option value="Khác">Khác</option>
+            </select>
           </div>
-        </div>
-      )}
+
+          <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex items-center justify-end gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCancellingOrder(null)}
+              className="text-xs"
+            >
+              Quay lại
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isSubmittingCancel}
+              onClick={handleConfirmCancel}
+              className="text-xs font-bold gap-1.5"
+            >
+              {isSubmittingCancel ? (
+                <>
+                  <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+                  <span>Đang hủy...</span>
+                </>
+              ) : (
+                <span>Xác nhận hủy</span>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Footer */}
       <CatalogFooter />

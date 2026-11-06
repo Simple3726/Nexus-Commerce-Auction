@@ -220,4 +220,91 @@ describe('CheckoutPage Integration Tests', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('automatically recovers from an expired checkout session (400 Bad Request) on submit and places order cleanly', async () => {
+    const expiredCheckoutId = 'e402356e-cdf6-40a9-81fb-cf799f6b4a85';
+    const freshCheckoutId = '99999999-1111-4222-8333-444444444444';
+
+    vi.spyOn(commerceApi, 'initializeCheckout')
+      .mockResolvedValueOnce({
+        checkoutId: expiredCheckoutId,
+        status: 'OPEN',
+        subtotal: 89950000,
+        totalAmount: 89950000,
+        items: [],
+      })
+      .mockResolvedValueOnce({
+        checkoutId: freshCheckoutId,
+        status: 'OPEN',
+        subtotal: 89950000,
+        totalAmount: 89950000,
+        items: [],
+      });
+
+    vi.spyOn(commerceApi, 'getShippingOptions')
+      .mockRejectedValueOnce({
+        status: 400,
+        code: 'COMMERCE_CHECKOUT_EXPIRED',
+        message: 'Checkout session has expired',
+      })
+      .mockResolvedValueOnce([
+        {
+          id: 'ghn_standard',
+          quoteId: `QUOTE-GHN-${freshCheckoutId}`,
+          carrierCode: 'GHN',
+          carrierName: 'Giao Hàng Nhanh',
+          serviceTypeCode: 'STANDARD',
+          serviceTypeName: 'Standard',
+          price: 25000,
+          isDefault: true,
+        },
+      ]);
+
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValueOnce({
+      checkoutId: freshCheckoutId,
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      totalAmount: 89975000,
+      items: [],
+    });
+
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'ord-recovered-01',
+      orderNumber: 'ORD-2026-REC-01',
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 89975000,
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Session #e402356e/i)).toBeInTheDocument();
+    });
+
+    const codOption = screen.getByText('Cash on Delivery (COD)');
+    fireEvent.click(codOption);
+
+    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(commerceApi.confirmShipping).toHaveBeenCalledWith(
+        freshCheckoutId,
+        expect.objectContaining({
+          quoteId: `QUOTE-GHN-${freshCheckoutId}`,
+          carrierCode: 'GHN',
+        })
+      );
+      expect(commerceApi.placeOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkoutId: freshCheckoutId,
+        })
+      );
+      expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
+    });
+  });
 });

@@ -9,6 +9,7 @@ import { getAccessToken } from '../../api/client';
 import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
+import { Button, Badge, Input } from '../ui';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -283,9 +284,9 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
               {checkoutSession?.checkoutId && (
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Badge variant="success" className="text-[11px] font-semibold px-2.5 py-1">
                   Session #{String(checkoutSession.checkoutId).slice(0, 8)}
-                </span>
+                </Badge>
               )}
             </div>
 
@@ -400,13 +401,13 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Full Name <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={addressForm.fullName}
                   onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
                   placeholder="Họ và tên người nhận"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
               </div>
 
@@ -414,13 +415,13 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Phone Number <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
+                <Input
                   type="tel"
                   required
                   value={addressForm.phone}
                   onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
                   placeholder="Số điện thoại nhận hàng"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
               </div>
 
@@ -428,13 +429,13 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Street Address & Residence <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={addressForm.street}
                   onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
                   placeholder="Số nhà, tên đường..."
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
               </div>
 
@@ -442,12 +443,12 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Ward / Commune (Phường / Xã)
                 </label>
-                <input
+                <Input
                   type="text"
                   value={addressForm.ward || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
                   placeholder="Phường / Xã"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
               </div>
 
@@ -455,13 +456,13 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   District (Quận / Huyện) <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={addressForm.district || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
                   placeholder="Quận / Huyện"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
               </div>
 
@@ -469,7 +470,7 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   City / Province <span className="text-[#E46E2E]">*</span>
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   list="nexus-vietnam-provinces"
@@ -481,7 +482,7 @@ export const CheckoutStepForm = ({
                     }
                   }}
                   placeholder="Tỉnh / Thành phố"
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
+                  className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
                 />
                 <datalist id="nexus-vietnam-provinces">
                   {FALLBACK_VIETNAM_PROVINCES.map((prov) => (
@@ -673,10 +674,10 @@ export const CheckoutStepForm = ({
 
             {/* Payment Button directly under Payment Method */}
             <div className="pt-4 border-t border-[#E5E5E0] mt-4">
-              <button
+              <Button
                 type="submit"
                 disabled={isRedirecting || isSubmittingOrder}
-                className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2"
+                className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
               >
                 {isRedirecting ? (
                   <>
@@ -694,7 +695,7 @@ export const CheckoutStepForm = ({
                     <span>{isSubmittingOrder ? 'Placing Order...' : `Place Order • ${formatVND(totalAmount)}`}</span>
                   </>
                 )}
-              </button>
+              </Button>
               <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
                 <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
                 <span>Funds held safely in NEXUS Escrow until delivery approval.</span>

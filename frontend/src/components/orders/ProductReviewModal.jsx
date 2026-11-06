@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { submitProductReview } from '../../api/orders';
+import { Button, Badge } from '../ui';
 
 const RATING_DESCRIPTIONS = {
   1: 'Rất tệ (1/5 sao)',
@@ -123,23 +124,23 @@ export const ProductReviewModal = ({
               Cảm ơn bạn đã đóng góp đánh giá sản phẩm. Ý kiến xác thực từ đơn hàng trong 7 ngày giúp bảo vệ quyền lợi cộng đồng người mua NEXUS.
             </p>
             <div className="pt-2">
-              <button
+              <Button
                 type="button"
                 onClick={onClose}
-                className="px-6 py-2.5 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
+                className="px-6 py-2.5 text-xs font-bold rounded-xl"
               >
                 Hoàn tất
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Header */}
             <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 rounded-full text-xs font-semibold border border-amber-200 mb-2">
+              <Badge variant="warning" className="gap-1.5 px-3 py-1 mb-2">
                 <span className="material-symbols-outlined text-[15px]">verified</span>
                 <span>Chính sách 7 ngày: Đánh giá người mua đã xác thực</span>
-              </div>
+              </Badge>
               <h2 className="text-lg font-bold text-[#222222]">Đánh giá chất lượng sản phẩm</h2>
               <p className="text-xs text-[#71717A] mt-0.5">
                 Đơn hàng #{order?.orderNumber || order?.id}
@@ -305,17 +306,18 @@ export const ProductReviewModal = ({
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E5E5E0]">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-[#E5E5E0] text-xs font-semibold text-[#71717A] hover:bg-neutral-50 transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-secondary"
               >
                 Hủy bỏ
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-bold transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                className="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
               >
                 {isSubmitting ? (
                   <>
@@ -328,7 +330,7 @@ export const ProductReviewModal = ({
                     <span>Gửi đánh giá</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </form>
         )}

@@ -14,6 +14,8 @@ import {
   getShippingOptions,
   confirmShipping,
   placeOrder,
+  isCheckoutSessionInvalid,
+  clearCachedCheckoutIdempotencyKey,
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
@@ -41,7 +43,17 @@ export const CheckoutPage = () => {
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
   // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
-  const localItems = useMemo(() => getCartItems(), []);
+  const [localItems, setLocalItems] = useState(() => getCartItems());
+
+  useEffect(() => {
+    const syncLocal = () => setLocalItems(getCartItems());
+    window.addEventListener('nexus_cart_updated', syncLocal);
+    window.addEventListener('storage', syncLocal);
+    return () => {
+      window.removeEventListener('nexus_cart_updated', syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
 
   const items = useMemo(() => {
     if (checkoutSession?.items && checkoutSession.items.length > 0) {
@@ -74,6 +86,16 @@ export const CheckoutPage = () => {
   const [orderId, setOrderId] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
 
+  const reinitializeActiveCheckout = useCallback(async () => {
+    clearCachedCheckoutIdempotencyKey();
+    await syncLocalCartToBackend(getCartItems());
+    const freshSession = await initializeCheckout({ forceNew: true });
+    if (freshSession?.checkoutId) {
+      setCheckoutSession(freshSession);
+    }
+    return freshSession;
+  }, []);
+
   // Query shipping options from commerce-service (/api/v1/checkout/:id/shipping-options)
   const fetchAndConfirmShippingOptions = useCallback(
     async (activeCheckoutId, addressInput, couponCode = null) => {
@@ -87,8 +109,35 @@ export const CheckoutPage = () => {
       setShippingQuoteStatus('loading');
       setShippingQuoteError('');
 
+      let currentCheckoutId = activeCheckoutId;
+
       try {
-        const options = await getShippingOptions(activeCheckoutId, addressInput);
+        let options;
+        try {
+          options = await getShippingOptions(currentCheckoutId, addressInput);
+        } catch (firstErr) {
+          const isSessionError =
+            firstErr?.status === 400 ||
+            firstErr?.status === 404 ||
+            firstErr?.code === 'COMMERCE_CHECKOUT_EXPIRED' ||
+            firstErr?.code === 'COMMERCE_CHECKOUT_ALREADY_COMPLETED' ||
+            firstErr?.code === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
+            String(firstErr?.message || '').toLowerCase().includes('expired') ||
+            String(firstErr?.message || '').toLowerCase().includes('closed');
+
+          if (isSessionError) {
+            const recovered = await reinitializeActiveCheckout();
+            if (recovered?.checkoutId && recovered.checkoutId !== currentCheckoutId) {
+              currentCheckoutId = recovered.checkoutId;
+              options = await getShippingOptions(currentCheckoutId, addressInput);
+            } else {
+              throw firstErr;
+            }
+          } else {
+            throw firstErr;
+          }
+        }
+
         if (Array.isArray(options) && options.length > 0) {
           setShippingOptions(options);
           setShippingQuoteStatus('ready');
@@ -96,7 +145,7 @@ export const CheckoutPage = () => {
           setDeliveryMethod(defaultOpt.id);
 
           try {
-            const confirmed = await confirmShipping(activeCheckoutId, {
+            const confirmed = await confirmShipping(currentCheckoutId, {
               quoteId: defaultOpt.quoteId,
               carrierCode: defaultOpt.carrierCode,
               serviceTypeCode: defaultOpt.serviceTypeCode,
@@ -119,7 +168,7 @@ export const CheckoutPage = () => {
         );
       }
     },
-    []
+    [reinitializeActiveCheckout]
   );
 
   // Initialize checkout session once on mount when authenticated
@@ -199,10 +248,21 @@ export const CheckoutPage = () => {
         setCheckoutSession(confirmed);
         setCheckoutError('');
       } catch (err) {
+        if (err?.status === 400 || err?.status === 404 || String(err?.code || '').includes('EXPIRED')) {
+          try {
+            const recovered = await reinitializeActiveCheckout();
+            if (recovered?.checkoutId) {
+              await fetchAndConfirmShippingOptions(recovered.checkoutId, addressForm, appliedVoucher?.code || null);
+              return;
+            }
+          } catch {
+            // ignore
+          }
+        }
         setCheckoutError(err?.message || '');
       }
     },
-    [checkoutSession]
+    [checkoutSession, reinitializeActiveCheckout, fetchAndConfirmShippingOptions]
   );
 
   const handleVoucherChange = useCallback(
@@ -219,10 +279,21 @@ export const CheckoutPage = () => {
         setCheckoutSession(confirmed);
         setCheckoutError('');
       } catch (err) {
+        if (err?.status === 400 || err?.status === 404 || String(err?.code || '').includes('EXPIRED')) {
+          try {
+            const recovered = await reinitializeActiveCheckout();
+            if (recovered?.checkoutId) {
+              await fetchAndConfirmShippingOptions(recovered.checkoutId, addressForm, voucher?.code || null);
+              return;
+            }
+          } catch {
+            // ignore
+          }
+        }
         setCheckoutError(err?.message || '');
       }
     },
-    [checkoutSession]
+    [checkoutSession, reinitializeActiveCheckout, fetchAndConfirmShippingOptions]
   );
 
   // Numeric step for the Top Nav
@@ -240,13 +311,9 @@ export const CheckoutPage = () => {
       return;
     }
     let activeSession = checkoutSession;
-    if (!activeSession?.checkoutId) {
+    if (isCheckoutSessionInvalid(activeSession)) {
       try {
-        await syncLocalCartToBackend(getCartItems());
-        activeSession = await initializeCheckout();
-        if (activeSession?.checkoutId) {
-          setCheckoutSession(activeSession);
-        }
+        activeSession = await reinitializeActiveCheckout();
       } catch (recoveryErr) {
         console.warn('Session auto-recovery notice:', recoveryErr);
       }
@@ -269,22 +336,39 @@ export const CheckoutPage = () => {
           setShippingOptions(currentOptions);
         }
       } catch (optErr) {
-        console.warn('Failed to query shipping options during checkout submit:', optErr);
-        currentOptions = shippingOptions;
+        console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
+        try {
+          const recoveredSession = await reinitializeActiveCheckout();
+          if (recoveredSession?.checkoutId) {
+            activeSession = recoveredSession;
+            currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+            if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+              setShippingOptions(currentOptions);
+            }
+          } else {
+            currentOptions = shippingOptions;
+          }
+        } catch {
+          currentOptions = shippingOptions;
+        }
       }
 
       // Always pick the quote from the fresh currentOptions returned by getShippingOptions
       const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
-      const candidateOpt =
-        (Array.isArray(currentOptions) && currentOptions.length > 0 &&
-          (currentOptions.find((o) => o.id === chosenDeliveryId) ||
-           currentOptions.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
-           currentOptions.find((o) => o.carrierCode === 'GHN') ||
-           currentOptions[0])) ||
+      const selectCandidateFromOptions = (opts) =>
+        (Array.isArray(opts) &&
+          opts.length > 0 &&
+          (opts.find((o) => o.id === chosenDeliveryId) ||
+            opts.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
+            opts.find((o) => o.carrierCode === 'GHN') ||
+            opts[0])) ||
         orderPayload.selectedShippingOption;
 
-      const effectiveQuoteId =
-        candidateOpt?.quoteId || (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) || `QUOTE-GHN-${activeSession.checkoutId}`;
+      let candidateOpt = selectCandidateFromOptions(currentOptions);
+      let effectiveQuoteId =
+        candidateOpt?.quoteId ||
+        (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) ||
+        `QUOTE-GHN-${activeSession.checkoutId}`;
 
       // Synchronize latest shipping address & carrier quote into session snapshot
       try {
@@ -297,23 +381,44 @@ export const CheckoutPage = () => {
         });
         setCheckoutSession(activeSession);
       } catch (confirmErr) {
-        if (confirmErr?.code === 'COMMERCE_SHIPPING_QUOTE_EXPIRED' || confirmErr?.message?.includes('expired') || confirmErr?.message?.includes('invalid')) {
-          console.warn('Shipping quote expired or invalid, retrying with fresh quotes...', confirmErr);
+        const errCode = String(confirmErr?.code || '');
+        const errMsg = String(confirmErr?.message || '').toLowerCase();
+        const isSessionOrQuoteError =
+          confirmErr?.status === 400 ||
+          confirmErr?.status === 404 ||
+          errCode.includes('EXPIRED') ||
+          errCode.includes('CLOSED') ||
+          errCode.includes('ALREADY_COMPLETED') ||
+          errCode.includes('NOT_FOUND') ||
+          errCode.includes('SHIPPING_QUOTE') ||
+          errCode.includes('SHIPPING_ADDRESS') ||
+          errMsg.includes('expired') ||
+          errMsg.includes('closed') ||
+          errMsg.includes('invalid') ||
+          errMsg.includes('refresh');
+
+        if (isSessionOrQuoteError) {
+          console.warn('Checkout session or shipping quote expired/invalid, re-initializing & retrying...', confirmErr);
+          const recoveredSession = await reinitializeActiveCheckout();
+          if (recoveredSession?.checkoutId) {
+            activeSession = recoveredSession;
+          }
           const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr);
           if (Array.isArray(freshOpts) && freshOpts.length > 0) {
             setShippingOptions(freshOpts);
-            const freshCandidate = freshOpts.find((o) => o.id === chosenDeliveryId) || freshOpts[0];
-            activeSession = await confirmShipping(activeSession.checkoutId, {
-              quoteId: freshCandidate.quoteId,
-              carrierCode: freshCandidate.carrierCode || 'GHN',
-              serviceTypeCode: freshCandidate.serviceTypeCode || 'STANDARD',
-              shippingAddress: shippingAddr,
-              couponCode: orderPayload.couponCode,
-            });
-            setCheckoutSession(activeSession);
+            candidateOpt = selectCandidateFromOptions(freshOpts);
+            effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
           } else {
-            throw confirmErr;
+            effectiveQuoteId = `QUOTE-GHN-${activeSession.checkoutId}`;
           }
+          activeSession = await confirmShipping(activeSession.checkoutId, {
+            quoteId: effectiveQuoteId,
+            carrierCode: candidateOpt?.carrierCode || 'GHN',
+            serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
+            shippingAddress: shippingAddr,
+            couponCode: orderPayload.couponCode,
+          });
+          setCheckoutSession(activeSession);
         } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
           throw confirmErr;
         }

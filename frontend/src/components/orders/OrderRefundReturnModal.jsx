@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { requestOrderRefund } from '../../api/orders';
 import { formatVND } from '../../utils/currency';
+import { Button, Badge, Input } from '../ui';
 
 const REFUND_REASONS = [
   'Hàng bị hư hỏng / bể vỡ trong quá trình vận chuyển',
@@ -168,25 +169,25 @@ export const OrderRefundReturnModal = ({
               </div>
             </div>
             <div className="pt-2">
-              <button
+              <Button
                 type="button"
                 onClick={onClose}
-                className="px-6 py-2.5 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
+                className="px-6 py-2.5 text-xs font-bold rounded-xl"
               >
                 Đóng
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Header */}
             <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 rounded-full text-xs font-semibold border border-amber-200 mb-2">
+              <Badge variant="warning" className="gap-1.5 px-3 py-1 mb-2">
                 <span className="material-symbols-outlined text-[15px]">verified_user</span>
                 <span>
                   Chính sách đổi trả trong 7 ngày (Còn <strong>{daysRemaining} ngày</strong>)
                 </span>
-              </div>
+              </Badge>
               <h2 className="text-lg font-bold text-[#222222]">Yêu cầu hoàn tiền / Đổi trả sản phẩm</h2>
               <p className="text-xs text-[#71717A] mt-0.5">
                 Bảo vệ 100% giá trị giao dịch qua cổng ký quỹ NEXUS Escrow.
@@ -335,22 +336,22 @@ export const OrderRefundReturnModal = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[11px] font-semibold text-[#71717A]">Số tài khoản:</label>
-                      <input
+                      <Input
                         type="text"
                         value={accountNumber}
                         onChange={(e) => setAccountNumber(e.target.value)}
                         placeholder="VD: 0011001234567"
-                        className="w-full p-2.5 text-xs bg-white border border-[#E5E5E0] rounded-xl font-mono"
+                        className="w-full p-2.5 text-xs bg-white rounded-xl font-mono"
                       />
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] font-semibold text-[#71717A]">Tên chủ tài khoản (Viết in hoa):</label>
-                      <input
+                      <Input
                         type="text"
                         value={accountName}
                         onChange={(e) => setAccountName(e.target.value.toUpperCase())}
                         placeholder="VD: NGUYEN VAN A"
-                        className="w-full p-2.5 text-xs bg-white border border-[#E5E5E0] rounded-xl uppercase font-semibold"
+                        className="w-full p-2.5 text-xs bg-white rounded-xl uppercase font-semibold"
                       />
                     </div>
                   </div>
@@ -402,17 +403,19 @@ export const OrderRefundReturnModal = ({
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E5E5E0]">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-[#E5E5E0] text-xs font-semibold text-[#71717A] hover:bg-neutral-50 transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-secondary"
               >
                 Hủy
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="destructive"
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                className="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
               >
                 {isSubmitting ? (
                   <>
@@ -425,7 +428,7 @@ export const OrderRefundReturnModal = ({
                     <span>Xác nhận gửi yêu cầu</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </form>
         )}

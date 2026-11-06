@@ -327,4 +327,40 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     expect(screen.queryByRole('button', { name: /Buy now/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Increase quantity/i)).not.toBeInTheDocument();
   });
+
+  it('automatically adds single product to cart and navigates to /checkout when clicking Buy now', async () => {
+    const buyNowSpy = vi.spyOn(cartUtils, 'buyNowSingleProduct');
+    const navMock = vi.fn();
+    window.nexusNavigate = navMock;
+
+    const singleProduct = {
+      id: '11111111-1111-4111-8111-222222222222',
+      name: 'Bàn phím cơ Custom Keychron Q1 Pro Wireless',
+      display_price: 4500000,
+      currency: 'VND',
+      sku: 'KEYCHRON-Q1-PRO',
+    };
+
+    render(<ProductConfigPanel product={singleProduct} />);
+
+    const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
+    fireEvent.click(buyNowBtn);
+
+    await waitFor(() => {
+      expect(buyNowSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: '11111111-1111-4111-8111-222222222222',
+          sku: 'KEYCHRON-Q1-PRO',
+        }),
+        1,
+        expect.objectContaining({
+          price: 4500000,
+          sku: 'KEYCHRON-Q1-PRO',
+        })
+      );
+      expect(navMock).toHaveBeenCalledWith('/checkout');
+    });
+
+    delete window.nexusNavigate;
+  });
 });

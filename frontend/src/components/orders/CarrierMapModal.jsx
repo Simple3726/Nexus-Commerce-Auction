@@ -1,3 +1,5 @@
+import { Button } from '../ui';
+
 export const CarrierMapModal = ({ isOpen, onClose, carrier = {} }) => {
   if (!isOpen) return null;
 
@@ -29,13 +31,15 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier = {} }) => {
               </p>
             </div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-secondary hover:text-ink hover:bg-surface-container-high transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full text-secondary hover:text-ink"
           >
             <span className="material-symbols-outlined text-base">close</span>
-          </button>
+          </Button>
         </div>
 
         {/* Modal Map Simulation View */}
@@ -143,13 +147,14 @@ export const CarrierMapModal = ({ isOpen, onClose, carrier = {} }) => {
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-line bg-surface flex justify-end">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={onClose}
-            className="px-4 py-2 bg-ink hover:bg-black text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold"
           >
             Close Map View
-          </button>
+          </Button>
         </div>
       </div>
     </div>

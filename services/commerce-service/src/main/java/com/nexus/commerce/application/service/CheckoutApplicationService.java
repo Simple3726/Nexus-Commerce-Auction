@@ -89,12 +89,29 @@ public class CheckoutApplicationService {
         Optional<Checkout> existingByIdemp = checkoutRepositoryPort.findByIdempotencyKey(idempotencyKey);
         if (existingByIdemp.isPresent()) {
             Checkout existing = existingByIdemp.get();
-            if (buyerId.equals(existing.getUserId())) {
-                log.info("Returning existing checkout {} for idempotency key {}", existing.getCheckoutId(), idempotencyKey);
-                return toResponse(existing);
-            } else {
+            if (!buyerId.equals(existing.getUserId())) {
                 throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
                         "Idempotency key has already been used by another session");
+            }
+            if (existing.isOpen() && existing.isExpired()) {
+                log.info("Checkout {} found by idempotency key {} is expired. Marking EXPIRED and creating new session.",
+                        existing.getCheckoutId(), idempotencyKey);
+                existing.markExpired();
+                checkoutRepositoryPort.save(existing);
+                idempotencyKey = UUID.randomUUID().toString();
+            } else if (!existing.isOpen()) {
+                log.info("Checkout {} found by idempotency key {} is closed (status: {}). Creating new session.",
+                        existing.getCheckoutId(), idempotencyKey, existing.getStatus());
+                idempotencyKey = UUID.randomUUID().toString();
+            } else if (hasCartItemsChanged(existing, cart)) {
+                log.info("Checkout {} found by idempotency key {} is out of sync with modified cart {}. Expiring old session.",
+                        existing.getCheckoutId(), idempotencyKey, cart.getCartId());
+                existing.markExpired();
+                checkoutRepositoryPort.save(existing);
+                idempotencyKey = UUID.randomUUID().toString();
+            } else {
+                log.info("Returning existing checkout {} for idempotency key {}", existing.getCheckoutId(), idempotencyKey);
+                return toResponse(existing);
             }
         }
 
@@ -104,6 +121,11 @@ public class CheckoutApplicationService {
             Checkout existingOpen = existingOpenOpt.get();
             if (existingOpen.isExpired()) {
                 log.info("Existing open checkout {} for cart {} is expired. Marking as EXPIRED.",
+                        existingOpen.getCheckoutId(), cart.getCartId());
+                existingOpen.markExpired();
+                checkoutRepositoryPort.save(existingOpen);
+            } else if (hasCartItemsChanged(existingOpen, cart)) {
+                log.info("Existing open checkout {} for cart {} has outdated items. Marking as EXPIRED and creating new session.",
                         existingOpen.getCheckoutId(), cart.getCartId());
                 existingOpen.markExpired();
                 checkoutRepositoryPort.save(existingOpen);
@@ -546,6 +568,28 @@ public class CheckoutApplicationService {
                 savedCheckout.getShippingFee(), savedCheckout.getTotalAmount());
 
         return toResponse(savedCheckout);
+    }
+
+    private boolean hasCartItemsChanged(Checkout checkout, Cart cart) {
+        List<CheckoutItem> checkoutItems = checkout.getItems();
+        List<CartItem> cartItems = cart.getItems();
+        if (checkoutItems == null || checkoutItems.isEmpty() || cartItems == null || cartItems.isEmpty()) {
+            return false;
+        }
+        if (checkoutItems.size() != cartItems.size()) {
+            return true;
+        }
+        for (CartItem ci : cartItems) {
+            boolean matched = checkoutItems.stream().anyMatch(chi ->
+                    ci.getProductId() != null && ci.getProductId().equals(chi.getProductId())
+                            && ci.getSkuId() != null && ci.getSkuId().equals(chi.getSkuId())
+                            && ci.getQuantity() == chi.getQuantity()
+            );
+            if (!matched) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private CheckoutResponse toResponse(Checkout checkout) {

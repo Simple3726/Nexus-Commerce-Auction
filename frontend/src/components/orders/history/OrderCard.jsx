@@ -3,6 +3,7 @@ import { formatVND } from '../../../utils/currency';
 import { addToCart } from '../../../utils/cart';
 import { ProductReviewModal } from '../ProductReviewModal';
 import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
+import { Card, Badge, Button } from '../../ui';
 
 export const OrderCard = ({ order, onCancelOrder }) => {
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -77,7 +78,7 @@ export const OrderCard = ({ order, onCancelOrder }) => {
     : '';
 
   return (
-    <article className="bg-white border border-[#E5E5E0] rounded-2xl shadow-xs overflow-hidden transition-all hover:shadow-md">
+    <Card as="article" className="rounded-2xl shadow-xs overflow-hidden transition-all hover:shadow-md border-line bg-surface-container-lowest">
       {/* 1. Order Card Header */}
       <div className="bg-[#FAF9F5] px-5 sm:px-6 py-3.5 border-b border-[#E5E5E0] flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 flex-wrap">
@@ -97,17 +98,18 @@ export const OrderCard = ({ order, onCancelOrder }) => {
 
         <div className="flex items-center gap-2 flex-wrap">
           {order.isWithin7Days && (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+            <Badge variant="warning" className="px-2.5 py-1 text-[11px] gap-1 font-semibold">
               <span className="material-symbols-outlined text-[13px]">verified_user</span>
               <span>Đổi trả 7 ngày (còn {order.daysRemaining} ngày)</span>
-            </span>
+            </Badge>
           )}
-          <span
-            className={`px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 ${toneClass}`}
+          <Badge
+            variant="outline"
+            className={`px-3 py-1 text-xs font-semibold gap-1.5 ${toneClass}`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-current" />
             <span>{order.statusLabel}</span>
-          </span>
+          </Badge>
         </div>
       </div>
 
@@ -195,13 +197,14 @@ export const OrderCard = ({ order, onCancelOrder }) => {
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap">
           {order.status === 'PENDING_PAYMENT' && onCancelOrder && (
-            <button
-              type="button"
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={() => onCancelOrder(order)}
-              className="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer border border-rose-200"
+              className="text-xs font-semibold"
             >
               Hủy đơn
-            </button>
+            </Button>
           )}
 
           {order.status === 'PENDING_PAYMENT' && order.paymentUrl && (
@@ -209,57 +212,67 @@ export const OrderCard = ({ order, onCancelOrder }) => {
               href={order.paymentUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+              className="inline-flex"
             >
-              <span className="material-symbols-outlined text-[16px]">credit_card</span>
-              <span>Thanh toán ngay</span>
+              <Button
+                variant="brand"
+                size="sm"
+                className="gap-1.5 font-bold shadow-xs"
+              >
+                <span className="material-symbols-outlined text-[16px]">credit_card</span>
+                <span>Thanh toán ngay</span>
+              </Button>
             </a>
           )}
 
           {/* Mua lại (Reorder) */}
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleReorder}
-            className="px-3.5 py-2 bg-white hover:bg-neutral-50 text-[#222222] border border-[#E5E5E0] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+            className="gap-1.5 shadow-2xs font-bold"
             title="Thêm các sản phẩm trong đơn này vào giỏ hàng và mua lại"
           >
             <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">shopping_bag</span>
             <span>Mua lại</span>
-          </button>
+          </Button>
 
           {/* 7-Day Actions: Đánh giá & Yêu cầu hoàn tiền */}
           {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
             <>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => setIsReviewOpen(true)}
-                className="px-3.5 py-2 bg-white hover:bg-amber-50/50 text-amber-800 border border-amber-200 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                className="gap-1 bg-white hover:bg-amber-50/50 text-amber-800 border-amber-300 shadow-2xs font-bold"
                 title="Đánh giá chất lượng sản phẩm trong vòng 7 ngày"
               >
                 <span className="material-symbols-outlined text-[16px] text-amber-500 fill-icon">star</span>
                 <span>Đánh giá</span>
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => setIsRefundOpen(true)}
-                className="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                className="gap-1 bg-white hover:bg-rose-50 text-rose-700 border-rose-200 shadow-2xs font-bold"
                 title="Yêu cầu trả hàng & hoàn tiền trong vòng 7 ngày"
               >
                 <span className="material-symbols-outlined text-[16px] text-rose-600">assignment_return</span>
                 <span>Đổi trả / Hoàn tiền</span>
-              </button>
+              </Button>
             </>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleNavigateDetail}
-            className="px-4 py-2 bg-white hover:bg-neutral-50 text-[#222222] border border-[#E5E5E0] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+            className="gap-1.5 shadow-xs font-bold"
           >
             <span>Xem chi tiết</span>
             <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -276,7 +289,7 @@ export const OrderCard = ({ order, onCancelOrder }) => {
         onClose={() => setIsRefundOpen(false)}
         order={order}
       />
-    </article>
+    </Card>
   );
 };
 

@@ -7,6 +7,8 @@ import {
   removeCartItemApi,
   getCart,
   syncLocalCartToBackend,
+  resolveItemSku,
+  clearCachedCheckoutIdempotencyKey,
 } from '../api/commerce';
 import { getProductById } from '../api/catalog';
 
@@ -189,13 +191,53 @@ export function addToCart(product, quantity = 1, options = {}) {
   }
 
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
 
   // Non-blocking background sync to commerce-service (/api/v1/cart/items) when authenticated
-  const resolvedSku = options.sku || product.sku;
-  if (getAccessToken() && isValidUuid(targetId) && resolvedSku) {
-    addCartItem({ productId: targetId, sku: resolvedSku, quantity: numQuantity }).catch(() => {
-      // Ignore background sync failure; checkout sync will reconcile
-    });
+  if (getAccessToken() && isValidUuid(targetId)) {
+    const itemToSync = updatedItems.find(
+      (i) => String(i.id) === targetId && (!variantId || String(i.variantId) === String(variantId))
+    ) || {
+      id: targetId,
+      sku: options.sku || product.sku,
+      variantId,
+    };
+
+    Promise.resolve(resolveItemSku(itemToSync))
+      .then((resolvedSku) => {
+        if (resolvedSku) {
+          return addCartItem({ productId: targetId, sku: resolvedSku, quantity: numQuantity });
+        }
+        return null;
+      })
+      .catch(() => {
+        // Ignore background sync failure; checkout sync will reconcile
+      });
+  }
+
+  return updatedItems;
+}
+
+/**
+ * Direct purchase helper for a single specific product:
+ * Automatically adds the product to cart, syncs to backend cart (/api/v1/cart),
+ * clears stale checkout idempotency keys, and resolves when ready to navigate to /checkout.
+ */
+export async function buyNowSingleProduct(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace() || !product) return getCartItems();
+
+  clearCachedCheckoutIdempotencyKey();
+  const updatedItems = addToCart(product, quantity, options);
+
+  if (getAccessToken()) {
+    try {
+      await Promise.race([
+        syncLocalCartToBackend(updatedItems),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    } catch {
+      // Fallback to checkout page's own sync
+    }
   }
 
   return updatedItems;
@@ -227,6 +269,7 @@ export function updateCartQuantity(itemId, quantity) {
   });
 
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
 
   const serverCartItemId =
     matchedItem?.serverCartItemId ||
@@ -253,6 +296,7 @@ export function removeCartItem(itemId) {
     return !matches;
   });
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
 
   const serverCartItemId =
     removedItem?.serverCartItemId ||
@@ -286,6 +330,7 @@ export function removeCartItems(itemIds = []) {
     return !matches;
   });
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
 
   if (getAccessToken() && removedServerIds.length > 0) {
     removedServerIds.forEach((sid) => removeCartItemApi(sid).catch(() => {}));
@@ -300,6 +345,7 @@ export function removeCartItems(itemIds = []) {
 export function clearCart() {
   const currentItems = getCartItems();
   saveCartItems([]);
+  clearCachedCheckoutIdempotencyKey();
 
   if (getAccessToken()) {
     currentItems.forEach((item) => {

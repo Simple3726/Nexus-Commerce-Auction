@@ -1,4 +1,5 @@
 import { formatVND } from '../../utils/currency';
+import { Card, Badge } from '../ui';
 
 export const OrderFinancialSummary = ({ financials = {} }) => {
   const itemSubtotal = Number(financials.itemSubtotal) || 0;
@@ -9,7 +10,7 @@ export const OrderFinancialSummary = ({ financials = {} }) => {
   const totalSettled = Number(financials.totalSettled) || (itemSubtotal + shippingFee + taxes + memberCredit);
 
   return (
-    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 shadow-xs space-y-5">
+    <Card className="rounded-2xl p-6 shadow-xs space-y-5 border-line bg-surface-container-lowest">
       <div className="pb-3 border-b border-[#E5E5E0]">
         <h2 className="text-base sm:text-lg font-bold text-[#222222]">
           Chi tiết thanh toán & Ký quỹ an toàn
@@ -46,9 +47,9 @@ export const OrderFinancialSummary = ({ financials = {} }) => {
           <div className="flex justify-between items-center text-[#71717A]">
             <span className="flex items-center gap-1.5">
               <span>Phí ký quỹ & Kiểm định</span>
-              <span className="text-[10px] bg-[#FAF9F5] text-[#E46E2E] px-1.5 py-0.5 rounded font-bold uppercase border border-[#E5E5E0]">
+              <Badge variant="warm" className="text-[10px] uppercase font-bold px-1.5 py-0.5">
                 {financials.escrowBadge || 'NEXUS Bảo chứng'}
-              </span>
+              </Badge>
             </span>
             <span className="tabular-nums font-semibold text-[#222222]">
               {formatVND(escrowFee)}
@@ -107,6 +108,6 @@ export const OrderFinancialSummary = ({ financials = {} }) => {
           </p>
         </div>
       </div>
-    </div>
+    </Card>
   );
 };

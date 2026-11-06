@@ -12,6 +12,7 @@ import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
 import { fetchOrderDetail } from '../../api/orders';
 import { addToCart } from '../../utils/cart';
+import { Button, Badge, Card } from '../../components/ui';
 
 export const OrderDetailPage = ({ orderId }) => {
   const [orderState, setOrderState] = useState({
@@ -112,17 +113,18 @@ export const OrderDetailPage = ({ orderId }) => {
               {error || 'Đơn hàng không tồn tại hoặc bạn không có quyền xem thông tin đơn hàng này.'}
             </p>
             <div className="pt-2">
-              <a
-                href="/orders"
+              <Button
+                variant="brand"
+                size="sm"
                 onClick={(e) => {
                   e.preventDefault();
                   if (window.nexusNavigate) window.nexusNavigate('/orders');
                   else window.location.assign('/orders');
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E46E2E] text-white text-xs font-semibold hover:bg-[#d05c1e] transition-colors"
+                className="gap-2"
               >
                 <span>Về danh sách đơn hàng</span>
-              </a>
+              </Button>
             </div>
           </div>
         ) : (
@@ -139,22 +141,22 @@ export const OrderDetailPage = ({ orderId }) => {
             <OrderHeaderBar order={order} />
 
             {/* 2. 7-Day Guarantee Banner & Quick Fulfillment Actions */}
-            <div className="bg-white border border-[#E5E5E0] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <Card className="p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-line">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] flex items-center gap-1.5">
+                  <Badge variant="outline" className="px-3 py-1 text-xs font-bold gap-1.5 text-on-surface">
                     <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">verified_user</span>
                     <span>Quyền lợi người mua NEXUS</span>
-                  </span>
+                  </Badge>
                   {order.isWithin7Days ? (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                    <Badge variant="warning" className="px-3 py-1 text-xs font-bold gap-1">
                       <span className="material-symbols-outlined text-[15px]">schedule</span>
                       <span>Hỗ trợ đổi trả & đánh giá 7 ngày (Còn {order.daysRemaining} ngày)</span>
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-[#71717A] border border-neutral-200">
+                    <Badge variant="secondary" className="px-3 py-1 text-xs font-medium text-secondary">
                       Đã qua thời hạn 7 ngày đổi trả
-                    </span>
+                    </Badge>
                   )}
                 </div>
                 <p className="text-xs text-[#71717A] leading-relaxed pt-1">
@@ -167,40 +169,43 @@ export const OrderDetailPage = ({ orderId }) => {
               {/* Action Buttons */}
               <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap shrink-0">
                 {/* Mua lại (Reorder) */}
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={handleReorder}
-                  className="px-4 py-2.5 bg-white hover:bg-neutral-50 text-[#222222] border border-[#E5E5E0] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                  className="gap-1.5 shadow-2xs font-bold"
                   title="Thêm toàn bộ sản phẩm trong đơn này vào giỏ hàng"
                 >
                   <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">shopping_bag</span>
                   <span>Mua lại tất cả</span>
-                </button>
+                </Button>
 
                 {/* 7-Day Actions */}
                 {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
                   <>
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => setIsReviewOpen(true)}
-                      className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                      className="gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs font-bold"
                     >
                       <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
                       <span>Đánh giá sản phẩm</span>
-                    </button>
+                    </Button>
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => setIsRefundOpen(true)}
-                      className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-2xs flex items-center gap-1.5"
+                      className="gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 shadow-2xs font-bold"
                     >
                       <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
                       <span>Yêu cầu hoàn tiền / Đổi trả</span>
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
-            </div>
+            </Card>
 
             {/* 3. Hero Shipment Tracking Stepper & Carrier Telemetry Module */}
             <ShipmentTrackingHero order={order} />
@@ -222,7 +227,7 @@ export const OrderDetailPage = ({ orderId }) => {
             </div>
 
             {/* 5. Bottom Fulfillment & Buyer Protection Assurance */}
-            <div className="bg-[#FAF9F5] border border-[#E5E5E0] rounded-2xl p-6 text-xs text-[#71717A] space-y-2">
+            <Card className="bg-[#FAF9F5] border-[#E5E5E0] rounded-2xl p-6 text-xs text-[#71717A] space-y-2">
               <div className="flex items-center gap-2 text-sm font-bold text-[#222222]">
                 <span className="material-symbols-outlined text-[#E46E2E]">security</span>
                 <span>Chính sách Thực hiện Giao nhận & Bảo chứng NEXUS</span>
@@ -230,7 +235,7 @@ export const OrderDetailPage = ({ orderId }) => {
               <p className="leading-relaxed">
                 Tất cả đơn hàng thực hiện trên sàn giao dịch NEXUS đều được bảo chứng 100% bằng tài khoản ký quỹ trung gian NEXUS Escrow. Tiền chỉ được giải ngân cho người bán sau khi kiện hàng được bàn giao an toàn và người mua không có khiếu nại trong thời hạn bảo vệ 7 ngày.
               </p>
-            </div>
+            </Card>
 
             {/* Review Modal */}
             <ProductReviewModal
