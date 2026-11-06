@@ -147,4 +147,28 @@ describe('ProductListPage', () => {
     expect(sortBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getAllByText('Price: Low to High').length).toBeGreaterThanOrEqual(1);
   });
+
+  it('displays "Sản phẩm liên quan [sản phẩm được tìm kiếm]" when search is active', async () => {
+    render(<ProductListPage />);
+
+    // Initially search headline is not displayed
+    expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
+    fireEvent.change(searchInput, { target: { value: 'tai nghe' } });
+
+    await waitFor(() => {
+      const heading = screen.getByRole('heading', { level: 1, name: /Sản phẩm liên quan/i });
+      expect(heading).toBeInTheDocument();
+      expect(heading).toHaveTextContent('tai nghe');
+    });
+
+    // Clicking "Xóa tìm kiếm" resets search and hides headline
+    const clearBtn = screen.getByRole('button', { name: /Xóa tìm kiếm/i });
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
+    });
+  });
 });

@@ -385,6 +385,26 @@ export const ProductListPage = () => {
               </div>
             </div>
           </div>
+
+          {/* Search Result Headline: Hiện dòng Sản phẩm liên quan "sản phẩm được tìm kiếm" */}
+          {searchTerm?.trim() && (
+            <div className="pt-4 flex items-center justify-between gap-3 flex-wrap animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">manage_search</span>
+                <h1 className="text-lg sm:text-2xl font-bold text-[#222222]">
+                  Sản phẩm liên quan &ldquo;{searchTerm.trim()}&rdquo;
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                className="text-xs font-semibold text-[#71717A] hover:text-[#E46E2E] flex items-center gap-1 transition-colors cursor-pointer px-2.5 py-1 rounded-lg hover:bg-neutral-100"
+              >
+                <span>Xóa tìm kiếm</span>
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
         </section>
 
         {/* 2-Column Catalog Layout */}
