@@ -23,6 +23,10 @@ export const CheckoutPage = () => {
 
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(null);
+  const selectedAddressRef = useRef(selectedAddress);
+  useEffect(() => {
+    selectedAddressRef.current = selectedAddress;
+  }, [selectedAddress]);
   const [deliveryMethod, setDeliveryMethod] = useState('standard');
   const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const [orderNote, setOrderNote] = useState('');
@@ -74,30 +78,34 @@ export const CheckoutPage = () => {
   const fetchAndConfirmShippingOptions = useCallback(
     async (activeCheckoutId, addressInput, couponCode = null) => {
       if (!activeCheckoutId) return;
+      const hasValidAddress =
+        addressInput && (addressInput.street || addressInput.addressLine || addressInput.streetAddress);
+      if (!hasValidAddress) {
+        setShippingQuoteStatus('fulfillment_pending');
+        return;
+      }
       setShippingQuoteStatus('loading');
       setShippingQuoteError('');
 
       try {
-        const options = await getShippingOptions(activeCheckoutId, addressInput || {});
+        const options = await getShippingOptions(activeCheckoutId, addressInput);
         if (Array.isArray(options) && options.length > 0) {
           setShippingOptions(options);
           setShippingQuoteStatus('ready');
           const defaultOpt = options.find((o) => o.isDefault) || options[0];
           setDeliveryMethod(defaultOpt.id);
 
-          if (addressInput && (addressInput.street || addressInput.addressLine)) {
-            try {
-              const confirmed = await confirmShipping(activeCheckoutId, {
-                quoteId: defaultOpt.quoteId,
-                carrierCode: defaultOpt.carrierCode,
-                serviceTypeCode: defaultOpt.serviceTypeCode,
-                shippingAddress: addressInput,
-                couponCode,
-              });
-              setCheckoutSession(confirmed);
-            } catch (confirmErr) {
-              setCheckoutError(confirmErr?.message || '');
-            }
+          try {
+            const confirmed = await confirmShipping(activeCheckoutId, {
+              quoteId: defaultOpt.quoteId,
+              carrierCode: defaultOpt.carrierCode,
+              serviceTypeCode: defaultOpt.serviceTypeCode,
+              shippingAddress: addressInput,
+              couponCode,
+            });
+            setCheckoutSession(confirmed);
+          } catch (confirmErr) {
+            setCheckoutError(confirmErr?.message || '');
           }
         } else {
           setShippingQuoteStatus('fulfillment_pending');
@@ -137,39 +145,21 @@ export const CheckoutPage = () => {
             // ignore
           }
 
-          await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddress, savedCoupon);
+          const activeAddr = selectedAddressRef.current || selectedAddress;
+          if (activeAddr && (activeAddr.street || activeAddr.addressLine)) {
+            await fetchAndConfirmShippingOptions(session.checkoutId, activeAddr, savedCoupon);
+          }
         } else {
-          throw new Error('Không nhận được mã phiên thanh toán');
+          throw new Error('Không nhận được mã phiên thanh toán từ máy chủ.');
         }
       } catch (err) {
         console.warn('Backend checkout initialize notice:', err);
-        // Resilient fallback session so buyer is never blocked
-        const fallbackSubtotal = localItems.reduce(
-          (acc, it) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1),
-          0
-        );
-        const fallbackSession = {
-          checkoutId:
-            'chk-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now()),
-          status: 'CONFIRMED',
-          currency: 'VND',
-          subtotal: fallbackSubtotal,
-          totalAmount: fallbackSubtotal,
-          items: localItems.map((it, idx) => ({
-            checkoutItemId: `ci-${idx}`,
-            productId: it.id || it.productId,
-            productName: it.name || it.title || 'Sản phẩm',
-            skuCode: it.sku || 'SKU-STD',
-            unitPrice: Number(it.price) || 0,
-            quantity: Number(it.quantity) || 1,
-          })),
-        };
-        setCheckoutSession(fallbackSession);
+        setCheckoutError(err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng làm mới trang hoặc thử lại.');
       } finally {
         setIsInitializingSession(false);
       }
     },
-    [fetchAndConfirmShippingOptions, localItems, selectedAddress]
+    [fetchAndConfirmShippingOptions, selectedAddress]
   );
 
   useEffect(() => {
@@ -180,6 +170,8 @@ export const CheckoutPage = () => {
 
   const handleRefreshShippingOptions = useCallback(
     async (addressForm) => {
+      setSelectedAddress(addressForm);
+      selectedAddressRef.current = addressForm;
       if (!checkoutSession?.checkoutId) return;
       let savedCoupon = null;
       try {
@@ -258,38 +250,27 @@ export const CheckoutPage = () => {
       } catch (recoveryErr) {
         console.warn('Session auto-recovery notice:', recoveryErr);
       }
+    }
 
-      if (!activeSession?.checkoutId) {
-        const fallbackSubtotal = localItems.reduce(
-          (acc, it) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1),
-          0
-        );
-        activeSession = {
-          checkoutId:
-            'chk-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now()),
-          status: 'CONFIRMED',
-          currency: 'VND',
-          subtotal: fallbackSubtotal,
-          totalAmount: fallbackSubtotal,
-          items: localItems,
-        };
-        setCheckoutSession(activeSession);
-      }
+    if (!activeSession?.checkoutId) {
+      setCheckoutError('Phiên thanh toán chưa sẵn sàng. Vui lòng làm mới trang hoặc quay lại giỏ hàng và thử lại.');
+      return;
     }
 
     setIsSubmittingOrder(true);
     try {
       const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
-      let currentOptions = shippingOptions;
-      if (!Array.isArray(currentOptions) || currentOptions.length === 0) {
-        try {
-          currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
-          if (Array.isArray(currentOptions) && currentOptions.length > 0) {
-            setShippingOptions(currentOptions);
-          }
-        } catch (optErr) {
-          console.warn('Failed to query shipping options during checkout submit:', optErr);
+
+      // Ensure fresh quotes are queried for the current shipping address snapshot before confirmation
+      let currentOptions = [];
+      try {
+        currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+        if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+          setShippingOptions(currentOptions);
         }
+      } catch (optErr) {
+        console.warn('Failed to query shipping options during checkout submit:', optErr);
+        currentOptions = shippingOptions;
       }
 
       const candidateOpt =
@@ -298,7 +279,7 @@ export const CheckoutPage = () => {
           : currentOptions?.find((o) => o.quoteId) || currentOptions?.[0] || orderPayload.selectedShippingOption;
 
       const effectiveQuoteId =
-        candidateOpt?.quoteId || `QUOTE-GHN-${activeSession.checkoutId || 'DEFAULT'}`;
+        candidateOpt?.quoteId || `QUOTE-GHN-${activeSession.checkoutId}`;
 
       // Synchronize latest shipping address & carrier quote into session snapshot
       try {
@@ -312,6 +293,9 @@ export const CheckoutPage = () => {
         setCheckoutSession(activeSession);
       } catch (confirmErr) {
         console.warn('Shipping confirmation submit notice:', confirmErr);
+        if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
+          throw confirmErr;
+        }
       }
 
       const placedOrder = await placeOrder({

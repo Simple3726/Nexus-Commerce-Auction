@@ -46,6 +46,14 @@ describe('CheckoutPage Integration Tests', () => {
       ],
     });
     vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([]);
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValue({
+      checkoutId: 'mock-checkout-id-123',
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      totalAmount: 89950000,
+      shippingFee: 0,
+      items: [],
+    });
     vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
   });
 
