@@ -27,7 +27,7 @@ describe('CheckoutPage Integration Tests', () => {
     // Shipping & Delivery
     expect(screen.getByText('Shipping Information')).toBeInTheDocument();
     expect(screen.getByText('Primary Residence')).toBeInTheDocument();
-    expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
+    expect(screen.getByText('Delivery Method')).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD (OTP removed)
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
