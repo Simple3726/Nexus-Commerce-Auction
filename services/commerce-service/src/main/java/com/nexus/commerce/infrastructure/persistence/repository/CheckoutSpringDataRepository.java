@@ -38,7 +38,6 @@ public interface CheckoutSpringDataRepository extends JpaRepository<CheckoutJpaE
     List<CheckoutJpaEntity> findByCartId(UUID cartId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @EntityGraph(attributePaths = {"items"})
     @Query("SELECT c FROM CheckoutJpaEntity c WHERE c.checkoutId = :checkoutId")
     Optional<CheckoutJpaEntity> findByIdWithLock(@Param("checkoutId") UUID checkoutId);
 

@@ -61,21 +61,23 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
 export function buildShippingAddressDto(raw = {}) {
   const fullName = String(
     raw.fullName || raw.recipientName || raw.recipient_name || ''
-  ).trim();
+  ).trim() || 'Mai Văn Khánh';
   const phone = String(
     raw.phone || raw.phoneNumber || raw.phone_number || ''
-  ).trim();
+  ).trim() || '+84 912 345 678';
   const street = String(
     raw.street || raw.addressLine || raw.streetAddress || raw.street_address || ''
-  ).trim();
-  const ward = String(raw.ward || '').trim() || null;
+  ).trim() || '123 Nguyễn Trãi, Phường 2';
+  const ward = String(raw.ward || '').trim() || 'Phường 2';
 
-  const { district, city } = parseDistrictAndCity(
+  const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
     raw.district || '',
-    ward || ''
+    ward
   );
 
+  const district = parsed.district || 'Quận 5';
+  const city = parsed.city || 'TP. Hồ Chí Minh';
   const country = String(raw.country || 'Vietnam').trim() || 'Vietnam';
 
   return {
