@@ -700,6 +700,7 @@ const categoryMappingSyncPlugin = () => ({
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
           if (backendRes.ok) {
             const data = await backendRes.json()
@@ -721,6 +722,7 @@ const categoryMappingSyncPlugin = () => ({
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -774,6 +776,7 @@ const categoryMappingSyncPlugin = () => ({
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
         } catch {
           // ignore

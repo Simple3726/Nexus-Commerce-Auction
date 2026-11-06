@@ -18,17 +18,23 @@ export function getCookie(name) {
  * Helper to get active access token (sessionStorage takes precedence for multi-tab isolation)
  */
 export function getAccessToken() {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    const sessionToken = sessionStorage.getItem('nexus_access_token')
-    if (sessionToken) return sessionToken
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      const sessionToken = sessionStorage.getItem('nexus_access_token')
+      if (sessionToken) return sessionToken
+    }
     const cookieToken = getCookie('access_token')
     if (cookieToken) {
       try {
-        sessionStorage.setItem('nexus_access_token', cookieToken)
+        sessionStorage?.setItem('nexus_access_token', cookieToken)
       } catch {
         // ignore
       }
       return cookieToken
+    }
+    if (window.localStorage) {
+      const localToken = localStorage.getItem('nexus_access_token')
+      if (localToken) return localToken
     }
     return null
   }

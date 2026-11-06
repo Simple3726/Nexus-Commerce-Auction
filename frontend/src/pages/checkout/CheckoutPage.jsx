@@ -1,14 +1,15 @@
-import { isSellerWorkspace } from '../../utils/auth';
+import { isSellerWorkspace, getAuthUser } from '../../utils/auth';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepOtpPayment } from '../../components/checkout/CheckoutStepOtpPayment';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { DEFAULT_CHECKOUT_ITEMS, MOCK_SAVED_ADDRESSES } from '../../data/mockCheckoutData';
+import { DEFAULT_CHECKOUT_ITEMS } from '../../data/mockCheckoutData';
 import { getCartItems, clearCart } from '../../utils/cart';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
+import { getAddresses } from '../../api/user';
 import {
   syncLocalCartToBackend,
   initializeCheckout,
@@ -16,7 +17,39 @@ import {
   confirmShipping,
   placeOrder,
   formatShippingAddressString,
+  parseDistrictAndCity,
 } from '../../api/commerce';
+
+function getInitialSavedAddress() {
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
+          const primary = parsed.addresses.find((a) => a.isDefault) || parsed.addresses[0];
+          const parsedDC = parseDistrictAndCity(primary.city || primary.province, primary.district, primary.ward);
+          return {
+            id: primary.id,
+            tag: primary.label || 'Home',
+            fullName: primary.recipientName || '',
+            phone: primary.phone || primary.phoneNumber || '',
+            street: primary.addressLine || primary.streetAddress || '',
+            ward: primary.ward || '',
+            district: primary.district || parsedDC.district,
+            city: parsedDC.city || primary.city || primary.province || '',
+            country: primary.country || 'Vietnam',
+            isDefault: Boolean(primary.isDefault),
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
 
 export const CheckoutPage = () => {
   const isSeller = isSellerWorkspace();
@@ -24,7 +57,7 @@ export const CheckoutPage = () => {
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(MOCK_SAVED_ADDRESSES[0]);
+  const [selectedAddress, setSelectedAddress] = useState(getInitialSavedAddress);
   const selectedAddressRef = useRef(selectedAddress);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
@@ -124,7 +157,7 @@ export const CheckoutPage = () => {
   // Initialize checkout session on mount when authenticated
   useEffect(() => {
     let active = true;
-    if (!getAccessToken()) return () => { active = false; };
+    if (!getAccessToken() && !getAuthUser()) return () => { active = false; };
 
     const initSession = async () => {
       try {
@@ -132,6 +165,31 @@ export const CheckoutPage = () => {
         const session = await initializeCheckout();
         if (!active || !session?.checkoutId) return;
         setCheckoutSession(session);
+
+        let activeAddress = selectedAddressRef.current;
+        try {
+          const remoteAddresses = await getAddresses();
+          if (active && Array.isArray(remoteAddresses) && remoteAddresses.length > 0) {
+            const primary = remoteAddresses.find((a) => a.isDefault) || remoteAddresses[0];
+            const parsedDC = parseDistrictAndCity(primary.city || primary.province, primary.district, primary.ward);
+            activeAddress = {
+              id: primary.id,
+              tag: primary.label || 'Home',
+              fullName: primary.recipientName || '',
+              phone: primary.phone || primary.phoneNumber || '',
+              street: primary.addressLine || primary.streetAddress || '',
+              ward: primary.ward || '',
+              district: primary.district || parsedDC.district,
+              city: parsedDC.city || primary.city || primary.province || '',
+              country: primary.country || 'Vietnam',
+              isDefault: Boolean(primary.isDefault),
+            };
+            setSelectedAddress(activeAddress);
+            selectedAddressRef.current = activeAddress;
+          }
+        } catch (addrErr) {
+          console.warn('Failed to load user address during checkout initialization:', addrErr);
+        }
 
         let savedCoupon = null;
         try {
@@ -141,9 +199,12 @@ export const CheckoutPage = () => {
           // ignore
         }
 
-        await fetchAndConfirmShippingOptions(session.checkoutId, selectedAddressRef.current, savedCoupon);
-      } catch {
+        if (activeAddress) {
+          await fetchAndConfirmShippingOptions(session.checkoutId, activeAddress, savedCoupon);
+        }
+      } catch (err) {
         // Keep local checkout form interactive if backend session cannot be initialized
+        console.warn('Backend checkout session initialization failed:', err);
       }
     };
 
@@ -318,6 +379,8 @@ export const CheckoutPage = () => {
 
         const enrichedPayload = {
           ...orderPayload,
+          orderId: placedOrder?.orderId,
+          id: placedOrder?.orderId,
           backendOrder: placedOrder,
           paymentUrl: placedOrder?.paymentUrl || null,
           pricing: {
@@ -330,9 +393,8 @@ export const CheckoutPage = () => {
 
         transitionToNextStep(enrichedPayload, realOrderNumber, fallbackTxnId);
       } catch (err) {
-        // If order placement is blocked because Fulfillment API is not up yet, proceed with UI flow and note status
-        setCheckoutError(err?.message || '');
-        transitionToNextStep(orderPayload, fallbackOrderId, fallbackTxnId);
+        const errorMsg = err?.response?.data?.message || err?.message || 'Không thể tạo đơn hàng. Vui lòng thử lại sau.';
+        setCheckoutError(errorMsg);
       } finally {
         setIsSubmittingOrder(false);
       }
