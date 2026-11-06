@@ -642,6 +642,91 @@ export function persistAddressesToLocalProfile(addresses = [], primaryFullAddres
   }
 }
 
+/**
+ * Get shipping addresses synchronized directly with current authenticated user profile.
+ */
+export function getProfileShippingAddresses() {
+  let profile = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      if (sess) {
+        profile = JSON.parse(sess);
+      } else if (window.localStorage) {
+        profile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      }
+    } catch {
+      profile = {};
+    }
+  }
+
+  let user = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      if (sess) {
+        user = JSON.parse(sess);
+      } else if (window.localStorage) {
+        user = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      }
+    } catch {
+      user = {};
+    }
+  }
+
+  const fullName = profile.alias || profile.fullName || user.alias || user.displayName || user.name || 'Nguyên Ngọc';
+  const phone = profile.phone || user.phone || '0916671227';
+  const fullAddress = (profile.residences || profile.address || '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh').trim();
+
+  // If user already saved addresses in profile.addresses, return them
+  if (Array.isArray(profile.addresses) && profile.addresses.length > 0) {
+    return profile.addresses.map((addr, idx) => {
+      const parsedCity = addr.city || addr.province || 'Thành phố Hồ Chí Minh';
+      return {
+        id: addr.id || `addr-profile-${idx}`,
+        tag: addr.label || (addr.isDefault ? 'Primary Residence' : `Saved Address #${idx + 1}`),
+        fullName: addr.recipientName || fullName,
+        phone: addr.phone || phone,
+        street: addr.addressLine || addr.streetAddress || fullAddress,
+        ward: addr.ward || '',
+        district: addr.district || '',
+        city: parsedCity,
+        country: addr.country || 'Vietnam',
+        isDefault: Boolean(addr.isDefault ?? idx === 0),
+        fullAddress: addr.fullAddress || [addr.addressLine, addr.ward, addr.city].filter(Boolean).join(', '),
+      };
+    });
+  }
+
+  // Parse the fullAddress
+  const parts = fullAddress.split(',').map((p) => p.trim()).filter(Boolean);
+  const street = parts[0] || '215 Đường 138';
+  const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : 'Phường Tăng Nhơn Phú');
+  const city = parts[parts.length - 1] || 'Thành phố Hồ Chí Minh';
+  const district = parts.length >= 4 ? parts[2] : (city.toLowerCase().includes('hồ chí minh') ? 'TP. Thủ Đức' : '');
+
+  return [
+    {
+      id: 'addr-primary',
+      tag: 'Primary Residence',
+      fullName,
+      phone,
+      street,
+      ward,
+      district,
+      city,
+      country: 'Vietnam',
+      isDefault: true,
+      fullAddress,
+    },
+  ];
+}
+
+export function getProfileDefaultShippingAddress() {
+  const list = getProfileShippingAddresses();
+  return list.find((a) => a.isDefault) || list[0];
+}
+
 function buildAddressPayload(addressData = {}) {
   const normalized = normalizeAddressItem(addressData);
   const latNum =

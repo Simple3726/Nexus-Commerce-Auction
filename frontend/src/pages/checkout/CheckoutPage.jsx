@@ -8,6 +8,7 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { DEFAULT_CHECKOUT_ITEMS, MOCK_SAVED_ADDRESSES } from '../../data/mockCheckoutData';
 import { getCartItems, clearCart } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
+import { getProfileDefaultShippingAddress } from '../../api/user';
 import {
   syncLocalCartToBackend,
   initializeCheckout,
@@ -23,7 +24,7 @@ export const CheckoutPage = () => {
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(MOCK_SAVED_ADDRESSES[0]);
+  const [selectedAddress, setSelectedAddress] = useState(() => getProfileDefaultShippingAddress() || MOCK_SAVED_ADDRESSES[0]);
   const [deliveryMethod, setDeliveryMethod] = useState('standard');
   const [paymentMethod, setPaymentMethod] = useState('OTP_PAY');
   const [orderNote, setOrderNote] = useState('');
