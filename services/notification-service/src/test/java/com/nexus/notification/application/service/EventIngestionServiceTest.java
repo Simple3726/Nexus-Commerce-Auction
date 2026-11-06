@@ -521,4 +521,79 @@ class EventIngestionServiceTest {
 
         verify(webSocketPushPort).pushBroadcast(eq("/topic/admin/notifications"), any());
     }
+
+    @Test
+    void ingest_sellerRegistrationSubmitted_shouldBroadcastToAdminAndNotifyBuyer() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.seller_registration_submitted.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "storeName", "Tiệm Đồ Cổ Nexus",
+                        "storeSlug", "tiem-do-co",
+                        "contactEmail", "seller@nexus.com"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushBroadcast(eq("/topic/admin/notifications"), any());
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_sellerRegistrationReviewed_whenApproved_shouldSendApprovedNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.seller_registration_reviewed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "storeName", "Tiệm Đồ Cổ Nexus",
+                        "approved", true
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_walletTopupCompleted_shouldSendWalletTopupNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "walletType", "BUYER",
+                        "amount", 100000,
+                        "txnRef", "TOPUP_99999"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
 }
