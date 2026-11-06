@@ -331,7 +331,7 @@ export const CheckoutStepForm = ({
     return () => {
       active = false;
     };
-  }, [defaultFullName, defaultPhone, setSelectedAddress]);
+  }, [defaultFullName, defaultPhone, setSelectedAddress, onRefreshShippingOptions]);
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
