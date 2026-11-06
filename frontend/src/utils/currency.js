@@ -26,12 +26,15 @@ export function parseVNDAmount(value) {
   if (value === null || value === undefined || value === '') return 0
   if (typeof value === 'number') return isNaN(value) ? 0 : Math.round(value)
 
-  const str = String(value).trim()
+  let str = String(value).trim()
   if (!str) return 0
 
-  // If string ends with .0 or .00 (e.g. backend BigDecimal serialized as "200000.00" or "50000.0")
-  if (/^\d+\.00?$/.test(str)) {
-    return parseInt(str.split('.')[0], 10) || 0
+  // Remove currency symbols, units, and spaces ($ or ₫ or đ or VND)
+  str = str.replace(/[$₫đĐ\s]|vnd/gi, '')
+
+  // If string has a standard decimal point with 1 or 2 digits at the end (e.g. "80000.00" or "$100.00")
+  if (/^\d+\.\d{1,2}$/.test(str)) {
+    return Math.round(parseFloat(str)) || 0
   }
 
   // Strip all non-digit characters. In VNĐ, dots and commas are thousand separators.

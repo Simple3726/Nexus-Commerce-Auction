@@ -26,3 +26,4 @@ export function formatToYYYYMMDD(ddmmyyyy) {
   }
   return null
 }
+

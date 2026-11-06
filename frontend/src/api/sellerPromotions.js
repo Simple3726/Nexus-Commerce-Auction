@@ -245,15 +245,23 @@ export async function createSellerPromotion(promoData) {
     description: normalized.description,
     creator_role: 'SELLER',
     seller_id: normalized.sellerId,
+    scope: normalized.scopeType,
     scope_type: normalized.scopeType,
+    discountType: normalized.discountType,
     discount_type: normalized.discountType,
+    discountValue: normalized.discountValue,
     discount_value: normalized.discountValue,
+    discountLabel: normalized.discountLabel,
+    maxCap: normalized.maxDiscountAmount,
     max_discount_amount: normalized.maxDiscountAmount,
+    minSpend: normalized.minOrderValue,
     min_order_value: normalized.minOrderValue,
+    limit: normalized.usageLimitTotal,
     usage_limit_total: normalized.usageLimitTotal,
     usage_limit_per_user: normalized.usageLimitPerUser,
     is_public: normalized.isPublic,
     status: normalized.status,
+    dateRange: normalized.dateRange,
     start_time: normalized.startTime,
     end_time: normalized.endTime,
     target_product_ids: normalized.targetProducts.map((p) => p.id || p),
@@ -268,7 +276,14 @@ export async function createSellerPromotion(promoData) {
       body: JSON.stringify(payload),
     })
     const rawData = res?.data || res
-    createdItem = normalizeSellerPromotion(rawData) || normalized
+    const normalizedRes = normalizeSellerPromotion(rawData)
+    createdItem = {
+      ...normalized,
+      ...(normalizedRes || {}),
+      discountValue: normalized.discountValue,
+      maxDiscountAmount: normalized.maxDiscountAmount,
+      minOrderValue: normalized.minOrderValue,
+    }
   } catch {
     // Offline / Mock fallback
   }
