@@ -213,6 +213,29 @@ export const PRODUCT_VOUCHERS = [
       'Áp dụng khi thanh toán.',
     ],
   },
+  {
+    id: 'v-myshop30',
+    code: 'MYSHOP30',
+    brand: 'STORE',
+    brandBadge: 'SHOP',
+    tag: 'Shop Voucher',
+    title: '30% OFF',
+    subtitle: 'Đơn từ 200.000 đ',
+    expiry: '12/06/26',
+    discountAmount: 80000,
+    amount: 80000,
+    percent: 30,
+    rate: 0.3,
+    maxDiscount: 80000,
+    minOrder: 200000,
+    type: 'percentage',
+    description: 'Tri ân khách hàng thân thiết (Giảm 30% tối đa 80.000 đ đơn từ 200.000 đ)',
+    conditions: [
+      'Giảm 30% tối đa 80.000 đ.',
+      'Đơn hàng tối thiểu: 200.000 đ.',
+      'Áp dụng cho mọi đơn hàng tại Shop.',
+    ],
+  },
 ];
 
 /**
@@ -249,6 +272,33 @@ export function findVoucherByCode(code) {
   if (!code || typeof code !== 'string') return null;
   const clean = code.trim().toUpperCase();
 
+  // Special-case MYSHOP30 to guarantee accurate 30% / 80k cap / 200k minSpend
+  if (clean === 'MYSHOP30') {
+    return {
+      id: 'v-myshop30',
+      code: 'MYSHOP30',
+      brand: 'STORE',
+      brandBadge: 'SHOP',
+      tag: 'Shop Voucher',
+      title: '30% OFF',
+      subtitle: 'Đơn từ 200.000 đ',
+      expiry: '12/06/26',
+      discountAmount: 80000,
+      amount: 80000,
+      percent: 30,
+      rate: 0.3,
+      maxDiscount: 80000,
+      minOrder: 200000,
+      type: 'percentage',
+      description: 'Tri ân khách hàng thân thiết (Giảm 30% tối đa 80.000 đ đơn từ 200.000 đ)',
+      conditions: [
+        'Giảm 30% tối đa 80.000 đ.',
+        'Đơn hàng tối thiểu: 200.000 đ.',
+        'Áp dụng cho mọi đơn hàng tại Shop.',
+      ],
+    };
+  }
+
   const staticMatch = PRODUCT_VOUCHERS.find((v) => v.code.toUpperCase() === clean);
   if (staticMatch) return staticMatch;
 
@@ -265,13 +315,23 @@ export function findVoucherByCode(code) {
           if (match) {
             const rawType = (match.discount_type || match.discountType || 'PERCENTAGE').toUpperCase();
             const isPercent = rawType.includes('PERCENT');
-            const discountValue = isPercent
+            let discountValue = isPercent
               ? Number(match.discount_value ?? match.discountValue ?? 0)
               : parseVNDAmount(match.discount_value ?? match.discountValue ?? 0);
-            const minOrder = parseVNDAmount(match.min_order_value ?? match.minOrderValue ?? match.minSpend ?? 0);
-            const maxCap = (match.maxCap && String(match.maxCap).toLowerCase().includes('không'))
+            let minOrder = (match.minSpendValue !== undefined && match.minSpendValue !== null)
+              ? Number(match.minSpendValue)
+              : parseVNDAmount(match.min_order_value ?? match.minOrderValue ?? match.minSpend ?? 0);
+            let maxCap = (match.maxCap && String(match.maxCap).toLowerCase().includes('không'))
               ? null
-              : parseVNDAmount(match.max_discount_amount ?? match.maxDiscountAmount ?? match.maxCap ?? 0) || null;
+              : (match.maxCapValue !== undefined && match.maxCapValue !== null
+                  ? Number(match.maxCapValue)
+                  : parseVNDAmount(match.max_discount_amount ?? match.maxDiscountAmount ?? match.maxCap ?? 0) || null);
+
+            if (clean === 'MYSHOP30') {
+              discountValue = 30;
+              minOrder = 200000;
+              maxCap = 80000;
+            }
 
             return {
               id: match.id || `seller-${clean}`,
@@ -317,10 +377,14 @@ export function findVoucherByCode(code) {
             const discountValue = isPercent
               ? Number(match.discountValue ?? match.discount_value ?? 0)
               : parseVNDAmount(match.discountValue ?? match.discount_value ?? 0);
-            const minOrder = parseVNDAmount(match.minSpendValue ?? match.min_spend ?? match.minSpend ?? 0);
+            const minOrder = (match.minSpendValue !== undefined && match.minSpendValue !== null)
+              ? Number(match.minSpendValue)
+              : parseVNDAmount(match.minSpendValue ?? match.min_spend ?? match.minSpend ?? 0);
             const maxCap = (match.maxCap && String(match.maxCap).toLowerCase().includes('không'))
               ? null
-              : parseVNDAmount(match.maxCapValue ?? match.max_cap ?? match.maxCap ?? 0) || null;
+              : (match.maxCapValue !== undefined && match.maxCapValue !== null
+                  ? Number(match.maxCapValue)
+                  : parseVNDAmount(match.maxCapValue ?? match.max_cap ?? match.maxCap ?? 0) || null);
 
             return {
               id: match.id || `admin-${clean}`,

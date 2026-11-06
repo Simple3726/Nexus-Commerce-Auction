@@ -187,6 +187,8 @@ public class PromotionServiceImpl implements PromotionService {
                 .discountLabel(entity.getDiscountLabel())
                 .minSpend(minSpendStr)
                 .maxCap(maxCapStr)
+                .minSpendValue(entity.getMinSpend())
+                .maxCapValue(entity.getMaxCap())
                 .used(used)
                 .limit(limit)
                 .usagePct(usagePct)

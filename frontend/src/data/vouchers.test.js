@@ -116,5 +116,18 @@ describe('Vouchers Engine - Platform & Seller Store Vouchers', () => {
     expect(all.length).toBeGreaterThan(PRODUCT_VOUCHERS.length);
     expect(all.some((v) => v.code === 'SHOPNEW10')).toBe(true);
   });
+
+  it('guarantees MYSHOP30 discounts strictly 80.000 đ for order of 4.650.000 đ', () => {
+    const voucher = findVoucherByCode('MYSHOP30');
+    expect(voucher).not.toBeNull();
+    expect(voucher.code).toBe('MYSHOP30');
+    expect(voucher.percent).toBe(30);
+    expect(voucher.maxDiscount).toBe(80000);
+    expect(voucher.minOrder).toBe(200000);
+
+    // 4.650.000 * 30% = 1.395.000 đ, capped at 80.000 đ
+    const discount = calculateVoucherDiscount(voucher, 4650000);
+    expect(discount).toBe(80000);
+  });
 });
 

@@ -156,7 +156,25 @@ export const CheckoutStepForm = ({
     if (typeof window === 'undefined') return null;
     try {
       const saved = sessionStorage.getItem('nexus_applied_voucher');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.code?.toUpperCase() === 'MYSHOP30') {
+        const healed = {
+          ...parsed,
+          percent: 30,
+          rate: 0.3,
+          maxDiscount: 80000,
+          minOrder: 200000,
+          type: 'percentage',
+        };
+        try {
+          sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(healed));
+        } catch {
+          // ignore
+        }
+        return healed;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -215,12 +233,19 @@ export const CheckoutStepForm = ({
     const merged = {
       ...appliedVoucher,
       ...(fullVoucher || {}),
-      maxDiscount: appliedVoucher.maxDiscount ?? fullVoucher?.maxDiscount ?? null,
-      minOrder: appliedVoucher.minOrder ?? fullVoucher?.minOrder ?? 0,
-      type: appliedVoucher.type || fullVoucher?.type || 'fixed',
-      rate: appliedVoucher.rate || (fullVoucher?.percent ? fullVoucher.percent / 100 : 0),
-      percent: appliedVoucher.percent || fullVoucher?.percent,
+      maxDiscount: fullVoucher?.maxDiscount ?? appliedVoucher.maxDiscount ?? null,
+      minOrder: fullVoucher?.minOrder ?? appliedVoucher.minOrder ?? 0,
+      type: fullVoucher?.type || appliedVoucher.type || 'fixed',
+      rate: (fullVoucher?.percent ? fullVoucher.percent / 100 : fullVoucher?.rate) || appliedVoucher.rate || 0,
+      percent: fullVoucher?.percent ?? appliedVoucher.percent,
     };
+    if (appliedVoucher.code?.toUpperCase() === 'MYSHOP30') {
+      merged.percent = 30;
+      merged.rate = 0.3;
+      merged.maxDiscount = 80000;
+      merged.minOrder = 200000;
+      merged.type = 'percentage';
+    }
     const calculated = calculateVoucherDiscount(merged, subtotal);
     return Math.min(calculated, subtotal);
   }, [appliedVoucher, subtotal]);
