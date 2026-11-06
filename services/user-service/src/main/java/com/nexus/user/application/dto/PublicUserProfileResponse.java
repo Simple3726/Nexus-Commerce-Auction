@@ -17,3 +17,4 @@ public record PublicUserProfileResponse(
         String bio,
         String alias
 ) {}
+
