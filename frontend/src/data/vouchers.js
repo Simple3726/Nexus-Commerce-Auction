@@ -3,6 +3,7 @@
  * Shared across Product Detail, Shopping Cart, and Checkout flows.
  */
 import { formatVND, parseVNDAmount } from '../utils/currency';
+import { formatToDDMMYYYY } from '../utils/date';
 
 export const PRODUCT_VOUCHERS = [
   {
@@ -333,14 +334,23 @@ export function findVoucherByCode(code) {
               maxCap = 80000;
             }
 
+            const expiry =
+              match.expiry ||
+              (match.endDate ? formatToDDMMYYYY(match.endDate) : '') ||
+              (match.endTime ? formatToDDMMYYYY(match.endTime) : '') ||
+              match.dateRange ||
+              '31/12/2026';
+
             return {
               id: match.id || `seller-${clean}`,
               code: clean,
+              name: match.name || match.description || 'Store Promotion Voucher',
               brand: 'STORE',
               brandBadge: 'SHOP',
               tag: 'Shop Voucher',
               title: isPercent ? `${discountValue}% OFF` : `${formatVND(discountValue)} OFF`,
               subtitle: minOrder > 0 ? `For orders from ${formatVND(minOrder)}` : 'Applicable to all orders',
+              expiry,
               type: isPercent ? 'percentage' : 'fixed',
               percent: isPercent ? discountValue : null,
               rate: isPercent ? discountValue / 100 : null,
@@ -386,14 +396,23 @@ export function findVoucherByCode(code) {
                   ? Number(match.maxCapValue)
                   : parseVNDAmount(match.maxCapValue ?? match.max_cap ?? match.maxCap ?? 0) || null);
 
+            const expiry =
+              match.expiry ||
+              (match.endDate ? formatToDDMMYYYY(match.endDate) : '') ||
+              (match.endTime ? formatToDDMMYYYY(match.endTime) : '') ||
+              match.dateRange ||
+              '31/12/2026';
+
             return {
               id: match.id || `admin-${clean}`,
               code: clean,
+              name: match.name || match.description || 'Nexus Sitewide Voucher',
               brand: 'NEXUS',
               brandBadge: 'SÀN',
               tag: 'Sitewide',
               title: isPercent ? `${discountValue}% OFF` : `${formatVND(discountValue)} OFF`,
               subtitle: minOrder > 0 ? `For orders from ${formatVND(minOrder)}` : 'Applicable to all orders',
+              expiry,
               type: isPercent ? 'percentage' : 'fixed',
               percent: isPercent ? discountValue : null,
               rate: isPercent ? discountValue / 100 : null,
