@@ -366,26 +366,6 @@ export const CatalogHeader = ({
 
           <div className="h-6 w-px bg-surface-container-high mx-1 hidden sm:block"></div>
 
-          {/* Quick Switch to Seller Hub button if account is SELLER */}
-          {currentUser?.role === 'SELLER' && (
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceMode(ROLES.SELLER);
-                if (window.nexusNavigate) {
-                  window.nexusNavigate('/seller/dashboard');
-                } else {
-                  window.location.assign('/seller/dashboard');
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFF8F5] hover:bg-[#FFEFE6] text-[#E46E2E] border border-[#E46E2E]/30 font-semibold text-xs transition-all shadow-2xs hover:shadow-xs cursor-pointer select-none"
-              title="Chuyển sang Kênh người bán (Seller Hub)"
-            >
-              <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">storefront</span>
-              <span className="hidden sm:inline">Kênh Người Bán</span>
-            </button>
-          )}
-
           {/* User Profile / Authentication State */}
           {currentUser ? (
             <div className="relative" ref={dropdownRef}>

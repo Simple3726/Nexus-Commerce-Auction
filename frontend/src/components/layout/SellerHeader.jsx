@@ -241,20 +241,6 @@ const handleLogout = async () => {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
-            {/* Quick Switch to Marketplace button */}
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceMode(ROLES.BUYER)
-                navigate('/products')
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FAF9F5] text-[#222222] border border-[#E5E2DA] hover:border-[#CCCCCC] font-semibold text-xs transition-all shadow-2xs hover:shadow-xs cursor-pointer select-none"
-              title="Chuyển sang Kênh mua sắm (Marketplace)"
-            >
-              <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
-              <span className="hidden sm:inline">Kênh Mua Sắm</span>
-            </button>
-
             {/* Notification Bell */}
             <NotificationBell />
 
