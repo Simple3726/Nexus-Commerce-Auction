@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { formatVND, formatPriceInput, parsePriceTyping, parseVNDAmount } from '../../../utils/currency'
+import { formatToDDMMYYYY } from '../../../utils/date'
+import VietnameseDateInput from '../../common/VietnameseDateInput'
 
 function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
   const [code, setCode] = useState(promoToEdit?.code || '')
@@ -74,7 +76,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       limit: limitNum,
       usagePct: promoToEdit ? promoToEdit.usagePct : 0.0,
       usageRule: '1 lần/tài khoản',
-      dateRange: `${startDate} – ${endDate}`,
+      dateRange: `${formatToDDMMYYYY(startDate)} – ${formatToDDMMYYYY(endDate)}`,
       startDate,
       endDate,
       timeStatus: promoToEdit?.status === 'PAUSED' ? 'Đang tạm dừng' : 'Đang hoạt động',
@@ -251,12 +253,10 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           <label className="block text-xs font-semibold text-[#222222] mb-1">
             Ngày bắt đầu *
           </label>
-          <input
-            type="date"
+          <VietnameseDateInput
             required
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            onChange={setStartDate}
           />
         </div>
 
@@ -264,12 +264,11 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
           <label className="block text-xs font-semibold text-[#222222] mb-1">
             Ngày kết thúc *
           </label>
-          <input
-            type="date"
+          <VietnameseDateInput
             required
+            min={startDate}
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            onChange={setEndDate}
           />
         </div>
 

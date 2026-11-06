@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND, formatPriceInput, parsePriceTyping, parseVNDAmount } from '../../../utils/currency'
+import { formatToDDMMYYYY } from '../../../utils/date'
+import VietnameseDateInput from '../../common/VietnameseDateInput'
 
 function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
   const isEdit = Boolean(promoToEdit)
@@ -85,7 +87,7 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
       status: promoToEdit?.status || 'ACTIVE',
       startTime: `${startDate}T00:00:00Z`,
       endTime: `${endDate}T23:59:59Z`,
-      dateRange: `${startDate} đến ${endDate}`,
+      dateRange: `${formatToDDMMYYYY(startDate)} đến ${formatToDDMMYYYY(endDate)}`,
       targetProducts: [],
     }
 
@@ -297,12 +299,10 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
             <label className="block text-xs font-semibold text-[#222222] mb-1">
               Ngày bắt đầu *
             </label>
-            <input
-              type="date"
+            <VietnameseDateInput
               required
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+              onChange={setStartDate}
             />
           </div>
 
@@ -310,12 +310,11 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
             <label className="block text-xs font-semibold text-[#222222] mb-1">
               Ngày kết thúc *
             </label>
-            <input
-              type="date"
+            <VietnameseDateInput
               required
+              min={startDate}
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+              onChange={setEndDate}
             />
           </div>
 
