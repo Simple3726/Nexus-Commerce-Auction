@@ -38,11 +38,6 @@ backend:test:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes:
         - services/**/*
-  artifacts:
-    when: always
-    reports:
-      junit:
-        - "services/**/target/surefire-reports/TEST-*.xml"
 
 # ==========================================
 # FRONTEND UNIT TESTS & LINT (React / Vite)

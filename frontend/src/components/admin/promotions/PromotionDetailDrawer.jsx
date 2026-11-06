@@ -59,10 +59,10 @@ export default function PromotionDetailDrawer({
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5] shrink-0">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
+            <span className="material-symbols-outlined text-[22px] text-[#E46E2E]">
               confirmation_number
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-[#222222]">
+            <h2 className="text-base sm:text-lg font-bold text-[#222222]">
               Chi Tiết Chiến Dịch Khuyến Mãi
             </h2>
           </div>
@@ -76,29 +76,29 @@ export default function PromotionDetailDrawer({
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-sm">
           {/* Campaign Header Card */}
           <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#434343]">
+              <span className="text-[13px] font-bold uppercase tracking-wider text-[#434343]">
                 {promotion.scopeBadge || promotion.scope}
               </span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <span className="text-[13px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                 {promotion.status}
               </span>
             </div>
-            <h3 className="text-base font-bold text-[#222222]">{promotion.name}</h3>
-            <p className="text-xs text-[#434343]">{promotion.description}</p>
+            <h3 className="text-lg font-bold text-[#222222]">{promotion.name}</h3>
+            <p className="text-sm text-[#434343]">{promotion.description}</p>
             <div className="pt-2 flex items-center gap-2">
-              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-white border border-[#E5E5E0] text-[#222222] tracking-wider select-all">
+              <span className="font-mono text-sm font-bold px-3 py-1 rounded bg-white border border-[#E5E5E0] text-[#222222] tracking-wider select-all">
                 {promotion.code}
               </span>
               <button
                 type="button"
                 onClick={() => onCopyPromoCode(promotion.code)}
-                className="px-2.5 py-1 text-xs font-semibold bg-white border border-[#E5E5E0] rounded text-[#222222] hover:bg-gray-100 transition-colors flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1 text-sm font-semibold bg-white border border-[#E5E5E0] rounded text-[#222222] hover:bg-gray-100 transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[14px]">content_copy</span>
+                <span className="material-symbols-outlined text-[15px]">content_copy</span>
                 <span>Sao chép mã</span>
               </button>
             </div>
@@ -106,9 +106,9 @@ export default function PromotionDetailDrawer({
 
           {/* Scope Specific Details (Shipping or Category) */}
           {scope === 'SHIPPING' && (
-            <div className="p-4 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2 text-xs">
+            <div className="p-4 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2 text-sm">
               <div className="flex items-center gap-1.5 font-bold text-cyan-950 uppercase tracking-wide">
-                <span className="material-symbols-outlined text-[16px] text-cyan-700">local_shipping</span>
+                <span className="material-symbols-outlined text-[18px] text-cyan-700">local_shipping</span>
                 <span>Chính sách Vận chuyển (Shipping Scope)</span>
               </div>
               <div className="space-y-1 text-cyan-900">
@@ -129,9 +129,9 @@ export default function PromotionDetailDrawer({
           )}
 
           {scope === 'CATEGORY' && (
-            <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2 text-xs">
+            <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2 text-sm">
               <div className="flex items-center gap-1.5 font-bold text-purple-950 uppercase tracking-wide">
-                <span className="material-symbols-outlined text-[16px] text-purple-700">category</span>
+                <span className="material-symbols-outlined text-[18px] text-purple-700">category</span>
                 <span>Danh mục Áp dụng (Category Scope)</span>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -141,7 +141,7 @@ export default function PromotionDetailDrawer({
                 ).map((catName, idx) => (
                   <span
                     key={idx}
-                    className="px-2 py-0.5 rounded-md bg-purple-100 text-purple-900 font-medium text-[11px] border border-purple-200"
+                    className="px-2.5 py-0.5 rounded-md bg-purple-100 text-purple-900 font-medium text-[13px] border border-purple-200"
                   >
                     {catName}
                   </span>
@@ -153,21 +153,21 @@ export default function PromotionDetailDrawer({
           {/* Performance Velocity Grid */}
           <div className="grid grid-cols-2 gap-3">
             <div className="p-3 bg-white border border-[#E5E5E0] rounded-xl shadow-2xs">
-              <span className="text-[11px] text-[#434343] block">Lượt Đã Đổi</span>
-              <span className="text-lg font-bold text-[#222222] mt-0.5 block">
+              <span className="text-[13px] text-[#434343] block">Lượt Đã Đổi</span>
+              <span className="text-xl font-bold text-[#222222] mt-0.5 block">
                 {(promotion.used || 0).toLocaleString()}
               </span>
-              <span className="text-[10px] text-emerald-700 font-medium">
+              <span className="text-xs text-emerald-700 font-medium">
                 trên {(promotion.limit || 1000).toLocaleString()} giới hạn
               </span>
             </div>
 
             <div className="p-3 bg-white border border-[#E5E5E0] rounded-xl shadow-2xs">
-              <span className="text-[11px] text-[#434343] block">Mức Giảm Giá</span>
-              <span className="text-lg font-bold text-[#222222] mt-0.5 block">
+              <span className="text-[13px] text-[#434343] block">Mức Giảm Giá</span>
+              <span className="text-xl font-bold text-[#222222] mt-0.5 block">
                 {promotion.discountLabel}
               </span>
-              <span className="text-[10px] text-[#434343]">
+              <span className="text-xs text-[#434343]">
                 {promotion.maxCap} • {promotion.minSpend}
               </span>
             </div>
@@ -175,7 +175,7 @@ export default function PromotionDetailDrawer({
 
           {/* Progress Bar */}
           <div className="p-3.5 bg-[#FAF9F5] rounded-xl border border-[#E5E5E0] space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-sm">
               <span className="font-semibold text-[#222222]">Tiến độ Ngân sách</span>
               <span className="font-bold text-[#222222]">{promotion.usagePct || 0}%</span>
             </div>
@@ -185,20 +185,20 @@ export default function PromotionDetailDrawer({
                 style={{ width: `${Math.min(promotion.usagePct || 0, 100)}%` }}
               ></div>
             </div>
-            <span className="text-[11px] text-[#434343] block">
+            <span className="text-[13px] text-[#434343] block">
               {promotion.usageRule || '1 lần/tài khoản • Kiểm định thiết bị SHA-256'}
             </span>
           </div>
 
           {/* Protocol MKT-SEC-04 Telemetry Card */}
           <div className="p-4 bg-white border border-[#E5E5E0] rounded-xl space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#222222] uppercase tracking-wide">
-              <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#222222] uppercase tracking-wide">
+              <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
                 security
               </span>
               <span>Giám Sát Gian Lận &amp; Escrow</span>
             </div>
-            <div className="space-y-1.5 text-xs text-[#434343]">
+            <div className="space-y-1.5 text-sm text-[#434343]">
               <div className="flex items-center justify-between py-1 border-b border-[#E5E5E0]/60">
                 <span>Chống Sybil Attack:</span>
                 <span className="text-emerald-700 font-semibold flex items-center gap-1">
@@ -219,18 +219,18 @@ export default function PromotionDetailDrawer({
 
           {/* Live Redemption Feed */}
           <div className="space-y-2">
-            <span className="text-xs font-bold text-[#222222] uppercase tracking-wide block">
+            <span className="text-sm font-bold text-[#222222] uppercase tracking-wide block">
               Nhật Ký Sử Dụng Gần Nhất
             </span>
             <div className="space-y-1.5">
               {mockRedemptions.map((log) => (
                 <div
                   key={log.id}
-                  className="p-2.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg text-xs flex items-center justify-between"
+                  className="p-2.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg text-sm flex items-center justify-between"
                 >
                   <div className="flex flex-col">
                     <span className="font-medium text-[#222222]">{log.buyer}</span>
-                    <span className="text-[10px] text-[#7e7576]">
+                    <span className="text-xs text-[#7e7576]">
                       {log.orderId} • {log.deviceType}
                     </span>
                   </div>
@@ -242,7 +242,7 @@ export default function PromotionDetailDrawer({
                     >
                       {log.discountClaimed}
                     </span>
-                    <span className="text-[10px] text-[#7e7576]">{log.time}</span>
+                    <span className="text-xs text-[#7e7576]">{log.time}</span>
                   </div>
                 </div>
               ))}
@@ -256,9 +256,9 @@ export default function PromotionDetailDrawer({
             <button
               type="button"
               onClick={() => onTogglePause(promotion)}
-              className="px-3 py-2 rounded-lg text-xs font-medium border border-[#E5E5E0] bg-white hover:bg-gray-100 transition-colors flex items-center gap-1.5 cursor-pointer text-[#222222]"
+              className="px-3.5 py-2 rounded-lg text-sm font-medium border border-[#E5E5E0] bg-white hover:bg-gray-100 transition-colors flex items-center gap-1.5 cursor-pointer text-[#222222]"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span className="material-symbols-outlined text-[17px]">
                 {isPaused ? 'play_circle' : 'pause_circle'}
               </span>
               <span>{isPaused ? 'Tiếp tục chạy' : 'Tạm dừng'}</span>
@@ -271,9 +271,9 @@ export default function PromotionDetailDrawer({
               onClose()
               onEditPromotion(promotion)
             }}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
+            className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
           >
-            <span className="material-symbols-outlined text-[16px]">edit</span>
+            <span className="material-symbols-outlined text-[17px]">edit</span>
             <span>Chỉnh sửa Chiến dịch</span>
           </button>
         </div>

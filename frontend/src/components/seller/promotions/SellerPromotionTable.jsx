@@ -51,7 +51,7 @@ export default function SellerPromotionTable({
             placeholder="Tìm theo mã voucher hoặc tên chiến dịch..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+            className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222]"
           />
         </div>
 
@@ -60,7 +60,7 @@ export default function SellerPromotionTable({
           <select
             value={scopeFilter}
             onChange={(e) => setScopeFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222] cursor-pointer"
+            className="px-3 py-1.5 text-sm bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222] cursor-pointer"
           >
             <option value="ALL">Tất cả phạm vi</option>
             <option value="SHOP_ALL">🏪 Toàn bộ Shop</option>
@@ -70,7 +70,7 @@ export default function SellerPromotionTable({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222] cursor-pointer"
+            className="px-3 py-1.5 text-sm bg-white border border-[#E5E2DA] rounded-xl focus:outline-none focus:border-[#E46E2E] text-[#222222] cursor-pointer"
           >
             <option value="ALL">Tất cả trạng thái</option>
             <option value="ACTIVE">🟢 Đang hoạt động</option>
@@ -84,7 +84,7 @@ export default function SellerPromotionTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[11px] font-bold text-[#737373] uppercase tracking-wider">
+            <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[13px] font-bold text-[#737373] uppercase tracking-wider">
               <th className="py-3 px-4">Mã &amp; Tên Voucher</th>
               <th className="py-3 px-4">Phạm Vi</th>
               <th className="py-3 px-4">Mức Giảm &amp; Ngưỡng</th>
@@ -94,14 +94,14 @@ export default function SellerPromotionTable({
               <th className="py-3 px-4 text-right">Thao Tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E5E2DA] text-xs">
+          <tbody className="divide-y divide-[#E5E2DA] text-sm">
             {filteredPromotions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-[#737373]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Icon name="local_offer" className="size-8 text-[#D1CDC3]" />
                     <p className="font-semibold text-sm text-[#222222]">Chưa có voucher nào phù hợp</p>
-                    <p className="text-xs text-[#737373]">Hãy tạo voucher mới để thu hút khách hàng mua sắm tại gian hàng</p>
+                    <p className="text-sm text-[#737373]">Hãy tạo voucher mới để thu hút khách hàng mua sắm tại gian hàng</p>
                   </div>
                 </td>
               </tr>
@@ -116,15 +116,15 @@ export default function SellerPromotionTable({
                     {/* Code & Name */}
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-xs px-2 py-0.5 rounded-md bg-orange-100 text-[#CE5E20] border border-orange-200">
+                        <span className="font-mono font-black text-sm px-2 py-0.5 rounded-md bg-orange-100 text-[#CE5E20] border border-orange-200">
                           {p.code}
                         </span>
                         {p.isPublic ? (
-                          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-600 rounded">
+                          <span className="px-1.5 py-0.5 text-base font-semibold bg-blue-50 text-blue-600 rounded">
                             Công khai
                           </span>
                         ) : (
-                          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-gray-100 text-gray-600 rounded flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 text-base font-semibold bg-gray-100 text-gray-600 rounded flex items-center gap-0.5">
                             <Icon name="lock" className="size-3" />
                             Riêng tư
                           </span>
@@ -136,12 +136,12 @@ export default function SellerPromotionTable({
                     {/* Scope */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {p.scopeType === 'SHOP_PRODUCT' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
                           <Icon name="inventory_2" className="size-3.5" />
                           <span>{p.targetProducts?.length || 1} sản phẩm</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
                           <Icon name="storefront" className="size-3.5" />
                           <span>Toàn bộ Shop</span>
                         </span>
@@ -151,11 +151,11 @@ export default function SellerPromotionTable({
                     {/* Discount & Min Spend */}
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-[#E46E2E]">{p.discountLabel}</p>
-                      <p className="text-[11px] text-[#737373] mt-0.5">
+                      <p className="text-[13px] text-[#737373] mt-0.5">
                         Đơn tối thiểu: <strong>{p.minSpend || formatVND(p.minOrderValue)}</strong>
                       </p>
                       {p.maxDiscountAmount && (
-                        <p className="text-[10px] text-[#737373]">
+                        <p className="text-sm text-[#737373]">
                           Tối đa: {formatVND(p.maxDiscountAmount)}
                         </p>
                       )}
@@ -163,7 +163,7 @@ export default function SellerPromotionTable({
 
                     {/* Usage Progress */}
                     <td className="py-3.5 px-4 min-w-[130px]">
-                      <div className="flex items-center justify-between text-[11px] mb-1 font-medium">
+                      <div className="flex items-center justify-between text-[13px] mb-1 font-medium">
                         <span className="text-[#222222]">{used}</span>
                         <span className="text-[#737373]">/ {limit} ({pct}%)</span>
                       </div>
@@ -178,25 +178,25 @@ export default function SellerPromotionTable({
                     </td>
 
                     {/* Validity Period */}
-                    <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-[#737373]">
+                    <td className="py-3.5 px-4 whitespace-nowrap text-[13px] text-[#737373]">
                       <p className="font-medium text-[#222222]">{p.dateRange}</p>
-                      <p className="text-[10px]">Tối đa {p.usageLimitPerUser || 1} lượt/khách</p>
+                      <p className="text-sm">Tối đa {p.usageLimitPerUser || 1} lượt/khách</p>
                     </td>
 
                     {/* Status Badge */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {p.status === 'ACTIVE' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[13px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
                           Hoạt động
                         </span>
                       ) : p.status === 'PAUSED' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[13px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                           Tạm dừng
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600 border border-gray-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[13px] font-semibold bg-gray-100 text-gray-600 border border-gray-200">
                           <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
                           Đã hết hạn
                         </span>
