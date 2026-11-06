@@ -6,6 +6,7 @@ describe('ProductListPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    window.history.replaceState({}, '', '/products');
   });
 
   it('renders products and handles fuzzy / space-split search term "vin tage"', async () => {
@@ -22,8 +23,9 @@ describe('ProductListPage', () => {
     const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
     expect(searchInput).toBeInTheDocument();
 
-    // Type "vin tage" with space (the exact case Thang mentioned)
+    // Type "vin tage" with space and press Enter
     fireEvent.change(searchInput, { target: { value: 'vin tage' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
 
     // Should find the Vintage watch and NOT show "No matching products found"
     await waitFor(() => {
@@ -38,7 +40,9 @@ describe('ProductListPage', () => {
     render(<ProductListPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('All Products')).toBeInTheDocument();
+      expect(screen.getByText('Buy Now Products')).toBeInTheDocument();
+      expect(screen.queryByText('Browse verified authentic products with secure buyer protection.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Direct Atelier Consignment')).not.toBeInTheDocument();
     });
 
     // Click "Haute Horology & Timepieces" category button
@@ -62,18 +66,21 @@ describe('ProductListPage', () => {
 
     // Search typo "headfone"
     fireEvent.change(searchInput, { target: { value: 'headfone' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
     await waitFor(() => {
       expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
     });
 
     // Search SKU "planarstd01"
     fireEvent.change(searchInput, { target: { value: 'planarstd01' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
     await waitFor(() => {
       expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
     });
 
     // Search unaccented Vietnamese "tai nghe"
     fireEvent.change(searchInput, { target: { value: 'tai nghe' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
     await waitFor(() => {
       expect(screen.getAllByText(/Studio Reference Planar Headphones/i).length).toBeGreaterThanOrEqual(1);
     });
@@ -92,13 +99,16 @@ describe('ProductListPage', () => {
 
     // In All Products & All Categories mode: pagination nav bar should NOT exist
     await waitFor(() => {
-      expect(screen.getByText('All Products')).toBeInTheDocument();
+      expect(screen.getByText('Buy Now Products')).toBeInTheDocument();
+      expect(screen.queryByText('Browse verified authentic products with secure buyer protection.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Direct Atelier Consignment')).not.toBeInTheDocument();
     });
     expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
 
-    // Type a specific search keyword
+    // Type a specific search keyword and press Enter
     const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
     fireEvent.change(searchInput, { target: { value: 'vintage' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
 
     // Pagination nav bar SHOULD now be displayed for specific search
     await waitFor(() => {
@@ -107,6 +117,7 @@ describe('ProductListPage', () => {
 
     // Clear search and select a specific category
     fireEvent.change(searchInput, { target: { value: '' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
     const categoryBtn = screen.getByRole('button', { name: /Haute Horology & Timepieces/i });
     fireEvent.click(categoryBtn);
 
@@ -142,5 +153,34 @@ describe('ProductListPage', () => {
     // Dropdown closes and trigger button reflects selected sort option
     expect(sortBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getAllByText('Price: Low to High').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('displays "Sản phẩm liên quan [sản phẩm được tìm kiếm]" when search is active upon pressing Enter', async () => {
+    render(<ProductListPage />);
+
+    // Initially search headline is not displayed
+    expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(/Search products, verified lots/i);
+    // Typing alone does not trigger search
+    fireEvent.change(searchInput, { target: { value: 'tai nghe' } });
+    expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
+
+    // Pressing Enter triggers search and displays headline
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      const heading = screen.getByRole('heading', { level: 1, name: /Sản phẩm liên quan/i });
+      expect(heading).toBeInTheDocument();
+      expect(heading).toHaveTextContent('tai nghe');
+    });
+
+    // Clicking "Xóa tìm kiếm" resets search and hides headline
+    const clearBtn = screen.getByRole('button', { name: /Xóa tìm kiếm/i });
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
+    });
   });
 });

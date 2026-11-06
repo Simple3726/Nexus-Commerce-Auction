@@ -305,8 +305,7 @@ export const CheckoutStepForm = ({
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
         if (primary) {
           setSelectedAddress(primary);
-          setAddressForm((prev) => ({
-            ...prev,
+          const nextAddr = {
             fullName: primary.fullName,
             phone: primary.phone,
             street: primary.street,
@@ -314,7 +313,15 @@ export const CheckoutStepForm = ({
             district: primary.district || '',
             city: primary.city,
             country: primary.country || 'Vietnam',
+            orderNote: '',
+          };
+          setAddressForm((prev) => ({
+            ...prev,
+            ...nextAddr,
           }));
+          if (onRefreshShippingOptions) {
+            onRefreshShippingOptions(nextAddr);
+          }
         }
       })
       .catch(() => {
@@ -1111,46 +1118,7 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              {/* Option 2: OTP_PAY */}
-              <div
-                onClick={() => setPaymentMethod('OTP_PAY')}
-                className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'
-                    ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                    : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3.5">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="OTP_PAY"
-                      checked={paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY'}
-                      onChange={() => setPaymentMethod('OTP_PAY')}
-                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-[#222222]">
-                          OTP Payment via Verified Card
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wide uppercase">
-                          Simulated
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#71717A] mt-1">
-                        Authenticate payment instantly using 6-digit OTP code sent to your registered consignee phone.
-                      </p>
-                    </div>
-                  </div>
-                  <span className="material-symbols-outlined text-emerald-600 text-[24px]">
-                    phonelink_lock
-                  </span>
-                </div>
-              </div>
-
-              {/* Option 3: COD */}
+              {/* Option 2: COD */}
               <div
                 onClick={() => setPaymentMethod('COD')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -1192,11 +1160,6 @@ export const CheckoutStepForm = ({
                   <>
                     <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
                     <span>Đang chuyển hướng sang VNPAY...</span>
-                  </>
-                ) : paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
-                  <>
-                    <span className="material-symbols-outlined text-[20px]">lock</span>
-                    <span>{isSubmittingOrder ? 'Processing...' : `Payment • ${formatVND(totalAmount)}`}</span>
                   </>
                 ) : paymentMethod === 'VNPAY' ? (
                   <>

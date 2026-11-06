@@ -27,9 +27,9 @@ export const ProductListPage = () => {
       ? new URLSearchParams(window.location.search).get('q') || ''
       : '';
 
-  // Filters state
+  // Filters state: searchTerm is draft input; submittedSearch applies only when Enter is pressed
   const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -64,21 +64,13 @@ export const ProductListPage = () => {
   }, []);
 
   // Phân trang chỉ dùng cho:
-  // 1) List sản phẩm được search cụ thể (searchTerm / debouncedSearch)
+  // 1) List sản phẩm được search cụ thể (submittedSearch)
   // 2) Hoặc 1 category cụ thể (selectedCategory !== 'all')
   const isSpecificCategory = Boolean(selectedCategory && selectedCategory !== 'all');
-  const isSpecificSearch = Boolean(searchTerm?.trim() || debouncedSearch?.trim());
+  const isSpecificSearch = Boolean(submittedSearch?.trim());
   const isSpecificSearchOrCategory = isSpecificSearch || isSpecificCategory;
 
-  // Debounce search query to avoid excess requests
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchTerm);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  // Fetch products via Unified Search API GET /api/v1/search
+  // Fetch products via Unified Search API GET /api/v1/search (chỉ trigger khi submittedSearch đổi do nhấn Enter)
   useEffect(() => {
     let isCancelled = false;
 
@@ -91,7 +83,7 @@ export const ProductListPage = () => {
         }
         setError(null);
         const res = await searchProducts({
-          q: debouncedSearch,
+          q: submittedSearch?.trim() || null,
           categoryId: selectedCategory === 'all' ? null : selectedCategory,
           minPrice: appliedPriceRange.min,
           maxPrice: appliedPriceRange.max,
@@ -131,7 +123,7 @@ export const ProductListPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, [debouncedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page, isSpecificSearchOrCategory]);
+  }, [submittedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page, isSpecificSearchOrCategory]);
 
   const handleLoadMore = () => {
     if (loadingMore || loading) return;
@@ -140,7 +132,34 @@ export const ProductListPage = () => {
 
   const handleSearchChange = (val) => {
     setSearchTerm(val);
+  };
+
+  const handleSearchSubmit = (val) => {
+    const q = (typeof val === 'string' ? val : searchTerm).trim();
+    setSearchTerm(q);
+    setSubmittedSearch(q);
     setPage(1);
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (q) {
+        url.searchParams.set('q', q);
+      } else {
+        url.searchParams.delete('q');
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
+  const handleClearSearch = () => {
+    setSearchTerm('');
+    setSubmittedSearch('');
+    setPage(1);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('q');
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   const handleSelectCategory = (cat) => {
@@ -174,7 +193,7 @@ export const ProductListPage = () => {
 
   const handleResetFilters = () => {
     setSearchTerm('');
-    setDebouncedSearch('');
+    setSubmittedSearch('');
     setSelectedCategory(null);
     setMinPrice('');
     setMaxPrice('');
@@ -184,6 +203,11 @@ export const ProductListPage = () => {
     setAuctionOnly(false);
     setRatingFilter(0);
     setPage(1);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('q');
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   // Client-side filtering & sorting:
@@ -240,7 +264,7 @@ export const ProductListPage = () => {
   ]);
 
   const hasActiveFilters =
-    Boolean(searchTerm) ||
+    Boolean(submittedSearch) ||
     Boolean(selectedCategory) ||
     appliedPriceRange.min !== null ||
     appliedPriceRange.max !== null ||
@@ -254,29 +278,24 @@ export const ProductListPage = () => {
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top Navigation Bar */}
-      <CatalogHeader searchTerm={searchTerm} onSearchChange={handleSearchChange} />
+      <CatalogHeader
+        searchTerm={searchTerm}
+        onSearchChange={handleSearchChange}
+        onSearchSubmit={handleSearchSubmit}
+      />
 
       {/* Main Canvas */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Breadcrumbs & Section Title */}
-        <section className="mb-8">
-          <nav className="flex items-center gap-2 text-xs text-secondary mb-3">
-            <a href="/" className="hover:text-on-surface transition-colors">
-              Home
-            </a>
-            <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-            <span className="text-on-surface font-semibold">Buy Now Products</span>
-          </nav>
-
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-surface-container-high">
-            <div>
-              <h1 className="text-3xl sm:text-4xl lg:text-[2.5rem] font-bold text-on-surface tracking-tight">
-                All Products
-              </h1>
-              <p className="text-sm sm:text-base text-secondary mt-1">
-                Browse verified authentic products with secure buyer protection.
-              </p>
-            </div>
+        {/* Breadcrumbs & Toolbar */}
+        <section className="mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-container-high">
+            <nav className="flex items-center gap-2 text-xs text-secondary">
+              <a href="/" className="hover:text-on-surface transition-colors">
+                Home
+              </a>
+              <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+              <span className="text-on-surface font-semibold">Buy Now Products</span>
+            </nav>
 
             {/* Toolbar: Counter, View Switcher & Sort */}
             <div className="flex items-center gap-4 flex-wrap">
@@ -394,6 +413,26 @@ export const ProductListPage = () => {
               </div>
             </div>
           </div>
+
+          {/* Search Result Headline: Hiện dòng Sản phẩm liên quan "sản phẩm được tìm kiếm" khi nhấn Enter */}
+          {submittedSearch?.trim() && (
+            <div className="pt-4 flex items-center justify-between gap-3 flex-wrap animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">manage_search</span>
+                <h1 className="text-lg sm:text-2xl font-bold text-[#222222]">
+                  Sản phẩm liên quan &ldquo;{submittedSearch.trim()}&rdquo;
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="text-xs font-semibold text-[#71717A] hover:text-[#E46E2E] flex items-center gap-1 transition-colors cursor-pointer px-2.5 py-1 rounded-lg hover:bg-neutral-100"
+              >
+                <span>Xóa tìm kiếm</span>
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
         </section>
 
         {/* 2-Column Catalog Layout */}
@@ -449,12 +488,12 @@ export const ProductListPage = () => {
                     </span>
                   )}
 
-                  {searchTerm && (
+                  {submittedSearch && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Search: "{searchTerm}"
+                      Từ khóa: "{submittedSearch}"
                       <button
                         type="button"
-                        onClick={() => handleSearchChange('')}
+                        onClick={handleClearSearch}
                         className="hover:text-primary cursor-pointer flex items-center"
                       >
                         <span className="material-symbols-outlined text-[1rem]">close</span>
@@ -695,40 +734,6 @@ export const ProductListPage = () => {
             )}
           </section>
         </div>
-
-        {/* Consignment CTA Banner */}
-        <section className="mt-16 bg-inverse-surface text-inverse-on-surface rounded-2xl p-8 md:p-12 relative overflow-hidden border border-outline/20">
-          <div className="relative z-10 max-w-2xl space-y-4">
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-primary-fixed border border-primary-fixed/20 inline-block">
-              Direct Atelier Consignment
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-snug">
-              Looking to consign rare artifacts or liquidate pieces from your private collection?
-            </h2>
-            <p className="text-sm text-surface-dim leading-relaxed">
-              NEXUS delivers global collector reach, fully insured bonded warehousing, and guaranteed escrow clearance within 48 hours of sale settlement.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                type="button"
-                className="bg-primary-container hover:bg-primary text-white py-3 px-6 rounded-lg text-sm font-semibold transition-colors duration-150 shadow-md cursor-pointer"
-              >
-                Apply as Consignor
-              </button>
-              <button
-                type="button"
-                className="bg-transparent hover:bg-white/10 text-white border border-white/20 py-3 px-6 rounded-lg text-sm font-semibold transition-colors duration-150 cursor-pointer"
-              >
-                Schedule Private Appraisal
-              </button>
-            </div>
-          </div>
-
-          {/* Subtle Decorative Background Mark */}
-          <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 pointer-events-none flex items-center justify-center select-none">
-            <span className="text-[14rem] font-bold tracking-tighter text-white">N</span>
-          </div>
-        </section>
       </main>
 
       {/* Shared Footer Execution */}

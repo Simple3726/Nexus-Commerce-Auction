@@ -866,4 +866,118 @@ class OrderApplicationServiceTest {
         verify(fulfillmentClientPort).releaseReservation(eq(orphanReservationId), eq("distinct-losing-idemp"));
         verify(fulfillmentClientPort, never()).releaseReservation(eq(winningReservationId), any());
     }
+
+    @Test
+    @DisplayName("Seller can confirm a PAID order successfully")
+    void sellerCanConfirmPaidOrderSuccessfully() {
+        UUID sellerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        OrderItem item = OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(orderId)
+                .sellerId(sellerId)
+                .productName("Sony Headphones")
+                .quantity(1)
+                .unitPrice(BigDecimal.valueOf(500000))
+                .subtotal(BigDecimal.valueOf(500000))
+                .build();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-12345")
+                .status(OrderStatus.PAID)
+                .items(List.of(item))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.updateSellerOrderStatus(sellerId, orderId.toString(), "CONFIRMED", "Seller confirmed packaging");
+
+        assertThat(res).isNotNull();
+        assertThat(res.status()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(res.statusLabel()).isEqualTo("Đã xác nhận – chờ tạo vận đơn");
+        verify(orderStatusHistoryRepository).save(argThat(h ->
+                "SELLER".equals(h.getActorRole()) && "CONFIRMED".equals(h.getNewStatus())));
+    }
+
+    @Test
+    @DisplayName("Seller cannot transition directly to SHIPPED")
+    void sellerCannotTransitionPaidToShipped() {
+        UUID sellerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        OrderItem item = OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(orderId)
+                .sellerId(sellerId)
+                .build();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .status(OrderStatus.PAID)
+                .items(List.of(item))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.updateSellerOrderStatus(sellerId, orderId.toString(), "SHIPPED", "Hand over"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Người bán không thể chuyển trạng thái");
+    }
+
+    @Test
+    @DisplayName("Admin can override status to DELIVERED and locks GHN sync")
+    void adminCanOverrideStatusToDeliveredAndLocksGHNSync() {
+        UUID adminId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-99999")
+                .status(OrderStatus.PROCESSING)
+                .items(List.of())
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "Arbitration confirmed receipt", false);
+
+        assertThat(res).isNotNull();
+        assertThat(res.status()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(res.statusLabel()).isEqualTo("Đã giao thành công");
+        assertThat(res.statusLockedByAdmin()).isTrue();
+        assertThat(res.completedAt()).isNotNull();
+
+        verify(orderStatusHistoryRepository).save(argThat(h ->
+                "ADMIN".equals(h.getActorRole()) && "DELIVERED".equals(h.getNewStatus()) && h.getNote().contains("Arbitration")));
+    }
+
+    @Test
+    @DisplayName("Admin fails when reason note is blank")
+    void adminFailsWhenReasonIsBlank() {
+        UUID adminId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "   ", false))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Vui lòng nhập lý do");
+    }
+
+    @Test
+    @DisplayName("Admin can resume carrier sync")
+    void adminCanResumeCarrierSync() {
+        UUID adminId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .status(OrderStatus.PROCESSING)
+                .statusLockedByAdmin(true)
+                .items(List.of())
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.updateAdminOrderStatus(adminId, orderId.toString(), "SHIPPED", "Carrier picked up after dispute resolved", true);
+
+        assertThat(res.statusLockedByAdmin()).isFalse();
+    }
 }
