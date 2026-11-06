@@ -215,6 +215,11 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_RE_APPOINTMENT_SLOTS_NOT_CONFIGURED",
             HttpStatus.BAD_REQUEST,
             "Viewing time slots are not configured for this property"
+    ),
+    RE_SELF_BOOKING_NOT_ALLOWED(
+            "COM_RE_SELF_BOOKING_NOT_ALLOWED",
+            HttpStatus.BAD_REQUEST,
+            "Cannot book a viewing appointment for your own property"
     );
 
     private final String code;

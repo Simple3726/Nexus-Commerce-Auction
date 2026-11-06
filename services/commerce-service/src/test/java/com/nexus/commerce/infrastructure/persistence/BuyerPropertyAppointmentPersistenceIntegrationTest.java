@@ -6,6 +6,7 @@ import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
@@ -211,9 +212,10 @@ class BuyerPropertyAppointmentPersistenceIntegrationTest extends AbstractPostgre
         assertThat(cancelled.getCancelledAt()).isNotNull();
 
         // Cancelled appointment still exists in DB (soft cancel) and Buyer B can now book 15:00-16:00 on secondFutureDate
-        List<PropertyAppointmentItemResponse> buyerACancelledList =
+        PropertyAppointmentListResponse buyerACancelledList =
                 appointmentService.getAppointments(BUYER_A, "CANCELLED", 1, 10);
-        assertThat(buyerACancelledList).hasSize(1);
+        assertThat(buyerACancelledList.getItems()).hasSize(1);
+        assertThat(buyerACancelledList.getPagination().getTotal()).isEqualTo(1L);
 
         CreateAppointmentResponse rebookedByBuyerB = appointmentService.createAppointment(
                 BUYER_B,
@@ -291,7 +293,7 @@ class BuyerPropertyAppointmentPersistenceIntegrationTest extends AbstractPostgre
                         .build()
         );
 
-        assertThat(appointmentService.getAppointments(BUYER_B, null, 1, 10)).isEmpty();
+        assertThat(appointmentService.getAppointments(BUYER_B, null, 1, 10).getItems()).isEmpty();
 
         assertThatThrownBy(() -> appointmentService.rescheduleAppointment(
                 BUYER_B,

@@ -6,15 +6,15 @@ import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 
-import java.util.List;
 import java.util.UUID;
 
 public interface BuyerPropertyAppointmentService {
 
-    List<PropertyAppointmentItemResponse> getAppointments(UUID buyerId, String status, int page, int limit);
+    PropertyAppointmentListResponse getAppointments(UUID buyerId, String status, int page, int limit);
 
     AvailableSlotsResponse getAvailableSlots(UUID buyerId, String propertyId, String date);
 

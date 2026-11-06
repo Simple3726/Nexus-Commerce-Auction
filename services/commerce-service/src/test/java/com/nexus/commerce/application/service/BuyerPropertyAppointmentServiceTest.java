@@ -6,6 +6,7 @@ import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
@@ -130,11 +131,11 @@ class BuyerPropertyAppointmentServiceTest {
                 eq(BUYER_A), eq("CONFIRMED"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
 
-        List<PropertyAppointmentItemResponse> result =
+        PropertyAppointmentListResponse result =
                 appointmentService.getAppointments(BUYER_A, "CONFIRMED", 1, 10);
 
-        assertThat(result).hasSize(1);
-        PropertyAppointmentItemResponse item = result.getFirst();
+        assertThat(result.getItems()).hasSize(1);
+        PropertyAppointmentItemResponse item = result.getItems().getFirst();
         assertThat(item.getAppointmentId()).isEqualTo("apt-201");
         assertThat(item.getProperty().getId()).isEqualTo(PROP_ID);
         assertThat(item.getProperty().getTitle()).isEqualTo("Căn hộ 2PN Vinhomes");
@@ -144,6 +145,11 @@ class BuyerPropertyAppointmentServiceTest {
         assertThat(item.getTimeSlot()).isEqualTo("09:00-10:00");
         assertThat(item.getVisitType()).isEqualTo("IN_PERSON");
         assertThat(item.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(result.getPagination().getPage()).isEqualTo(1);
+        assertThat(result.getPagination().getLimit()).isEqualTo(10);
+        assertThat(result.getPagination().getTotal()).isEqualTo(1L);
+        assertThat(result.getPagination().getTotalElements()).isEqualTo(1L);
+        assertThat(result.getPagination().getTotalPages()).isEqualTo(1);
     }
 
     @Test
@@ -169,13 +175,14 @@ class BuyerPropertyAppointmentServiceTest {
                 eq(BUYER_A), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
 
-        List<PropertyAppointmentItemResponse> result =
+        PropertyAppointmentListResponse result =
                 appointmentService.getAppointments(BUYER_A, null, 1, 10);
 
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().getAgent()).isNotNull();
-        assertThat(result.getFirst().getAgent().getName()).isNull();
-        assertThat(result.getFirst().getAgent().getPhone()).isNull();
+        assertThat(result.getItems()).hasSize(1);
+        assertThat(result.getItems().getFirst().getAgent()).isNotNull();
+        assertThat(result.getItems().getFirst().getAgent().getName()).isNull();
+        assertThat(result.getItems().getFirst().getAgent().getPhone()).isNull();
+        assertThat(result.getPagination().getTotal()).isEqualTo(1L);
     }
 
     @Test
@@ -272,7 +279,6 @@ class BuyerPropertyAppointmentServiceTest {
         when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(activeProperty);
         when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
                 PROP_ID, futureDate, "09:00-10:00", "CANCELLED")).thenReturn(false);
-        when(appointmentRepository.existsById(any())).thenReturn(false);
         when(appointmentRepository.saveAndFlush(any(RePropertyAppointmentJpaEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
@@ -286,7 +292,7 @@ class BuyerPropertyAppointmentServiceTest {
 
         CreateAppointmentResponse response = appointmentService.createAppointment(BUYER_A, request);
 
-        assertThat(response.getAppointmentId()).startsWith("apt-");
+        assertThat(response.getAppointmentId()).matches("^apt-[0-9a-f-]{36}$");
         assertThat(response.getStatus()).isEqualTo("PENDING");
         assertThat(response.getScheduledDate()).isEqualTo(futureDate.toString());
         assertThat(response.getTimeSlot()).isEqualTo("09:00-10:00");
@@ -340,7 +346,6 @@ class BuyerPropertyAppointmentServiceTest {
         when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(activeProperty);
         when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
                 PROP_ID, futureDate, "09:00-10:00", "CANCELLED")).thenReturn(false);
-        when(appointmentRepository.existsById(any())).thenReturn(false);
         when(appointmentRepository.saveAndFlush(any()))
                 .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint uq_re_appointment_active_slot"));
 
@@ -494,5 +499,338 @@ class BuyerPropertyAppointmentServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CommerceErrorCode.RE_APPOINTMENT_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("Issue 1: generateAppointmentId creates UUID-based ID and never calls existsById")
+    void createAppointment_GeneratesUuidBasedIdWithoutExistsLoop() {
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(activeProperty);
+        when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
+                eq(PROP_ID), eq(futureDate), eq("09:00-10:00"), eq("CANCELLED"))).thenReturn(false);
+        when(appointmentRepository.saveAndFlush(any(RePropertyAppointmentJpaEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        CreateAppointmentRequest request = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate.toString())
+                .timeSlot("09:00-10:00")
+                .visitType("IN_PERSON")
+                .build();
+
+        CreateAppointmentResponse response = appointmentService.createAppointment(BUYER_A, request);
+
+        assertThat(response.getAppointmentId()).matches("^apt-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        verify(appointmentRepository, never()).existsById(any());
+    }
+
+    @Test
+    @DisplayName("Issue 5: createAppointment rejects self-booking when buyerId equals sellerId with 400 RE_SELF_BOOKING_NOT_ALLOWED")
+    void createAppointment_SelfBookingByOwner_Throws400() {
+        CatalogPropertyDetails selfOwnedProperty = new CatalogPropertyDetails(
+                PROP_ID, "Căn hộ 2PN Vinhomes", new BigDecimal("4500000000"),
+                "Q.9", 2, 2, "68m2", "ACTIVE", true,
+                BUYER_A, "Trần Minh", "0909123456",
+                List.of("09:00-10:00")
+        );
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(selfOwnedProperty);
+
+        CreateAppointmentRequest request = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate.toString())
+                .timeSlot("09:00-10:00")
+                .visitType("IN_PERSON")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.createAppointment(BUYER_A, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_SELF_BOOKING_NOT_ALLOWED));
+
+        verify(appointmentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Issue 5: rescheduleAppointment rejects self-booking if buyer owns the property")
+    void rescheduleAppointment_SelfBookingByOwner_Throws400() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_A)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .visitType("IN_PERSON")
+                .status("PENDING")
+                .build();
+
+        CatalogPropertyDetails selfOwnedProperty = new CatalogPropertyDetails(
+                PROP_ID, "Căn hộ 2PN Vinhomes", new BigDecimal("4500000000"),
+                "Q.9", 2, 2, "68m2", "ACTIVE", true,
+                BUYER_A, "Trần Minh", "0909123456",
+                List.of("09:00-10:00", "15:00-16:00")
+        );
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(selfOwnedProperty);
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_SELF_BOOKING_NOT_ALLOWED));
+    }
+
+    @Test
+    @DisplayName("Issue 2: rescheduleAppointment rejects when property status is SOLD/INACTIVE with 400 RE_PROPERTY_NOT_AVAILABLE")
+    void rescheduleAppointment_PropertySoldOrInactive_Throws400() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_A)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .status("PENDING")
+                .build();
+
+        CatalogPropertyDetails soldProperty = new CatalogPropertyDetails(
+                PROP_ID, "Căn hộ 2PN Vinhomes", new BigDecimal("4500000000"),
+                "Q.9", 2, 2, "68m2", "SOLD", true,
+                AGENT_ID, "Trần Minh", "0909123456",
+                List.of("15:00-16:00")
+        );
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(soldProperty);
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_PROPERTY_NOT_AVAILABLE));
+    }
+
+    @Test
+    @DisplayName("Issue 2: rescheduleAppointment propagates 404 RE_PROPERTY_NOT_FOUND when property deleted from Catalog")
+    void rescheduleAppointment_PropertyNotFoundInCatalog_Throws404() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_A)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .status("PENDING")
+                .build();
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+        when(catalogClientPort.getPropertyDetails(PROP_ID))
+                .thenThrow(new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND));
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_PROPERTY_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("Issue 2: rescheduleAppointment propagates 503 CATALOG_SERVICE_UNAVAILABLE when Catalog is down")
+    void rescheduleAppointment_CatalogUnavailable_Throws503() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_A)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .status("PENDING")
+                .build();
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+        when(catalogClientPort.getPropertyDetails(PROP_ID))
+                .thenThrow(new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE));
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE));
+    }
+
+    @Test
+    @DisplayName("Issue 2: rescheduleAppointment checks appointment ownership BEFORE checking Catalog")
+    void rescheduleAppointment_WrongBuyer_ChecksOwnershipBeforeCatalog() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_B)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .status("PENDING")
+                .build();
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_FORBIDDEN_ACCESS));
+
+        verify(catalogClientPort, never()).getPropertyDetails(any());
+    }
+
+    @Test
+    @DisplayName("Issue 7: rescheduleAppointment throws RE_APPOINTMENT_SLOTS_NOT_CONFIGURED fail-closed when no slots exist")
+    void rescheduleAppointment_NoSlotsConfiguredAnywhere_ThrowsSlotsNotConfigured() {
+        RePropertyAppointmentJpaEntity existing = RePropertyAppointmentJpaEntity.builder()
+                .appointmentId("apt-202")
+                .buyerId(BUYER_A)
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate)
+                .timeSlot("09:00-10:00")
+                .status("PENDING")
+                .build();
+
+        CatalogPropertyDetails propertyWithEmptySlots = new CatalogPropertyDetails(
+                PROP_ID, "Căn hộ 2PN Vinhomes", new BigDecimal("4500000000"),
+                "Q.9", 2, 2, "68m2", "ACTIVE", true,
+                AGENT_ID, "Trần Minh", "0909123456",
+                List.of()
+        );
+
+        when(appointmentRepository.findById("apt-202")).thenReturn(Optional.of(existing));
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(propertyWithEmptySlots);
+
+        RescheduleAppointmentRequest request = RescheduleAppointmentRequest.builder()
+                .scheduledDate(secondFutureDate.toString())
+                .timeSlot("15:00-16:00")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.rescheduleAppointment(BUYER_A, "apt-202", request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.RE_APPOINTMENT_SLOTS_NOT_CONFIGURED));
+    }
+
+    @Test
+    @DisplayName("Issue 4: lead-time enforcement of 120 minutes with exact boundary, under boundary, and midnight crossover")
+    void leadTimeEnforcement_120Minutes_BoundaryAndMidnightCrossover() {
+        // Test 1: Exact boundary at now + 120m is ALLOWED
+        // Clock at 11:00:00, slot starts at 13:00 (exact +120m)
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(new CatalogPropertyDetails(
+                PROP_ID, "Title", new BigDecimal("100"), "Address", 1, 1, "50m2", "ACTIVE", true,
+                AGENT_ID, "Name", "Phone", List.of("13:00-14:00")
+        ));
+        when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
+                eq(PROP_ID), eq(todayDate), eq("13:00-14:00"), eq("CANCELLED"))).thenReturn(false);
+        when(appointmentRepository.saveAndFlush(any(RePropertyAppointmentJpaEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        CreateAppointmentRequest exactBoundaryReq = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(todayDate.toString())
+                .timeSlot("13:00-14:00")
+                .visitType("IN_PERSON")
+                .build();
+
+        CreateAppointmentResponse exactRes = appointmentService.createAppointment(BUYER_A, exactBoundaryReq);
+        assertThat(exactRes.getTimeSlot()).isEqualTo("13:00-14:00");
+
+        // Test 2: 1 second under lead time (119m 59s) is REJECTED
+        ZonedDateTime clock110001 = ZonedDateTime.of(2026, 11, 5, 11, 0, 1, 0, VN_ZONE);
+        BuyerPropertyAppointmentServiceImpl service110001 = new BuyerPropertyAppointmentServiceImpl(
+                appointmentRepository, viewingSlotRepository, catalogClientPort,
+                Clock.fixed(clock110001.toInstant(), VN_ZONE)
+        );
+
+        assertThatThrownBy(() -> service110001.createAppointment(BUYER_A, exactBoundaryReq))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.COM_INVALID_REQUEST));
+
+        // Test 3: Midnight crossover
+        // Current time: 2026-11-05 23:30:00 (Day 1)
+        // Tomorrow: 2026-11-06 (Day 2)
+        // Earliest allowed slot start: 2026-11-06 01:30:00
+        ZonedDateTime clock2330 = ZonedDateTime.of(2026, 11, 5, 23, 30, 0, 0, VN_ZONE);
+        BuyerPropertyAppointmentServiceImpl serviceMidnight = new BuyerPropertyAppointmentServiceImpl(
+                appointmentRepository, viewingSlotRepository, catalogClientPort,
+                Clock.fixed(clock2330.toInstant(), VN_ZONE)
+        );
+
+        CatalogPropertyDetails midnightProperty = new CatalogPropertyDetails(
+                PROP_ID, "Title", new BigDecimal("100"), "Address", 1, 1, "50m2", "ACTIVE", true,
+                AGENT_ID, "Name", "Phone", List.of("00:30-01:30", "01:30-02:30")
+        );
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(midnightProperty);
+
+        LocalDate tomorrow = LocalDate.of(2026, 11, 6);
+
+        // 00:30 tomorrow is only 60 minutes away -> MUST BE REJECTED
+        CreateAppointmentRequest req60MinTomorrow = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(tomorrow.toString())
+                .timeSlot("00:30-01:30")
+                .visitType("IN_PERSON")
+                .build();
+
+        assertThatThrownBy(() -> serviceMidnight.createAppointment(BUYER_A, req60MinTomorrow))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.COM_INVALID_REQUEST));
+
+        // 01:30 tomorrow is exactly 120 minutes away -> MUST BE ALLOWED
+        when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
+                eq(PROP_ID), eq(tomorrow), eq("01:30-02:30"), eq("CANCELLED"))).thenReturn(false);
+
+        CreateAppointmentRequest req120MinTomorrow = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(tomorrow.toString())
+                .timeSlot("01:30-02:30")
+                .visitType("IN_PERSON")
+                .build();
+
+        CreateAppointmentResponse midnightRes = serviceMidnight.createAppointment(BUYER_A, req120MinTomorrow);
+        assertThat(midnightRes.getTimeSlot()).isEqualTo("01:30-02:30");
+    }
+
+    @Test
+    @DisplayName("Issue 1: Primary key collision translates to 500 INTERNAL_ERROR instead of 409")
+    void createAppointment_PrimaryKeyCollision_ThrowsInternalError() {
+        when(catalogClientPort.getPropertyDetails(PROP_ID)).thenReturn(activeProperty);
+        when(appointmentRepository.existsByPropertyIdAndScheduledDateAndTimeSlotAndStatusNotIgnoreCase(
+                PROP_ID, futureDate, "09:00-10:00", "CANCELLED")).thenReturn(false);
+        when(appointmentRepository.saveAndFlush(any()))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint re_property_appointment_pkey"));
+
+        CreateAppointmentRequest request = CreateAppointmentRequest.builder()
+                .propertyId(PROP_ID)
+                .scheduledDate(futureDate.toString())
+                .timeSlot("09:00-10:00")
+                .visitType("IN_PERSON")
+                .build();
+
+        assertThatThrownBy(() -> appointmentService.createAppointment(BUYER_A, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.INTERNAL_ERROR));
     }
 }

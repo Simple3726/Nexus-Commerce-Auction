@@ -66,6 +66,9 @@ vnpay:
   curr-code: "VND"
 
 nexus:
+  real-estate:
+    appointment:
+      min-lead-time-minutes: ${RE_APPOINTMENT_MIN_LEAD_TIME_MINUTES:120}
   catalog-service:
     base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
     connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:3000}

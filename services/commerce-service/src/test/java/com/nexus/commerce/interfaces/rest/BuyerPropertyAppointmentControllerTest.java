@@ -4,6 +4,7 @@ import com.nexus.commerce.application.dto.realestate.AvailableSlotsResponse;
 import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 import com.nexus.commerce.application.service.BuyerPropertyAppointmentService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -51,7 +52,7 @@ class BuyerPropertyAppointmentControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    @DisplayName("GET /api/v1/buyer/real-estate/appointments: 200 OK for ROLE_BUYER matching FE contract")
+    @DisplayName("GET /api/v1/buyer/real-estate/appointments: 200 OK for ROLE_BUYER matching FE contract with pagination")
     void getAppointments_Success() throws Exception {
         PropertyAppointmentItemResponse item = PropertyAppointmentItemResponse.builder()
                 .appointmentId("apt-201")
@@ -69,8 +70,19 @@ class BuyerPropertyAppointmentControllerTest {
                 .status("CONFIRMED")
                 .build();
 
+        PropertyAppointmentListResponse response = PropertyAppointmentListResponse.builder()
+                .items(List.of(item))
+                .pagination(PropertyAppointmentListResponse.PaginationDto.builder()
+                        .page(1)
+                        .limit(10)
+                        .total(1L)
+                        .totalElements(1L)
+                        .totalPages(1)
+                        .build())
+                .build();
+
         when(appointmentService.getAppointments(BUYER_ID, "CONFIRMED", 1, 10))
-                .thenReturn(List.of(item));
+                .thenReturn(response);
 
         mockMvc.perform(get("/api/v1/buyer/real-estate/appointments")
                         .param("status", "CONFIRMED")
@@ -80,15 +92,20 @@ class BuyerPropertyAppointmentControllerTest {
                                 .authorities(new SimpleGrantedAuthority("ROLE_BUYER"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].appointmentId").value("apt-201"))
-                .andExpect(jsonPath("$.data[0].property.id").value("prop-101"))
-                .andExpect(jsonPath("$.data[0].property.title").value("Căn hộ 2PN Vinhomes"))
-                .andExpect(jsonPath("$.data[0].agent.name").value("Trần Minh"))
-                .andExpect(jsonPath("$.data[0].agent.phone").value("0909123456"))
-                .andExpect(jsonPath("$.data[0].scheduledDate").value("2026-11-10"))
-                .andExpect(jsonPath("$.data[0].timeSlot").value("09:00-10:00"))
-                .andExpect(jsonPath("$.data[0].visitType").value("IN_PERSON"))
-                .andExpect(jsonPath("$.data[0].status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.data.items[0].appointmentId").value("apt-201"))
+                .andExpect(jsonPath("$.data.items[0].property.id").value("prop-101"))
+                .andExpect(jsonPath("$.data.items[0].property.title").value("Căn hộ 2PN Vinhomes"))
+                .andExpect(jsonPath("$.data.items[0].agent.name").value("Trần Minh"))
+                .andExpect(jsonPath("$.data.items[0].agent.phone").value("0909123456"))
+                .andExpect(jsonPath("$.data.items[0].scheduledDate").value("2026-11-10"))
+                .andExpect(jsonPath("$.data.items[0].timeSlot").value("09:00-10:00"))
+                .andExpect(jsonPath("$.data.items[0].visitType").value("IN_PERSON"))
+                .andExpect(jsonPath("$.data.items[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.pagination.page").value(1))
+                .andExpect(jsonPath("$.data.pagination.limit").value(10))
+                .andExpect(jsonPath("$.data.pagination.total").value(1))
+                .andExpect(jsonPath("$.data.pagination.totalElements").value(1))
+                .andExpect(jsonPath("$.data.pagination.totalPages").value(1));
     }
 
     @Test

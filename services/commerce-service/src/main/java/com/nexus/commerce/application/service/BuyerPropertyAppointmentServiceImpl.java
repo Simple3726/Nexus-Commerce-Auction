@@ -6,6 +6,7 @@ import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
@@ -18,6 +19,7 @@ import com.nexus.commerce.infrastructure.persistence.repository.RePropertyViewin
 import com.nexus.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,12 +32,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -43,6 +45,7 @@ import java.util.stream.Collectors;
 public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppointmentService {
 
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    public static final long DEFAULT_MIN_LEAD_TIME_MINUTES = 120L;
 
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_CONFIRMED = "CONFIRMED";
@@ -68,14 +71,16 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
     private final RePropertyViewingSlotSpringDataRepository viewingSlotRepository;
     private final CatalogClientPort catalogClientPort;
     private final Clock clock;
+    private final long minLeadTimeMinutes;
 
     @Autowired
     public BuyerPropertyAppointmentServiceImpl(
             RePropertyAppointmentSpringDataRepository appointmentRepository,
             RePropertyViewingSlotSpringDataRepository viewingSlotRepository,
-            CatalogClientPort catalogClientPort
+            CatalogClientPort catalogClientPort,
+            @Value("${nexus.real-estate.appointment.min-lead-time-minutes:120}") long minLeadTimeMinutes
     ) {
-        this(appointmentRepository, viewingSlotRepository, catalogClientPort, Clock.system(BUSINESS_ZONE));
+        this(appointmentRepository, viewingSlotRepository, catalogClientPort, Clock.system(BUSINESS_ZONE), minLeadTimeMinutes);
     }
 
     BuyerPropertyAppointmentServiceImpl(
@@ -84,15 +89,26 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
             CatalogClientPort catalogClientPort,
             Clock clock
     ) {
+        this(appointmentRepository, viewingSlotRepository, catalogClientPort, clock, DEFAULT_MIN_LEAD_TIME_MINUTES);
+    }
+
+    BuyerPropertyAppointmentServiceImpl(
+            RePropertyAppointmentSpringDataRepository appointmentRepository,
+            RePropertyViewingSlotSpringDataRepository viewingSlotRepository,
+            CatalogClientPort catalogClientPort,
+            Clock clock,
+            long minLeadTimeMinutes
+    ) {
         this.appointmentRepository = appointmentRepository;
         this.viewingSlotRepository = viewingSlotRepository;
         this.catalogClientPort = catalogClientPort;
         this.clock = clock != null ? clock : Clock.system(BUSINESS_ZONE);
+        this.minLeadTimeMinutes = minLeadTimeMinutes;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<PropertyAppointmentItemResponse> getAppointments(UUID buyerId, String status, int page, int limit) {
+    public PropertyAppointmentListResponse getAppointments(UUID buyerId, String status, int page, int limit) {
         requireBuyerId(buyerId);
 
         int pageIndex = Math.max(0, page - 1);
@@ -117,9 +133,23 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
             resultPage = appointmentRepository.findByBuyerIdOrderByScheduledDateDescCreatedAtDesc(buyerId, pageable);
         }
 
-        return resultPage.getContent().stream()
+        List<PropertyAppointmentItemResponse> items = resultPage.getContent().stream()
                 .map(this::toItemResponse)
                 .toList();
+
+        long totalElements = resultPage.getTotalElements();
+        int totalPages = resultPage.getTotalPages();
+
+        return PropertyAppointmentListResponse.builder()
+                .items(items)
+                .pagination(PropertyAppointmentListResponse.PaginationDto.builder()
+                        .page(Math.max(1, page))
+                        .limit(pageSize)
+                        .total(totalElements)
+                        .totalElements(totalElements)
+                        .totalPages(totalPages)
+                        .build())
+                .build();
     }
 
     @Override
@@ -142,16 +172,15 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
                 .map(RePropertyAppointmentJpaEntity::getTimeSlot)
                 .collect(Collectors.toSet());
 
-        LocalDate today = LocalDate.now(clock);
-        LocalTime nowTime = LocalTime.now(clock);
+        ZonedDateTime nowZdt = ZonedDateTime.now(clock).withZoneSameInstant(BUSINESS_ZONE);
 
         List<AvailableSlotsResponse.SlotAvailabilityDto> slotDtos = configuredSlots.stream()
                 .map(slot -> {
                     boolean notOccupied = !occupiedSlots.contains(slot);
-                    boolean notStartedYet = !targetDate.isEqual(today) || isSlotStartInFuture(slot, nowTime);
+                    boolean bookableLeadTime = isSlotBookableAtCurrentTime(targetDate, slot, nowZdt);
                     return AvailableSlotsResponse.SlotAvailabilityDto.builder()
                             .timeSlot(slot)
-                            .isAvailable(notOccupied && notStartedYet)
+                            .isAvailable(notOccupied && bookableLeadTime)
                             .build();
                 })
                 .toList();
@@ -177,10 +206,12 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
         String cleanPropertyId = request.getPropertyId().trim();
         LocalDate scheduledDate = parseAndValidateFutureOrTodayDate(request.getScheduledDate());
         String normalizedTimeSlot = normalizeAndValidateTimeSlotFormat(request.getTimeSlot());
-        validateSlotNotStartedIfToday(scheduledDate, normalizedTimeSlot);
+        validateSlotLeadTime(scheduledDate, normalizedTimeSlot);
         String normalizedVisitType = normalizeAndValidateVisitType(request.getVisitType());
 
         CatalogPropertyDetails property = requireEligibleProperty(cleanPropertyId);
+        validateNotSelfBooking(buyerId, property);
+
         List<String> configuredSlots = resolveConfiguredSlots(cleanPropertyId, property);
 
         if (!configuredSlots.contains(normalizedTimeSlot)) {
@@ -234,6 +265,14 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
                     .visitType(saved.getVisitType())
                     .build();
         } catch (DataIntegrityViolationException ex) {
+            String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase(Locale.ROOT) : "";
+            if (msg.contains("re_property_appointment_pkey") || msg.contains("primary key")) {
+                log.error("Appointment ID collision on PK for {}: {}", appointmentId, ex.getMessage());
+                throw new BusinessException(
+                        CommerceErrorCode.INTERNAL_ERROR,
+                        "Failed to generate unique appointment ID, please retry"
+                );
+            }
             log.warn("Concurrent double-booking prevented for property {} on {} {}: {}",
                     cleanPropertyId, scheduledDate, normalizedTimeSlot, ex.getMessage());
             throw new BusinessException(
@@ -267,9 +306,18 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
 
         LocalDate newDate = parseAndValidateFutureOrTodayDate(request.getScheduledDate());
         String newTimeSlot = normalizeAndValidateTimeSlotFormat(request.getTimeSlot());
-        validateSlotNotStartedIfToday(newDate, newTimeSlot);
+        validateSlotLeadTime(newDate, newTimeSlot);
 
-        validateRescheduleSlotConfiguredIfPresent(appointment.getPropertyId(), newTimeSlot);
+        CatalogPropertyDetails property = requireEligibleProperty(appointment.getPropertyId());
+        validateNotSelfBooking(buyerId, property);
+
+        List<String> configuredSlots = resolveConfiguredSlots(appointment.getPropertyId(), property);
+        if (!configuredSlots.contains(newTimeSlot)) {
+            throw new BusinessException(
+                    CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Requested timeSlot is not within configured viewing hours for property: " + appointment.getPropertyId()
+            );
+        }
 
         boolean sameSlot = newDate.equals(appointment.getScheduledDate())
                 && newTimeSlot.equalsIgnoreCase(appointment.getTimeSlot());
@@ -398,6 +446,15 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
         return property;
     }
 
+    private void validateNotSelfBooking(UUID buyerId, CatalogPropertyDetails property) {
+        if (property != null && property.sellerId() != null && property.sellerId().equals(buyerId)) {
+            throw new BusinessException(
+                    CommerceErrorCode.RE_SELF_BOOKING_NOT_ALLOWED,
+                    "You cannot book or reschedule a viewing appointment for a property you own: " + property.propertyId()
+            );
+        }
+    }
+
     private List<String> resolveConfiguredSlots(String propertyId, CatalogPropertyDetails property) {
         List<RePropertyViewingSlotJpaEntity> dbSlots =
                 viewingSlotRepository.findByPropertyIdAndIsActiveTrueOrderByStartTimeAsc(propertyId);
@@ -418,41 +475,6 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
                 CommerceErrorCode.RE_APPOINTMENT_SLOTS_NOT_CONFIGURED,
                 "Viewing time slots are not configured for property: " + propertyId
         );
-    }
-
-    private void validateRescheduleSlotConfiguredIfPresent(String propertyId, String newTimeSlot) {
-        List<RePropertyViewingSlotJpaEntity> dbSlots =
-                viewingSlotRepository.findByPropertyIdAndIsActiveTrueOrderByStartTimeAsc(propertyId);
-        if (dbSlots != null && !dbSlots.isEmpty()) {
-            boolean matchesDbSlot = dbSlots.stream()
-                    .anyMatch(s -> newTimeSlot.equalsIgnoreCase(s.getTimeSlot()));
-            if (!matchesDbSlot) {
-                throw new BusinessException(
-                        CommerceErrorCode.COM_INVALID_REQUEST,
-                        "Requested timeSlot is not within configured viewing hours for property: " + propertyId
-                );
-            }
-            return;
-        }
-
-        try {
-            CatalogPropertyDetails property = catalogClientPort.getPropertyDetails(propertyId);
-            if (property != null && property.configuredTimeSlots() != null && !property.configuredTimeSlots().isEmpty()) {
-                boolean matchesCatalogSlot = property.configuredTimeSlots().stream()
-                        .anyMatch(s -> s != null && newTimeSlot.equalsIgnoreCase(s.trim()));
-                if (!matchesCatalogSlot) {
-                    throw new BusinessException(
-                            CommerceErrorCode.COM_INVALID_REQUEST,
-                            "Requested timeSlot is not within configured viewing hours for property: " + propertyId
-                    );
-                }
-            }
-        } catch (BusinessException ex) {
-            if (ex.getErrorCode() == CommerceErrorCode.COM_INVALID_REQUEST) {
-                throw ex;
-            }
-            log.debug("Skipping Catalog slot verification during reschedule for property {}: {}", propertyId, ex.getMessage());
-        }
     }
 
     private LocalDate parseAndValidateFutureOrTodayDate(String dateStr) {
@@ -477,27 +499,30 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
         return parsed;
     }
 
-    private void validateSlotNotStartedIfToday(LocalDate scheduledDate, String normalizedTimeSlot) {
-        LocalDate today = LocalDate.now(clock);
-        if (scheduledDate.isEqual(today)) {
-            LocalTime nowTime = LocalTime.now(clock);
-            if (!isSlotStartInFuture(normalizedTimeSlot, nowTime)) {
-                throw new BusinessException(
-                        CommerceErrorCode.COM_INVALID_REQUEST,
-                        "Cannot book or reschedule a time slot that has already started today: " + normalizedTimeSlot
-                );
-            }
+    private void validateSlotLeadTime(LocalDate scheduledDate, String normalizedTimeSlot) {
+        ZonedDateTime nowZdt = ZonedDateTime.now(clock).withZoneSameInstant(BUSINESS_ZONE);
+        if (!isSlotBookableAtCurrentTime(scheduledDate, normalizedTimeSlot, nowZdt)) {
+            throw new BusinessException(
+                    CommerceErrorCode.COM_INVALID_REQUEST,
+                    String.format("Viewing time slot must be booked at least %d minutes in advance: %s %s",
+                            minLeadTimeMinutes, scheduledDate, normalizedTimeSlot)
+            );
         }
     }
 
-    private boolean isSlotStartInFuture(String timeSlot, LocalTime nowTime) {
+    private boolean isSlotBookableAtCurrentTime(LocalDate scheduledDate, String timeSlot, ZonedDateTime nowInBusinessZone) {
         try {
             String[] parts = timeSlot.trim().split("-");
             if (parts.length != 2) {
                 return false;
             }
             LocalTime start = LocalTime.parse(parts[0].trim());
-            return start.isAfter(nowTime);
+            ZonedDateTime slotStart = ZonedDateTime.of(scheduledDate, start, BUSINESS_ZONE);
+            ZonedDateTime earliestAllowed = nowInBusinessZone.plusMinutes(Math.max(0L, minLeadTimeMinutes));
+            if (minLeadTimeMinutes <= 0L) {
+                return slotStart.isAfter(nowInBusinessZone);
+            }
+            return !slotStart.isBefore(earliestAllowed);
         } catch (DateTimeParseException ex) {
             return false;
         }
@@ -570,10 +595,6 @@ public class BuyerPropertyAppointmentServiceImpl implements BuyerPropertyAppoint
     }
 
     private String generateAppointmentId() {
-        String aptId = "apt-" + ThreadLocalRandom.current().nextInt(200, 999);
-        while (appointmentRepository.existsById(aptId)) {
-            aptId = "apt-" + ThreadLocalRandom.current().nextInt(1000, 9999);
-        }
-        return aptId;
+        return "apt-" + UUID.randomUUID();
     }
 }

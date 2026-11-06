@@ -6,6 +6,7 @@ import com.nexus.commerce.application.dto.realestate.CancelAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.CreateAppointmentResponse;
 import com.nexus.commerce.application.dto.realestate.PropertyAppointmentItemResponse;
+import com.nexus.commerce.application.dto.realestate.PropertyAppointmentListResponse;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentRequest;
 import com.nexus.commerce.application.dto.realestate.RescheduleAppointmentResponse;
 import com.nexus.commerce.application.service.BuyerPropertyAppointmentService;
@@ -44,14 +45,14 @@ public class BuyerPropertyAppointmentController {
 
     @GetMapping("/appointments")
     @Operation(summary = "Get list of buyer property viewing appointments")
-    public ApiResponse<List<PropertyAppointmentItemResponse>> getAppointments(
+    public ApiResponse<PropertyAppointmentListResponse> getAppointments(
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int limit,
             Authentication auth
     ) {
         UUID buyerId = requireBuyer(auth);
-        List<PropertyAppointmentItemResponse> data = appointmentService.getAppointments(buyerId, status, page, limit);
+        PropertyAppointmentListResponse data = appointmentService.getAppointments(buyerId, status, page, limit);
         return ApiResponse.ok(data, traceId());
     }
 
