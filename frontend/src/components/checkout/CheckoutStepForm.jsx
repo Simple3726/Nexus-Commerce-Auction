@@ -7,6 +7,8 @@ import { getAccessToken } from '../../api/client';
 import {
   getAddresses,
   addAddress,
+  updateAddress,
+  deleteAddress,
   persistAddressesToLocalProfile,
   getProfileShippingAddresses,
 } from '../../api/user';
@@ -19,6 +21,7 @@ import {
 } from '../../api/vietnamProvinces';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
+import { Select } from '../ui';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -113,7 +116,9 @@ export const CheckoutStepForm = ({
 
   const [savedAddressesList, setSavedAddressesList] = useState(fallbackAddressesList);
   const [isAddAddressModalOpen, setIsAddAddressModalOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState(null);
   const [isSavingNewAddress, setIsSavingNewAddress] = useState(false);
+  const [syncToastMessage, setSyncToastMessage] = useState(null);
   const [modalError, setModalError] = useState('');
   const [modalSelectedProvince, setModalSelectedProvince] = useState('Thành phố Hồ Chí Minh');
   const [modalProvincesList, setModalProvincesList] = useState(FALLBACK_VIETNAM_PROVINCES);
@@ -122,6 +127,7 @@ export const CheckoutStepForm = ({
 
   // Main checkout form wards
   const [mainWardsList, setMainWardsList] = useState(() => FALLBACK_VIETNAM_WARDS[79] || []);
+  const [isLoadingMainWards, setIsLoadingMainWards] = useState(false);
 
   const [newAddressForm, setNewAddressForm] = useState({
     tag: '',
@@ -170,11 +176,76 @@ export const CheckoutStepForm = ({
           setMainWardsList(wards);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoadingMainWards(false);
+      });
     return () => {
       active = false;
     };
   }, [addressForm.city, modalProvincesList]);
+
+  const cleanDisplayAddress = (addr) => {
+    if (!addr) return '';
+    const parts = [
+      addr.street,
+      addr.ward,
+      addr.district && addr.district !== addr.ward ? addr.district : null,
+      addr.city,
+    ].filter(Boolean);
+    const unique = [];
+    parts.forEach((p) => {
+      const trimmed = String(p).trim();
+      if (trimmed && !unique.some((u) => u.toLowerCase() === trimmed.toLowerCase())) {
+        unique.push(trimmed);
+      }
+    });
+    return unique.join(', ');
+  };
+
+  const mainProvinceSelectOptions = useMemo(() => {
+    const base = modalProvincesList.map((p) => ({
+      value: p.name,
+      label: p.name,
+    }));
+    if (addressForm.city && !modalProvincesList.some((p) => p.name === addressForm.city)) {
+      return [{ value: addressForm.city, label: addressForm.city }, ...base];
+    }
+    return base;
+  }, [modalProvincesList, addressForm.city]);
+
+  const mainWardSelectOptions = useMemo(() => {
+    const base = mainWardsList.map((w) => ({
+      value: w.name,
+      label: w.name,
+    }));
+    if (addressForm.ward && !mainWardsList.some((w) => w.name === addressForm.ward)) {
+      return [{ value: addressForm.ward, label: addressForm.ward }, ...base];
+    }
+    return base;
+  }, [mainWardsList, addressForm.ward]);
+
+  const modalProvinceSelectOptions = useMemo(() => {
+    const base = modalProvincesList.map((p) => ({
+      value: p.name,
+      label: p.name,
+    }));
+    if (modalSelectedProvince && !modalProvincesList.some((p) => p.name === modalSelectedProvince)) {
+      return [{ value: modalSelectedProvince, label: modalSelectedProvince }, ...base];
+    }
+    return base;
+  }, [modalProvincesList, modalSelectedProvince]);
+
+  const modalWardSelectOptions = useMemo(() => {
+    const base = modalWardsList.map((w) => ({
+      value: w.name,
+      label: w.name,
+    }));
+    if (newAddressForm.ward && !modalWardsList.some((w) => w.name === newAddressForm.ward)) {
+      return [{ value: newAddressForm.ward, label: newAddressForm.ward }, ...base];
+    }
+    return base;
+  }, [modalWardsList, newAddressForm.ward]);
 
   const handleModalProvinceChange = async (provinceName) => {
     setModalSelectedProvince(provinceName);
@@ -200,6 +271,7 @@ export const CheckoutStepForm = ({
   };
 
   const handleMainProvinceChange = (provinceName) => {
+    setIsLoadingMainWards(true);
     const next = { ...addressForm, city: provinceName, ward: '' };
     setAddressForm(next);
     if (onRefreshShippingOptions) onRefreshShippingOptions(next);
@@ -301,7 +373,125 @@ export const CheckoutStepForm = ({
     }
   };
 
-  // Handle Saving New Shipping Address (adds to saved list and persists to profile)
+  // Open Modal for adding a brand new address
+  const handleOpenAddModal = () => {
+    setEditingAddressId(null);
+    setModalError('');
+    setNewAddressForm({
+      tag: '',
+      fullName: defaultFullName,
+      phone: defaultPhone,
+      city: 'Thành phố Hồ Chí Minh',
+      ward: '',
+      street: '',
+      isDefault: savedAddressesList.length === 0,
+    });
+    setModalSelectedProvince('Thành phố Hồ Chí Minh');
+    fetchWardsByProvince(79).then((w) => setModalWardsList(w || [])).catch(() => {});
+    setIsAddAddressModalOpen(true);
+  };
+
+  // Open Modal to EDIT an existing saved address
+  const handleEditAddress = async (addr, e) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    setEditingAddressId(addr.id);
+    setModalError('');
+    const cityName = addr.city || 'Thành phố Hồ Chí Minh';
+    setModalSelectedProvince(cityName);
+    setNewAddressForm({
+      tag: addr.tag || 'Home',
+      fullName: addr.fullName || defaultFullName,
+      phone: addr.phone || defaultPhone,
+      city: cityName,
+      ward: addr.ward || '',
+      street: addr.street || '',
+      isDefault: Boolean(addr.isDefault),
+    });
+    setIsLoadingModalWards(true);
+    try {
+      const prov = findProvince(modalProvincesList, cityName);
+      const code = prov?.code || 79;
+      const wards = await fetchWardsByProvince(code);
+      setModalWardsList(wards || []);
+    } catch {
+      // fallback
+    } finally {
+      setIsLoadingModalWards(false);
+    }
+    setIsAddAddressModalOpen(true);
+  };
+
+  // Delete an existing address
+  const handleDeleteAddress = async (addrId, e) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    if (typeof window !== 'undefined' && !window.confirm('Bạn có chắc chắn muốn xóa địa chỉ nhận hàng này?')) return;
+    try {
+      if (getAccessToken()) {
+        try {
+          await deleteAddress(addrId);
+        } catch {
+          // ignore
+        }
+      }
+      const updatedList = savedAddressesList.filter((a) => a.id !== addrId);
+      setSavedAddressesList(updatedList);
+      persistAddressesToLocalProfile(updatedList);
+      if (selectedAddress?.id === addrId) {
+        const nextSelected = updatedList[0] || null;
+        if (nextSelected) {
+          handleSelectAddress(nextSelected);
+        } else {
+          setSelectedAddress(null);
+        }
+      }
+      setSyncToastMessage('Đã xóa địa chỉ thành công.');
+      setTimeout(() => setSyncToastMessage(null), 3000);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Save changes made in the main form directly to the currently selected address
+  const handleSaveCurrentFormToSelectedAddress = async () => {
+    if (!selectedAddress) return;
+    if (!addressForm.fullName?.trim() || !addressForm.phone?.trim() || !addressForm.street?.trim() || !addressForm.city?.trim()) {
+      alert('Vui lòng điền đầy đủ Họ tên, Số điện thoại, Tỉnh/TP và Địa chỉ cụ thể.');
+      return;
+    }
+    const fullAddress = [
+      addressForm.street.trim(),
+      addressForm.ward?.trim(),
+      addressForm.city.trim(),
+    ].filter(Boolean).join(', ');
+
+    const updated = {
+      ...selectedAddress,
+      fullName: addressForm.fullName.trim(),
+      phone: addressForm.phone.trim(),
+      street: addressForm.street.trim(),
+      ward: addressForm.ward?.trim() || '',
+      district: '',
+      city: addressForm.city.trim(),
+      fullAddress,
+    };
+
+    if (getAccessToken()) {
+      try {
+        await updateAddress(selectedAddress.id, updated);
+      } catch {
+        // keep local
+      }
+    }
+
+    const updatedList = savedAddressesList.map((a) => (a.id === selectedAddress.id ? updated : a));
+    setSavedAddressesList(updatedList);
+    persistAddressesToLocalProfile(updatedList);
+    setSelectedAddress(updated);
+    setSyncToastMessage(`Đã cập nhật thay đổi vào địa chỉ "${selectedAddress.tag || 'đã chọn'}" thành công!`);
+    setTimeout(() => setSyncToastMessage(null), 3500);
+  };
+
+  // Handle Saving New or Edited Shipping Address
   const handleSaveNewAddress = async () => {
     setModalError('');
     if (!newAddressForm.fullName.trim()) {
@@ -328,8 +518,8 @@ export const CheckoutStepForm = ({
       newAddressForm.city.trim(),
     ].filter(Boolean).join(', ');
 
-    const newAddr = {
-      id: `addr-${Date.now()}`,
+    const addrPayload = {
+      id: editingAddressId || `addr-${Date.now()}`,
       tag: newAddressForm.tag.trim() || 'Saved Address',
       fullName: newAddressForm.fullName.trim(),
       phone: newAddressForm.phone.trim(),
@@ -345,31 +535,43 @@ export const CheckoutStepForm = ({
     try {
       if (getAccessToken()) {
         try {
-          const apiRes = await addAddress(newAddr);
-          if (apiRes?.id) newAddr.id = apiRes.id;
+          if (editingAddressId) {
+            await updateAddress(editingAddressId, addrPayload);
+          } else {
+            const apiRes = await addAddress(addrPayload);
+            if (apiRes?.id) addrPayload.id = apiRes.id;
+          }
         } catch {
           // keep local
         }
       }
 
       const existingList = savedAddressesList || [];
-      const updatedList = newAddr.isDefault
-        ? [newAddr, ...existingList.map((a) => ({ ...a, isDefault: false }))]
-        : [...existingList, newAddr];
+      let updatedList = [];
+      if (editingAddressId) {
+        updatedList = existingList.map((a) => {
+          if (a.id === editingAddressId) return addrPayload;
+          return addrPayload.isDefault ? { ...a, isDefault: false } : a;
+        });
+      } else {
+        updatedList = addrPayload.isDefault
+          ? [addrPayload, ...existingList.map((a) => ({ ...a, isDefault: false }))]
+          : [...existingList, addrPayload];
+      }
 
       setSavedAddressesList(updatedList);
       // Persist shipping addresses list ONLY, preserving user profile's legal residence
       persistAddressesToLocalProfile(updatedList);
 
-      setSelectedAddress(newAddr);
+      setSelectedAddress(addrPayload);
       const nextAddress = {
-        fullName: newAddr.fullName,
-        phone: newAddr.phone,
-        street: newAddr.street,
-        ward: newAddr.ward || '',
+        fullName: addrPayload.fullName,
+        phone: addrPayload.phone,
+        street: addrPayload.street,
+        ward: addrPayload.ward || '',
         district: '',
-        city: newAddr.city,
-        country: newAddr.country || 'Vietnam',
+        city: addrPayload.city,
+        country: addrPayload.country || 'Vietnam',
         orderNote: addressForm.orderNote,
       };
       setAddressForm(nextAddress);
@@ -378,6 +580,7 @@ export const CheckoutStepForm = ({
       }
 
       setIsAddAddressModalOpen(false);
+      setEditingAddressId(null);
       setNewAddressForm({
         tag: '',
         fullName: defaultFullName,
@@ -389,11 +592,13 @@ export const CheckoutStepForm = ({
       });
       setModalSelectedProvince('Thành phố Hồ Chí Minh');
       fetchWardsByProvince(79).then((w) => setModalWardsList(w || [])).catch(() => {});
+      setSyncToastMessage(editingAddressId ? 'Đã cập nhật địa chỉ giao hàng thành công!' : 'Đã thêm và áp dụng địa chỉ giao hàng mới!');
+      setTimeout(() => setSyncToastMessage(null), 3500);
       if (window.nexusToast?.success) {
-        window.nexusToast.success('Đã thêm và áp dụng địa chỉ giao hàng mới!');
+        window.nexusToast.success(editingAddressId ? 'Đã cập nhật địa chỉ giao hàng!' : 'Đã thêm và áp dụng địa chỉ giao hàng mới!');
       }
     } catch (err) {
-      setModalError(err?.message || 'Có lỗi khi lưu địa chỉ mới.');
+      setModalError(err?.message || 'Có lỗi khi lưu địa chỉ.');
     } finally {
       setIsSavingNewAddress(false);
     }
@@ -556,10 +761,7 @@ export const CheckoutStepForm = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() => {
-                    setModalError('');
-                    setIsAddAddressModalOpen(true);
-                  }}
+                  onClick={handleOpenAddModal}
                   className="text-xs font-semibold text-[#E46E2E] hover:text-[#CE5E20] flex items-center gap-1 transition-colors cursor-pointer py-1 px-2.5 rounded-lg hover:bg-[#FFF5ED]"
                 >
                   <span className="material-symbols-outlined text-[16px]">add_location_alt</span>
@@ -570,11 +772,18 @@ export const CheckoutStepForm = ({
                 {savedAddressesList.map((addr) => {
                   const isSelected = selectedAddress?.id === addr.id;
                   return (
-                    <button
+                    <div
                       key={addr.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectAddress(addr);
+                        }
+                      }}
                       onClick={() => handleSelectAddress(addr)}
-                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative ${
+                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer relative select-none ${
                         isSelected
                           ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                           : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
@@ -589,21 +798,79 @@ export const CheckoutStepForm = ({
                             </span>
                           )}
                         </span>
-                        {isSelected && (
-                          <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
-                            check_circle
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={(e) => handleEditAddress(addr, e)}
+                            className="text-xs text-[#71717A] hover:text-[#E46E2E] px-2 py-0.5 rounded-md hover:bg-orange-50 border border-transparent hover:border-orange-200 transition-all cursor-pointer flex items-center gap-0.5 font-medium"
+                            title="Chỉnh sửa địa chỉ này"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">edit</span>
+                            <span>Sửa</span>
+                          </button>
+                          {savedAddressesList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteAddress(addr.id, e)}
+                              className="text-xs text-[#71717A] hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition-colors cursor-pointer"
+                              title="Xóa địa chỉ này"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">delete</span>
+                            </button>
+                          )}
+                          {isSelected && (
+                            <span className="material-symbols-outlined text-[#E46E2E] text-[18px] ml-0.5">
+                              check_circle
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <p className="text-xs font-medium text-[#222222]">{addr.fullName} • {addr.phone}</p>
                       <p className="text-xs text-[#71717A] mt-1 line-clamp-2 leading-relaxed">
-                        {[addr.street, addr.ward, addr.district, addr.city].filter(Boolean).join(', ')}
+                        {cleanDisplayAddress(addr)}
                       </p>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
             </div>
+
+            {/* Sync / Success Toast */}
+            {syncToastMessage && (
+              <div className="mb-4 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                <span className="material-symbols-outlined text-[16px] text-emerald-600">check_circle</span>
+                <span>{syncToastMessage}</span>
+              </div>
+            )}
+
+            {/* Active Selected Address Control Bar */}
+            {selectedAddress && (
+              <div className="mb-4 p-2.5 rounded-xl bg-orange-50/70 border border-[#E46E2E]/20 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 text-xs text-neutral-700">
+                  <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">edit_location</span>
+                  <span>Đang áp dụng: <strong className="text-neutral-900">{selectedAddress.tag ? `[${selectedAddress.tag}]` : 'Mặc định'}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEditAddress(selectedAddress)}
+                    className="text-xs text-[#E46E2E] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">tune</span>
+                    <span>Chỉnh sửa chi tiết</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveCurrentFormToSelectedAddress}
+                    className="text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] px-3 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs flex items-center gap-1"
+                    title="Lưu lại các thông tin bạn vừa sửa ở form bên dưới vào địa chỉ này"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">save</span>
+                    <span>Lưu thay đổi vào địa chỉ</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Address Form Fields (matching Commerce Service ShippingAddressDto) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -639,50 +906,44 @@ export const CheckoutStepForm = ({
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   City / Province (Tỉnh / Thành phố) <span className="text-[#E46E2E]">*</span>
                 </label>
-                <select
-                  required
+                <Select
                   value={addressForm.city}
-                  onChange={(e) => handleMainProvinceChange(e.target.value)}
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all cursor-pointer"
-                >
-                  <option value="">-- Chọn Tỉnh / Thành phố --</option>
-                  {modalProvincesList.map((p) => (
-                    <option key={p.code} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                  {addressForm.city && !modalProvincesList.some((p) => p.name === addressForm.city) && (
-                    <option value={addressForm.city}>{addressForm.city}</option>
-                  )}
-                </select>
+                  onValueChange={handleMainProvinceChange}
+                  placeholder="-- Chọn Tỉnh / Thành phố --"
+                  searchPlaceholder="Tìm kiếm nhanh Tỉnh / Thành phố..."
+                  options={mainProvinceSelectOptions}
+                  searchable={true}
+                  allowCustomInput={true}
+                  triggerClassName="h-10 text-xs rounded-xl border-[#E5E5E0] bg-white text-[#222222]"
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
                   Ward / Commune (Phường / Xã)
                 </label>
-                <select
+                <Select
                   value={addressForm.ward || ''}
-                  onChange={(e) => {
-                    const next = { ...addressForm, ward: e.target.value };
+                  onValueChange={(val) => {
+                    const next = { ...addressForm, ward: val };
                     setAddressForm(next);
                     if (onRefreshShippingOptions) onRefreshShippingOptions(next);
                   }}
-                  disabled={!addressForm.city}
-                  className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all cursor-pointer disabled:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-400"
-                >
-                  <option value="">
-                    {addressForm.city ? '-- Chọn Phường / Xã --' : '-- Chọn Tỉnh / TP trước --'}
-                  </option>
-                  {mainWardsList.map((w) => (
-                    <option key={w.code || w.name} value={w.name}>
-                      {w.name}
-                    </option>
-                  ))}
-                  {addressForm.ward && !mainWardsList.some((w) => w.name === addressForm.ward) && (
-                    <option value={addressForm.ward}>{addressForm.ward}</option>
-                  )}
-                </select>
+                  disabled={!addressForm.city || isLoadingMainWards}
+                  loading={isLoadingMainWards}
+                  placeholder={
+                    !addressForm.city
+                      ? '-- Chọn Tỉnh / TP trước --'
+                      : isLoadingMainWards
+                        ? 'Đang tải Phường / Xã...'
+                        : '-- Chọn Phường / Xã --'
+                  }
+                  searchPlaceholder="Tìm kiếm nhanh Phường / Xã..."
+                  options={mainWardSelectOptions}
+                  searchable={true}
+                  allowCustomInput={true}
+                  triggerClassName="h-10 text-xs rounded-xl border-[#E5E5E0] bg-white text-[#222222]"
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -1018,16 +1279,27 @@ export const CheckoutStepForm = ({
             <div className="p-4 sm:p-5 border-b border-neutral-100 flex items-center justify-between bg-neutral-50/60">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-full bg-[#FFF0E8] text-[#E46E2E] flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[18px]">add_location_alt</span>
+                  <span className="material-symbols-outlined text-[18px]">
+                    {editingAddressId ? 'edit_location' : 'add_location_alt'}
+                  </span>
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-neutral-900">Thêm địa chỉ nhận hàng mới</h3>
-                  <p className="text-[11px] text-neutral-500">Lưu vào hồ sơ để sử dụng cho đơn này và các đơn sau</p>
+                  <h3 className="text-sm sm:text-base font-bold text-neutral-900">
+                    {editingAddressId ? 'Chỉnh sửa địa chỉ nhận hàng' : 'Thêm địa chỉ nhận hàng mới'}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500">
+                    {editingAddressId
+                      ? 'Cập nhật lại thông tin địa chỉ giao hàng'
+                      : 'Lưu vào hồ sơ để sử dụng cho đơn này và các đơn sau'}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsAddAddressModalOpen(false)}
+                onClick={() => {
+                  setIsAddAddressModalOpen(false);
+                  setEditingAddressId(null);
+                }}
                 className="text-neutral-400 hover:text-neutral-600 p-1 rounded-lg hover:bg-neutral-100 transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
@@ -1087,55 +1359,47 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              {/* 1. Tỉnh / Thành phố & 2. Phường / Xã (matching Profile form) */}
+              {/* 1. Tỉnh / Thành phố & 2. Phường / Xã (matching Profile form with quick search) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-neutral-700 mb-1">
                     1. Tỉnh / Thành phố <span className="text-[#E46E2E]">*</span>
                   </label>
-                  <select
-                    required
+                  <Select
                     value={modalSelectedProvince}
-                    onChange={(e) => handleModalProvinceChange(e.target.value)}
-                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#E46E2E] cursor-pointer"
-                  >
-                    <option value="">-- Chọn Tỉnh / Thành phố --</option>
-                    {modalProvincesList.map((p) => (
-                      <option key={p.code} value={p.name}>
-                        {p.name}
-                      </option>
-                    ))}
-                    {modalSelectedProvince && !modalProvincesList.some((p) => p.name === modalSelectedProvince) && (
-                      <option value={modalSelectedProvince}>{modalSelectedProvince}</option>
-                    )}
-                  </select>
+                    onValueChange={handleModalProvinceChange}
+                    placeholder="-- Chọn Tỉnh / Thành phố --"
+                    searchPlaceholder="Tìm nhanh Tỉnh / Thành phố..."
+                    options={modalProvinceSelectOptions}
+                    searchable={true}
+                    allowCustomInput={true}
+                    size="sm"
+                    triggerClassName="h-9 text-xs rounded-xl border-neutral-200 bg-white"
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-neutral-700 mb-1">
                     2. Phường / Xã
                   </label>
-                  <select
-                    value={newAddressForm.ward}
-                    onChange={(e) => setNewAddressForm((prev) => ({ ...prev, ward: e.target.value }))}
+                  <Select
+                    value={newAddressForm.ward || ''}
+                    onValueChange={(val) => setNewAddressForm((prev) => ({ ...prev, ward: val }))}
                     disabled={!modalSelectedProvince || isLoadingModalWards}
-                    className="w-full h-9 px-3 text-xs rounded-xl border border-neutral-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#E46E2E] cursor-pointer disabled:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-400"
-                  >
-                    <option value="">
-                      {!modalSelectedProvince
+                    loading={isLoadingModalWards}
+                    placeholder={
+                      !modalSelectedProvince
                         ? '-- Chọn Tỉnh / TP trước --'
                         : isLoadingModalWards
                           ? 'Đang tải Phường / Xã...'
-                          : '-- Chọn Phường / Xã --'}
-                    </option>
-                    {modalWardsList.map((w) => (
-                      <option key={w.code || w.name} value={w.name}>
-                        {w.name}
-                      </option>
-                    ))}
-                    {newAddressForm.ward && !modalWardsList.some((w) => w.name === newAddressForm.ward) && (
-                      <option value={newAddressForm.ward}>{newAddressForm.ward}</option>
-                    )}
-                  </select>
+                          : '-- Chọn Phường / Xã --'
+                    }
+                    searchPlaceholder="Tìm nhanh Phường / Xã..."
+                    options={modalWardSelectOptions}
+                    searchable={true}
+                    allowCustomInput={true}
+                    size="sm"
+                    triggerClassName="h-9 text-xs rounded-xl border-neutral-200 bg-white"
+                  />
                 </div>
               </div>
 
@@ -1170,7 +1434,10 @@ export const CheckoutStepForm = ({
             <div className="p-4 sm:p-5 border-t border-neutral-100 flex items-center justify-end gap-2.5 bg-neutral-50/40">
               <button
                 type="button"
-                onClick={() => setIsAddAddressModalOpen(false)}
+                onClick={() => {
+                  setIsAddAddressModalOpen(false);
+                  setEditingAddressId(null);
+                }}
                 className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:text-neutral-800 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer"
               >
                 Hủy
@@ -1189,7 +1456,7 @@ export const CheckoutStepForm = ({
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[16px]">check</span>
-                    <span>Lưu & Sử dụng địa chỉ này</span>
+                    <span>{editingAddressId ? 'Lưu thay đổi' : 'Lưu & Sử dụng địa chỉ này'}</span>
                   </>
                 )}
               </button>

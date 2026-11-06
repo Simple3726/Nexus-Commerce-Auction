@@ -34,6 +34,7 @@ export function Select({
   className,
   triggerClassName,
   contentClassName,
+  allowCustomInput = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -377,8 +378,21 @@ export function Select({
             )}
 
             {filteredOptions.length === 0 ? (
-              <div className="px-3 py-5 text-center text-xs text-secondary">
-                {emptyMessage}
+              <div className="px-3 py-4 text-center text-xs text-secondary">
+                <div>{emptyMessage}</div>
+                {allowCustomInput && searchQuery.trim() && (
+                  <div
+                    data-slot="select-custom-item"
+                    onClick={() => {
+                      emitChange(searchQuery.trim());
+                      closeMenu(false);
+                    }}
+                    className="mt-2.5 inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-orange-50 text-[#E46E2E] hover:bg-orange-100 font-semibold cursor-pointer border border-orange-200 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">add_circle</span>
+                    <span>Sử dụng: "{searchQuery.trim()}"</span>
+                  </div>
+                )}
               </div>
             ) : (
               filteredOptions.map((opt, idx) => {
