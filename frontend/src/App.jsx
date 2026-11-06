@@ -44,9 +44,11 @@ const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPag
 const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
 const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
 const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
+const StoreRegisterPage = lazy(() => import('./pages/seller/StoreRegisterPage'))
 
 // Admin Portal (Lazy loaded)
 const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
+const AdminStoreApprovalsPage = lazy(() => import('./pages/admin/AdminStoreApprovalsPage'))
 const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
 const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
 const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
@@ -219,6 +221,13 @@ function App() {
   }
 
   if (
+    currentPath === '/admin/store-approvals' ||
+    currentPath === '/admin/store-registrations'
+  ) {
+    return <AdminStoreApprovalsPage />
+  }
+
+  if (
     currentPath === '/admin/auctions' ||
     currentPath === '/admin/auction-management'
   ) {
@@ -336,11 +345,20 @@ function App() {
     }
     if (
       activeMode === ROLES.BUYER &&
-      (currentPath.startsWith('/seller') || currentPath === '/dashboard')
+      ((currentPath.startsWith('/seller') && currentPath !== '/seller/register' && currentPath !== '/seller/store-register') || currentPath === '/dashboard')
     ) {
       window.history.replaceState({}, '', '/products')
       return <ProductListPage />
     }
+  }
+
+  // Store Registration for Buyer
+  if (
+    currentPath === '/seller/register' ||
+    currentPath === '/register-store' ||
+    currentPath === '/seller/store-register'
+  ) {
+    return <StoreRegisterPage />
   }
 
   if (

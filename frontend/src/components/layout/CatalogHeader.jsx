@@ -459,6 +459,24 @@ export const CatalogHeader = ({
                       <span>Seller Hub</span>
                     </a>
                   )}
+                  {currentUser?.role !== 'SELLER' && currentUser?.role !== 'ADMIN' && (
+                    <a
+                      href="/seller/register"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setIsDropdownOpen(false);
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate('/seller/register');
+                        } else {
+                          window.location.assign('/seller/register');
+                        }
+                      }}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">store</span>
+                      <span>Kênh Người Bán / Mở Shop</span>
+                    </a>
+                  )}
                   <div className="h-px bg-slate-100 my-1"></div>
                   <button
                     type="button"

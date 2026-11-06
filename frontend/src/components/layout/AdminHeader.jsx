@@ -41,6 +41,7 @@ const NAV_GROUPS = [
         title: 'Identity & Access Control',
         links: [
           { label: 'Users', path: '/admin/users', id: 'users', icon: 'group', desc: 'Buyer, seller & staff accounts directory' },
+          { label: 'Store Approvals', path: '/admin/store-approvals', id: 'store-approvals', icon: 'verified', desc: 'Merchant KYC & store registration requests' },
           { label: 'Roles', path: '/admin/roles', id: 'roles', icon: 'badge', desc: 'Role definitions & permission matrix' },
           { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy', desc: 'Dispute arbitration & seller resolution' },
         ],

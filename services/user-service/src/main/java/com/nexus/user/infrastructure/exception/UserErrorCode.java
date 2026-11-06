@@ -224,6 +224,42 @@ public enum UserErrorCode implements ErrorCode {
             "USR_PAYMENT_ACCOUNT_ALREADY_EXISTS",
             HttpStatus.CONFLICT,
             "This bank account is already linked to your profile"
+    ),
+
+    USR_STORE_ALREADY_SELLER(
+            "USR_STORE_ALREADY_SELLER",
+            HttpStatus.BAD_REQUEST,
+            "Your account is already a registered Seller"
+    ),
+
+    USR_STORE_REGISTRATION_PENDING(
+            "USR_STORE_REGISTRATION_PENDING",
+            HttpStatus.CONFLICT,
+            "You already have a store registration under review by administrators"
+    ),
+
+    USR_STORE_REGISTRATION_NOT_FOUND(
+            "USR_STORE_REGISTRATION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Store registration application not found"
+    ),
+
+    USR_STORE_REGISTRATION_ALREADY_PROCESSED(
+            "USR_STORE_REGISTRATION_ALREADY_PROCESSED",
+            HttpStatus.BAD_REQUEST,
+            "This store registration application has already been processed"
+    ),
+
+    USR_STORE_NAME_ALREADY_EXISTS(
+            "USR_STORE_NAME_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Store name is already taken by another merchant"
+    ),
+
+    USR_STORE_REJECTION_REASON_REQUIRED(
+            "USR_STORE_REJECTION_REASON_REQUIRED",
+            HttpStatus.BAD_REQUEST,
+            "A clear rejection reason must be provided when rejecting a store application"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
