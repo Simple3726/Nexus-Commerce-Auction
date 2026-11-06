@@ -6,7 +6,6 @@ import DisputeToolbar from '../../components/admin/disputes/DisputeToolbar'
 import DisputeTable from '../../components/admin/disputes/DisputeTable'
 import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDrawer'
 import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
-import DisputeGovernanceCard from '../../components/admin/disputes/DisputeGovernanceCard'
 import { fetchAdminDisputes, arbitrateAdminDispute } from '../../api/adminDisputes'
 
 export default function AdminDisputeManagementPage() {
@@ -479,16 +478,6 @@ export default function AdminDisputeManagementPage() {
             </button>
           </div>
         </div>
-
-        {/* Section 5: Governance & Escrow SLA Card */}
-        <DisputeGovernanceCard
-          onOpenPolicy={() =>
-            showToast('Escrow & Arbitration SLA terms (DISP-SLA-V3) documentation opened.')
-          }
-          onOpenAuditLog={() =>
-            showToast('Fetching cryptographic escrow blockchain/audit log ledger...')
-          }
-        />
       </main>
 
       {/* Global Administrative Footer */}

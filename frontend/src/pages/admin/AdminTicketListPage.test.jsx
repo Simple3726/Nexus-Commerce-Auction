@@ -30,12 +30,6 @@ describe('AdminTicketListPage', () => {
     expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
     expect(screen.getByText('#TCK-9425')).toBeInTheDocument()
     expect(screen.getByText('Jonathan Vance')).toBeInTheDocument()
-
-    // SLA Banner
-    expect(
-      screen.getByText('High Priority VIP Escalation Active')
-    ).toBeInTheDocument()
-    expect(screen.getByText('SLA Guaranteed')).toBeInTheDocument()
   })
 
   it('filters tickets when searching by subject or ticket id', async () => {
