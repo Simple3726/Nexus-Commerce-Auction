@@ -361,6 +361,39 @@ class CheckoutApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("initializeCheckout marks existing checkout as EXPIRED when cart item SKU changes even if item count is the same")
+    void initializeCheckout_cartItemsChangedDifferentSku_marksExpiredAndCreatesNewSession() {
+        UUID differentSkuId = UUID.randomUUID();
+        CartItem cartItem = createCartItem(productId1, differentSkuId, 1, BigDecimal.valueOf(100000));
+        Cart cart = createActiveCart(List.of(cartItem));
+
+        Checkout existingOpen = Checkout.createNew(
+                cartId, buyerId, "existing-idemp", Instant.now().plus(10, ChronoUnit.MINUTES)
+        );
+        existingOpen.addItem(CheckoutItem.create(
+                existingOpen.getCheckoutId(), productId1, skuId1, sellerId, "P1", "SKU1", "V1", 1, BigDecimal.valueOf(100000)
+        ));
+
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+        when(checkoutRepositoryPort.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findOpenByCartId(cartId)).thenReturn(Optional.of(existingOpen));
+
+        CatalogVariantDetails variantDetails = new CatalogVariantDetails(
+                productId1, differentSkuId, sellerId, "SKU-2", BigDecimal.valueOf(100000), "VND", "ACTIVE", "ACTIVE"
+        );
+        when(catalogClientPort.getVariantDetailsById(productId1, differentSkuId)).thenReturn(Optional.of(variantDetails));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(checkoutRepositoryPort.saveAndFlush(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CheckoutResponse response = service.initializeCheckout(buyerId, null);
+
+        assertThat(existingOpen.getStatus()).isEqualTo(CheckoutStatus.EXPIRED);
+        verify(checkoutRepositoryPort).saveAndFlush(existingOpen);
+        assertThat(response.checkoutId()).isNotEqualTo(existingOpen.getCheckoutId());
+        assertThat(response.status()).isEqualTo(CheckoutStatus.STARTED);
+    }
+
+    @Test
     @DisplayName("initializeCheckout marks expired checkout as EXPIRED and creates a new session")
     void initializeCheckout_openCheckoutExpired_marksExpiredAndCreatesNewSession() {
         CartItem cartItem = createCartItem(productId1, skuId1, 1, BigDecimal.valueOf(100000));
@@ -380,12 +413,13 @@ class CheckoutApplicationServiceTest {
         );
         when(catalogClientPort.getVariantDetailsById(productId1, skuId1)).thenReturn(Optional.of(variantDetails));
         when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(checkoutRepositoryPort.saveAndFlush(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CheckoutResponse response = service.initializeCheckout(buyerId, null);
 
         // Verify expired checkout was marked EXPIRED and saved
         assertThat(expiredCheckout.getStatus()).isEqualTo(CheckoutStatus.EXPIRED);
-        verify(checkoutRepositoryPort).save(expiredCheckout);
+        verify(checkoutRepositoryPort).saveAndFlush(expiredCheckout);
 
         // Verify a new session was created and returned
         assertThat(response.checkoutId()).isNotEqualTo(expiredCheckout.getCheckoutId());

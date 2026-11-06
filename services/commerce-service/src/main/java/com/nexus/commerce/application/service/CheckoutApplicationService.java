@@ -36,6 +36,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -119,16 +120,11 @@ public class CheckoutApplicationService {
         Optional<Checkout> existingOpenOpt = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
         if (existingOpenOpt.isPresent()) {
             Checkout existingOpen = existingOpenOpt.get();
-            if (existingOpen.isExpired()) {
-                log.info("Existing open checkout {} for cart {} is expired. Marking as EXPIRED.",
+            if (existingOpen.isExpired() || hasCartItemsChanged(existingOpen, cart)) {
+                log.info("Existing open checkout {} for cart {} is expired or cart items changed. Marking as EXPIRED.",
                         existingOpen.getCheckoutId(), cart.getCartId());
                 existingOpen.markExpired();
-                checkoutRepositoryPort.save(existingOpen);
-            } else if (hasCartItemsChanged(existingOpen, cart)) {
-                log.info("Existing open checkout {} for cart {} has outdated items. Marking as EXPIRED and creating new session.",
-                        existingOpen.getCheckoutId(), cart.getCartId());
-                existingOpen.markExpired();
-                checkoutRepositoryPort.save(existingOpen);
+                checkoutRepositoryPort.saveAndFlush(existingOpen);
             } else {
                 log.info("Existing open checkout {} is still valid for cart {}. Returning existing session.",
                         existingOpen.getCheckoutId(), cart.getCartId());
@@ -283,7 +279,18 @@ public class CheckoutApplicationService {
 
         List<CarrierShippingQuote> carrierQuotes = null;
         try {
-            carrierQuotes = fulfillmentClientPort.getShippingQuotes("WH_001", destinationAddress, checkout.getItems());
+            carrierQuotes = (request.totalWeightGrams() != null || request.lengthCm() != null
+                    || request.widthCm() != null || request.heightCm() != null)
+                    ? fulfillmentClientPort.getShippingQuotes(
+                    "WH_001",
+                    request.shippingAddress(),
+                    checkout.getItems(),
+                    request.totalWeightGrams(),
+                    request.lengthCm(),
+                    request.widthCm(),
+                    request.heightCm()
+            )
+                    : fulfillmentClientPort.getShippingQuotes("WH_001", request.shippingAddress(), checkout.getItems());
         } catch (Exception ex) {
             log.warn("Fulfillment client failed to get shipping quotes: {}", ex.getMessage());
         }

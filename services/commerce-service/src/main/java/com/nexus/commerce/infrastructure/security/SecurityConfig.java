@@ -32,6 +32,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
+                                "/api/v1/internal/**",
                                 "/api/v1/promotions/**",
                                 "/api/v1/admin/disputes/**",
                                 "/api/v1/admin/promotions/**",

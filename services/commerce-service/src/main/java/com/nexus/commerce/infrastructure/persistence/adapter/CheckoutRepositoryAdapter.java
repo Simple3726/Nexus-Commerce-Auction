@@ -100,6 +100,14 @@ public class CheckoutRepositoryAdapter implements CheckoutRepositoryPort {
     }
 
     @Override
+    @Transactional
+    public Checkout saveAndFlush(Checkout domainCheckout) {
+        Checkout saved = save(domainCheckout);
+        checkoutRepository.flush();
+        return saved;
+    }
+
+    @Override
     public Optional<Checkout> findById(UUID checkoutId) {
         return checkoutRepository.findById(checkoutId).map(this::toDomain);
     }

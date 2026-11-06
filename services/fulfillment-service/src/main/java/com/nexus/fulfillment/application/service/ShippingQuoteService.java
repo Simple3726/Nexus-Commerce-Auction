@@ -1,0 +1,59 @@
+package com.nexus.fulfillment.application.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
+import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
+import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Phase 2: real-time shipping fee + ETA from GHN (preview endpoint supports 2-level address). */
+@Service
+public class ShippingQuoteService {
+
+    private final GhnClient ghnClient;
+    private final GhnPayloadFactory payloadFactory;
+
+    public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory) {
+        this.ghnClient = ghnClient;
+        this.payloadFactory = payloadFactory;
+    }
+
+    public List<CarrierQuote> quote(QuoteRequest request) {
+        int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
+        Map<String, Object> body = payloadFactory.build(
+                request.destination(), request.items(), serviceType, false, null, null, request.orderValue(), null,
+                request.totalWeightGrams(), request.lengthCm(), request.widthCm(), request.heightCm());
+
+        JsonNode data = ghnClient.preview(body).path("data");
+        BigDecimal fee = BigDecimal.valueOf(data.path("total_fee").asLong(0));
+        Instant eta = parseInstant(data.path("expected_delivery_time").asText(null));
+        int days = eta == null ? 3 : (int) Math.max(1, Math.ceil(Duration.between(Instant.now(), eta).toHours() / 24.0));
+
+        return List.of(new CarrierQuote(
+                UUID.randomUUID().toString(),
+                "GHN",
+                "Giao Hàng Nhanh",
+                String.valueOf(serviceType),
+                serviceType == 2 ? "Giao hàng nhẹ" : "Giao hàng nặng",
+                fee,
+                days,
+                eta));
+    }
+
+    static Instant parseInstant(String iso) {
+        if (iso == null || iso.isBlank()) return null;
+        try {
+            return Instant.parse(iso);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}
+
