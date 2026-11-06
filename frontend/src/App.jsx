@@ -50,6 +50,8 @@ const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManage
 const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
 const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
 const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
+const AdminTransactionPage = lazy(() => import('./pages/admin/Transaction'))
+const AdminCommercePage = lazy(() => import('./pages/admin/Commerce'))
 const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
 const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
 const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
@@ -175,6 +177,21 @@ function App() {
     currentPath === '/admin/product-management'
   ) {
     return <AdminProductManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/transactions' ||
+    currentPath === '/admin/transaction' ||
+    currentPath === '/admin/escrow'
+  ) {
+    return <AdminTransactionPage />
+  }
+
+  if (
+    currentPath === '/admin/commerce' ||
+    currentPath === '/admin/commerce-hub'
+  ) {
+    return <AdminCommercePage />
   }
 
   if (
