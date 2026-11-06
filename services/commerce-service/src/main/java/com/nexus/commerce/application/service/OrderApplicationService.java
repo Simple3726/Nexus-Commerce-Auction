@@ -138,15 +138,8 @@ public class OrderApplicationService {
         }
 
         if (checkoutSnapshot.getStatus() != CheckoutStatus.CONFIRMED) {
-            log.info("Checkout {} is in status {}. Auto-confirming standard shipping.", checkoutSnapshot.getCheckoutId(), checkoutSnapshot.getStatus());
-            checkoutSnapshot.confirmShipping(
-                    "GHN",
-                    "STANDARD",
-                    Instant.now().plus(3, ChronoUnit.DAYS),
-                    BigDecimal.valueOf(25000),
-                    request.shippingAddress() != null && !request.shippingAddress().isBlank() ? request.shippingAddress() : "{}"
-            );
-            checkoutRepositoryPort.save(checkoutSnapshot);
+            log.warn("Checkout {} is in status {}, expected CONFIRMED", checkoutSnapshot.getCheckoutId(), checkoutSnapshot.getStatus());
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Checkout session has not been confirmed");
         }
 
         if (checkoutSnapshot.getItems() == null || checkoutSnapshot.getItems().isEmpty()) {
@@ -155,15 +148,18 @@ public class OrderApplicationService {
         }
 
         // 6. Validate Confirmed Shipping Snapshot (TD-12: Fixed Shipping Price after confirmation)
-        String shippingAddress = (checkoutSnapshot.getShippingAddress() != null && !checkoutSnapshot.getShippingAddress().isBlank())
-                ? checkoutSnapshot.getShippingAddress()
-                : (request.shippingAddress() != null && !request.shippingAddress().isBlank() ? request.shippingAddress() : "TP. Hồ Chí Minh, Việt Nam");
-
         if (checkoutSnapshot.getShippingFee() == null) {
-            log.info("Checkout {} missing confirmed shipping fee. Using default 25000 VND.", checkoutSnapshot.getCheckoutId());
-            checkoutSnapshot.setShippingFee(BigDecimal.valueOf(25000));
-            checkoutSnapshot.recalculateTotals();
-            checkoutRepositoryPort.save(checkoutSnapshot);
+            log.warn("Checkout {} missing confirmed shipping fee snapshot", checkoutSnapshot.getCheckoutId());
+            throw new BusinessException(CommerceErrorCode.SHIPPING_FEE_NOT_CONFIRMED, "Shipping fee has not been confirmed");
+        }
+
+        String shippingAddress = (request.shippingAddress() != null && !request.shippingAddress().isBlank())
+                ? request.shippingAddress()
+                : checkoutSnapshot.getShippingAddress();
+
+        if (shippingAddress == null || shippingAddress.isBlank()) {
+            log.warn("Checkout {} missing shipping address snapshot", checkoutSnapshot.getCheckoutId());
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address has not been confirmed");
         }
 
         // 7. Synchronous Inventory Reservation with Fulfillment (OUTSIDE DB Lock)
@@ -194,15 +190,8 @@ public class OrderApplicationService {
                     throw new BusinessException(CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED, "Checkout session has already been completed");
                 }
                 if (checkout.getStatus() != CheckoutStatus.CONFIRMED) {
-                    log.info("Checkout {} not confirmed inside lock. Auto-confirming standard shipping.", checkout.getCheckoutId());
-                    checkout.confirmShipping(
-                            "GHN",
-                            "STANDARD",
-                            Instant.now().plus(3, ChronoUnit.DAYS),
-                            BigDecimal.valueOf(25000),
-                            request.shippingAddress() != null && !request.shippingAddress().isBlank() ? request.shippingAddress() : "{}"
-                    );
-                    checkoutRepositoryPort.save(checkout);
+                    log.warn("Checkout {} not confirmed inside lock", checkout.getCheckoutId());
+                    throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Checkout session has not been confirmed");
                 }
 
                 Optional<Order> afterLockExisting = orderRepository.findByCheckoutId(request.checkoutId());
@@ -280,6 +269,7 @@ public class OrderApplicationService {
                         .build();
                 orderStatusHistoryRepository.save(history);
 
+                checkout.setShippingAddress(shippingAddress);
                 checkout.setInventoryReservationRef(reservation.reservationId().toString());
                 checkout.markCompleted();
                 checkoutRepositoryPort.save(checkout);

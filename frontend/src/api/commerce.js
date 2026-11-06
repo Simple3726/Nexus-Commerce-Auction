@@ -61,14 +61,14 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
 export function buildShippingAddressDto(raw = {}) {
   const fullName = String(
     raw.fullName || raw.recipientName || raw.recipient_name || ''
-  ).trim() || 'Mai Văn Khánh';
+  ).trim();
   const phone = String(
     raw.phone || raw.phoneNumber || raw.phone_number || ''
-  ).trim() || '+84 912 345 678';
+  ).trim();
   const street = String(
     raw.street || raw.addressLine || raw.streetAddress || raw.street_address || ''
-  ).trim() || '123 Nguyễn Trãi, Phường 2';
-  const ward = String(raw.ward || '').trim() || 'Phường 2';
+  ).trim();
+  const ward = String(raw.ward || '').trim();
 
   const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
@@ -76,8 +76,8 @@ export function buildShippingAddressDto(raw = {}) {
     ward
   );
 
-  const district = parsed.district || 'Quận 5';
-  const city = parsed.city || 'TP. Hồ Chí Minh';
+  const district = String(parsed.district || raw.district || '').trim();
+  const city = String(parsed.city || raw.city || raw.province || '').trim();
   const country = String(raw.country || 'Vietnam').trim() || 'Vietnam';
 
   return {
@@ -518,7 +518,7 @@ export async function placeOrder({
 
   const formattedAddress =
     typeof shippingAddress === 'object' && shippingAddress !== null
-      ? formatShippingAddressString(shippingAddress)
+      ? JSON.stringify(buildShippingAddressDto(shippingAddress))
       : String(shippingAddress || '').trim();
 
   const payload = {

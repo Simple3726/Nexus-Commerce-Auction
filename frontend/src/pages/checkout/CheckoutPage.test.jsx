@@ -59,7 +59,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Shipping & Delivery
     expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText('Primary Residence')).toBeInTheDocument();
+    expect(screen.getByText('Full Name')).toBeInTheDocument();
     expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD (OTP removed)
@@ -177,7 +177,19 @@ describe('CheckoutPage Integration Tests', () => {
 
   it('integrates with commerce-service checkout initialize and displays pending fulfillment notice when shipping quote API is unavailable', async () => {
     sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
-    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
+      {
+        id: 'addr-1',
+        label: 'Home',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        addressLine: 'Nguyễn Tất Thành',
+        ward: 'Phường Xóm Chiếu',
+        city: 'Thành phố Hồ Chí Minh',
+        country: 'Vietnam',
+        isDefault: true,
+      },
+    ]);
     vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({ items: [], subtotal: 0, currency: 'VND' });
     vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
       checkoutId: '8ae5566d-d23e-4c5c-b9ff-641e846f425e',

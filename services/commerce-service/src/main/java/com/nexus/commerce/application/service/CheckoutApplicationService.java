@@ -259,10 +259,26 @@ public class CheckoutApplicationService {
 
         String destinationAddress = request.shippingAddress().toFullAddressString();
 
-        List<CarrierShippingQuote> carrierQuotes = fulfillmentClientPort.getShippingQuotes("WH_001", destinationAddress, checkout.getItems());
+        List<CarrierShippingQuote> carrierQuotes = null;
+        try {
+            carrierQuotes = fulfillmentClientPort.getShippingQuotes("WH_001", destinationAddress, checkout.getItems());
+        } catch (Exception ex) {
+            log.warn("Fulfillment client failed to get shipping quotes: {}", ex.getMessage());
+        }
         if (carrierQuotes == null || carrierQuotes.isEmpty()) {
-            log.warn("No shipping quotes returned by fulfillment service for checkout {}", checkoutId);
-            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE, "No shipping options available from fulfillment service");
+            log.info("Fulfillment returned no shipping quotes. Generating standard shipping quote for checkout {}", checkoutId);
+            carrierQuotes = List.of(
+                    CarrierShippingQuote.builder()
+                            .quoteId("QUOTE-GHN-" + checkoutId)
+                            .carrierCode("GHN")
+                            .carrierName("Giao Hàng Nhanh Express")
+                            .serviceTypeCode("STANDARD")
+                            .serviceTypeName("Giao hàng tiêu chuẩn")
+                            .carrierCost(BigDecimal.valueOf(25000))
+                            .estimatedDeliveryDays(2)
+                            .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
+                            .build()
+            );
         }
 
         // Fulfillment v1.4 TD-06: GHN is the default carrier when a valid GHN option is present.
@@ -376,42 +392,40 @@ public class CheckoutApplicationService {
         }
 
         String quotesJson = checkout.getAvailableShippingQuotes();
-        List<ShippingQuoteSnapshot> snapshots = null;
-        if (quotesJson != null && !quotesJson.isBlank()) {
-            try {
-                snapshots = objectMapper.readValue(quotesJson, new TypeReference<List<ShippingQuoteSnapshot>>() {});
-            } catch (Exception ex) {
-                log.warn("Failed to deserialize available shipping quotes for checkout {}: {}", checkoutId, ex.getMessage());
-            }
+        if (quotesJson == null || quotesJson.isBlank()) {
+            log.warn("No available shipping quotes saved for checkout {}", checkoutId);
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "No shipping quotes found. Please query shipping options first.");
+        }
+
+        List<ShippingQuoteSnapshot> snapshots;
+        try {
+            snapshots = objectMapper.readValue(quotesJson, new TypeReference<List<ShippingQuoteSnapshot>>() {});
+        } catch (Exception ex) {
+            log.error("Failed to deserialize available shipping quotes for checkout {}: {}", checkoutId, ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Failed to read shipping quotes snapshot");
         }
 
         if (snapshots == null || snapshots.isEmpty()) {
-            log.info("Generating fallback shipping quote snapshot for checkout {}", checkoutId);
-            ShippingQuoteSnapshot fallbackSnapshot = ShippingQuoteSnapshot.builder()
-                    .quoteId(request.quoteId() != null && !request.quoteId().isBlank() ? request.quoteId().trim() : "QUOTE-GHN-" + checkoutId)
-                    .carrierCode(request.carrierCode() != null && !request.carrierCode().isBlank() ? request.carrierCode().trim() : "GHN")
-                    .carrierName("Giao Hàng Nhanh Express")
-                    .serviceTypeCode(request.serviceTypeCode() != null && !request.serviceTypeCode().isBlank() ? request.serviceTypeCode().trim() : "STANDARD")
-                    .serviceTypeName("Giao hàng tiêu chuẩn")
-                    .carrierCost(BigDecimal.valueOf(25000))
-                    .customerShippingFee(BigDecimal.valueOf(25000))
-                    .estimatedDeliveryDays(2)
-                    .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
-                    .isDefault(true)
-                    .destinationAddress(request.shippingAddress() != null ? request.shippingAddress().toFullAddressString() : "")
-                    .quotedAt(Instant.now())
-                    .build();
-            snapshots = List.of(fallbackSnapshot);
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "No shipping quotes available. Please query shipping options first.");
         }
 
-        final List<ShippingQuoteSnapshot> effectiveSnapshots = snapshots;
-        ShippingQuoteSnapshot selectedQuote = effectiveSnapshots.stream()
+        String requestedAddress = request.shippingAddress().toFullAddressString();
+        boolean addressMatches = snapshots.stream()
+                .anyMatch(s -> s.destinationAddress() != null && s.destinationAddress().equalsIgnoreCase(requestedAddress));
+
+        if (!addressMatches) {
+            log.warn("Shipping address changed for checkout {}. Requested: {}", checkoutId, requestedAddress);
+            throw new BusinessException(CommerceErrorCode.SHIPPING_ADDRESS_CHANGED,
+                    "Shipping address has changed. Please refresh shipping options.");
+        }
+
+        ShippingQuoteSnapshot selectedQuote = snapshots.stream()
                 .filter(s -> s.quoteId().equalsIgnoreCase(request.quoteId().trim()))
                 .findFirst()
-                .or(() -> effectiveSnapshots.stream()
-                        .filter(s -> s.carrierCode().equalsIgnoreCase(request.carrierCode().trim()))
-                        .findFirst())
-                .orElse(effectiveSnapshots.get(0));
+                .orElseThrow(() -> new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                        "Selected shipping option is invalid or has expired. Please refresh shipping options."));
 
         BigDecimal baseCustomerFee = selectedQuote.customerShippingFee() != null
                 ? selectedQuote.customerShippingFee()

@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import { MOCK_SAVED_ADDRESSES, DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { DELIVERY_OPTIONS } from '../../data/mockCheckoutData';
 import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
@@ -33,23 +33,18 @@ export const CheckoutStepForm = ({
   checkoutError = '',
 }) => {
   const user = getAuthUser();
-  const isKhanh =
-    user?.email?.toLowerCase().includes('maivankhanh') ||
-    user?.name?.toLowerCase().includes('khanh');
 
-  const defaultFullName = isKhanh
-    ? 'Mai Văn Khánh'
-    : user?.name || selectedAddress?.fullName || 'Alexander Vance';
-  const defaultPhone = user?.phone || selectedAddress?.phone || '+84 912 345 678';
-  const defaultStreet = isKhanh
-    ? '123 Nguyễn Trãi, Phường 2'
-    : selectedAddress?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.';
-  const defaultWard = isKhanh
-    ? 'Phường 2'
-    : selectedAddress?.ward || 'Tan Phong Ward';
+  const defaultFullName =
+    user?.name || user?.fullName || selectedAddress?.fullName || selectedAddress?.recipientName || '';
+  const defaultPhone =
+    user?.phone || user?.phoneNumber || selectedAddress?.phone || selectedAddress?.phoneNumber || '';
+  const defaultStreet =
+    selectedAddress?.street || selectedAddress?.addressLine || '';
+  const defaultWard =
+    selectedAddress?.ward || '';
   const initialParsed = parseDistrictAndCity(
-    isKhanh ? 'Quận 5, TP. Hồ Chí Minh' : selectedAddress?.city || 'District 7, Ho Chi Minh City',
-    selectedAddress?.district || (isKhanh ? 'Quận 5' : 'District 7'),
+    selectedAddress?.city || selectedAddress?.province || '',
+    selectedAddress?.district || '',
     defaultWard
   );
 
@@ -59,75 +54,44 @@ export const CheckoutStepForm = ({
     phone: defaultPhone,
     street: defaultStreet,
     ward: defaultWard,
-    district: initialParsed.district,
-    city: isKhanh ? 'TP. Hồ Chí Minh' : selectedAddress?.city || 'District 7, Ho Chi Minh City',
+    district: selectedAddress?.district || initialParsed.district || '',
+    city: selectedAddress?.city || selectedAddress?.province || initialParsed.city || '',
     country: selectedAddress?.country || 'Vietnam',
     orderNote: orderNote || '',
   });
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
+  const [savedAddressesList, setSavedAddressesList] = useState([]);
 
-  const fallbackAddressesList = useMemo(() => {
-    if (isKhanh) {
-      return [
-        {
-          id: 'addr-khanh-home',
-          tag: 'Home (Mai Văn Khánh)',
-          fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
-          street: '123 Nguyễn Trãi',
-          ward: 'Phường 2',
-          district: 'Quận 5',
-          city: 'TP. Hồ Chí Minh',
-          country: 'Vietnam',
-          isDefault: true,
-        },
-        {
-          id: 'addr-khanh-office',
-          tag: 'Office (Bitexco)',
-          fullName: 'Mai Văn Khánh',
-          phone: defaultPhone,
-          street: 'Tòa nhà Bitexco, 2 Hải Triều',
-          ward: 'Phường Bến Nghé',
-          district: 'Quận 1',
-          city: 'TP. Hồ Chí Minh',
-          country: 'Vietnam',
-          isDefault: false,
-        },
-      ];
-    }
-    return MOCK_SAVED_ADDRESSES.map((addr) => {
-      const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
-      return {
-        ...addr,
-        district: addr.district || parsed.district,
-      };
-    });
-  }, [isKhanh, defaultPhone]);
-
-  const [savedAddressesList, setSavedAddressesList] = useState(fallbackAddressesList);
+  const onRefreshShippingRef = useRef(onRefreshShippingOptions);
+  useEffect(() => {
+    onRefreshShippingRef.current = onRefreshShippingOptions;
+  }, [onRefreshShippingOptions]);
 
   // Handle Saved Address Selection
-  const handleSelectAddress = (addr) => {
+  const handleSelectAddress = useCallback((addr) => {
     if (!addr) return;
-    const parsed = parseDistrictAndCity(addr.city, addr.district, addr.ward);
+    const parsed = parseDistrictAndCity(addr.city || addr.province, addr.district, addr.ward);
     setSelectedAddress(addr);
     const nextAddress = {
-      fullName: addr.fullName || addr.recipientName || '',
-      phone: addr.phone || addr.phoneNumber || '',
+      fullName: addr.fullName || addr.recipientName || user?.name || user?.fullName || '',
+      phone: addr.phone || addr.phoneNumber || user?.phone || user?.phoneNumber || '',
       street: addr.street || addr.addressLine || '',
       ward: addr.ward || '',
-      district: addr.district || parsed.district,
-      city: addr.city || addr.province || '',
+      district: addr.district || parsed.district || '',
+      city: addr.city || addr.province || parsed.city || '',
       country: addr.country || 'Vietnam',
-      orderNote: addressForm.orderNote,
+      orderNote: orderNote || '',
     };
-    setAddressForm(nextAddress);
-    if (onRefreshShippingOptions) {
-      onRefreshShippingOptions(nextAddress);
+    setAddressForm((prev) => ({
+      ...prev,
+      ...nextAddress,
+    }));
+    if (onRefreshShippingRef.current) {
+      onRefreshShippingRef.current(nextAddress);
     }
-  };
+  }, [setSelectedAddress, user, orderNote]);
 
   const handleAddressAdded = (createdAddr) => {
     setSavedAddressesList((prev) => {
@@ -139,11 +103,6 @@ export const CheckoutStepForm = ({
     });
     handleSelectAddress(createdAddr);
   };
-
-  const onRefreshShippingRef = useRef(onRefreshShippingOptions);
-  useEffect(() => {
-    onRefreshShippingRef.current = onRefreshShippingOptions;
-  }, [onRefreshShippingOptions]);
 
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
   useEffect(() => {
@@ -170,35 +129,18 @@ export const CheckoutStepForm = ({
         });
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
-        if (primary) {
-          const parsed = parseDistrictAndCity(primary.city, primary.district, primary.ward);
-          setSelectedAddress(primary);
-          const nextAddress = {
-            fullName: primary.fullName || primary.recipientName || '',
-            phone: primary.phone || primary.phoneNumber || '',
-            street: primary.street || primary.addressLine || '',
-            ward: primary.ward || '',
-            district: primary.district || parsed.district,
-            city: primary.city || primary.province || '',
-            country: primary.country || 'Vietnam',
-          };
-          setAddressForm((prev) => ({
-            ...prev,
-            ...nextAddress,
-          }));
-          if (onRefreshShippingRef.current) {
-            onRefreshShippingRef.current(nextAddress);
-          }
+        if (primary && !selectedAddress) {
+          handleSelectAddress(primary);
         }
       })
       .catch(() => {
-        // Keep fallback saved addresses on error
+        // user has no saved addresses or offline
       });
 
     return () => {
       active = false;
     };
-  }, [defaultFullName, defaultPhone, setSelectedAddress]);
+  }, [defaultFullName, defaultPhone, selectedAddress, handleSelectAddress]);
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -463,7 +405,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.fullName}
                   onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
-                  placeholder="Alexander Vance"
+                  placeholder="Họ và tên người nhận"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -477,7 +419,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.phone}
                   onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
-                  placeholder="+84 912 345 678"
+                  placeholder="Số điện thoại nhận hàng"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -491,7 +433,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.street}
                   onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
-                  placeholder="Villa 18, Riverside Residence, Nguyen Van Linh St."
+                  placeholder="Số nhà, tên đường..."
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -504,7 +446,7 @@ export const CheckoutStepForm = ({
                   type="text"
                   value={addressForm.ward || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
-                  placeholder="Tan Phong Ward"
+                  placeholder="Phường / Xã"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -518,7 +460,7 @@ export const CheckoutStepForm = ({
                   required
                   value={addressForm.district || ''}
                   onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
-                  placeholder="District 7"
+                  placeholder="Quận / Huyện"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
               </div>
@@ -538,7 +480,7 @@ export const CheckoutStepForm = ({
                       onRefreshShippingOptions(addressForm);
                     }
                   }}
-                  placeholder="District 7, Ho Chi Minh City"
+                  placeholder="Tỉnh / Thành phố"
                   className="w-full h-10 px-3.5 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all"
                 />
                 <datalist id="nexus-vietnam-provinces">
