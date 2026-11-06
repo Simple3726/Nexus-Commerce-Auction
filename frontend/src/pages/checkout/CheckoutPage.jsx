@@ -273,13 +273,18 @@ export const CheckoutPage = () => {
         currentOptions = shippingOptions;
       }
 
+      // Always pick the quote from the fresh currentOptions returned by getShippingOptions
+      const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
       const candidateOpt =
-        orderPayload.selectedShippingOption?.quoteId
-          ? orderPayload.selectedShippingOption
-          : currentOptions?.find((o) => o.quoteId) || currentOptions?.[0] || orderPayload.selectedShippingOption;
+        (Array.isArray(currentOptions) && currentOptions.length > 0 &&
+          (currentOptions.find((o) => o.id === chosenDeliveryId) ||
+           currentOptions.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
+           currentOptions.find((o) => o.carrierCode === 'GHN') ||
+           currentOptions[0])) ||
+        orderPayload.selectedShippingOption;
 
       const effectiveQuoteId =
-        candidateOpt?.quoteId || `QUOTE-GHN-${activeSession.checkoutId}`;
+        candidateOpt?.quoteId || (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) || `QUOTE-GHN-${activeSession.checkoutId}`;
 
       // Synchronize latest shipping address & carrier quote into session snapshot
       try {
@@ -292,8 +297,24 @@ export const CheckoutPage = () => {
         });
         setCheckoutSession(activeSession);
       } catch (confirmErr) {
-        console.warn('Shipping confirmation submit notice:', confirmErr);
-        if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
+        if (confirmErr?.code === 'COMMERCE_SHIPPING_QUOTE_EXPIRED' || confirmErr?.message?.includes('expired') || confirmErr?.message?.includes('invalid')) {
+          console.warn('Shipping quote expired or invalid, retrying with fresh quotes...', confirmErr);
+          const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+          if (Array.isArray(freshOpts) && freshOpts.length > 0) {
+            setShippingOptions(freshOpts);
+            const freshCandidate = freshOpts.find((o) => o.id === chosenDeliveryId) || freshOpts[0];
+            activeSession = await confirmShipping(activeSession.checkoutId, {
+              quoteId: freshCandidate.quoteId,
+              carrierCode: freshCandidate.carrierCode || 'GHN',
+              serviceTypeCode: freshCandidate.serviceTypeCode || 'STANDARD',
+              shippingAddress: shippingAddr,
+              couponCode: orderPayload.couponCode,
+            });
+            setCheckoutSession(activeSession);
+          } else {
+            throw confirmErr;
+          }
+        } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
           throw confirmErr;
         }
       }

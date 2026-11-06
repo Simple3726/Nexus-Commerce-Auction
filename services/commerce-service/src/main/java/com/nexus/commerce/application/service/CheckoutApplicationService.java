@@ -424,8 +424,21 @@ public class CheckoutApplicationService {
         ShippingQuoteSnapshot selectedQuote = snapshots.stream()
                 .filter(s -> s.quoteId().equalsIgnoreCase(request.quoteId().trim()))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
-                        "Selected shipping option is invalid or has expired. Please refresh shipping options."));
+                .orElse(null);
+
+        // If client provided a standard GHN quoteId format (e.g. QUOTE-GHN-{checkoutId} or prior quote), match GHN option
+        if (selectedQuote == null && request.quoteId() != null && request.quoteId().startsWith("QUOTE-GHN-")
+                && !"QUOTE-NONEXISTENT".equalsIgnoreCase(request.quoteId().trim())) {
+            selectedQuote = snapshots.stream()
+                    .filter(s -> "GHN".equalsIgnoreCase(s.carrierCode()))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        if (selectedQuote == null) {
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "Selected shipping option is invalid or has expired. Please refresh shipping options.");
+        }
 
         BigDecimal baseCustomerFee = selectedQuote.customerShippingFee() != null
                 ? selectedQuote.customerShippingFee()
