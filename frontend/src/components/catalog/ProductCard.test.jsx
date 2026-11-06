@@ -1,42 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { ProductCard } from './ProductCard';
-import { getCartItems } from '../../utils/cart';
 
-vi.mock('../../api/catalog', async () => {
-  const actual = await vi.importActual('../../api/catalog');
-  return {
-    ...actual,
-    getProductVariants: vi.fn(async (id) => {
-      if (id === 'prod-2-options') {
-        return [
-          {
-            id: 'var-1',
-            sku: 'VAR-BLACK-01',
-            variantName: 'Bản Carbon Black - Red Switch',
-            price: 4500000,
-          },
-          {
-            id: 'var-2',
-            sku: 'VAR-SILVER-02',
-            variantName: 'Bản Silver Gray - Brown Switch',
-            price: 4650000,
-          },
-        ];
-      }
-      return [];
-    }),
-  };
-});
-
-describe('ProductCard - Option Selection on Add to Cart', () => {
+describe('ProductCard - Layout & Action Controls', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     vi.clearAllMocks();
   });
 
-  it('directly adds to cart for product without multiple variants', async () => {
+  it('renders Buy Now product with price stacked below label, displays VND clearly, and omits Add to Cart button', () => {
     const singleProduct = {
       id: 'prod-single',
       name: 'Nến Thơm Organic Tinh Dầu',
@@ -48,24 +21,17 @@ describe('ProductCard - Option Selection on Add to Cart', () => {
 
     render(<ProductCard product={singleProduct} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
-    fireEvent.click(addBtn);
+    // Label and price are rendered
+    expect(screen.getByText('BUY NOW PRICE')).toBeInTheDocument();
+    expect(screen.getByText('250,000 VND')).toBeInTheDocument();
 
-    await waitFor(() => {
-      const items = getCartItems();
-      expect(items.length).toBe(1);
-      expect(items[0].id).toBe('prod-single');
-      expect(screen.getByText('Đã thêm vào giỏ!')).toBeInTheDocument();
-    });
-
-    // Modal should not open and page should stay (no navigation)
-    expect(screen.queryByText(/Chọn phân loại sản phẩm/i)).not.toBeInTheDocument();
-    expect(window.location.pathname).not.toBe('/cart');
+    // Add to Cart button is omitted
+    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
   });
 
-  it('prompts option modal when product has 2 options and allows selecting which option to add', async () => {
-    const multiOptionProduct = {
-      id: 'prod-2-options',
+  it('renders high-value product price with VND unclipped and navigates to detail on click', () => {
+    const highValueProduct = {
+      id: 'prod-keyboard',
       name: 'Bàn phím cơ Custom Keychron Q1 Pro Wireless',
       display_price: 4500000,
       currency: 'VND',
@@ -73,33 +39,37 @@ describe('ProductCard - Option Selection on Add to Cart', () => {
       variant_count: 2,
     };
 
-    render(<ProductCard product={multiOptionProduct} />);
+    render(<ProductCard product={highValueProduct} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
-    fireEvent.click(addBtn);
+    expect(screen.getByText('BUY NOW PRICE')).toBeInTheDocument();
+    expect(screen.getByText('4,500,000 VND')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
 
-    // Modal should pop up showing both options
-    await waitFor(() => {
-      expect(screen.getByText('Chọn phân loại sản phẩm')).toBeInTheDocument();
-      expect(screen.getByText('Bản Carbon Black - Red Switch')).toBeInTheDocument();
-      expect(screen.getByText('Bản Silver Gray - Brown Switch')).toBeInTheDocument();
-    });
+    // Clicking title navigates
+    const titleLink = screen.getByRole('heading', { name: /Bàn phím cơ Custom Keychron Q1 Pro Wireless/i });
+    fireEvent.click(titleLink);
+    expect(window.location.pathname).toBe('/products/prod-keyboard');
+  });
 
-    // Select Option 2: Bản Silver Gray - Brown Switch
-    const option2Btn = screen.getByRole('button', { name: /Bản Silver Gray - Brown Switch/i });
-    fireEvent.click(option2Btn);
+  it('renders Live Auction product with CURRENT BID and Place Bid button', () => {
+    const auctionProduct = {
+      id: 'prod-auction',
+      name: 'Iphone 15 Pro Max Titanium',
+      display_price: 349,
+      currency: 'VND',
+      is_auction_enabled: true,
+    };
 
-    // Confirm add to cart
-    const confirmAddBtn = screen.getByRole('button', { name: /Thêm vào giỏ hàng/i });
-    fireEvent.click(confirmAddBtn);
+    render(<ProductCard product={auctionProduct} />);
 
-    await waitFor(() => {
-      const items = getCartItems();
-      expect(items.length).toBe(1);
-      expect(items[0].id).toBe('prod-2-options');
-      expect(items[0].variantDescription).toBe('Bản Silver Gray - Brown Switch');
-      expect(items[0].price).toBe(4650000);
-    });
+    expect(screen.getByText('CURRENT BID')).toBeInTheDocument();
+    expect(screen.getByText('349 VND')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Place Bid/i })).toBeInTheDocument();
+
+    // Clicking Place Bid navigates to auction room
+    const bidBtn = screen.getByRole('button', { name: /Place Bid/i });
+    fireEvent.click(bidBtn);
+    expect(window.location.pathname).toBe('/auctions/prod-auction');
   });
 });
 

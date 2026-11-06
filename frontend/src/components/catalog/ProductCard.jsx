@@ -1,15 +1,7 @@
-import { useState } from 'react';
-import { addToCart } from '../../utils/cart';
 import { isSellerWorkspace } from '../../utils/auth';
-import { getProductVariants } from '../../api/catalog';
-import { QuickSelectOptionModal } from './QuickSelectOptionModal';
 
 export const ProductCard = ({ product }) => {
   const isSeller = isSellerWorkspace();
-  const [isOptionModalOpen, setIsOptionModalOpen] = useState(false);
-  const [variants, setVariants] = useState(product?.variants || []);
-  const [isLoadingVariants, setIsLoadingVariants] = useState(false);
-  const [isAdded, setIsAdded] = useState(false);
   const {
     name,
     display_price,
@@ -22,27 +14,23 @@ export const ProductCard = ({ product }) => {
     review_count = 12,
   } = product;
 
-  const notifyAdded = () => {
-    setIsAdded(true);
-    setTimeout(() => setIsAdded(false), 1800);
-    if (window.nexusToast?.success) {
-      window.nexusToast.success(`Đã thêm ${name} vào giỏ hàng!`);
-    } else if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('nexus_toast', {
-          detail: {
-            message: `Đã thêm ${name} vào giỏ hàng!`,
-            type: 'success',
-          },
-        })
-      );
-    }
-  };
-
   const handleNavigate = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', `/products/${product.id}`);
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (is_auction_enabled) {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(`/auctions/${product.id}`);
+      } else {
+        window.history.pushState({}, '', `/auctions/${product.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } else {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(`/products/${product.id}`);
+      } else {
+        window.history.pushState({}, '', `/products/${product.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
   };
 
   const isRealEstate =
@@ -202,10 +190,14 @@ export const ProductCard = ({ product }) => {
         </div>
       </div>
 
-      {/* Pricing & Cart Action */}
+      {/* Pricing & Actions */}
       <div className="p-4 pt-0 space-y-3">
-        <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
-          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
+        <a
+          href={is_auction_enabled ? `/auctions/${product.id}` : `/products/${product.id}`}
+          onClick={handleNavigate}
+          className="block border-t border-surface-container-high pt-2.5 space-y-0.5 group/price cursor-pointer"
+        >
+          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
             {isRealEstate
               ? 'PRICE'
               : isJob
@@ -214,157 +206,47 @@ export const ProductCard = ({ product }) => {
               ? 'CURRENT BID'
               : 'BUY NOW PRICE'}
           </span>
-          <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
+          <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
             {formatCardPrice(display_price)}
-          </span>
-        </div>
+          </div>
+        </a>
 
-        <button
-          type="button"
-          disabled={isLoadingVariants}
-          onClick={async (e) => {
-            e.preventDefault();
-            if (isSeller || isRealEstate || isJob) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/products/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/products/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-            if (is_auction_enabled) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/auctions/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/auctions/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-
-            // Check if product has multiple options or variants
-            let currentVariants = variants;
-            if (!currentVariants || currentVariants.length === 0) {
-              try {
-                setIsLoadingVariants(true);
-                const fetched = await getProductVariants(product.id, {
-                  productImages: product.images,
-                });
-                if (Array.isArray(fetched) && fetched.length > 0) {
-                  currentVariants = fetched;
-                  setVariants(fetched);
-                }
-              } catch (err) {
-                console.warn('Failed to load variants for quick options modal:', err);
-              } finally {
-                setIsLoadingVariants(false);
-              }
-            }
-
-            const legacyOptions = product?.variant_types?.primary?.options;
-            if (Array.isArray(currentVariants) && currentVariants.length > 1) {
-              setIsOptionModalOpen(true);
-              return;
-            }
-
-            if (Array.isArray(legacyOptions) && legacyOptions.length > 1) {
-              const mapped = legacyOptions.map((opt, idx) => ({
-                id: opt.id || `opt-${idx}`,
-                variantName: opt.name || opt.label || `Tùy chọn ${idx + 1}`,
-                price: Number(opt.price || product.display_price || 0),
-                sku: opt.sku || product.sku,
-              }));
-              setVariants(mapped);
-              setIsOptionModalOpen(true);
-              return;
-            }
-
-            // Direct buy product (0 or 1 option) -> Add to cart (updates header count, stays on page)
-            const singleVariant = currentVariants?.[0] || null;
-            addToCart(
-              product,
-              1,
-              singleVariant
-                ? {
-                    variantId: singleVariant.id,
-                    variantName: singleVariant.variantName,
-                    variantDescription: singleVariant.variantName || singleVariant.sku,
-                    sku: singleVariant.sku,
-                    price: singleVariant.price ?? product.display_price,
-                    thumbnail: singleVariant.thumbnail || cardThumbnail,
-                  }
-                : {}
-            );
-            notifyAdded();
-          }}
-          className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-            isAdded
-              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              : isSeller
-              ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
-              : isRealEstate
-              ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
-              : isJob
-              ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
-              : 'bg-primary-container hover:bg-primary text-on-primary'
-          }`}
-        >
-          {isLoadingVariants ? (
-            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-          ) : (
+        {/* Action Button: Keep for auctions, real estate, jobs, or seller preview, but remove Add to Cart for standard Buy Now products */}
+        {(is_auction_enabled || isRealEstate || isJob || isSeller) && (
+          <button
+            type="button"
+            onClick={handleNavigate}
+            className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
+              isSeller
+                ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
+                : isRealEstate
+                ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
+                : isJob
+                ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
+                : 'bg-primary-container hover:bg-primary text-on-primary'
+            }`}
+          >
             <span className="material-symbols-outlined text-[1.15rem]">
-              {isAdded
-                ? 'check_circle'
-                : isSeller
+              {isSeller
                 ? 'visibility'
                 : isRealEstate
                 ? 'apartment'
                 : isJob
                 ? 'work'
-                : is_auction_enabled
-                ? 'gavel'
-                : 'shopping_bag'}
+                : 'gavel'}
             </span>
-          )}
-          {isLoadingVariants
-            ? 'Đang kiểm tra...'
-            : isAdded
-            ? 'Đã thêm vào giỏ!'
-            : isSeller
-            ? 'View Details'
-            : isRealEstate
-            ? 'View Property'
-            : isJob
-            ? 'Apply Now'
-            : is_auction_enabled
-            ? 'Place Bid'
-            : 'Add to Cart'}
-        </button>
+            <span>
+              {isSeller
+                ? 'View Details'
+                : isRealEstate
+                ? 'View Property'
+                : isJob
+                ? 'Apply Now'
+                : 'Place Bid'}
+            </span>
+          </button>
+        )}
       </div>
-
-      {/* Quick Select Option Modal when product has 2 or more options */}
-      {isOptionModalOpen && (
-        <QuickSelectOptionModal
-          isOpen={isOptionModalOpen}
-          onClose={() => setIsOptionModalOpen(false)}
-          product={product}
-          variants={variants}
-          cardThumbnail={cardThumbnail}
-          onConfirm={(selectedVariant, quantity) => {
-            addToCart(product, quantity, {
-              variantId: selectedVariant?.id,
-              variantName: selectedVariant?.variantName,
-              variantDescription: selectedVariant?.variantName || selectedVariant?.sku,
-              sku: selectedVariant?.sku,
-              price: selectedVariant?.price ?? product.display_price,
-              thumbnail: selectedVariant?.thumbnail || cardThumbnail,
-            });
-            setIsOptionModalOpen(false);
-            notifyAdded();
-          }}
-        />
-      )}
     </article>
   );
 };

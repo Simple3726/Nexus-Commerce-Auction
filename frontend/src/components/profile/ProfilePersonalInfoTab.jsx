@@ -512,20 +512,6 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 </p>
               </div>
             </div>
-
-            {/* Bottom Action Button */}
-            <div className="flex items-center justify-end pt-4 border-t border-line">
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => setIsEditing(true)}
-                className="flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-[16px]">edit_note</span>
-                <span>Chỉnh sửa</span>
-              </Button>
-            </div>
           </div>
         ) : (
           /* Form Grid */
