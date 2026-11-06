@@ -188,6 +188,20 @@ export function getRouteRequirement(pathname) {
 export function checkRouteAccess(pathname, user) {
   const requirement = getRouteRequirement(pathname)
 
+  // Admin isolation: ADMIN accounts are confined to the Admin Portal and
+  // cannot browse Buyer-facing pages (home, catalog, cart, checkout, profile...).
+  if (
+    user &&
+    (user.role === ROLES.ADMIN || user.role === 'ADMIN') &&
+    (requirement === 'PUBLIC' || requirement === 'AUTHENTICATED')
+  ) {
+    return {
+      allowed: false,
+      reason: 'ADMIN_PORTAL_ONLY',
+      redirectTo: getDefaultRouteForRole(ROLES.ADMIN),
+    }
+  }
+
   // Public routes: Accessible to everyone
   if (requirement === 'PUBLIC') {
     return { allowed: true, reason: 'OK' }
