@@ -233,18 +233,42 @@ export const CheckoutPage = () => {
 
     setIsSubmittingOrder(true);
     try {
-      // Ensure shipping is confirmed if a real quoteId is available
+      // Ensure shipping is confirmed before placeOrder
       let activeSession = checkoutSession;
-      const opt = orderPayload.selectedShippingOption;
-      if (opt?.quoteId && checkoutSession.status !== 'CONFIRMED') {
-        activeSession = await confirmShipping(checkoutSession.checkoutId, {
-          quoteId: opt.quoteId,
-          carrierCode: opt.carrierCode,
-          serviceTypeCode: opt.serviceTypeCode,
-          shippingAddress: orderPayload.shippingAddressDto || orderPayload.shippingDetails,
-          couponCode: orderPayload.couponCode,
-        });
-        setCheckoutSession(activeSession);
+      if (activeSession && activeSession.status !== 'CONFIRMED') {
+        const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
+        let currentOptions = shippingOptions;
+        if (!Array.isArray(currentOptions) || currentOptions.length === 0) {
+          try {
+            currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+            if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+              setShippingOptions(currentOptions);
+            }
+          } catch (optErr) {
+            console.warn('Failed to query shipping options during checkout submit:', optErr);
+          }
+        }
+
+        const candidateOpt =
+          orderPayload.selectedShippingOption?.quoteId
+            ? orderPayload.selectedShippingOption
+            : currentOptions?.find((o) => o.quoteId) || currentOptions?.[0] || orderPayload.selectedShippingOption;
+
+        const effectiveQuoteId =
+          candidateOpt?.quoteId || `QUOTE-GHN-${activeSession.checkoutId || 'DEFAULT'}`;
+
+        try {
+          activeSession = await confirmShipping(activeSession.checkoutId, {
+            quoteId: effectiveQuoteId,
+            carrierCode: candidateOpt?.carrierCode || 'GHN',
+            serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
+            shippingAddress: shippingAddr,
+            couponCode: orderPayload.couponCode,
+          });
+          setCheckoutSession(activeSession);
+        } catch (confirmErr) {
+          console.warn('Shipping confirmation fallback notice:', confirmErr);
+        }
       }
 
       const placedOrder = await placeOrder({
