@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CollectorOverviewHero } from '../../components/orders/history/CollectorOverviewHero';
@@ -7,9 +7,65 @@ import { TransactionCard } from '../../components/orders/history/TransactionCard
 import { OrdersPagination } from '../../components/orders/history/OrdersPagination';
 import { EditorialConsignmentBanner } from '../../components/orders/history/EditorialConsignmentBanner';
 import { getAuthUser } from '../../utils/auth';
+import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
+
+function mapOrderToTransaction(order) {
+  if (!order) return null;
+  const id = order.id || order.orderId;
+  const status = (order.status || 'PAID').toUpperCase();
+  const isDelivered = status === 'DELIVERED' || status === 'COMPLETED';
+
+  const firstItem = (order.items && order.items[0]) || {};
+  const totalAmount = Number(order.financials?.totalDisbursed || order.totalAmount || 0);
+
+  return {
+    id: String(id),
+    lotNumber: order.orderNumber || `#${id}`,
+    auctionName: 'Đơn hàng Nexus',
+    placedDate: order.placedAt || 'Vừa xong',
+    timeRemaining: null,
+    category: isDelivered ? 'past_order' : 'active_order',
+    statusType: isDelivered ? 'delivered' : 'in_transit',
+    statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
+    escrowStatus: '100% Escrow Secured',
+    image: firstItem.imageUrl || firstItem.productImageUrl || firstItem.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
+    typeLabel: order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua ngay',
+    subCategory: firstItem.category || 'Vận chuyển qua Giao Hàng Nhanh (GHN)',
+    title: firstItem.title || firstItem.productName || `Đơn hàng #${order.orderNumber || id}`,
+    sellerInfo: order.sellerReview?.sellerName || 'Nexus Verified Merchant',
+    trackingNumber: order.carrier?.trackingCode || order.trackingNumber || 'GHN Express',
+    carrier: 'Giao Hàng Nhanh (GHN)',
+    eta: order.estimatedArrival || 'Dự kiến 2-3 ngày',
+    priceLabel: 'Tổng thanh toán',
+    price: totalAmount,
+    priceNote: `Bao gồm phí GHN: ${new Intl.NumberFormat('vi-VN').format(order.financials?.shippingFee || order.financials?.shippingEscrowFee || 0)} đ`,
+    actions: [
+      { id: 'track', label: 'Theo dõi đơn hàng', icon: 'local_shipping', primary: true, href: `/orders/${id}` },
+    ],
+  };
+}
 
 export const OrdersBidsHistoryPage = () => {
-  const [transactions] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchOrders()
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        if (list.length > 0) {
+          const mapped = list.map(mapOrderToTransaction).filter(Boolean);
+          setTransactions(mapped);
+        }
+      })
+      .catch((err) => {
+        console.warn('Failed to load buyer orders:', err?.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const user = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);
   const profile = useMemo(() => ({
