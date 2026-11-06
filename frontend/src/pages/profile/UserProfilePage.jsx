@@ -9,6 +9,9 @@ import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonal
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
+import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
+import { TransactionCard } from '../../components/orders/history/TransactionCard';
+import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
 import {
   Tabs,
   TabsList,
@@ -27,11 +30,85 @@ import {
   persistAddressesToLocalProfile,
 } from '../../api/user';
 
+function mapOrderToProfileTransaction(order) {
+  if (!order) return null;
+  const id = order.id || order.orderId;
+  const status = (order.status || 'PAID').toUpperCase();
+  const isDelivered = status === 'DELIVERED' || status === 'COMPLETED';
+  const firstItem = (order.items && order.items[0]) || {};
+  const totalAmount = Number(order.financials?.totalDisbursed || order.totalAmount || 0);
+
+  return {
+    id: String(id),
+    lotNumber: order.orderNumber || `#${id}`,
+    auctionName: 'Đơn hàng Nexus',
+    placedDate: order.placedAt || 'Vừa xong',
+    timeRemaining: null,
+    category: isDelivered ? 'past_order' : 'active_order',
+    statusType: isDelivered ? 'delivered' : 'in_transit',
+    statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
+    escrowStatus: '100% Escrow Secured',
+    image:
+      firstItem.imageUrl ||
+      firstItem.productImageUrl ||
+      firstItem.image ||
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
+    typeLabel: order.source === 'AUCTION' || order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua ngay',
+    subCategory: firstItem.category || 'Vận chuyển qua Giao Hàng Nhanh (GHN)',
+    title: firstItem.title || firstItem.productName || `Đơn hàng #${order.orderNumber || id}`,
+    sellerInfo: order.sellerReview?.sellerName || 'Nexus Verified Merchant',
+    trackingNumber: order.carrier?.trackingCode || order.trackingNumber || 'Chưa tạo vận đơn',
+    carrier: 'Giao Hàng Nhanh (GHN)',
+    eta: order.estimatedArrival || 'Dự kiến 2-3 ngày làm việc',
+    priceLabel: 'Tổng thanh toán',
+    price: totalAmount,
+    priceNote: `Bao gồm phí GHN: ${new Intl.NumberFormat('vi-VN').format(
+      order.financials?.shippingFee || order.shippingFee || 0
+    )} đ`,
+    actions: [
+      {
+        id: 'track',
+        label: 'Theo dõi đơn hàng',
+        icon: 'local_shipping',
+        primary: true,
+        href: `/orders/${id}`,
+      },
+    ],
+  };
+}
+
 export const UserProfilePage = () => {
   const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam) return tabParam;
+    }
+    return 'personal';
+  }); // personal | security | reputation | addresses | orders
+  const [buyerOrders, setBuyerOrders] = useState([]);
+  const [orderSearchTerm, setOrderSearchTerm] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('30_days');
+  const [orderSortFilter, setOrderSortFilter] = useState('recent');
+
+  useEffect(() => {
+    let active = true;
+    fetchOrders()
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setBuyerOrders(list.map(mapOrderToProfileTransaction).filter(Boolean));
+      })
+      .catch(() => {
+        // ignore in unit tests or offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     async function loadData() {
@@ -305,6 +382,17 @@ export const UserProfilePage = () => {
                 </Badge>
               </TabsTrigger>
 
+              <TabsTrigger value="orders">
+                <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                <span>Đơn hàng của tôi</span>
+                <Badge
+                  variant={activeTab === 'orders' ? 'warm' : 'outline'}
+                  className="text-[10px] px-2 py-0 tabular-nums"
+                >
+                  {buyerOrders.length}
+                </Badge>
+              </TabsTrigger>
+
             </TabsList>
 
             <TabsContent value="personal">
@@ -334,6 +422,71 @@ export const UserProfilePage = () => {
                 onDeleteAddress={handleDeleteAddress}
                 onSetDefaultAddress={handleSetDefaultAddress}
               />
+            </TabsContent>
+
+            <TabsContent value="orders">
+              <div className="space-y-6 pt-2">
+                <OrdersFilterToolbar
+                  searchTerm={orderSearchTerm}
+                  onSearchChange={setOrderSearchTerm}
+                  statusFilter={orderStatusFilter}
+                  onStatusChange={setOrderStatusFilter}
+                  timeframeFilter={orderTimeframeFilter}
+                  onTimeframeChange={setOrderTimeframeFilter}
+                  sortFilter={orderSortFilter}
+                  onSortChange={setOrderSortFilter}
+                  onResetFilters={() => {
+                    setOrderSearchTerm('');
+                    setOrderStatusFilter('all');
+                    setOrderTimeframeFilter('30_days');
+                    setOrderSortFilter('recent');
+                  }}
+                />
+
+                <div className="space-y-5">
+                  {buyerOrders
+                    .filter((t) => {
+                      if (orderStatusFilter !== 'all' && t.statusType !== orderStatusFilter) return false;
+                      if (orderSearchTerm.trim()) {
+                        const q = orderSearchTerm.toLowerCase();
+                        return (
+                          t.title?.toLowerCase().includes(q) ||
+                          t.id?.toLowerCase().includes(q) ||
+                          t.lotNumber?.toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => (orderSortFilter === 'highest_value' ? b.price - a.price : 0))
+                    .map((tx) => (
+                      <TransactionCard
+                        key={tx.id}
+                        transaction={tx}
+                        onAction={(actionId, targetTx) => {
+                          if (actionId === 'track') {
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(`/orders/${targetTx.id}`);
+                            } else {
+                              window.location.assign(`/orders/${targetTx.id}`);
+                            }
+                          }
+                        }}
+                      />
+                    ))}
+
+                  {buyerOrders.length === 0 && (
+                    <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
+                      <span className="material-symbols-outlined text-4xl text-secondary">
+                        inventory_2
+                      </span>
+                      <h3 className="text-base font-bold text-on-surface">Chưa có đơn hàng nào</h3>
+                      <p className="text-xs text-secondary">
+                        Các đơn hàng bạn đã đặt hoặc thắng đấu giá sẽ hiển thị tại đây.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </TabsContent>
 
           </Tabs>

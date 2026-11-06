@@ -18,9 +18,12 @@ function normalizeAdminOrder(raw) {
   let buyerAddress = 'Địa chỉ giao hàng';
 
   if (raw.receiver) {
-    buyerName = raw.receiver.name || buyerName;
+    buyerName = raw.receiver.fullName || raw.receiver.name || buyerName;
     buyerPhone = raw.receiver.phone || buyerPhone;
-    buyerAddress = raw.receiver.street || buyerAddress;
+    buyerAddress =
+      [raw.receiver.address || raw.receiver.street, raw.receiver.ward, raw.receiver.city]
+        .filter(Boolean)
+        .join(', ') || buyerAddress;
   } else if (raw.destination) {
     buyerName = raw.destination.recipientName || buyerName;
     buyerPhone = raw.destination.phone || buyerPhone;
