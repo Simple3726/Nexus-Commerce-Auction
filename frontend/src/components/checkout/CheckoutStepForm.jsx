@@ -42,6 +42,7 @@ export const CheckoutStepForm = ({
   onSelectShippingOption,
   onVoucherChange,
   isSubmittingOrder = false,
+  isRedirecting = false,
   checkoutError = '',
 }) => {
   const user = getAuthUser();
@@ -1066,12 +1067,51 @@ export const CheckoutStepForm = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-[#222222]">Payment Method</h2>
-                <p className="text-xs text-[#71717A]">Select online OTP payment or cash on delivery.</p>
+                <p className="text-xs text-[#71717A]">Select VNPAY online payment gateway or cash on delivery.</p>
               </div>
             </div>
 
             <div className="space-y-3.5">
-              {/* Option 1: OTP_PAY (Default) */}
+              {/* Option 1: VNPAY Gateway (Default & Recommended) */}
+              <div
+                onClick={() => setPaymentMethod('VNPAY')}
+                className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                  paymentMethod === 'VNPAY'
+                    ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                    : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                }`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="VNPAY"
+                      checked={paymentMethod === 'VNPAY'}
+                      onChange={() => setPaymentMethod('VNPAY')}
+                      className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-[#222222]">
+                          Cổng thanh toán VNPAY (ATM / QR Code / Visa / Napas)
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
+                          Recommended
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Chuyển hướng an toàn tới Cổng thanh toán VNPAY Sandbox. Quét mã VietQR hoặc thanh toán thẻ ngân hàng.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="material-symbols-outlined text-blue-600 text-[24px]">
+                    credit_card
+                  </span>
+                </div>
+              </div>
+
+              {/* Option 2: OTP_PAY */}
               <div
                 onClick={() => setPaymentMethod('OTP_PAY')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -1093,27 +1133,24 @@ export const CheckoutStepForm = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[#222222]">
-                          Online Payment (OTP Verification)
+                          OTP Payment via Verified Card
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
-                          Recommended
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wide uppercase">
+                          Simulated
                         </span>
                       </div>
-                      <p className="text-xs text-[#E46E2E] font-medium mt-1">
-                        Instant 3D Secure verification with 6-digit OTP sent via SMS/Email.
-                      </p>
-                      <p className="text-xs text-[#71717A] mt-0.5">
-                        Compatible with all Vietnam Banks, Domestic ATM & E-Wallets.
+                      <p className="text-xs text-[#71717A] mt-1">
+                        Authenticate payment instantly using 6-digit OTP code sent to your registered consignee phone.
                       </p>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-[#E46E2E] text-[24px]">
-                    password
+                  <span className="material-symbols-outlined text-emerald-600 text-[24px]">
+                    phonelink_lock
                   </span>
                 </div>
               </div>
 
-              {/* Option 2: COD */}
+              {/* Option 3: COD */}
               <div
                 onClick={() => setPaymentMethod('COD')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer ${
@@ -1148,13 +1185,23 @@ export const CheckoutStepForm = ({
             <div className="pt-4 border-t border-[#E5E5E0] mt-4">
               <button
                 type="submit"
-                disabled={isSubmittingOrder}
+                disabled={isSubmittingOrder || isRedirecting}
                 className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-60"
               >
-                {paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
+                {isRedirecting ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                    <span>Đang chuyển hướng sang VNPAY...</span>
+                  </>
+                ) : paymentMethod === 'OTP_PAY' || paymentMethod === 'QR_PAY' ? (
                   <>
                     <span className="material-symbols-outlined text-[20px]">lock</span>
                     <span>{isSubmittingOrder ? 'Processing...' : `Payment • ${formatVND(totalAmount)}`}</span>
+                  </>
+                ) : paymentMethod === 'VNPAY' ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                    <span>Pay with VNPAY • {formatVND(totalAmount)}</span>
                   </>
                 ) : (
                   <>

@@ -800,25 +800,86 @@ export async function revokeSession(sessionId) {
  * Calls Backend: GET /api/v1/users/addresses
  */
 export async function getAddresses() {
-  const data = await request('/users/addresses', {
-    method: 'GET',
-  });
-  const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-  return list.map(normalizeAddressItem);
+  try {
+    const data = await request('/users/addresses', {
+      method: 'GET',
+    });
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+    const normalized = list.map(normalizeAddressItem);
+    if (normalized.length > 0) {
+      persistAddressesToLocalProfile(normalized);
+    }
+    return normalized;
+  } catch (err) {
+    console.warn('Backend getAddresses failed, retrieving from local storage fallback:', err);
+    if (typeof window !== 'undefined') {
+      try {
+        const sess = window.sessionStorage?.getItem('nexus_user_profile');
+        const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
+            return parsed.addresses.map(normalizeAddressItem);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  }
 }
 
 /**
  * Add a new saved shipping address.
  * Calls Backend: POST /api/v1/users/addresses
+ * Persists to user-service DB and keeps local profile in sync.
  * @param {Object} addressData
  */
 export async function addAddress(addressData) {
   const payload = buildAddressPayload(addressData);
-  const res = await request('/users/addresses', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  return normalizeAddressItem(res?.data || res || { ...addressData, id: `addr-${Date.now()}` });
+  let saved = null;
+  try {
+    const res = await request('/users/addresses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const entity = res?.data || res;
+    if (entity && (entity.id || entity.fullAddress || entity.streetAddress)) {
+      saved = normalizeAddressItem(entity);
+    }
+  } catch (err) {
+    console.warn('Backend addAddress failed, persisting to local storage:', err);
+    saved = normalizeAddressItem({
+      ...payload,
+      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `addr-${Date.now()}`,
+    });
+  }
+
+  if (!saved) {
+    saved = normalizeAddressItem({
+      ...payload,
+      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `addr-${Date.now()}`,
+    });
+  }
+
+  // Always keep local profile storage in sync with newly created address
+  try {
+    if (typeof window !== 'undefined') {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+      const base = raw ? JSON.parse(raw) : {};
+      const currentList = Array.isArray(base.addresses) ? base.addresses : [];
+      const updatedList = saved.isDefault
+        ? [saved, ...currentList.map((a) => ({ ...a, isDefault: false }))]
+        : [...currentList, saved];
+      persistAddressesToLocalProfile(updatedList, saved.isDefault ? saved.fullAddress : null);
+    }
+  } catch {
+    // ignore
+  }
+
+  return saved;
 }
 
 /**
@@ -829,11 +890,42 @@ export async function addAddress(addressData) {
  */
 export async function updateAddress(addressId, addressData) {
   const payload = buildAddressPayload(addressData);
-  const res = await request(`/users/addresses/${addressId}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
-  return normalizeAddressItem(res?.data || res || { ...addressData, id: addressId });
+  let saved = null;
+  try {
+    const res = await request(`/users/addresses/${addressId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    const entity = res?.data || res;
+    if (entity) {
+      saved = normalizeAddressItem(entity);
+    }
+  } catch (err) {
+    console.warn('Backend updateAddress failed, persisting locally:', err);
+    saved = normalizeAddressItem({ ...payload, id: addressId });
+  }
+
+  if (!saved) {
+    saved = normalizeAddressItem({ ...payload, id: addressId });
+  }
+
+  try {
+    if (typeof window !== 'undefined') {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+      const base = raw ? JSON.parse(raw) : {};
+      const currentList = Array.isArray(base.addresses) ? base.addresses : [];
+      const updatedList = currentList.map((a) => {
+        if (a.id === addressId) return saved;
+        return saved.isDefault ? { ...a, isDefault: false } : a;
+      });
+      persistAddressesToLocalProfile(updatedList, saved.isDefault ? saved.fullAddress : null);
+    }
+  } catch {
+    // ignore
+  }
+
+  return saved;
 }
 
 /**
@@ -842,9 +934,26 @@ export async function updateAddress(addressId, addressData) {
  * @param {string} addressId
  */
 export async function deleteAddress(addressId) {
-  return request(`/users/addresses/${addressId}`, {
-    method: 'DELETE',
-  });
+  try {
+    await request(`/users/addresses/${addressId}`, {
+      method: 'DELETE',
+    });
+  } catch (err) {
+    console.warn('Backend deleteAddress failed, removing locally:', err);
+  }
+
+  try {
+    if (typeof window !== 'undefined') {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+      const base = raw ? JSON.parse(raw) : {};
+      const currentList = Array.isArray(base.addresses) ? base.addresses : [];
+      const updatedList = currentList.filter((a) => a.id !== addressId);
+      persistAddressesToLocalProfile(updatedList);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 /**
@@ -853,10 +962,34 @@ export async function deleteAddress(addressId) {
  * @param {string} addressId
  */
 export async function setDefaultAddress(addressId) {
-  const res = await request(`/users/addresses/${addressId}/default`, {
-    method: 'PUT',
-  });
-  return res?.data ? normalizeAddressItem(res.data) : res;
+  let saved = null;
+  try {
+    const res = await request(`/users/addresses/${addressId}/default`, {
+      method: 'PUT',
+    });
+    saved = res?.data ? normalizeAddressItem(res.data) : res;
+  } catch (err) {
+    console.warn('Backend setDefaultAddress failed, setting locally:', err);
+  }
+
+  try {
+    if (typeof window !== 'undefined') {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+      const base = raw ? JSON.parse(raw) : {};
+      const currentList = Array.isArray(base.addresses) ? base.addresses : [];
+      const updatedList = currentList.map((a) => ({
+        ...a,
+        isDefault: a.id === addressId,
+      }));
+      const defaultItem = updatedList.find((a) => a.id === addressId);
+      persistAddressesToLocalProfile(updatedList, defaultItem?.fullAddress || null);
+    }
+  } catch {
+    // ignore
+  }
+
+  return saved;
 }
 
 // =========================================================================

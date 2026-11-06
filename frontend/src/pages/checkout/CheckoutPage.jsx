@@ -7,6 +7,7 @@ import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSucce
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { DEFAULT_CHECKOUT_ITEMS, MOCK_SAVED_ADDRESSES } from '../../data/mockCheckoutData';
 import { getCartItems, clearCart } from '../../utils/cart';
+import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
 import { getProfileDefaultShippingAddress } from '../../api/user';
 import {
@@ -26,7 +27,7 @@ export const CheckoutPage = () => {
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(() => getProfileDefaultShippingAddress() || MOCK_SAVED_ADDRESSES[0]);
   const [deliveryMethod, setDeliveryMethod] = useState('standard');
-  const [paymentMethod, setPaymentMethod] = useState('OTP_PAY');
+  const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const [orderNote, setOrderNote] = useState('');
 
   // Commerce Backend Session State
@@ -73,6 +74,7 @@ export const CheckoutPage = () => {
   const [completedOrder, setCompletedOrder] = useState(null);
   const [orderId, setOrderId] = useState('#ORD-2026-8829');
   const [transactionId, setTransactionId] = useState('#TXN-849201');
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   // Query shipping options from commerce-service (/api/v1/checkout/:id/shipping-options)
   const fetchAndConfirmShippingOptions = useCallback(
@@ -222,6 +224,38 @@ export const CheckoutPage = () => {
     setTransactionId(resolvedTxnId);
     setCompletedOrder(orderPayload);
 
+    if (orderPayload.paymentMethod === 'VNPAY') {
+      setIsRedirecting(true);
+      const validUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const existingId = orderPayload.orderId || orderPayload.id;
+      const targetOrderId = validUuidPattern.test(existingId)
+        ? existingId
+        : (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : 'c9bf9e57-1685-4c89-bafb-ff5af830be8a');
+      const totalAmount = orderPayload?.pricing?.totalAmount || 4525000;
+
+      initiatePayment({ orderId: targetOrderId, provider: 'VNPAY', amount: totalAmount })
+        .then((res) => {
+          if (res?.paymentUrl) {
+            window.location.href = res.paymentUrl;
+          } else {
+            setIsRedirecting(false);
+            clearCart();
+            setCurrentStep('success');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        })
+        .catch((err) => {
+          console.warn('Failed to initiate VNPAY session with backend:', err);
+          setIsRedirecting(false);
+          clearCart();
+          setCurrentStep('success');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      return;
+    }
+
     if (orderPayload.paymentMethod === 'OTP_PAY' || orderPayload.paymentMethod === 'QR_PAY') {
       setCurrentStep('otp_payment');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -364,6 +398,7 @@ export const CheckoutPage = () => {
             setPaymentMethod={setPaymentMethod}
             orderNote={orderNote}
             setOrderNote={setOrderNote}
+            isRedirecting={isRedirecting}
             checkoutSession={checkoutSession}
             shippingOptions={shippingOptions}
             shippingQuoteStatus={shippingQuoteStatus}

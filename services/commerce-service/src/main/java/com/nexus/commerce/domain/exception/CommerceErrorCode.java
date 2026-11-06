@@ -175,6 +175,26 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_RE_FORBIDDEN_ACCESS",
             HttpStatus.FORBIDDEN,
             "You do not have permission to access this real estate resource"
+    ),
+    RE_PROPERTY_NOT_FOUND(
+            "COM_RE_PROPERTY_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property not found"
+    ),
+    RE_FAVORITE_NOT_FOUND(
+            "COM_RE_FAVORITE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Favorite property record not found"
+    ),
+    RE_FAVORITE_ALREADY_EXISTS(
+            "COM_RE_FAVORITE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Property is already in favorites list"
+    ),
+    RE_PROPERTY_NOT_AVAILABLE(
+            "COM_RE_PROPERTY_NOT_AVAILABLE",
+            HttpStatus.BAD_REQUEST,
+            "Property is not available for favorites"
     );
 
     private final String code;
