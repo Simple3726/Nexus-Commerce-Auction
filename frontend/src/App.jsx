@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
-import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode } from './utils/auth'
+import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -343,26 +343,30 @@ function App() {
     return <CustomerSupportCreatePage />
   }
 
-  // Enforce strict Seller <-> Buyer workspace lock:
-  // Users only switch between Seller and Buyer via the button right under the Avatar dropdown.
+  // Seamless Seller <-> Buyer workspace synchronization:
+  // When a SELLER accesses seller hub routes, activate SELLER mode.
+  // When a SELLER accesses marketplace/buyer routes, activate BUYER mode.
   if (currentUser?.role === ROLES.SELLER) {
+    const isSellerPath =
+      (currentPath.startsWith('/seller') &&
+        currentPath !== '/seller/register' &&
+        currentPath !== '/seller/store-register' &&
+        currentPath !== '/register-store' &&
+        currentPath !== '/seller-register') ||
+      currentPath === '/dashboard'
+
+    const isBuyerPath =
+      currentPath === '/' ||
+      currentPath === '/home' ||
+      currentPath === '/products' ||
+      currentPath === '/marketplace'
+
     const activeMode = getWorkspaceMode(currentUser)
-    if (
-      activeMode === ROLES.SELLER &&
-      (currentPath === '/' ||
-        currentPath === '/home' ||
-        currentPath === '/products' ||
-        currentPath === '/marketplace')
-    ) {
-      window.history.replaceState({}, '', '/seller/products')
-      return <SellerProductsPage />
-    }
-    if (
-      activeMode === ROLES.BUYER &&
-      ((currentPath.startsWith('/seller') && currentPath !== '/seller/register' && currentPath !== '/seller/store-register') || currentPath === '/dashboard')
-    ) {
-      window.history.replaceState({}, '', '/products')
-      return <ProductListPage />
+
+    if (isSellerPath && activeMode !== ROLES.SELLER) {
+      setWorkspaceMode(ROLES.SELLER)
+    } else if (isBuyerPath && activeMode !== ROLES.BUYER) {
+      setWorkspaceMode(ROLES.BUYER)
     }
   }
 
