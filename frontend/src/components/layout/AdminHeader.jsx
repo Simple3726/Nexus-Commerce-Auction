@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
+import { getAccessToken } from '../../api/client'
+import { getUserProfile } from '../../api/user'
 import { NotificationBell } from '../notifications/NotificationBell'
 
 const ADMIN_NAV_LINKS = [
@@ -32,10 +34,29 @@ export default function AdminHeader({ activeNav = 'users' }) {
     }
     window.addEventListener('nexus_auth_changed', handleAuth)
     window.addEventListener('nexus_user_updated', handleAuth)
+    window.addEventListener('storage', handleAuth)
     document.addEventListener('mousedown', handleClickOutside)
+
+    const token = getAccessToken()
+    if (token) {
+      getUserProfile()
+        .then((res) => {
+          if (res?.success && res.data) {
+            setCurrentUser((prev) => ({
+              ...(prev || getAuthUser() || {}),
+              name: res.data.fullName || prev?.name,
+              email: res.data.email || prev?.email,
+              avatar: res.data.avatar || prev?.avatar,
+            }))
+          }
+        })
+        .catch(() => {})
+    }
+
     return () => {
       window.removeEventListener('nexus_auth_changed', handleAuth)
       window.removeEventListener('nexus_user_updated', handleAuth)
+      window.removeEventListener('storage', handleAuth)
       document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [])
@@ -171,20 +192,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
                     </span>
                   </div>
                   <a
-                    href="/marketplace"
-                    onClick={(e) => handleNavClick(e, '/marketplace')}
+                    href="/admin/users"
+                    onClick={(e) => handleNavClick(e, '/admin/users')}
                     className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-[16px] text-slate-500">storefront</span>
-                    <span>View Marketplace</span>
-                  </a>
-                  <a
-                    href="/profile"
-                    onClick={(e) => handleNavClick(e, '/profile')}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[16px] text-slate-500">account_circle</span>
-                    <span>Admin Profile</span>
+                    <span className="material-symbols-outlined text-[16px] text-slate-500">admin_panel_settings</span>
+                    <span>Admin Console</span>
                   </a>
                   <div className="h-px bg-slate-100 my-1"></div>
                   <button

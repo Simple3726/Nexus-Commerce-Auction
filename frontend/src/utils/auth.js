@@ -29,12 +29,51 @@ export function getAuthUser() {
     (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
     getCookie('access_token')
 
+  let sessUser = {}
+  let localUser = {}
+  if (typeof window !== 'undefined') {
+    try {
+      if (window.sessionStorage?.getItem('nexus_user')) {
+        sessUser = JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      sessUser = {}
+    }
+    try {
+      if (window.localStorage?.getItem('nexus_user')) {
+        localUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      localUser = {}
+    }
+  }
+
+  const isSameAccount =
+    sessUser?.id && localUser?.id
+      ? String(sessUser.id) === String(localUser.id)
+      : sessUser?.email && localUser?.email
+      ? sessUser.email.toLowerCase().trim() === localUser.email.toLowerCase().trim()
+      : false
+
+  const emailPrefix = ((sessUser?.email || localUser?.email || '').split('@')[0] || '').toLowerCase().trim()
+  const sessNameLower = (sessUser?.name || '').toLowerCase().trim()
+  const sessNameIsFallback =
+    !sessUser?.name ||
+    sessNameLower === 'user' ||
+    (emailPrefix && sessNameLower === emailPrefix) ||
+    (sessUser?.id && sessUser.name === String(sessUser.id))
+
   const savedUser =
-    typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_user')
-      ? JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
-      : typeof window !== 'undefined' && window.localStorage
-      ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
-      : {}
+    sessUser?.id || sessUser?.email
+      ? {
+          ...sessUser,
+          name:
+            isSameAccount && sessNameIsFallback && localUser?.name
+              ? localUser.name
+              : sessUser.name,
+          avatar: sessUser.avatar || (isSameAccount ? localUser?.avatar : null),
+        }
+      : localUser
 
   if (!token) {
     if (!savedUser?.id && !savedUser?.email) return null
