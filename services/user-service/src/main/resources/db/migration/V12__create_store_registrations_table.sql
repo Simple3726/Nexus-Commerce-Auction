@@ -1,7 +1,7 @@
 SET search_path TO user_svc;
 
 -- =====================================================================
--- user_svc :: V11__create_store_registrations_table
+-- user_svc :: V12__create_store_registrations_table
 -- Store Registration & Merchant KYC Approvals Workflow (Buyer -> Seller)
 -- =====================================================================
 
