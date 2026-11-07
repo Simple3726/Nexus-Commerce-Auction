@@ -5,7 +5,7 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
     fullName: '',
     email: '',
     phone: '',
-    budgetRange: '$100k - $500k',
+    budgetRange: '1 tỷ - 5 tỷ VNĐ',
     message: '',
     ndaAccepted: true,
   });
@@ -55,13 +55,13 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
             <div className="space-y-1.5 pr-8">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[11px] font-bold uppercase tracking-wider">
                 <span className="material-symbols-outlined text-xs">lock</span>
-                <span>Confidential Private Treaty Inquiry</span>
+                <span>YÊU CẦU TƯ VẤN GIAO DỊCH KÍN BẢO MẬT</span>
               </div>
               <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                Nexus Private Client Concierge
+                Dịch Vụ Tư Vấn Khách Hàng Cao Cấp NEXUS
               </h3>
               <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
-                Connect directly with our senior horological and trophy asset directors under strict non-disclosure.
+                Kết nối trực tiếp với giám đốc chuyên môn về tài sản quý hiếm dưới thỏa thuận bảo mật nghiêm ngặt.
               </p>
             </div>
 
@@ -75,11 +75,11 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                 />
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest block">
-                    Lot Under Inquiry
+                    Vật phẩm quan tâm
                   </span>
                   <p className="text-xs font-bold text-white truncate">{selectedLot.title}</p>
                   <p className="text-[11px] text-stone-400 font-mono font-medium">
-                    {selectedLot.priceFormatted || 'Price Upon Request'}
+                    {selectedLot.priceFormatted || 'Giá thỏa thuận'}
                   </p>
                 </div>
               </div>
@@ -90,21 +90,21 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-stone-300">
-                    Full Legal Name / Alias <span className="text-amber-400">*</span>
+                    Họ và tên hợp pháp / Danh xưng <span className="text-amber-400">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.fullName}
                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    placeholder="e.g. Alexander Vance"
+                    placeholder="Ví dụ: Nguyễn Văn A"
                     className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-stone-300">
-                    Confidential Email <span className="text-amber-400">*</span>
+                    Email bảo mật <span className="text-amber-400">*</span>
                   </label>
                   <input
                     type="email"
@@ -120,44 +120,44 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-stone-300">
-                    VIP Phone / Signal / WhatsApp <span className="text-amber-400">*</span>
+                    Số điện thoại VIP / Zalo / Signal <span className="text-amber-400">*</span>
                   </label>
                   <input
                     type="tel"
                     required
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="+84 90 123 4567"
+                    placeholder="090 123 4567"
                     className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-stone-300">
-                    Acquisition Budget Range
+                    Ngân sách dự kiến
                   </label>
                   <select
                     value={formData.budgetRange}
                     onChange={(e) => setFormData({ ...formData, budgetRange: e.target.value })}
                     className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400 transition-colors cursor-pointer"
                   >
-                    <option value="Under $50k">Under $50,000 USD</option>
-                    <option value="$50k - $250k">$50,000 - $250,000 USD</option>
-                    <option value="$250k - $1M">$250,000 - $1,000,000 USD</option>
-                    <option value="$1M+">$1,000,000+ USD (Trophy Class)</option>
+                    <option value="Dưới 1 tỷ VNĐ">Dưới 1.000.000.000 ₫</option>
+                    <option value="1 tỷ - 5 tỷ VNĐ">1.000.000.000 ₫ - 5.000.000.000 ₫</option>
+                    <option value="5 tỷ - 20 tỷ VNĐ">5.000.000.000 ₫ - 20.000.000.000 ₫</option>
+                    <option value="Trên 20 tỷ VNĐ">Trên 20.000.000.000 ₫ (Hạng mục độc bản)</option>
                   </select>
                 </div>
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-stone-300">
-                  Private Acquisition Requirements
+                  Yêu cầu hoặc tiêu chí tìm kiếm cụ thể
                 </label>
                 <textarea
                   rows={3}
                   value={formData.message}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  placeholder="Detail preferred delivery vault, inspection protocol, or specific provenance criteria..."
+                  placeholder="Mô tả tiêu chuẩn nguồn gốc, phương thức đồng kiểm hoặc thời hạn giao dịch mong muốn..."
                   className="w-full bg-stone-900 border border-stone-700 rounded-xl p-3 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-400 transition-colors resize-none"
                 />
               </div>
@@ -172,8 +172,8 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                   className="mt-0.5 rounded border-stone-700 bg-stone-900 text-amber-500 focus:ring-0"
                 />
                 <span>
-                  I request that all correspondence, pricing, and dossier telemetry be governed by the standard{' '}
-                  <strong className="text-white underline">Nexus Mutual Non-Disclosure Agreement (NDA)</strong>.
+                  Tôi yêu cầu toàn bộ trao đổi, biểu phí và hồ sơ kiểm định được bảo vệ theo tiêu chuẩn{' '}
+                  <strong className="text-white underline">Thỏa thuận Bảo mật Thông tin Song phương (NDA) của NEXUS</strong>.
                 </span>
               </label>
             </div>
@@ -185,7 +185,7 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                 onClick={handleClose}
                 className="px-5 py-2.5 rounded-xl border border-stone-700 hover:border-stone-500 text-xs font-semibold text-stone-300 transition-colors cursor-pointer"
               >
-                Cancel
+                Hủy bỏ
               </button>
               <button
                 type="submit"
@@ -195,12 +195,12 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                 {isSubmitting ? (
                   <>
                     <span className="w-3.5 h-3.5 border-2 border-ink border-t-transparent rounded-full animate-spin"></span>
-                    <span>Securing Encrypted Channel...</span>
+                    <span>Đang mã hóa kênh bảo mật...</span>
                   </>
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[16px]">lock</span>
-                    <span>Submit Confidential Inquiry</span>
+                    <span>Gửi yêu cầu bảo mật</span>
                   </>
                 )}
               </button>
@@ -215,30 +215,30 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-stone-300 text-xs font-mono">
-                <span>Dossier Reference:</span>
+                <span>Mã hồ sơ:</span>
                 <strong className="text-amber-400 font-bold">{inquiryRef}</strong>
               </div>
               <h3 className="text-2xl font-bold text-white">
-                Discreet Inquiry Registered
+                Yêu Cầu Giao Dịch Đã Được Ghi Nhận
               </h3>
               <p className="text-xs sm:text-sm text-stone-300 max-w-md mx-auto leading-relaxed">
-                Your private acquisition dossier has been assigned to a Senior Private Client Director. We will reach out confidentially via your preferred channel within 2 business hours.
+                Hồ sơ ủy thác của quý khách đã được chuyển tới Giám đốc Khách hàng Doanh nghiệp & Cá nhân cao cấp. Chúng tôi sẽ liên hệ bảo mật qua kênh quý khách đã chọn trong vòng 2 giờ làm việc.
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-left text-xs space-y-2 text-stone-300 max-w-sm mx-auto">
               <div className="flex justify-between">
-                <span>Client Liaison:</span>
-                <strong className="text-white">Geneva & HCMC Private Treaty Desk</strong>
+                <span>Đơn vị tiếp nhận:</span>
+                <strong className="text-white">Phòng Giao dịch Kín NEXUS TP.HCM</strong>
               </div>
               <div className="flex justify-between">
-                <span>Protocol:</span>
-                <span className="text-emerald-400 font-semibold">256-Bit Encrypted Escrow</span>
+                <span>Giao thức:</span>
+                <span className="text-emerald-400 font-semibold">Ký quỹ Mã hóa 256-Bit</span>
               </div>
               <div className="flex justify-between">
-                <span>Target Lot:</span>
+                <span>Hạng mục:</span>
                 <span className="text-amber-300 truncate max-w-[180px]">
-                  {selectedLot ? selectedLot.title : 'General Portfolio Advisory'}
+                  {selectedLot ? selectedLot.title : 'Tư vấn danh mục tổng thể'}
                 </span>
               </div>
             </div>
@@ -249,7 +249,7 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                 onClick={handleClose}
                 className="px-8 py-2.5 rounded-xl bg-white text-ink text-xs font-bold hover:bg-stone-200 transition-colors cursor-pointer"
               >
-                Close & Return to Collection
+                Đóng & Quay lại Bộ sưu tập
               </button>
             </div>
           </div>
@@ -258,3 +258,5 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
     </div>
   );
 };
+
+export default PrivateConciergeModal;

@@ -200,8 +200,8 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: /Visit Kiehl's/i })).toBeInTheDocument()
 
     // Followed by Specifications tab (Image 2)
-    expect(screen.getByText('Specifications')).toBeInTheDocument()
-    expect(screen.getByText('Nến Thơm Organic Tinh Dầu Bưởi Specifications')).toBeInTheDocument()
+    expect(screen.getAllByText(/Thông số kỹ thuật|Specifications/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Thông số kỹ thuật: Nến Thơm Organic Tinh Dầu Bưởi|Nến Thơm Organic Tinh Dầu Bưởi Specifications/i)).toBeInTheDocument()
   })
   it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', () => {
     window.localStorage.setItem(

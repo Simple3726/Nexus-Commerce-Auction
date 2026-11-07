@@ -4,11 +4,8 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import Icon from '../../components/common/Icon'
 import { formatVND } from '../../utils/currency'
 
-// Danh sách giao dịch khởi tạo trống
-const MOCK_TRANSACTIONS = []
-
 export default function Transaction() {
-  const [transactions, setTransactions] = useState(MOCK_TRANSACTIONS)
+  const [transactions, setTransactions] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
