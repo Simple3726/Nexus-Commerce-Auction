@@ -8,23 +8,107 @@ export function normalizeAdminTicket(t) {
 
   const id = t.id || `tck-${Date.now()}`
   const ticketNumber = t.ticketNumber || t.ticket_number || `#TCK-${String(id).slice(-5)}`
+  const rawPriority = (t.priority || 'MEDIUM').toUpperCase()
+  const rawStatus = (t.status || 'OPEN').toUpperCase()
+  const assignedTo = t.assignedTo || t.assigned_to || 'Unassigned'
+  const isUnassigned = !assignedTo || assignedTo.toLowerCase() === 'unassigned'
+
+  const isHighOrCritical = rawPriority === 'HIGH' || rawPriority === 'CRITICAL'
+  const isLow = rawPriority === 'LOW'
+
+  const user = t.user || {
+    name: t.userName || 'Support Administrator',
+    email: t.userEmail || 'admin@nexus.com',
+  }
+
+  const customerName = t.customer?.name || user.name || 'Customer User'
+  const customerEmail = t.customer?.email || user.email || 'customer@nexus.io'
+  const customerId = t.customer?.id || (user.id ? `#USR-${String(user.id).slice(-5)}` : `#USR-${String(id).slice(-5)}`)
+  const customerRoleBadge = t.customer?.roleBadge || (customerName.toLowerCase().includes('vip') ? 'Collector VIP' : 'Buyer')
+  const customerRoleColor = t.customer?.roleColor || (customerRoleBadge.includes('VIP') ? 'bg-[#FEFCE8] text-[#CA8A04]' : 'bg-[#efeeea] text-[#434343]')
+
+  const agentName = isUnassigned ? 'Unassigned' : assignedTo
+  const agentInitials = isUnassigned
+    ? 'UN'
+    : agentName
+        .split(' ')
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase() || 'AG'
+
+  const createdAt = t.createdAt || t.created_at || new Date().toISOString()
+  const updatedAt = t.updatedAt || t.updated_at || createdAt
+
+  let date = t.date
+  if (!date) {
+    try {
+      const d = new Date(createdAt)
+      date = d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } catch {
+      date = 'Just now'
+    }
+  }
+
+  const timeAgo = t.timeAgo || 'Recent'
+
+  const priorityClass = isHighOrCritical
+    ? 'bg-[#FEF2F2] text-[#DC2626]'
+    : isLow
+    ? 'bg-[#F0FDF4] text-[#16A34A]'
+    : 'bg-[#FFF7ED] text-[#EA580C]'
+
+  const dotColor = isHighOrCritical
+    ? 'bg-[#DC2626]'
+    : isLow
+    ? 'bg-[#16A34A]'
+    : 'bg-[#EA580C]'
+
+  const statusClass = rawStatus === 'OPEN'
+    ? 'bg-[#FEF2F2] text-[#DC2626]'
+    : (rawStatus === 'IN_PROGRESS' || rawStatus === 'IN PROGRESS')
+    ? 'bg-[#EFF6FF] text-[#2563EB]'
+    : rawStatus === 'RESOLVED'
+    ? 'bg-[#F0FDF4] text-[#16A34A]'
+    : 'bg-[#efeeea] text-[#434343]'
 
   return {
     id,
     ticketNumber,
     subject: t.subject || 'Support Ticket',
-    priority: (t.priority || 'MEDIUM').toUpperCase(),
-    status: (t.status || 'OPEN').toUpperCase(),
-    category: t.category || 'GENERAL_INQUIRY',
-    assignedTo: t.assignedTo || t.assigned_to || 'Unassigned',
-    user: t.user || {
-      name: t.userName || 'Support Administrator',
-      email: t.userEmail || 'admin@nexus.com',
-    },
-    description: t.description || '',
+    priority: rawPriority,
+    status: rawStatus,
+    category: t.category || 'General Inquiry',
+    assignedTo,
+    user,
+    description: t.description || t.summary || '',
+    summary: t.summary || t.description || 'Support ticket details and customer inquiry notes.',
     attachments: Array.isArray(t.attachments) ? t.attachments : [],
-    createdAt: t.createdAt || t.created_at || new Date().toISOString(),
-    updatedAt: t.updatedAt || t.updated_at || new Date().toISOString(),
+    createdAt,
+    updatedAt,
+    date,
+    timeAgo,
+    urgencyDot: isHighOrCritical,
+    priorityClass,
+    dotColor,
+    statusClass,
+    customer: {
+      name: customerName,
+      email: customerEmail,
+      id: customerId,
+      roleBadge: customerRoleBadge,
+      roleColor: customerRoleColor,
+    },
+    assignedAgent: {
+      name: agentName,
+      initials: agentInitials,
+      isUnassigned,
+    },
   }
 }
 
