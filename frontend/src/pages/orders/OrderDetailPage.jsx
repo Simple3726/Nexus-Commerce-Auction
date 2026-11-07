@@ -3,7 +3,6 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { OrderHeaderBar } from '../../components/orders/OrderHeaderBar';
 import { ShipmentTrackingHero } from '../../components/orders/ShipmentTrackingHero';
-import { ShipmentTrackingTimeline } from '../../components/orders/ShipmentTrackingTimeline';
 import { OrderItemsCard } from '../../components/orders/OrderItemsCard';
 import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSummary';
 import { DeliveryDestinationCard } from '../../components/orders/DeliveryDestinationCard';
