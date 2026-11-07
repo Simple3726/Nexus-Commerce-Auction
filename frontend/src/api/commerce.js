@@ -350,9 +350,6 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
   }
 
   // Remove any stale/orphan items from server cart that are no longer in local items
-  const localProductIds = new Set(
-    validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
-  );
   for (const serverItem of serverCart.items || []) {
     const sPid = String(serverItem.productId || '').trim().toLowerCase();
     if (sPid && !localProductIds.has(sPid) && serverItem.cartItemId) {
