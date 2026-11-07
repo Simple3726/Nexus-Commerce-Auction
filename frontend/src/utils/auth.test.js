@@ -83,7 +83,15 @@ describe('RBAC Route Authorization Engine', () => {
       expect(checkRouteAccess('/marketplace', null).allowed).toBe(true)
       expect(checkRouteAccess('/marketplace', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/products/123', sellerUser).allowed).toBe(true)
-      expect(checkRouteAccess('/auctions', adminUser).allowed).toBe(true)
+    })
+
+    it('confines ADMIN to the admin portal and redirects away from buyer pages', () => {
+      for (const path of ['/', '/auctions', '/products', '/cart', '/checkout', '/profile', '/support']) {
+        const res = checkRouteAccess(path, adminUser)
+        expect(res.allowed).toBe(false)
+        expect(res.reason).toBe('ADMIN_PORTAL_ONLY')
+        expect(res.redirectTo).toBe('/admin/users')
+      }
     })
 
     it('redirects unauthenticated users trying to access protected routes', () => {
@@ -146,7 +154,6 @@ describe('RBAC Route Authorization Engine', () => {
       expect(checkRouteAccess('/checkout', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/support', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/support', sellerUser).allowed).toBe(true)
-      expect(checkRouteAccess('/support', adminUser).allowed).toBe(true)
     })
 
     it('redirects already-authenticated users trying to access /login', () => {

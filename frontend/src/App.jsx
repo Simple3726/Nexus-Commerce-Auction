@@ -157,8 +157,17 @@ function App() {
       )
     }
 
+    // 4. Admin accounts are confined to the Admin Portal (no Buyer pages)
+    if (!access.allowed && access.reason === 'ADMIN_PORTAL_ONLY' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
+
     const currentPath =
-      !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
+      !access.allowed &&
+      (access.reason === 'ALREADY_AUTHENTICATED' || access.reason === 'ADMIN_PORTAL_ONLY') &&
+      access.redirectTo
         ? access.redirectTo
         : routePath
 
@@ -471,8 +480,7 @@ function App() {
   if (
     currentPath === '/checkout' ||
     currentPath === '/commerce/checkout' ||
-    currentPath === '/payment/qr' ||
-    currentPath === '/payment/otp'
+    currentPath === '/payment/qr'
   ) {
     return <CheckoutPage />
   }

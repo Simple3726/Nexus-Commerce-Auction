@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { addToCart } from '../../utils/cart';
+import { addToCart, buyNowSingleProduct } from '../../utils/cart';
 import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
@@ -550,10 +550,7 @@ export const ProductConfigPanel = ({
   const discountPercent = Math.round((discountAmount / originalPrice) * 100);
   const currency = product?.currency === 'USD' ? '$' : 'đ';
 
-  const handleAddToCart = (e) => {
-    e?.preventDefault();
-    if (isSeller || isOutOfStock) return;
-
+  const buildCartPayload = () => {
     const attrEntries = Object.entries(selectedAttributes);
     const attrSummary = attrEntries.length > 0
       ? attrEntries.map(([k, v]) => `${k}: ${v}`).join(' / ')
@@ -602,15 +599,20 @@ export const ProductConfigPanel = ({
           product.images[0])) ||
       null;
 
-    addToCart(
-      {
+    const resolvedSku =
+      selectedVariant?.sku ||
+      product?.sku ||
+      (Array.isArray(variants) && variants[0]?.sku) ||
+      undefined;
+
+    return {
+      productPayload: {
         ...product,
         display_price: price,
         price,
-        sku: selectedVariant?.sku || product?.sku,
+        sku: resolvedSku,
       },
-      clampedQuantity,
-      {
+      optionsPayload: {
         selectedFinish,
         selectedSecondary,
         variantName,
@@ -618,18 +620,27 @@ export const ProductConfigPanel = ({
         variantDescription,
         thumbnail: variantThumbnail,
         price,
-        sku: selectedVariant?.sku || product?.sku,
-      }
-    );
+        sku: resolvedSku,
+      },
+    };
   };
 
-  const handleBuyNow = (e) => {
+  const handleAddToCart = (e) => {
+    e?.preventDefault();
     if (isSeller || isOutOfStock) return;
-    handleAddToCart(e);
+    const { productPayload, optionsPayload } = buildCartPayload();
+    addToCart(productPayload, clampedQuantity, optionsPayload);
+  };
+
+  const handleBuyNow = async (e) => {
+    e?.preventDefault();
+    if (isSeller || isOutOfStock) return;
+    const { productPayload, optionsPayload } = buildCartPayload();
+    await buyNowSingleProduct(productPayload, clampedQuantity, optionsPayload);
     if (window.nexusNavigate) {
-      window.nexusNavigate('/cart');
+      window.nexusNavigate('/checkout');
     } else {
-      window.history.pushState({}, '', '/cart');
+      window.history.pushState({}, '', '/checkout');
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };

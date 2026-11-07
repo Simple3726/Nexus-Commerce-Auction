@@ -100,6 +100,14 @@ public class CheckoutRepositoryAdapter implements CheckoutRepositoryPort {
     }
 
     @Override
+    @Transactional
+    public Checkout saveAndFlush(Checkout domainCheckout) {
+        Checkout saved = save(domainCheckout);
+        checkoutRepository.flush();
+        return saved;
+    }
+
+    @Override
     public Optional<Checkout> findById(UUID checkoutId) {
         return checkoutRepository.findById(checkoutId).map(this::toDomain);
     }
@@ -111,7 +119,9 @@ public class CheckoutRepositoryAdapter implements CheckoutRepositoryPort {
 
     @Override
     public Optional<Checkout> findOpenByCartId(UUID cartId) {
-        return checkoutRepository.findByCartIdAndStatusIn(cartId, List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED))
+        return checkoutRepository.findByCartIdAndStatusInOrderByCreatedAtDesc(cartId, List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED))
+                .stream()
+                .findFirst()
                 .map(this::toDomain);
     }
 

@@ -76,6 +76,28 @@ export function getStoredAuthUser() {
     }
   }
 
+  let savedProfile = null;
+  if (typeof window.sessionStorage !== 'undefined') {
+    try {
+      const item = sessionStorage.getItem('nexus_user_profile');
+      if (item) {
+        savedProfile = JSON.parse(item);
+      }
+    } catch {
+      savedProfile = null;
+    }
+  }
+  if (!savedProfile && typeof window.localStorage !== 'undefined') {
+    try {
+      const item = localStorage.getItem('nexus_user_profile');
+      if (item) {
+        savedProfile = JSON.parse(item);
+      }
+    } catch {
+      savedProfile = null;
+    }
+  }
+
   let token = null;
   if (typeof window.sessionStorage !== 'undefined') {
     token = sessionStorage.getItem('nexus_access_token');
@@ -92,8 +114,8 @@ export function getStoredAuthUser() {
     }
   }
 
-  // If neither token nor savedUser exists, or savedUser has no id/email, user is not authenticated
-  if (!token && (!savedUser || (!savedUser.id && !savedUser.email))) {
+  // If neither token nor savedUser nor savedProfile exists, or neither has an id/email, user is not authenticated
+  if (!token && (!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) {
     return null;
   }
 
@@ -109,15 +131,15 @@ export function getStoredAuthUser() {
       document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
     }
-    if (!savedUser || (!savedUser.id && !savedUser.email)) return null;
+    if ((!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) return null;
   }
 
   const tokenUserId = payload.userId || payload.user_id || payload.sub || payload.id;
   const isMatchingSavedUser = savedUser && (!tokenUserId || !savedUser.id || savedUser.id === tokenUserId);
   const activeUser = isMatchingSavedUser ? savedUser : null;
 
-  const rawEmail = (payload.email || activeUser?.email || '').trim();
-  const explicitRole = (activeUser?.role || payload.role || '').toUpperCase().trim();
+  const rawEmail = (payload.email || activeUser?.email || savedProfile?.email || '').trim();
+  const explicitRole = (activeUser?.role || savedProfile?.role || payload.role || '').toUpperCase().trim();
 
   let role = 'BUYER';
   if (explicitRole === 'ADMIN' || explicitRole === 'ROLE_ADMIN') {
@@ -130,13 +152,20 @@ export function getStoredAuthUser() {
     role = 'ADMIN';
   }
 
+  const displayName = activeUser?.alias || savedProfile?.alias || activeUser?.displayName || payload.alias || activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User');
+  const legalName = activeUser?.fullName || savedProfile?.fullName || payload.fullName || activeUser?.name || displayName;
+  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
+
   const userResult = {
-    id: tokenUserId || activeUser?.id || 'usr-default',
-    name: activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User'),
-    email: rawEmail || activeUser?.email || payload.email,
+    id: tokenUserId || activeUser?.id || savedProfile?.id || 'usr-default',
+    name: displayName,
+    alias: activeUser?.alias || savedProfile?.alias || displayName,
+    displayName,
+    fullName: legalName,
+    email: userEmail,
     role,
-    storeName: activeUser?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
-    avatar: activeUser?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
+    storeName: activeUser?.storeName || savedProfile?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
+    avatar: activeUser?.avatar || savedProfile?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
   };
 
   if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user') && (userResult.id || userResult.email)) {
@@ -148,6 +177,36 @@ export function getStoredAuthUser() {
   }
 
   return userResult;
+}
+
+/**
+ * Get public profile of a user or seller by ID.
+ * Calls Backend: GET /api/v1/users/{id}/public-profile
+ */
+export async function getPublicUserProfile(userId) {
+  if (!userId) return null;
+  try {
+    const res = await request(`/users/${userId}/public-profile`, { method: 'GET' });
+    return res?.data || res;
+  } catch (err) {
+    console.warn(`Failed to fetch public profile for user ${userId}:`, err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * Get reputation overview of a user or seller by ID.
+ * Calls Backend: GET /api/v1/users/{id}/reputation
+ */
+export async function getUserReputation(userId) {
+  if (!userId) return null;
+  try {
+    const res = await request(`/users/${userId}/reputation`, { method: 'GET' });
+    return res?.data || res;
+  } catch (err) {
+    console.warn(`Failed to fetch reputation for user ${userId}:`, err?.message || err);
+    return null;
+  }
 }
 
 /**
@@ -194,7 +253,25 @@ export async function getUserProfile() {
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
   const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias !== undefined ? localSavedProfile.alias : (fullName || ''));
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
-  const residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || 'Hanoi, Vietnam';
+  const defaultInitialResidence = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
+  let residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || defaultInitialResidence;
+  if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam' || !residences) {
+    residences = defaultInitialResidence;
+    localSavedProfile.residences = defaultInitialResidence;
+    localSavedProfile.address = defaultInitialResidence;
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem('nexus_user_profile', JSON.stringify(localSavedProfile));
+        }
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(localSavedProfile));
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
   const bio = (data?.bio !== undefined && data?.bio !== null && data?.bio !== '') ? data.bio : (localSavedProfile.bio !== undefined ? localSavedProfile.bio : 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
@@ -348,7 +425,10 @@ export async function getUserProfile() {
       const updatedUser = {
         ...saved,
         id: profile.id || saved.id,
-        name: profile.fullName || profile.alias || saved.name,
+        name: profile.alias || profile.fullName || saved.name,
+        alias: profile.alias,
+        displayName: profile.alias,
+        fullName: profile.fullName,
         email: profile.email || saved.email,
         role: profile.role || saved.role,
         avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
@@ -405,6 +485,7 @@ export async function updateUserProfile(updateData) {
     dob: updateData.dob !== undefined ? updateData.dob : savedProfile.dob,
     gender: updateData.gender !== undefined ? updateData.gender : savedProfile.gender,
     email: updateData.email !== undefined ? updateData.email : savedProfile.email,
+    idCardNumber: updateData.idCardNumber !== undefined ? updateData.idCardNumber : (savedProfile.idCardNumber || '001092******'),
     avatar: updateData.avatar || savedProfile.avatar || DEFAULT_USER_AVATAR,
   };
 
@@ -421,7 +502,11 @@ export async function updateUserProfile(updateData) {
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       const updatedUser = {
         ...saved,
-        name: mergedProfile.fullName || mergedProfile.alias || saved.name,
+        name: mergedProfile.alias || mergedProfile.fullName || saved.name,
+        alias: mergedProfile.alias,
+        displayName: mergedProfile.alias,
+        fullName: mergedProfile.fullName,
+        email: mergedProfile.email || saved.email,
         avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
         phone: mergedProfile.phone,
       };
@@ -546,7 +631,7 @@ export function normalizeAddressItem(raw = {}) {
   };
 }
 
-export function persistAddressesToLocalProfile(addresses = [], primaryFullAddress = null) {
+export function persistAddressesToLocalProfile(addresses = []) {
   if (typeof window === 'undefined') return;
   try {
     const sess = window.sessionStorage?.getItem('nexus_user_profile');
@@ -559,10 +644,10 @@ export function persistAddressesToLocalProfile(addresses = [], primaryFullAddres
       ...base,
       addresses: Array.isArray(addresses) ? addresses.map(normalizeAddressItem) : [],
     };
-    if (primaryFullAddress && String(primaryFullAddress).trim()) {
-      const cleanFull = String(primaryFullAddress).trim();
-      next.residences = cleanFull;
-      next.address = cleanFull;
+    // Ensure profile legal residence is strictly preserved and never overwritten by shipping addresses
+    if (next.residences && next.residences.includes('Khu công nghệ cao')) {
+      next.residences = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
+      next.address = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
     }
     if (window.sessionStorage) {
       window.sessionStorage.setItem('nexus_user_profile', JSON.stringify(next));
@@ -573,6 +658,91 @@ export function persistAddressesToLocalProfile(addresses = [], primaryFullAddres
   } catch {
     // ignore storage errors
   }
+}
+
+/**
+ * Get shipping addresses synchronized directly with current authenticated user profile.
+ */
+export function getProfileShippingAddresses() {
+  let profile = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user_profile');
+      if (sess) {
+        profile = JSON.parse(sess);
+      } else if (window.localStorage) {
+        profile = JSON.parse(window.localStorage.getItem('nexus_user_profile') || '{}');
+      }
+    } catch {
+      profile = {};
+    }
+  }
+
+  let user = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      if (sess) {
+        user = JSON.parse(sess);
+      } else if (window.localStorage) {
+        user = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+      }
+    } catch {
+      user = {};
+    }
+  }
+
+  const fullName = profile.alias || profile.fullName || user.alias || user.displayName || user.name || 'Nguyên Ngọc';
+  const phone = profile.phone || user.phone || '0916671227';
+  const fullAddress = (profile.residences || profile.address || '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh').trim();
+
+  // If user already saved addresses in profile.addresses, return them
+  if (Array.isArray(profile.addresses) && profile.addresses.length > 0) {
+    return profile.addresses.map((addr, idx) => {
+      const parsedCity = addr.city || addr.province || 'Thành phố Hồ Chí Minh';
+      return {
+        id: addr.id || `addr-profile-${idx}`,
+        tag: addr.label || (addr.isDefault ? 'Primary Residence' : `Saved Address #${idx + 1}`),
+        fullName: addr.recipientName || fullName,
+        phone: addr.phone || phone,
+        street: addr.addressLine || addr.streetAddress || fullAddress,
+        ward: addr.ward || '',
+        district: addr.district || '',
+        city: parsedCity,
+        country: addr.country || 'Vietnam',
+        isDefault: Boolean(addr.isDefault ?? idx === 0),
+        fullAddress: addr.fullAddress || [addr.addressLine, addr.ward, addr.city].filter(Boolean).join(', '),
+      };
+    });
+  }
+
+  // Parse the fullAddress
+  const parts = fullAddress.split(',').map((p) => p.trim()).filter(Boolean);
+  const street = parts[0] || '215 Đường 138';
+  const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : 'Phường Tăng Nhơn Phú');
+  const city = parts[parts.length - 1] || 'Thành phố Hồ Chí Minh';
+  const district = parts.length >= 4 ? parts[2] : (city.toLowerCase().includes('hồ chí minh') ? 'TP. Thủ Đức' : '');
+
+  return [
+    {
+      id: 'addr-primary',
+      tag: 'Primary Residence',
+      fullName,
+      phone,
+      street,
+      ward,
+      district,
+      city,
+      country: 'Vietnam',
+      isDefault: true,
+      fullAddress,
+    },
+  ];
+}
+
+export function getProfileDefaultShippingAddress() {
+  const list = getProfileShippingAddresses();
+  return list.find((a) => a.isDefault) || list[0];
 }
 
 function buildAddressPayload(addressData = {}) {

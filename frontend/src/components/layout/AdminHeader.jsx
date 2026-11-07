@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
+import { getAccessToken } from '../../api/client'
+import { getUserProfile } from '../../api/user'
 import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAV_GROUPS = [
@@ -92,12 +94,30 @@ export default function AdminHeader({ activeNav = 'users' }) {
 
     window.addEventListener('nexus_auth_changed', handleAuth)
     window.addEventListener('nexus_user_updated', handleAuth)
+    window.addEventListener('storage', handleAuth)
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
+
+    const token = getAccessToken()
+    if (token) {
+      getUserProfile()
+        .then((res) => {
+          if (res?.success && res.data) {
+            setCurrentUser((prev) => ({
+              ...(prev || getAuthUser() || {}),
+              name: res.data.fullName || prev?.name,
+              email: res.data.email || prev?.email,
+              avatar: res.data.avatar || prev?.avatar,
+            }))
+          }
+        })
+        .catch(() => {})
+    }
 
     return () => {
       window.removeEventListener('nexus_auth_changed', handleAuth)
       window.removeEventListener('nexus_user_updated', handleAuth)
+      window.removeEventListener('storage', handleAuth)
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
@@ -328,7 +348,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 </div>
                 <div className="hidden lg:flex flex-col text-left">
                   <span className="text-sm font-semibold text-[#1b1c1a] leading-tight truncate max-w-[140px]">
-                    {currentUser?.name || 'System Admin'}
+                    {currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}
                   </span>
                   <span className="text-xs text-purple-700 font-bold uppercase tracking-wider font-mono">
                     ADMIN
@@ -342,12 +362,20 @@ export default function AdminHeader({ activeNav = 'users' }) {
               {isAdminMenuOpen && (
                 <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-4 py-2.5 border-b border-slate-100">
-                    <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.name || 'System Admin'}</p>
+                    <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}</p>
                     <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
                     <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
                       Administrator
                     </span>
                   </div>
+                  <a
+                    href="/admin/users"
+                    onClick={(e) => handleNavClick(e, '/admin/users')}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-slate-500">admin_panel_settings</span>
+                    <span>Admin Console</span>
+                  </a>
                   <a
                     href="/marketplace"
                     onClick={(e) => handleNavClick(e, '/marketplace')}

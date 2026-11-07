@@ -122,7 +122,8 @@ export const UserProfilePage = () => {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
               const updated = {
                 ...saved,
-                name: res.data.fullName || saved.name,
+                name: res.data.alias || res.data.fullName || saved.name,
+                alias: res.data.alias || saved.alias,
                 avatar: res.data.avatar || saved.avatar,
                 email: res.data.email || saved.email,
               };
@@ -151,7 +152,8 @@ export const UserProfilePage = () => {
         const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
         const updated = {
           ...saved,
-          name: profile.fullName || saved.name,
+          name: profile.alias || profile.fullName || saved.name,
+          alias: profile.alias || saved.alias,
           avatar: newAvatarUrl,
           email: profile.email || saved.email,
         };
@@ -167,6 +169,27 @@ export const UserProfilePage = () => {
     const res = await updateUserProfile(formData);
     if (res.success && res.data) {
       setProfile((prev) => ({ ...prev, ...res.data }));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+          const updated = {
+            ...saved,
+            name: res.data.alias || res.data.fullName || saved.name,
+            alias: res.data.alias || saved.alias,
+            displayName: res.data.alias || saved.alias,
+            fullName: res.data.fullName || saved.fullName,
+            email: res.data.email || saved.email,
+            avatar: res.data.avatar || saved.avatar,
+          };
+          window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+          if (window.sessionStorage) {
+            window.sessionStorage.setItem('nexus_user', JSON.stringify(updated));
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+        } catch {
+          // ignore
+        }
+      }
     }
   };
 
@@ -203,12 +226,10 @@ export const UserProfilePage = () => {
       const addresses = makeDefault
         ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
         : [...existing, savedItem];
-      const primaryFull = makeDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -236,12 +257,10 @@ export const UserProfilePage = () => {
           if (a.id === addressId) return savedItem;
           return savedItem.isDefault ? { ...a, isDefault: false } : a;
         }) || [];
-      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -273,14 +292,10 @@ export const UserProfilePage = () => {
           ...a,
           isDefault: a.id === addressId,
         })) || [];
-      const target = addresses.find((a) => a.id === addressId);
-      persistAddressesToLocalProfile(addresses, target?.fullAddress || null);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(target?.fullAddress
-          ? { residences: target.fullAddress, address: target.fullAddress }
-          : {}),
       };
     });
     return { success: true, message: 'Default address updated' };
@@ -312,8 +327,14 @@ export const UserProfilePage = () => {
       ) : (
         <CatalogHeader
           user={{
-            name: profile.fullName,
+            ...profile,
+            name: profile.alias || profile.fullName,
+            alias: profile.alias,
+            displayName: profile.alias,
+            fullName: profile.fullName,
+            email: profile.email,
             avatar: profile.avatar,
+            role: profile.role,
           }}
           cartCount={3}
         />

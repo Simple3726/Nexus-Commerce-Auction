@@ -10,6 +10,8 @@ public interface CheckoutRepositoryPort {
 
     Checkout save(Checkout checkout);
 
+    Checkout saveAndFlush(Checkout checkout);
+
     Optional<Checkout> findById(UUID checkoutId);
 
     Optional<Checkout> findByIdWithLock(UUID checkoutId);

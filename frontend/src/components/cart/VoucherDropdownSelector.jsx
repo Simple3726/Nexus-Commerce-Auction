@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { PRODUCT_VOUCHERS, calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
+import { getAllActiveVouchers, calculateVoucherDiscount, findVoucherByCode, PRODUCT_VOUCHERS } from '../../data/vouchers';
 import { formatVND } from '../../utils/currency';
 
 export const VoucherDropdownSelector = ({
@@ -19,6 +19,9 @@ export const VoucherDropdownSelector = ({
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
+
+  // Dynamic active vouchers (includes static, admin, and seller created vouchers)
+  const availableVouchers = isOpen ? getAllActiveVouchers() : PRODUCT_VOUCHERS;
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -45,7 +48,11 @@ export const VoucherDropdownSelector = ({
       code: voucher.code,
       discount,
       amount: discount,
+      discountAmount: discount,
       rate: voucher.rate || (voucher.percent ? voucher.percent / 100 : 0),
+      percent: voucher.percent || (voucher.rate ? voucher.rate * 100 : 0),
+      maxDiscount: voucher.maxDiscount ?? voucher.maxDiscountAmount ?? voucher.maxCap ?? null,
+      minOrder: voucher.minOrder ?? voucher.minSpend ?? 0,
       description: voucher.description || voucher.title,
       type: voucher.type || 'fixed',
     };
@@ -176,7 +183,7 @@ export const VoucherDropdownSelector = ({
           </button>
         </div>
 
-        {/* DROPDOWN POPUP LIST: Matching Image 1 "Mã Giảm Giá" design */}
+        {/* DROPDOWN POPUP LIST */}
         {isOpen && (
           <div
             className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 max-h-[420px] flex flex-col"
@@ -188,7 +195,7 @@ export const VoucherDropdownSelector = ({
                 <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">sell</span>
                 <h4 className="font-bold text-sm text-[#222222]">Discount Vouchers</h4>
                 <span className="text-[11px] font-semibold text-[#71717A] bg-white px-2 py-0.5 rounded-full border border-[#E5E5E0]">
-                  {PRODUCT_VOUCHERS.length} vouchers available
+                  {availableVouchers.length} vouchers available
                 </span>
               </div>
               <button
@@ -203,7 +210,7 @@ export const VoucherDropdownSelector = ({
 
             {/* Scrollable list of vouchers */}
             <div className="p-3 space-y-2.5 overflow-y-auto flex-1 divide-y-0">
-              {PRODUCT_VOUCHERS.map((voucher) => {
+              {availableVouchers.map((voucher) => {
                 const isEligible = !voucher.minOrder || subtotal >= voucher.minOrder;
                 const isCurrentApplied = appliedVoucher?.code === voucher.code;
 
@@ -235,17 +242,26 @@ export const VoucherDropdownSelector = ({
 
                     {/* Right Body with Title, Subtitle, Expiry, Info and Action */}
                     <div className="p-3 flex-1 flex flex-col justify-between gap-1.5 min-w-0">
-                      <div className="flex items-start justify-between gap-1">
-                        <span className="inline-block text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20 px-1.5 py-0.5 rounded">
-                          {voucher.tag}
-                        </span>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          {/* Prominent Voucher Code */}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-mono font-extrabold text-[11px] tracking-wider shadow-2xs">
+                            <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">sell</span>
+                            <span>{voucher.code}</span>
+                          </span>
+
+                          <span className="inline-block text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20 px-1.5 py-0.5 rounded">
+                            {voucher.tag}
+                          </span>
+                        </div>
+
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedTermsVoucher(voucher);
                           }}
-                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer"
+                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer shrink-0"
                           title="View conditions"
                         >
                           <span className="material-symbols-outlined text-[16px]">info</span>
@@ -253,8 +269,15 @@ export const VoucherDropdownSelector = ({
                       </div>
 
                       <div>
-                        <div className="text-xs sm:text-sm font-bold text-[#222222] leading-tight">
-                          {voucher.title}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-xs sm:text-sm font-bold text-[#222222] leading-tight">
+                            {voucher.title}
+                          </span>
+                          {voucher.name && voucher.name !== voucher.title && (
+                            <span className="text-[11px] text-neutral-500 font-medium truncate max-w-[170px]" title={voucher.name}>
+                              • {voucher.name}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-[#71717A] mt-0.5">
                           {voucher.subtitle}
@@ -262,8 +285,8 @@ export const VoucherDropdownSelector = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-100 mt-0.5">
-                        <span className="text-[10px] text-neutral-400 font-mono">
-                          EXP: {voucher.expiry}
+                        <span className="text-[10px] text-neutral-500 font-mono">
+                          EXP: {voucher.expiry || '31/12/2026'}
                         </span>
 
                         {isCurrentApplied ? (
@@ -366,7 +389,7 @@ export const VoucherDropdownSelector = ({
 
               <div className="flex items-center justify-between text-xs text-[#71717A]">
                 <span>Valid until</span>
-                <span className="font-semibold text-[#222222]">{selectedTermsVoucher.expiry}</span>
+                <span className="font-semibold text-[#222222]">{selectedTermsVoucher.expiry || '31/12/26'}</span>
               </div>
             </div>
 
@@ -374,7 +397,7 @@ export const VoucherDropdownSelector = ({
             <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
               <h5 className="font-bold text-[#222222] text-sm">Terms & Conditions</h5>
               <ul className="space-y-2 text-[#71717A] leading-relaxed list-disc list-inside">
-                {selectedTermsVoucher.conditions.map((item, idx) => (
+                {selectedTermsVoucher.conditions?.map((item, idx) => (
                   <li key={idx} className="pl-1">
                     <span className="text-neutral-700">{item}</span>
                   </li>

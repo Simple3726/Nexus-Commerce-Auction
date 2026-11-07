@@ -1,4 +1,3 @@
-import { addToCart } from '../../utils/cart';
 import { isSellerWorkspace } from '../../utils/auth';
 
 export const ProductCard = ({ product }) => {
@@ -17,8 +16,21 @@ export const ProductCard = ({ product }) => {
 
   const handleNavigate = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', `/products/${product.id}`);
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (is_auction_enabled) {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(`/auctions/${product.id}`);
+      } else {
+        window.history.pushState({}, '', `/auctions/${product.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } else {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(`/products/${product.id}`);
+      } else {
+        window.history.pushState({}, '', `/products/${product.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
   };
 
   const isRealEstate =
@@ -178,10 +190,14 @@ export const ProductCard = ({ product }) => {
         </div>
       </div>
 
-      {/* Pricing & Cart Action */}
+      {/* Pricing & Actions */}
       <div className="p-4 pt-0 space-y-3">
-        <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
-          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
+        <a
+          href={is_auction_enabled ? `/auctions/${product.id}` : `/products/${product.id}`}
+          onClick={handleNavigate}
+          className="block border-t border-surface-container-high pt-2.5 space-y-0.5 group/price cursor-pointer"
+        >
+          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
             {isRealEstate
               ? 'PRICE'
               : isJob
@@ -190,73 +206,46 @@ export const ProductCard = ({ product }) => {
               ? 'CURRENT BID'
               : 'BUY NOW PRICE'}
           </span>
-          <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
+          <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
             {formatCardPrice(display_price)}
-          </span>
-        </div>
+          </div>
+        </a>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            if (isSeller || isRealEstate || isJob) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/products/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/products/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-            if (is_auction_enabled) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/auctions/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/auctions/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-            // Direct buy product -> Add to cart & navigate
-            addToCart(product, 1);
-            if (window.nexusNavigate) {
-              window.nexusNavigate('/cart');
-            } else {
-              window.history.pushState({}, '', '/cart');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }
-          }}
-          className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-            isSeller
-              ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
-              : isRealEstate
-              ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
-              : isJob
-              ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
-              : 'bg-primary-container hover:bg-primary text-on-primary'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[1.15rem]">
-            {isSeller
-              ? 'visibility'
-              : isRealEstate
-              ? 'apartment'
-              : isJob
-              ? 'work'
-              : is_auction_enabled
-              ? 'gavel'
-              : 'shopping_bag'}
-          </span>
-          {isSeller
-            ? 'View Details'
-            : isRealEstate
-            ? 'View Property'
-            : isJob
-            ? 'Apply Now'
-            : is_auction_enabled
-            ? 'Place Bid'
-            : 'Add to Cart'}
-        </button>
+        {/* Action Button: Keep for auctions, real estate, jobs, or seller preview, but remove Add to Cart for standard Buy Now products */}
+        {(is_auction_enabled || isRealEstate || isJob || isSeller) && (
+          <button
+            type="button"
+            onClick={handleNavigate}
+            className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
+              isSeller
+                ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
+                : isRealEstate
+                ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
+                : isJob
+                ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
+                : 'bg-primary-container hover:bg-primary text-on-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[1.15rem]">
+              {isSeller
+                ? 'visibility'
+                : isRealEstate
+                ? 'apartment'
+                : isJob
+                ? 'work'
+                : 'gavel'}
+            </span>
+            <span>
+              {isSeller
+                ? 'View Details'
+                : isRealEstate
+                ? 'View Property'
+                : isJob
+                ? 'Apply Now'
+                : 'Place Bid'}
+            </span>
+          </button>
+        )}
       </div>
     </article>
   );

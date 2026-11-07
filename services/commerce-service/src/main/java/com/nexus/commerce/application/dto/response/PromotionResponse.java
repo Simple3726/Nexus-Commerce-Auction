@@ -22,6 +22,8 @@ public class PromotionResponse {
     private String discountLabel;
     private String minSpend;
     private String maxCap;
+    private BigDecimal minSpendValue;
+    private BigDecimal maxCapValue;
     private Integer used;
     private Integer limit;
     private Double usagePct;
