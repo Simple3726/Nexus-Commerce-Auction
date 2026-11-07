@@ -9,11 +9,52 @@ vi.mock('../../api/payments', () => ({
   initiatePayment: vi.fn(),
 }));
 
+const mockCartItem = {
+  id: 'cart-item-1',
+  productId: 'prod-leica',
+  name: 'Leica M11 Rangefinder Camera',
+  title: 'Leica M11 Rangefinder Camera',
+  sku: 'SKU-LEICA-01',
+  seller: 'Leica Store Saigon',
+  price: 89950000,
+  quantity: 1,
+  thumbnail: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=300&q=80',
+};
+
 describe('CheckoutPage Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('nexus_cart_items', JSON.stringify([mockCartItem]));
     sessionStorage.clear();
+    sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
     vi.restoreAllMocks();
+    vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({ items: [], subtotal: 0, currency: 'VND' });
+    vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
+      checkoutId: 'mock-checkout-id-123',
+      status: 'OPEN',
+      subtotal: 89950000,
+      totalAmount: 89950000,
+      items: [
+        {
+          productId: 'prod-leica',
+          checkoutItemId: 'ci-1',
+          productName: 'Leica M11 Rangefinder Camera',
+          skuCode: 'SKU-LEICA-01',
+          unitPrice: 89950000,
+          quantity: 1,
+        },
+      ],
+    });
+    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([]);
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValue({
+      checkoutId: 'mock-checkout-id-123',
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      totalAmount: 89950000,
+      shippingFee: 0,
+      items: [],
+    });
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
   });
 
   it('renders Step 1 with TopNav, shipping info, delivery options, payment methods, and order summary', () => {
@@ -26,12 +67,13 @@ describe('CheckoutPage Integration Tests', () => {
 
     // Shipping & Delivery
     expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText('Primary Residence')).toBeInTheDocument();
-    expect(screen.getByText('Delivery Method')).toBeInTheDocument();
+    expect(screen.getByText('Full Name')).toBeInTheDocument();
+    expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD (OTP removed)
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
     expect(screen.queryByText('Online Payment (OTP Verification)')).not.toBeInTheDocument();
+    expect(screen.queryByText('OTP Payment via Verified Card')).not.toBeInTheDocument();
     expect(screen.getByText('Cash on Delivery (COD)')).toBeInTheDocument();
 
     // Order Summary
@@ -63,17 +105,27 @@ describe('CheckoutPage Integration Tests', () => {
   });
 
   it('calls initiatePayment when VNPAY payment method is submitted', async () => {
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'mock-order-id',
+      orderNumber: 'ORD-2026-VNPAY-01',
+      status: 'PENDING_PAYMENT',
+      paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1',
+    });
     paymentsApi.initiatePayment.mockResolvedValueOnce({
       paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1',
     });
 
     render(<CheckoutPage />);
 
+    await waitFor(() => {
+      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+    });
+
     const submitBtn = screen.getByRole('button', { name: /Pay with VNPAY/i });
-    fireEvent.click(submitBtn);
+    fireEvent.submit(submitBtn.closest('form'));
 
     await waitFor(() => {
-      expect(paymentsApi.initiatePayment).toHaveBeenCalled();
+      expect(commerceApi.placeOrder).toHaveBeenCalled();
     });
   });
 
@@ -102,50 +154,50 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.queryByText('Voucher Discount')).not.toBeInTheDocument();
   });
 
-  it('places order directly with COD and transitions to Step 3 with COD badge', () => {
+  it('places order directly with COD and transitions to Step 3 with COD badge', async () => {
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'mock-order-id',
+      orderNumber: 'ORD-2026-COD-01',
+      status: 'CONFIRMED',
+      totalAmount: 89950000,
+      subtotal: 89950000,
+      shippingFee: 0,
+      discountAmount: 0,
+    });
+
     render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+    });
 
     const codOption = screen.getByText('Cash on Delivery (COD)');
     fireEvent.click(codOption);
 
     const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
-    fireEvent.click(placeOrderBtn);
+    fireEvent.submit(placeOrderBtn.closest('form'));
 
-    expect(screen.getByText('Payment Successful! Your Order is Confirmed')).toBeInTheDocument();
-    expect(screen.getByText(/Payment Method: Cash on Delivery/i)).toBeInTheDocument();
-    expect(screen.getByText('VERIFIED PAID')).toBeInTheDocument();
-  });
-  it('allows entering all 6 digits across OTP input boxes', async () => {
-    render(<CheckoutPage />);
-    fireEvent.click(screen.getByText('OTP Payment via Verified Card'));
-    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
-
-    const digitInputs = screen.getAllByRole('textbox');
-    expect(digitInputs).toHaveLength(6);
-    ['6', '5', '4', '3', '2', '1'].forEach((d, idx) => {
-      fireEvent.change(digitInputs[idx], { target: { value: d } });
+    await waitFor(() => {
+      expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
+      expect(screen.getByText(/Phương thức thanh toán: Tiền mặt khi nhận hàng \(COD\)/i)).toBeInTheDocument();
     });
-
-    expect(digitInputs[0].value).toBe('6');
-    expect(digitInputs[1].value).toBe('5');
-    expect(digitInputs[2].value).toBe('4');
-    expect(digitInputs[3].value).toBe('3');
-    expect(digitInputs[4].value).toBe('2');
-    expect(digitInputs[5].value).toBe('1');
-  });
-
-  it('renders 5-minute countdown badge on Step 2 next to payment action', () => {
-    render(<CheckoutPage />);
-    fireEvent.click(screen.getByText('OTP Payment via Verified Card'));
-    fireEvent.click(screen.getByRole('button', { name: /Payment/i }));
-
-    expect(screen.getByText(/Expires in 05:00|Expires in 04:59/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /I Have Completed Payment/i })).toBeInTheDocument();
   });
 
   it('integrates with commerce-service checkout initialize and displays pending fulfillment notice when shipping quote API is unavailable', async () => {
     sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
-    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
+      {
+        id: 'addr-1',
+        label: 'Home',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        addressLine: 'Nguyễn Tất Thành',
+        ward: 'Phường Xóm Chiếu',
+        city: 'Thành phố Hồ Chí Minh',
+        country: 'Vietnam',
+        isDefault: true,
+      },
+    ]);
     vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({ items: [], subtotal: 0, currency: 'VND' });
     vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
       checkoutId: '8ae5566d-d23e-4c5c-b9ff-641e846f425e',
@@ -166,6 +218,116 @@ describe('CheckoutPage Integration Tests', () => {
       expect(
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
+    });
+  });
+
+  it('automatically recovers from an expired checkout session (400 Bad Request) on submit and places order cleanly', async () => {
+    const expiredCheckoutId = 'e402356e-cdf6-40a9-81fb-cf799f6b4a85';
+    const freshCheckoutId = '99999999-1111-4222-8333-444444444444';
+
+    vi.spyOn(commerceApi, 'initializeCheckout')
+      .mockResolvedValueOnce({
+        checkoutId: expiredCheckoutId,
+        status: 'OPEN',
+        subtotal: 89950000,
+        totalAmount: 89950000,
+        items: [],
+      })
+      .mockResolvedValueOnce({
+        checkoutId: freshCheckoutId,
+        status: 'OPEN',
+        subtotal: 89950000,
+        totalAmount: 89950000,
+        items: [],
+      });
+
+    vi.spyOn(commerceApi, 'getShippingOptions')
+      .mockRejectedValueOnce({
+        status: 400,
+        code: 'COMMERCE_CHECKOUT_EXPIRED',
+        message: 'Checkout session has expired',
+      })
+      .mockResolvedValueOnce([
+        {
+          id: 'ghn_standard',
+          quoteId: `QUOTE-GHN-${freshCheckoutId}`,
+          carrierCode: 'GHN',
+          carrierName: 'Giao Hàng Nhanh',
+          serviceTypeCode: 'STANDARD',
+          serviceTypeName: 'Standard',
+          price: 25000,
+          isDefault: true,
+        },
+      ]);
+
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValueOnce({
+      checkoutId: freshCheckoutId,
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      totalAmount: 89975000,
+      items: [],
+    });
+
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'ord-recovered-01',
+      orderNumber: 'ORD-2026-REC-01',
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 89975000,
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Session #e402356e/i)).toBeInTheDocument();
+    });
+
+    const codOption = screen.getByText('Cash on Delivery (COD)');
+    fireEvent.click(codOption);
+
+    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(commerceApi.confirmShipping).toHaveBeenCalledWith(
+        freshCheckoutId,
+        expect.objectContaining({
+          quoteId: `QUOTE-GHN-${freshCheckoutId}`,
+          carrierCode: 'GHN',
+        })
+      );
+      expect(commerceApi.placeOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkoutId: freshCheckoutId,
+        })
+      );
+      expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
+    });
+  });
+
+  it('displays error message and remains on checkout form when placeOrder fails', async () => {
+    vi.spyOn(commerceApi, 'placeOrder').mockRejectedValueOnce(
+      new Error('Sản phẩm đã hết hàng hoặc không đủ tồn kho')
+    );
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+    });
+
+    const codOption = screen.getByText('Cash on Delivery (COD)');
+    fireEvent.click(codOption);
+
+    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sản phẩm đã hết hàng hoặc không đủ tồn kho/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đặt hàng thành công!/i)).not.toBeInTheDocument();
     });
   });
 });

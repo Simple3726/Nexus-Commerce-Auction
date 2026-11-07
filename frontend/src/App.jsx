@@ -50,6 +50,8 @@ const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManage
 const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
 const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
 const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
+const AdminTransactionPage = lazy(() => import('./pages/admin/Transaction'))
+const AdminCommercePage = lazy(() => import('./pages/admin/Commerce'))
 const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
 const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
 const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
@@ -155,8 +157,17 @@ function App() {
       )
     }
 
+    // 4. Admin accounts are confined to the Admin Portal (no Buyer pages)
+    if (!access.allowed && access.reason === 'ADMIN_PORTAL_ONLY' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
+
     const currentPath =
-      !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
+      !access.allowed &&
+      (access.reason === 'ALREADY_AUTHENTICATED' || access.reason === 'ADMIN_PORTAL_ONLY') &&
+      access.redirectTo
         ? access.redirectTo
         : routePath
 
@@ -175,6 +186,21 @@ function App() {
     currentPath === '/admin/product-management'
   ) {
     return <AdminProductManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/transactions' ||
+    currentPath === '/admin/transaction' ||
+    currentPath === '/admin/escrow'
+  ) {
+    return <AdminTransactionPage />
+  }
+
+  if (
+    currentPath === '/admin/commerce' ||
+    currentPath === '/admin/commerce-hub'
+  ) {
+    return <AdminCommercePage />
   }
 
   if (
@@ -454,8 +480,7 @@ function App() {
   if (
     currentPath === '/checkout' ||
     currentPath === '/commerce/checkout' ||
-    currentPath === '/payment/qr' ||
-    currentPath === '/payment/otp'
+    currentPath === '/payment/qr'
   ) {
     return <CheckoutPage />
   }

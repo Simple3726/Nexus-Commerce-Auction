@@ -494,9 +494,16 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(id);
+        CategoryBriefResponse categoryBrief = null;
+        if (entity.getCategoryId() != null) {
+            categoryBrief = categoryRepository.findById(entity.getCategoryId())
+                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName()))
+                    .orElse(null);
+        }
         return PublicProductDetailResponse.fromEntity(
                 entity,
-                images.stream().map(ProductImageResponse::fromEntity).toList()
+                images.stream().map(ProductImageResponse::fromEntity).toList(),
+                categoryBrief
         );
     }
 

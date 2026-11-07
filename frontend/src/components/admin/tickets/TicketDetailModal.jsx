@@ -21,21 +21,21 @@ export default function TicketDetailModal({
                   {ticket.id}
                 </span>
                 <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${ticket.statusClass}`}
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${ticket.statusClass || 'bg-[#efeeea] text-[#434343]'}`}
                 >
-                  {ticket.status}
+                  {ticket.status || 'OPEN'}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${ticket.priorityClass}`}
+                  className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${ticket.priorityClass || 'bg-[#FFF7ED] text-[#EA580C]'}`}
                 >
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${ticket.dotColor}`}
+                    className={`w-1.5 h-1.5 rounded-full ${ticket.dotColor || 'bg-[#EA580C]'}`}
                   ></span>
-                  {ticket.priority} Priority
+                  {ticket.priority || 'Medium'} Priority
                 </span>
               </div>
               <span className="text-xs text-[#434343] mt-0.5">
-                Logged {ticket.timeAgo} • {ticket.date}
+                Logged {ticket.timeAgo || 'Recently'} • {ticket.date || 'Recent'}
               </span>
             </div>
           </div>
@@ -55,14 +55,14 @@ export default function TicketDetailModal({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#efeeea] text-[#222222] uppercase tracking-wider border border-[#E5E5E0]">
-                {ticket.category}
+                {ticket.category || 'General Inquiry'}
               </span>
             </div>
             <h3 className="text-lg font-bold text-[#222222] leading-snug">
-              {ticket.subject}
+              {ticket.subject || 'Support Ticket'}
             </h3>
             <p className="text-xs text-[#434343] leading-relaxed bg-[#f4f4f0] p-3 rounded-lg border border-[#E5E5E0]">
-              {ticket.summary}
+              {ticket.summary || ticket.description || 'No additional summary provided.'}
             </p>
           </div>
 
@@ -75,16 +75,16 @@ export default function TicketDetailModal({
               </span>
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-[#222222]">
-                  {ticket.customer.name}
+                  {ticket.customer?.name || ticket.user?.name || 'Customer User'}
                 </span>
                 <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${ticket.customer.roleColor}`}
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${ticket.customer?.roleColor || 'bg-[#efeeea] text-[#434343]'}`}
                 >
-                  {ticket.customer.roleBadge}
+                  {ticket.customer?.roleBadge || 'User'}
                 </span>
               </div>
               <span className="text-xs text-[#434343]">
-                {ticket.customer.id} • {ticket.customer.email}
+                {ticket.customer?.id || ticket.id} • {ticket.customer?.email || ticket.user?.email || 'N/A'}
               </span>
             </div>
 
@@ -94,7 +94,7 @@ export default function TicketDetailModal({
                 Assigned Agent
               </span>
               <div className="flex items-center gap-2 mt-1">
-                {ticket.assignedAgent.isUnassigned ? (
+                {(!ticket.assignedAgent || ticket.assignedAgent.isUnassigned) ? (
                   <span className="inline-flex items-center gap-1 text-xs text-[#DC2626] font-medium bg-[#FEF2F2] px-2.5 py-1 rounded-md">
                     <span className="material-symbols-outlined text-[16px]">
                       person_off
@@ -104,10 +104,10 @@ export default function TicketDetailModal({
                 ) : (
                   <>
                     <div className="w-7 h-7 rounded-full bg-[#222222] text-white flex items-center justify-center font-bold text-xs">
-                      {ticket.assignedAgent.initials}
+                      {ticket.assignedAgent?.initials || 'AG'}
                     </div>
                     <span className="text-xs font-semibold text-[#222222]">
-                      {ticket.assignedAgent.name}
+                      {ticket.assignedAgent?.name || ticket.assignedTo || 'Assigned'}
                     </span>
                   </>
                 )}

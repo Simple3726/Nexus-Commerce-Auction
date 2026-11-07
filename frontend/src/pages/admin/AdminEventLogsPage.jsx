@@ -5,7 +5,6 @@ import EventMetricsOverview from '../../components/admin/events/EventMetricsOver
 import EventToolbar from '../../components/admin/events/EventToolbar'
 import EventLogTable from '../../components/admin/events/EventLogTable'
 import EventPayloadModal from '../../components/admin/events/EventPayloadModal'
-import EventGovernanceNote from '../../components/admin/events/EventGovernanceNote'
 import { MOCK_ADMIN_EVENT_LOGS } from '../../data/mockAdminEventLogs'
 
 export default function AdminEventLogsPage() {
@@ -351,9 +350,6 @@ export default function AdminEventLogsPage() {
             </div>
           </div>
         </div>
-
-        {/* Section 5: Governance Note */}
-        <EventGovernanceNote />
       </main>
 
       {/* Global Administrative Footer */}

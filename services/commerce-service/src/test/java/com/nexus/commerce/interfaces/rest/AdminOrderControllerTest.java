@@ -103,7 +103,7 @@ class AdminOrderControllerTest {
                 "Da Nang", List.of(), null, null, null, null, Instant.now(), Instant.now(), null
         );
 
-        when(orderApplicationService.updateAdminOrderStatus(eq(adminId), eq(orderId.toString()), eq("REFUNDED"), anyString()))
+        when(orderApplicationService.updateAdminOrderStatus(eq(adminId), eq(orderId.toString()), eq("REFUNDED"), anyString(), any()))
                 .thenReturn(expected);
 
         mockMvc.perform(patch("/api/v1/admin/orders/" + orderId + "/status")

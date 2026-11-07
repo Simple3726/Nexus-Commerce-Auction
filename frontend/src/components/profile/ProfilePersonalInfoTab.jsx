@@ -29,20 +29,10 @@ const daySelectOptions = Array.from({ length: 31 }, (_, i) => {
   return { value: val, label: val };
 });
 
-const monthOptions = [
-  { value: '01', label: '01 - Jan' },
-  { value: '02', label: '02 - Feb' },
-  { value: '03', label: '03 - Mar' },
-  { value: '04', label: '04 - Apr' },
-  { value: '05', label: '05 - May' },
-  { value: '06', label: '06 - Jun' },
-  { value: '07', label: '07 - Jul' },
-  { value: '08', label: '08 - Aug' },
-  { value: '09', label: '09 - Sep' },
-  { value: '10', label: '10 - Oct' },
-  { value: '11', label: '11 - Nov' },
-  { value: '12', label: '12 - Dec' },
-];
+const monthOptions = Array.from({ length: 12 }, (_, i) => {
+  const val = String(i + 1).padStart(2, '0');
+  return { value: val, label: val };
+});
 
 const currentYear = new Date().getFullYear();
 const yearSelectOptions = Array.from({ length: currentYear - 1930 + 1 }, (_, i) => {
@@ -82,7 +72,8 @@ function parseDob(dobString) {
   return ['', '', ''];
 }
 
-export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
+export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = false }) => {
+  const [isEditing, setIsEditing] = useState(initialIsEditing);
   const [formData, setFormData] = useState({
     fullName: profile?.fullName || '',
     alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
@@ -92,6 +83,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
     email: profile?.email || '',
     residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
     bio: profile?.bio || '',
+    idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
   });
 
   const [errors, setErrors] = useState({});
@@ -238,6 +230,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
       email: profile?.email || '',
       residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
       bio: profile?.bio || '',
+      idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
     });
     setErrors({});
     setTouched({});
@@ -311,10 +304,16 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
       email: profile?.email || '',
       residences: profile?.residences || profile?.address || 'Hanoi, Vietnam',
       bio: profile?.bio || '',
+      idCardNumber: profile?.idCardNumber !== undefined ? profile.idCardNumber : '001092******',
     });
     setErrors({});
     setTouched({});
     setErrorMessage(null);
+  };
+
+  const handleCancel = () => {
+    handleReset();
+    setIsEditing(false);
   };
 
   const handleSubmit = async (e) => {
@@ -344,6 +343,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
         await onSave(formData);
       }
       setSuccessMessage('Profile information saved successfully!');
+      setIsEditing(false);
       setTimeout(() => setSuccessMessage(null), 3500);
     } catch (err) {
       setErrorMessage(err.message || 'Failed to update profile.');
@@ -354,17 +354,33 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <CardTitle>Primary Identity & Legal Profile</CardTitle>
           <CardDescription>
-            Manage your personal identification, contact details, and account preferences.
+            {isEditing
+              ? 'Cập nhật thông tin nhận dạng, liên hệ và tùy chọn tài khoản của bạn.'
+              : 'Manage your personal identification, contact details, and account preferences.'}
           </CardDescription>
         </div>
-        <Badge variant="success" className="py-1 px-3 rounded-xl self-start sm:self-auto">
-          <span className="material-symbols-outlined text-[15px] text-emerald-600">verified_user</span>
-          <span>Identity Verified</span>
-        </Badge>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Badge variant="success" className="py-1 px-3 rounded-xl self-start sm:self-auto">
+            <span className="material-symbols-outlined text-[15px] text-emerald-600">verified_user</span>
+            <span>Identity Verified</span>
+          </Badge>
+          {!isEditing && (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => setIsEditing(true)}
+              className="flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[16px]">edit_note</span>
+              <span>Chỉnh sửa</span>
+            </Button>
+          )}
+        </div>
       </CardHeader>
 
       <CardContent>
@@ -382,8 +398,124 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
           </div>
         )}
 
-        {/* Form Grid */}
-        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {!isEditing ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Full Legal Name */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  Full Legal Name (Họ và tên)
+                </span>
+                <p className="text-sm font-semibold text-on-surface">
+                  {formData.fullName || '—'}
+                </p>
+              </div>
+
+              {/* Public Display Name */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  Public Display Name (Tên hiển thị)
+                </span>
+                <p className="text-sm font-semibold text-on-surface">
+                  {formData.alias || '—'}
+                </p>
+              </div>
+
+              {/* Date of Birth */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  Date of Birth (Ngày sinh)
+                </span>
+                <p className="text-sm font-semibold text-on-surface">
+                  {dobDay && dobMonth && dobYear ? `${dobDay}/${dobMonth}/${dobYear}` : (formData.dob || '—')}
+                </p>
+              </div>
+
+              {/* Gender */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  Gender (Giới tính)
+                </span>
+                <p className="text-sm font-semibold text-on-surface">
+                  {formData.gender || '—'}
+                </p>
+              </div>
+
+              {/* Phone Number */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Primary Phone Number (Số điện thoại)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                    <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                    <span>Verified</span>
+                  </span>
+                </div>
+                <p className="text-sm font-semibold text-on-surface tabular-nums">
+                  {formData.phone || '—'}
+                </p>
+              </div>
+
+              {/* Email Address */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Primary Email Address (Email)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                    <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                    <span>Verified</span>
+                  </span>
+                </div>
+                <p className="text-sm font-semibold text-on-surface break-all">
+                  {formData.email || '—'}
+                </p>
+              </div>
+
+              {/* Citizen ID / Passport */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Citizen ID / Passport Number (CCCD)
+                  </span>
+                  <Badge variant="secondary" className="text-[10px] py-0 px-2">
+                    Verified
+                  </Badge>
+                </div>
+                <p className="text-sm font-mono font-semibold text-on-surface">
+                  {formData.idCardNumber || profile?.idCardNumber || '001092******'}
+                </p>
+              </div>
+
+              {/* Spacer */}
+              <div className="hidden md:block"></div>
+
+              {/* Primary Location / Residence */}
+              <div className="md:col-span-2 p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  Primary Location / Residence (Nơi cư trú)
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                  <span className="material-symbols-outlined text-primary text-[18px] shrink-0">location_on</span>
+                  <span>{formData.residences || 'Chưa cập nhật địa chỉ'}</span>
+                </div>
+              </div>
+
+              {/* About / Collector Interests */}
+              <div className="md:col-span-2 p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
+                  About / Collector Interests (Giới thiệu bản thân)
+                </span>
+                <p className="text-sm text-on-surface whitespace-pre-wrap">
+                  {formData.bio || 'Chưa có thông tin giới thiệu.'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Form Grid */
+          <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Full Legal Name */}
           <div className="space-y-1.5">
             <Label>
@@ -599,19 +731,22 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
           {/* National ID / CCCD */}
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
-              <Label>Citizen ID / Passport Number</Label>
+              <Label htmlFor="idCardNumber">Citizen ID / Passport Number (CCCD)</Label>
               <Badge variant="secondary" className="text-[10px] py-0 px-2">
-                Encrypted
+                Editable
               </Badge>
             </div>
             <Input
+              id="idCardNumber"
               type="text"
-              readOnly
-              value={profile?.idCardNumber || '001092******'}
-              className="font-mono select-all cursor-not-allowed"
+              name="idCardNumber"
+              value={formData.idCardNumber}
+              onChange={handleChange}
+              placeholder="e.g. 001092123456"
+              className="font-mono"
             />
             <span className="text-xs text-secondary block">
-              Verified via Citizen Identity Database. Contact support to update.
+              Dùng để xác thực danh tính và xuất hóa đơn đấu giá / mua hàng.
             </span>
           </div>
 
@@ -776,21 +911,36 @@ export const ProfilePersonalInfoTab = ({ profile, onSave }) => {
 
           {/* Submit Actions */}
           <div className="md:col-span-2 flex items-center justify-end gap-3 pt-4 border-t border-line">
-            <Button type="button" variant="outline" size="sm" onClick={handleReset}>
-              Reset
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCancel}
+            >
+              Hủy
             </Button>
-            <Button type="submit" variant="default" size="sm" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              variant="default"
+              size="sm"
+              disabled={isSubmitting}
+              aria-label="Save Changes"
+            >
               {isSubmitting ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  <span>Saving...</span>
+                  <span>Đang lưu...</span>
                 </>
               ) : (
-                <span>Save Changes</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">save</span>
+                  <span>Lưu thay đổi</span>
+                </div>
               )}
             </Button>
           </div>
         </form>
+        )}
       </CardContent>
     </Card>
   );

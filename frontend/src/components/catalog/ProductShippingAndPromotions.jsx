@@ -1054,16 +1054,24 @@ export const ProductShippingAndPromotions = () => {
 
                     {/* Right Content */}
                     <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between gap-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/25">
-                          {voucher.tag}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          {/* Prominent Voucher Code */}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-mono font-extrabold text-[11px] tracking-wider shadow-2xs">
+                            <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">sell</span>
+                            <span>{voucher.code}</span>
+                          </span>
+
+                          <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/25">
+                            {voucher.tag}
+                          </span>
+                        </div>
 
                         {/* Info Button -> opens conditions modal */}
                         <button
                           type="button"
                           onClick={() => setSelectedVoucherForTerms(voucher)}
-                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer"
+                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer shrink-0"
                           title="View conditions"
                         >
                           <span className="material-symbols-outlined text-[17px]">info</span>
@@ -1072,8 +1080,15 @@ export const ProductShippingAndPromotions = () => {
 
                       {/* Title & Subtitle */}
                       <div>
-                        <div className="text-sm sm:text-base font-bold text-ink leading-tight">
-                          {voucher.title}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-sm sm:text-base font-bold text-ink leading-tight">
+                            {voucher.title}
+                          </span>
+                          {voucher.name && voucher.name !== voucher.title && (
+                            <span className="text-xs text-neutral-500 font-medium truncate max-w-[170px]" title={voucher.name}>
+                              • {voucher.name}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-secondary mt-0.5">{voucher.subtitle}</div>
                       </div>

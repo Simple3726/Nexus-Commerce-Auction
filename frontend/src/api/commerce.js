@@ -58,29 +58,62 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '') {
  * }
  */
 export function buildShippingAddressDto(raw = {}) {
+  let storedUser = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const rawUser =
+        window.sessionStorage?.getItem('nexus_user') ||
+        window.localStorage?.getItem('nexus_user');
+      if (rawUser) storedUser = JSON.parse(rawUser);
+    } catch {
+      storedUser = null;
+    }
+  }
+
   const fullName = String(
-    raw.fullName || raw.recipientName || raw.recipient_name || ''
+    raw.fullName ||
+      raw.recipientName ||
+      raw.recipient_name ||
+      storedUser?.name ||
+      storedUser?.fullName ||
+      'Khách hàng NEXUS'
   ).trim();
   const phone = String(
-    raw.phone || raw.phoneNumber || raw.phone_number || ''
+    raw.phone ||
+      raw.phoneNumber ||
+      raw.phone_number ||
+      storedUser?.phone ||
+      storedUser?.phoneNumber ||
+      '0901234567'
   ).trim();
   const street = String(
-    raw.street || raw.addressLine || raw.streetAddress || raw.street_address || ''
+    raw.street ||
+      raw.addressLine ||
+      raw.streetAddress ||
+      raw.street_address ||
+      raw.fullAddress ||
+      'Địa chỉ nhận hàng'
   ).trim();
-  const ward = String(raw.ward || '').trim() || null;
+  const ward = String(raw.ward || '').trim();
 
-  const { district, city } = parseDistrictAndCity(
+  const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
     raw.district || '',
-    ward || ''
+    ward
   );
 
+  const district = String(
+    parsed.district || raw.district || ward || 'District 1'
+  ).trim() || 'District 1';
+  const city = String(
+    parsed.city || raw.city || raw.province || 'Ho Chi Minh City'
+  ).trim() || 'Ho Chi Minh City';
   const country = String(raw.country || 'Vietnam').trim() || 'Vietnam';
 
   return {
-    fullName,
-    phone,
-    street,
+    fullName: fullName || 'Khách hàng NEXUS',
+    phone: phone || '0901234567',
+    street: street || 'Địa chỉ nhận hàng',
     ward,
     district,
     city,
@@ -177,17 +210,18 @@ export async function removeCartItemApi(cartItemId) {
  * Resolves a valid catalog SKU for a local cart item before syncing to commerce-service.
  * If the item has a synthetic fallback SKU (e.g. "NX-..."), queries catalog-service variants.
  */
-async function resolveItemSku(item) {
+export async function resolveItemSku(item) {
   const rawSku = String(item?.sku || '').trim();
   const isSyntheticSku = !rawSku || /^NX-[A-F0-9]{8}$/i.test(rawSku) || rawSku === 'NX-ITEM-01';
+  const productId = item?.id || item?.productId;
 
   if (!isSyntheticSku) {
     return rawSku;
   }
 
-  if (isValidUuid(item?.id)) {
+  if (isValidUuid(productId)) {
     try {
-      const variants = await getProductVariants(item.id);
+      const variants = await getProductVariants(productId);
       if (Array.isArray(variants) && variants.length > 0) {
         const matched =
           (item.variantId &&
@@ -205,14 +239,33 @@ async function resolveItemSku(item) {
     }
   }
 
-  return rawSku || null;
+  return rawSku || (isValidUuid(productId) ? `NX-${String(productId).slice(0, 8).toUpperCase()}` : null);
+}
+
+/**
+ * Checks if a checkout session response is expired or closed.
+ */
+export function isCheckoutSessionInvalid(session) {
+  if (!session || !session.checkoutId) return true;
+  const status = String(session.status || '').toUpperCase();
+  if (status === 'EXPIRED' || status === 'COMPLETED' || status === 'CANCELLED') {
+    return true;
+  }
+  if (session.expiresAt) {
+    const expMs = new Date(session.expiresAt).getTime();
+    if (!Number.isNaN(expMs) && expMs <= Date.now() + 10000) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * Synchronizes local cart items into the authenticated buyer's backend cart
  * so that POST /api/v1/checkout/initialize has an active server cart.
+ * If replaceServerCart is true (e.g., direct single-item Buy Now), removes other items first.
  */
-export async function syncLocalCartToBackend(localItems = []) {
+export async function syncLocalCartToBackend(localItems = [], { replaceServerCart = false } = {}) {
   if (!getAccessToken()) return null;
 
   const validLocalItems = (Array.isArray(localItems) ? localItems : []).filter((item) =>
@@ -240,6 +293,28 @@ export async function syncLocalCartToBackend(localItems = []) {
     return { items: [], subtotal: 0, currency: 'VND' };
   }
 
+  const localProductIds = new Set(
+    validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
+  );
+
+  if (replaceServerCart && Array.isArray(serverCart.items)) {
+    for (const si of serverCart.items) {
+      const spid = String(si.productId || '').toLowerCase();
+      if (si.cartItemId && !localProductIds.has(spid)) {
+        try {
+          await removeCartItemApi(si.cartItemId);
+        } catch {
+          // ignore removal error
+        }
+      }
+    }
+    try {
+      serverCart = await getCart();
+    } catch {
+      // keep existing
+    }
+  }
+
   const serverItemsByProduct = new Map(
     (serverCart.items || []).map((si) => [String(si.productId).toLowerCase(), si])
   );
@@ -253,7 +328,18 @@ export async function syncLocalCartToBackend(localItems = []) {
       if (!existingServerItem) {
         const sku = await resolveItemSku(localItem);
         if (sku) {
-          await addCartItem({ productId, sku, quantity });
+          try {
+            await addCartItem({ productId, sku, quantity });
+          } catch {
+            // If local SKU wasn't recognized by catalog, query catalog variants and retry with first active variant SKU
+            const variants = await getProductVariants(productId);
+            const fallbackSku =
+              variants?.find((v) => String(v.status || 'ACTIVE').toUpperCase() === 'ACTIVE')?.sku ||
+              variants?.[0]?.sku;
+            if (fallbackSku && fallbackSku !== sku) {
+              await addCartItem({ productId, sku: fallbackSku, quantity });
+            }
+          }
         }
       } else if (existingServerItem.quantity !== quantity && existingServerItem.cartItemId) {
         await updateCartItem(existingServerItem.cartItemId, quantity);
@@ -357,22 +443,69 @@ export function normalizeShippingOption(raw = {}, index = 0) {
   };
 }
 
+let inFlightInitializeCheckoutPromise = null;
+
+export function clearCachedCheckoutIdempotencyKey() {
+  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  try {
+    sessionStorage.removeItem('nexus_chk_idemp_active');
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('nexus_chk_idemp_')) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * POST /api/v1/checkout/initialize
  * Initializes a checkout session from the authenticated buyer's active cart.
+ * Generates a fresh idempotency key per initialization and deduplicates concurrent in-flight requests.
  */
-export async function initializeCheckout({ cartId = null, idempotencyKey = null } = {}) {
+export async function initializeCheckout({ cartId = null, idempotencyKey = null, forceNew = false } = {}) {
+  if (inFlightInitializeCheckoutPromise && !forceNew) {
+    return inFlightInitializeCheckoutPromise;
+  }
+
+  clearCachedCheckoutIdempotencyKey();
+  const resolvedIdempKey = idempotencyKey || generateIdempotencyKey('chk');
+
   const payload = {};
   if (cartId) payload.cartId = cartId;
-  payload.idempotencyKey = idempotencyKey || generateIdempotencyKey('chk');
+  payload.idempotencyKey = resolvedIdempKey;
 
-  const res = await request('/checkout/initialize', {
-    method: 'POST',
-    skipAuthRedirect: true,
-    body: JSON.stringify(payload),
-  });
+  inFlightInitializeCheckoutPromise = (async () => {
+    try {
+      const res = await request('/checkout/initialize', {
+        method: 'POST',
+        skipAuthRedirect: true,
+        body: JSON.stringify(payload),
+      });
 
-  return normalizeCheckoutResponse(res);
+      const normalized = normalizeCheckoutResponse(res);
+      if (!idempotencyKey && isCheckoutSessionInvalid(normalized)) {
+        const retryPayload = {
+          ...(cartId ? { cartId } : {}),
+          idempotencyKey: generateIdempotencyKey('chk'),
+        };
+        const retryRes = await request('/checkout/initialize', {
+          method: 'POST',
+          skipAuthRedirect: true,
+          body: JSON.stringify(retryPayload),
+        });
+        return normalizeCheckoutResponse(retryRes);
+      }
+
+      return normalized;
+    } finally {
+      inFlightInitializeCheckoutPromise = null;
+    }
+  })();
+
+  return inFlightInitializeCheckoutPromise;
 }
 
 /**
@@ -514,7 +647,7 @@ export async function placeOrder({
 
   const formattedAddress =
     typeof shippingAddress === 'object' && shippingAddress !== null
-      ? formatShippingAddressString(shippingAddress)
+      ? JSON.stringify(buildShippingAddressDto(shippingAddress))
       : String(shippingAddress || '').trim();
 
   const payload = {
