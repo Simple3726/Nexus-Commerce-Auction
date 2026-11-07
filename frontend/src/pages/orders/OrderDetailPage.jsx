@@ -207,7 +207,7 @@ export const OrderDetailPage = ({ orderId }) => {
               </div>
             </Card>
 
-            {/* 3. Hero Shipment Tracking Stepper & Carrier Telemetry Module */}
+            {/* 3. Hero GHN Shipment Tracking Stepper & Carrier Telemetry Module */}
             <ShipmentTrackingHero order={order} />
 
             {/* 4. Two-Column Split Details (7 cols : 5 cols) */}

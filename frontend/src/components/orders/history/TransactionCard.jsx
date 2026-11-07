@@ -246,7 +246,7 @@ export const TransactionCard = ({
                 isWinning ? 'text-emerald-900' : 'text-on-surface'
               }`}
             >
-              ${transaction.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+              {Number(transaction.price || 0).toLocaleString('vi-VN')} ₫
             </p>
             <p
               className={`text-[11px] ${

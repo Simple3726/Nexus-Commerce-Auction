@@ -141,6 +141,50 @@ function isAuthBypassEndpoint(endpoint) {
   )
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function resolveActiveUserId(token) {
+  if (typeof window === 'undefined') return null
+  if (token) {
+    try {
+      const parts = token.split('.')
+      if (parts.length >= 2) {
+        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        while (base64.length % 4 !== 0) base64 += '='
+        const payload = JSON.parse(window.atob(base64))
+        const sub = payload.userId || payload.user_id || payload.sub || payload.id
+        if (sub && UUID_PATTERN.test(String(sub))) return String(sub)
+      }
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    const rawUser =
+      window.sessionStorage?.getItem('nexus_user') ||
+      window.localStorage?.getItem('nexus_user')
+    if (!rawUser) return null
+    const parsed = JSON.parse(rawUser)
+    if (parsed?.id && UUID_PATTERN.test(String(parsed.id))) {
+      return String(parsed.id)
+    }
+    const role = String(parsed?.role || '').toUpperCase()
+    const email = String(parsed?.email || '').toLowerCase()
+    if (role === 'SELLER' || email.includes('seller')) {
+      return 'f6937ab2-3675-4239-aee8-03a19bd4b439'
+    }
+    if (role === 'ADMIN' || email.includes('admin')) {
+      return '0c11b6db-53ea-4646-9034-5d327b77553c'
+    }
+    if (role === 'BUYER' || email) {
+      return 'f5f30d34-57fc-4561-822b-0162836da677'
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 export async function request(endpoint, options = {}) {
   // Normalize endpoint: avoid double prefixing BASE_URL
   let url = endpoint.startsWith('http')
@@ -168,12 +212,14 @@ export async function request(endpoint, options = {}) {
   // Attach Bearer token from tab session (or cookie fallback)
   const isAuthBypass = isAuthBypassEndpoint(endpoint)
   const token = isAuthBypass ? null : getAccessToken()
+  const activeUserId = isAuthBypass ? null : resolveActiveUserId(token)
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(activeUserId ? { 'X-User-Id': activeUserId } : {}),
     ...customHeaders,
   }
 

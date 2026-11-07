@@ -7,6 +7,11 @@ import {
   getSellerShipmentLabel,
   cancelSellerShipment,
 } from '../../../api/shipping';
+import {
+  updateSellerOrderStatus,
+  ORDER_STATUS_LABELS_VI,
+  GHN_STATUS_LABELS_VI,
+} from '../../../api/orders';
 
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
@@ -19,7 +24,7 @@ export function OrderDetailDrawer({
   onClose,
   onConfirmOrder,
   onPrintLabel,
-  onMarkShipped,
+  onStatusChanged,
 }) {
   const [remoteShipment, setRemoteShipment] = useState(null);
   const [loadingShipment, setLoadingShipment] = useState(false);
@@ -59,11 +64,12 @@ export function OrderDetailDrawer({
 
   const trackingNumber =
     remoteShipment?.trackingNumber ||
-    (order.fulfillment?.trackingNumber && !order.fulfillment.trackingNumber.startsWith('GHN-8942') ? order.fulfillment.trackingNumber : null) ||
+    (order.fulfillment?.trackingNumber && !order.fulfillment.trackingNumber.startsWith('GHN-8942') && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' ? order.fulfillment.trackingNumber : null) ||
     (remoteShipment ? remoteShipment.trackingNumber : null);
 
-  const shipmentStatus = remoteShipment?.status || order.status;
-  const isCancellable = shipmentStatus === 'CREATED' || shipmentStatus === 'PICKING';
+  const rawShipmentStatus = remoteShipment?.status || order.status;
+  const shipmentStatusVi = GHN_STATUS_LABELS_VI[rawShipmentStatus] || ORDER_STATUS_LABELS_VI[rawShipmentStatus] || rawShipmentStatus;
+  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING' || rawShipmentStatus === 'ready_to_pick';
 
   const handleCreateShipment = async () => {
     setActionLoading(true);
@@ -74,6 +80,7 @@ export function OrderDetailDrawer({
       const data = res?.data || res;
       setRemoteShipment(data);
       setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
+      onStatusChanged?.();
     } catch (err) {
       setActionError(err?.message || 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.');
     } finally {
@@ -89,7 +96,9 @@ export function OrderDetailDrawer({
       const res = await syncSellerShipment(order.id);
       const data = res?.data || res;
       setRemoteShipment(data);
-      setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${data?.status || 'Mới nhất'}`);
+      const ghnLabel = GHN_STATUS_LABELS_VI[data?.status] || data?.status || 'Mới nhất';
+      setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
+      onStatusChanged?.();
     } catch (err) {
       setActionError(err?.message || 'Không thể đồng bộ từ GHN.');
     } finally {
@@ -125,8 +134,27 @@ export function OrderDetailDrawer({
       const data = res?.data || res;
       setRemoteShipment(data);
       setActionSuccess('Vận đơn GHN đã được hủy.');
+      onStatusChanged?.();
     } catch (err) {
       setActionError(err?.message || 'Không thể hủy vận đơn GHN.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    const reason = window.prompt('Vui lòng nhập lý do hủy đơn hàng:');
+    if (!reason || !reason.trim()) return;
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      await updateSellerOrderStatus(order.id, 'CANCELLED', reason.trim());
+      setActionSuccess('Đã hủy đơn hàng thành công.');
+      onStatusChanged?.();
+      setTimeout(() => onClose?.(), 1000);
+    } catch (err) {
+      setActionError(err?.message || 'Không thể hủy đơn hàng.');
     } finally {
       setActionLoading(false);
     }
@@ -139,6 +167,8 @@ export function OrderDetailDrawer({
     setCopiedTracking(true);
     setTimeout(() => setCopiedTracking(false), 2000);
   };
+
+  const orderStatusLabel = ORDER_STATUS_LABELS_VI[order.status] || order.statusLabel || order.status;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -164,11 +194,11 @@ export function OrderDetailDrawer({
                       : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                   }`}
                 >
-                  {order.typeLabel}
+                  {order.typeLabel || (order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua trực tiếp')}
                 </span>
               </div>
               <p className="text-xs text-[#737373] mt-0.5">
-                Ordered at: {order.displayTime}
+                Đặt lúc: {order.displayTime}
               </p>
             </div>
 
@@ -186,33 +216,41 @@ export function OrderDetailDrawer({
             {/* Status Alert Banner */}
             <div
               className={`p-3.5 rounded-lg border flex items-start gap-2.5 ${
-                order.status === 'PENDING'
+                order.status === 'PAID' || order.status === 'PENDING'
                   ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : order.status === 'READY_TO_SHIP'
+                  : order.status === 'CONFIRMED' || order.status === 'READY_TO_SHIP'
                   ? 'bg-blue-50 border-blue-200 text-blue-900'
-                  : order.status === 'IN_TRANSIT'
-                  ? 'bg-neutral-100 border-neutral-300 text-neutral-800'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : order.status === 'PROCESSING'
+                  ? 'bg-purple-50 border-purple-200 text-purple-900'
+                  : order.status === 'SHIPPED' || order.status === 'IN_TRANSIT'
+                  ? 'bg-orange-50 border-orange-200 text-orange-900'
+                  : order.status === 'DELIVERED'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}
             >
               <Icon
                 name={
-                  order.status === 'PENDING'
+                  order.status === 'PAID' || order.status === 'PENDING'
                     ? 'schedule'
-                    : order.status === 'READY_TO_SHIP'
+                    : order.status === 'CONFIRMED' || order.status === 'READY_TO_SHIP'
                     ? 'inventory_2'
-                    : order.status === 'IN_TRANSIT'
+                    : order.status === 'PROCESSING'
+                    ? 'hourglass_top'
+                    : order.status === 'SHIPPED' || order.status === 'IN_TRANSIT'
                     ? 'local_shipping'
-                    : 'check_circle'
+                    : order.status === 'DELIVERED'
+                    ? 'check_circle'
+                    : 'cancel'
                 }
                 className="size-4 shrink-0 mt-0.5"
               />
               <div className="space-y-0.5">
-                <div className="font-semibold text-xs">Status: {order.statusLabel}</div>
-                <div className="text-[11px] opacity-90">{order.fulfillment.slaDeadline}</div>
-                {order.fulfillment.notes && (
+                <div className="font-semibold text-xs">Trạng thái: {orderStatusLabel}</div>
+                <div className="text-[11px] opacity-90">{order.fulfillment?.slaDeadline || 'Vận chuyển tiêu chuẩn GHN'}</div>
+                {order.fulfillment?.notes && (
                   <div className="text-[11px] opacity-80 pt-0.5">
-                    Notes: {order.fulfillment.notes}
+                    Ghi chú: {order.fulfillment.notes}
                   </div>
                 )}
               </div>
@@ -221,16 +259,16 @@ export function OrderDetailDrawer({
             {/* Customer Information Card */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Customer Information
+                Thông tin khách hàng
               </span>
 
               <div className="space-y-1">
                 <div className="font-semibold text-sm text-[#1A1A1A]">{order.buyer.name}</div>
                 <div className="text-[#555555]">
-                  Phone: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
+                  Số điện thoại: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
                 </div>
                 <div className="text-[#737373]">
-                  Shipping Address: <span className="text-[#333333]">{order.buyer.address}</span>
+                  Địa chỉ giao nhận: <span className="text-[#333333]">{order.buyer.address}</span>
                 </div>
               </div>
             </div>
@@ -238,14 +276,14 @@ export function OrderDetailDrawer({
             {/* Products List */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2.5">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Order Items ({order.items.length})
+                Sản phẩm đặt mua ({order.items.length})
               </span>
 
               <div className="divide-y divide-[#EBE8DF]">
                 {order.items.map((item, idx) => (
                   <div key={idx} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-3">
                     <img
-                      src={item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                      src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                       alt={item.title}
                       className="w-14 h-14 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
                       onError={(e) => {
@@ -258,12 +296,12 @@ export function OrderDetailDrawer({
                     <div className="flex-1 space-y-0.5">
                       <h5 className="font-medium text-xs text-[#1A1A1A]">{item.title}</h5>
                       <div className="text-[11px] text-[#737373]">SKU: {item.sku}</div>
-                      <div className="text-[11px] text-[#666666]">{item.variant}</div>
+                      <div className="text-[11px] text-[#666666]">{item.variant || item.condition || 'Chính hãng'}</div>
                       <div className="flex items-center justify-between pt-1">
                         <span className="font-mono text-[#E46E2E] font-medium">
                           {formatVND(item.unitPrice)}
                         </span>
-                        <span className="text-[#737373]">Quantity: ×{item.quantity}</span>
+                        <span className="text-[#737373]">Số lượng: ×{item.quantity}</span>
                       </div>
                     </div>
                   </div>
@@ -307,7 +345,7 @@ export function OrderDetailDrawer({
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                  Vận chuyển & Vận đơn GHN
+                  Vận chuyển &amp; Vận đơn GHN
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-orange-50 text-[#E46E2E] border border-orange-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
@@ -359,7 +397,7 @@ export function OrderDetailDrawer({
                           Trạng thái vận chuyển
                         </span>
                         <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-white border border-[#DDD8CE] text-[#1A1A1A]">
-                          {shipmentStatus}
+                          {shipmentStatusVi}
                         </span>
                       </div>
                     </div>
@@ -412,7 +450,7 @@ export function OrderDetailDrawer({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <Icon name="cancel" className="size-3.5" />
-                        <span>Hủy vận đơn</span>
+                        <span>Hủy vận đơn GHN</span>
                       </button>
                     )}
                   </div>
@@ -464,32 +502,32 @@ export function OrderDetailDrawer({
             {/* Financial Summary */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Payment Details
+                Chi tiết thanh toán
               </span>
 
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#666666]">
-                  <span>Item Subtotal:</span>
-                  <span className="font-mono">{formatVND(order.financials.subtotal)}</span>
+                  <span>Tiền hàng:</span>
+                  <span className="font-mono">{formatVND(order.financials?.subtotal || order.financials?.escrowTotal)}</span>
                 </div>
                 <div className="flex justify-between text-[#666666]">
-                  <span>Shipping Fee:</span>
-                  <span className="font-mono">{formatVND(order.financials.shippingFee)}</span>
+                  <span>Phí vận chuyển GHN:</span>
+                  <span className="font-mono">{formatVND(order.financials?.shippingFee || 0)}</span>
                 </div>
                 <div className="flex justify-between text-rose-600">
-                  <span>Platform Service Fee (4%):</span>
-                  <span className="font-mono">- {formatVND(order.financials.platformFee)}</span>
+                  <span>Phí nền tảng Nexus (5%):</span>
+                  <span className="font-mono">- {formatVND(order.financials?.platformFee || Math.round((order.financials?.escrowTotal || 0) * 0.05))}</span>
                 </div>
-                {order.financials.discount > 0 && (
+                {order.financials?.discount > 0 && (
                   <div className="flex justify-between text-emerald-600">
-                    <span>Seller Voucher Discount:</span>
+                    <span>Giảm giá voucher:</span>
                     <span className="font-mono">- {formatVND(order.financials.discount)}</span>
                   </div>
                 )}
                 <div className="border-t border-[#E5E2DA] pt-2 flex justify-between font-bold text-[#1A1A1A] text-sm">
-                  <span>Net Seller Payout:</span>
+                  <span>Thực nhận người bán:</span>
                   <span className="font-mono text-emerald-700">
-                    {formatVND(order.financials.netSellerPayout)}
+                    {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
                   </span>
                 </div>
               </div>
@@ -498,33 +536,38 @@ export function OrderDetailDrawer({
 
           {/* Drawer Actions Footer */}
           <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => (trackingNumber ? handlePrintA5() : onPrintLabel(order))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
-            >
-              <Icon name="print" className="size-4 text-[#666666]" />
-              <span>Print Shipping Label</span>
-            </button>
+            {trackingNumber ? (
+              <button
+                type="button"
+                onClick={handlePrintA5}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
+              >
+                <Icon name="print" className="size-4 text-[#666666]" />
+                <span>In tem A5</span>
+              </button>
+            ) : (
+              <div></div>
+            )}
 
             <div className="flex items-center gap-2">
-              {order.status === 'PENDING' && (
+              {(order.status === 'PAID' || order.status === 'PENDING') && (
                 <button
                   type="button"
                   onClick={() => onConfirmOrder(order)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs"
                 >
-                  Confirm Order
+                  Xác nhận đơn
                 </button>
               )}
 
-              {order.status === 'READY_TO_SHIP' && (
+              {['PAID', 'CONFIRMED', 'PENDING', 'READY_TO_SHIP'].includes(order.status) && !trackingNumber && (
                 <button
                   type="button"
-                  onClick={() => onMarkShipped(order)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                  onClick={handleCancelOrder}
+                  disabled={actionLoading}
+                  className="px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Hand Over to Courier
+                  Hủy đơn
                 </button>
               )}
 
@@ -533,7 +576,7 @@ export function OrderDetailDrawer({
                 onClick={onClose}
                 className="px-3 py-1.5 text-xs font-medium text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer"
               >
-                Close
+                Đóng
               </button>
             </div>
           </div>

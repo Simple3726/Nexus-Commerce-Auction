@@ -87,7 +87,7 @@ describe('orders API client', () => {
     const updated = await updateAdminOrderStatus('adm-1', 'REFUNDED', 'Dispute refund')
     expect(spy).toHaveBeenCalledWith('/admin/orders/adm-1/status', {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'REFUNDED', note: 'Dispute refund' }),
+      body: JSON.stringify({ status: 'REFUNDED', note: 'Dispute refund', resumeCarrierSync: false }),
     })
     expect(updated.status).toBe('REFUNDED')
   })

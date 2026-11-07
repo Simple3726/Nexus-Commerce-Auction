@@ -1,5 +1,31 @@
 import { request } from './client'
 
+export const ORDER_STATUS_LABELS_VI = {
+  PENDING_PAYMENT: 'Chờ thanh toán',
+  PAID: 'Đã thanh toán – chờ xác nhận',
+  CONFIRMED: 'Đã xác nhận – chờ tạo vận đơn',
+  PROCESSING: 'Đang chuẩn bị hàng – chờ GHN lấy',
+  SHIPPED: 'Đang giao hàng',
+  DELIVERED: 'Đã giao thành công',
+  CANCELLED: 'Đã hủy',
+  REFUNDED: 'Đã hoàn tiền',
+}
+
+export const GHN_STATUS_LABELS_VI = {
+  ready_to_pick: 'Chờ lấy hàng',
+  picking: 'Đang lấy hàng',
+  picked: 'Đã lấy hàng',
+  storing: 'Đang lưu kho bưu cục',
+  transporting: 'Đang trung chuyển',
+  delivering: 'Đang giao hàng',
+  delivered: 'Giao thành công',
+  delivery_fail: 'Giao thất bại',
+  waiting_to_return: 'Chờ hoàn hàng',
+  return: 'Đang hoàn hàng',
+  returned: 'Đã hoàn hàng',
+  cancel: 'Đã hủy vận đơn',
+}
+
 /**
  * Display metadata for every backend OrderStatus (commerce-service OrderStatus enum).
  * `tone` maps to a badge colour palette in the UI.
@@ -328,6 +354,25 @@ export function normalizeOrderDetail(data, fallbackId) {
     destination.addressLines = ['Chưa cập nhật địa chỉ giao hàng']
   }
 
+  let recipientName = destination.recipientName
+  let recipientPhone = destination.phone
+  let recipientAddress = destination.addressLines.join(', ')
+
+  if (data.receiver) {
+    recipientName = data.receiver.fullName || data.receiver.name || recipientName
+    recipientPhone = data.receiver.phone || recipientPhone
+    recipientAddress =
+      [data.receiver.address || data.receiver.street, data.receiver.ward, data.receiver.city]
+        .filter(Boolean)
+        .join(', ') || recipientAddress
+  }
+
+  const trackingNumber = data.trackingNumber || data.trackingCode || (data.carrier?.trackingCode) || null
+  const carrierCode = data.carrierCode || 'GHN'
+  const carrierServiceCode = data.carrierServiceCode || 'STANDARD'
+  const statusLockedByAdmin = Boolean(data.statusLockedByAdmin || data.adminStatusLocked)
+  const statusHistory = Array.isArray(data.statusHistory) ? data.statusHistory : []
+
   const financials = {
     itemSubtotal: toNumber(data.subtotal),
     shippingTitle: 'Phí vận chuyển tiêu chuẩn',
@@ -389,10 +434,16 @@ export function normalizeOrderDetail(data, fallbackId) {
 
   return {
     id,
+    orderId: id,
     orderNumber,
     status,
-    statusLabel: meta.label,
+    statusLabel: data.statusLabel || ORDER_STATUS_LABELS_VI[status] || meta.label || status,
     statusTone: meta.tone,
+    trackingNumber,
+    carrierCode,
+    carrierServiceCode,
+    statusLockedByAdmin,
+    statusHistory,
     currency: data.currency || 'VND',
     createdAt: createdAtVal,
     paidAt: paidAtVal,
@@ -407,6 +458,13 @@ export function normalizeOrderDetail(data, fallbackId) {
     totalAmount: toNumber(data.totalAmount ?? data.total_amount),
     shippingAddress: typeof rawAddr === 'string' ? rawAddr : destination.addressLines.join(', '),
     destination,
+    receiver: {
+      fullName: recipientName,
+      name: recipientName,
+      phone: recipientPhone,
+      address: recipientAddress,
+      street: recipientAddress,
+    },
     financials,
     carrier,
     milestones,
@@ -607,12 +665,12 @@ export async function fetchAdminOrderDetail(orderId) {
  * Update order status by administrator (arbitration / manual override).
  * Endpoints: PATCH /api/v1/admin/orders/:orderId/status
  */
-export async function updateAdminOrderStatus(orderId, status, note = '') {
+export async function updateAdminOrderStatus(orderId, status, note = '', resumeCarrierSync = false) {
   if (!orderId) throw new Error('Order ID is required')
   const cleanId = String(orderId).replace(/^#/, '')
   const res = await request(`/admin/orders/${cleanId}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status, note }),
+    body: JSON.stringify({ status, note, resumeCarrierSync }),
   })
   const data = res?.data || res
   return normalizeOrderDetail(data, cleanId)

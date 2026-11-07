@@ -1,6 +1,8 @@
 import { formatVND } from '../../utils/currency';
 
 export const OrderItemsCard = ({ items = [] }) => {
+  const safeItems = Array.isArray(items) ? items : [];
+
   const handleNavigateProduct = (productId) => {
     if (!productId) return;
     const url = `/products/${productId}`;
@@ -16,19 +18,27 @@ export const OrderItemsCard = ({ items = [] }) => {
       <div className="flex items-center justify-between pb-3 border-b border-line">
         <h2 className="text-base sm:text-lg font-bold text-ink flex items-center gap-2">
           <span className="material-symbols-outlined text-brand">inventory</span>
-          <span>Danh sách sản phẩm ({items.length})</span>
+          <span>Sản phẩm trong đơn hàng ({safeItems.length})</span>
         </h2>
-        <span className="text-xs text-muted">Bảo chứng giao dịch NEXUS</span>
+        <span className="text-xs text-muted">Bảo chứng giao dịch NEXUS Escrow</span>
       </div>
 
       <div className="space-y-6">
-        {items.map((item, index) => {
+        {safeItems.map((item, index) => {
           const priceValue = item.unitPrice ?? item.price ?? item.subtotal ?? 0;
+          const img =
+            item.image ||
+            item.imageUrl ||
+            item.productImageUrl ||
+            'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80';
+          const title = item.title || item.productName || 'Sản phẩm';
+          const sku = item.skuCode || item.lotNumber || null;
+
           return (
             <div
               key={item.id || index}
               className={`flex flex-col sm:flex-row gap-5 ${
-                index !== items.length - 1 ? 'pb-6 border-b border-line' : ''
+                index !== safeItems.length - 1 ? 'pb-6 border-b border-line' : ''
               }`}
             >
               {/* Thumbnail */}
@@ -40,8 +50,8 @@ export const OrderItemsCard = ({ items = [] }) => {
                 title={item.productId ? 'Xem chi tiết sản phẩm' : undefined}
               >
                 <img
-                  src={item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80'}
-                  alt={item.title}
+                  src={img}
+                  alt={title}
                   className="w-full h-full object-cover object-center rounded transition-transform duration-200 group-hover:scale-105"
                   loading="lazy"
                 />
@@ -51,9 +61,9 @@ export const OrderItemsCard = ({ items = [] }) => {
               <div className="flex-grow space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    {item.skuCode && (
+                    {sku && (
                       <span className="inline-block text-[11px] font-bold text-primary uppercase tracking-wider bg-surface-container px-2 py-0.5 rounded mb-1">
-                        SKU: {item.skuCode}
+                        SKU: {sku}
                       </span>
                     )}
                     <h3
@@ -62,10 +72,12 @@ export const OrderItemsCard = ({ items = [] }) => {
                         item.productId ? 'cursor-pointer hover:text-brand hover:underline' : ''
                       }`}
                     >
-                      {item.title}
+                      {title}
                     </h3>
-                    {item.variantName && (
-                      <p className="text-xs text-muted mt-0.5">Phân loại: {item.variantName}</p>
+                    {(item.variantName || item.subtitle) && (
+                      <p className="text-xs text-muted mt-0.5">
+                        {item.variantName ? `Phân loại: ${item.variantName}` : item.subtitle}
+                      </p>
                     )}
                   </div>
                   <div className="text-right shrink-0">
