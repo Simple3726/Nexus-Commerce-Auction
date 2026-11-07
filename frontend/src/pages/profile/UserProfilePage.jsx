@@ -294,6 +294,37 @@ export const UserProfilePage = () => {
             onAvatarUpdate={handleUpdateAvatar}
           />
 
+          {/* Merchant Registration Callout (for Buyers) */}
+          {profile?.role !== 'SELLER' && profile?.role !== 'ADMIN' && (
+            <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FFF8F5] to-amber-50/50 border border-[#E46E2E]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">store</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    Bắt đầu kinh doanh trên Sàn Đấu Giá & Thương Mại NEXUS
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua Escrow.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/seller/register"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (window.nexusNavigate) window.nexusNavigate('/seller/register');
+                  else window.location.assign('/seller/register');
+                }}
+                className="shrink-0 px-4 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Đăng ký mở shop ngay</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+              </a>
+            </div>
+          )}
+
           {/* Shadcn Tabbed Management Navigation */}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-12">
             <TabsList className="w-full sm:w-auto justify-start shadow-2xs">

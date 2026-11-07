@@ -186,6 +186,16 @@ export function getRouteRequirement(pathname) {
     return 'ADMIN'
   }
 
+  // Seller registration & onboarding: open to any authenticated user (Buyer)
+  if (
+    path === '/seller/register' ||
+    path === '/register-store' ||
+    path === '/seller/store-register' ||
+    path === '/seller-register'
+  ) {
+    return 'AUTHENTICATED'
+  }
+
   // 3. Seller Hub Routes: strictly SELLER (ADMIN is also restricted to maintain role isolation)
   if (path.startsWith('/seller') || path === '/dashboard') {
     return 'SELLER'

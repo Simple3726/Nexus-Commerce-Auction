@@ -41,6 +41,7 @@ const NAV_GROUPS = [
         title: 'Identity & Access Control',
         links: [
           { label: 'Users', path: '/admin/users', id: 'users', icon: 'group', desc: 'Buyer, seller & staff accounts directory' },
+          { label: 'Store Approvals', path: '/admin/store-approvals', id: 'store-approvals', icon: 'verified', desc: 'Merchant KYC & store registration requests' },
           { label: 'Roles', path: '/admin/roles', id: 'roles', icon: 'badge', desc: 'Role definitions & permission matrix' },
           { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy', desc: 'Dispute arbitration & seller resolution' },
         ],
@@ -66,7 +67,13 @@ const NAV_GROUPS = [
 ]
 
 
-export default function AdminHeader({ activeNav = 'users' }) {
+export default function AdminHeader({ activeNav }) {
+  const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
+  const currentNav =
+    activeNav ||
+    NAV_GROUPS.flatMap((g) => g.sections.flatMap((s) => s.links)).find((l) => l.path === currentPath)?.id ||
+    (currentPath === '/admin' ? 'dashboard' : 'users')
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState(null)
@@ -196,7 +203,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 href="/admin"
                 onClick={(e) => handleNavClick(e, '/admin')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all duration-150 border ${
-                  activeNav === 'dashboard'
+                  currentNav === 'dashboard'
                     ? 'bg-white text-[#E46E2E] font-bold shadow-xs border-[#E5E5E0]'
                     : 'text-[#574239] border-transparent hover:text-[#1b1c1a] hover:bg-white/70'
                 }`}
@@ -211,7 +218,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
               {/* 2. Categorized Dropdown Groups */}
               {NAV_GROUPS.map((group) => {
                 const isGroupActive = group.sections.some((sec) =>
-                  sec.links.some((l) => l.id === activeNav)
+                  sec.links.some((l) => l.id === currentNav)
                 )
                 const isOpen = openDropdown === group.id
                 const isCommerce = group.id === 'commerce'
@@ -273,7 +280,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                               )}
                               <div className="space-y-1">
                                 {section.links.map((link) => {
-                                  const isActive = link.id === activeNav
+                                  const isActive = link.id === currentNav
                                   return (
                                     <a
                                       key={link.id}
@@ -424,7 +431,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 href="/admin"
                 onClick={(e) => handleNavClick(e, '/admin')}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                  activeNav === 'dashboard'
+                  currentNav === 'dashboard'
                     ? 'bg-orange-50 text-[#E46E2E] font-bold border border-orange-200'
                     : 'text-[#434343] hover:bg-[#FAF9F5]'
                 }`}
@@ -442,7 +449,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {group.sections.flatMap((sec) => sec.links).map((link) => {
-                      const isActive = link.id === activeNav
+                      const isActive = link.id === currentNav
                       return (
                         <a
                           key={link.id}

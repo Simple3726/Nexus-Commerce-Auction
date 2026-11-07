@@ -241,8 +241,6 @@ const handleLogout = async () => {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
-
-
             {/* Notification Bell */}
             <NotificationBell />
 
@@ -323,8 +321,8 @@ const handleLogout = async () => {
                       }}
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left"
                     >
-                      <Icon name="storefront" className="size-4 text-[#E46E2E]" />
-                      <span>Switch to Buyer</span>
+                      <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
+                      <span>Kênh Mua Sắm (Switch to Buyer)</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button

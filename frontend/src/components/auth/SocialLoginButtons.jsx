@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
+import { setWorkspaceMode } from '../../utils/auth'
 
 function GoogleIcon({ className = 'size-5 shrink-0' }) {
   return (
@@ -145,7 +146,7 @@ function SocialLoginButtons({ onError = null }) {
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {
-        targetPath = '/seller/dashboard'
+        targetPath = '/products'
       }
 
       if (redirectUrl) {
@@ -157,6 +158,16 @@ function SocialLoginButtons({ onError = null }) {
         ) {
           targetPath = decoded
         }
+      }
+
+      if (userRole === 'SELLER') {
+        if (targetPath.startsWith('/seller')) {
+          setWorkspaceMode('SELLER')
+        } else {
+          setWorkspaceMode('BUYER')
+        }
+      } else {
+        setWorkspaceMode(userRole === 'ADMIN' ? 'ADMIN' : 'BUYER')
       }
 
       navigate(targetPath)

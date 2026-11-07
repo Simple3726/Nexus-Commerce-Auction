@@ -1,0 +1,421 @@
+package com.nexus.user.application.service;
+
+import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.*;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.persistence.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class StoreRegistrationServiceImpl implements StoreRegistrationService {
+
+    private final StoreRegistrationJpaRepository storeRegistrationRepository;
+    private final UserJpaRepository userRepository;
+    private final UserAddressJpaRepository userAddressRepository;
+
+    @Override
+    @Transactional
+    public StoreRegistrationResponse submitRegistration(UUID userId, StoreRegistrationRequest request) {
+        UserJpaEntity user = userRepository.findByIdAndDeletedAtIsNull(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        if ("SELLER".equalsIgnoreCase(user.getRole())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_ALREADY_SELLER);
+        }
+
+        if (storeRegistrationRepository.existsByUserIdAndStatus(userId, "PENDING_REVIEW")) {
+            throw new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_PENDING);
+        }
+
+        String cleanStoreName = request.storeName().trim();
+        if (storeRegistrationRepository.existsByStoreNameIgnoreCaseAndStatus(cleanStoreName, "APPROVED")) {
+            throw new BusinessException(UserErrorCode.USR_STORE_NAME_ALREADY_EXISTS);
+        }
+
+        String businessType = request.businessType() != null && !request.businessType().isBlank()
+                ? request.businessType().trim().toUpperCase()
+                : "INDIVIDUAL";
+
+        StoreRegistrationJpaEntity entity = StoreRegistrationJpaEntity.builder()
+                .userId(userId)
+                .storeName(cleanStoreName)
+                .phone(request.phone().trim())
+                .email(request.email().trim().toLowerCase())
+                .businessType(businessType)
+                .identificationNumber(request.identificationNumber().trim())
+                .pickupAddress(request.pickupAddress().trim())
+                .city(request.city().trim())
+                .ward(request.ward() != null ? request.ward().trim() : null)
+                .description(request.description() != null ? request.description().trim() : null)
+                .status("PENDING_REVIEW")
+                .build();
+
+        StoreRegistrationJpaEntity saved = storeRegistrationRepository.save(entity);
+        log.info("Store registration submitted: id={}, userId={}, storeName={}", saved.getId(), userId, cleanStoreName);
+
+        return new StoreRegistrationResponse(
+                saved.getId(),
+                saved.getStoreName(),
+                "PENDING_REVIEW",
+                "Hồ sơ mở gian hàng đã được gửi thành công và đang chờ Admin phê duyệt."
+        );
+    }
+
+    @Override
+    @Transactional
+    public StoreRegistrationResponse resubmitRegistration(UUID userId, StoreRegistrationRequest request) {
+        UserJpaEntity user = userRepository.findByIdAndDeletedAtIsNull(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        if ("SELLER".equalsIgnoreCase(user.getRole())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_ALREADY_SELLER);
+        }
+
+        if (storeRegistrationRepository.existsByUserIdAndStatus(userId, "PENDING_REVIEW")) {
+            throw new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_PENDING);
+        }
+
+        String cleanStoreName = request.storeName().trim();
+        Optional<StoreRegistrationJpaEntity> latestOpt = storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId);
+
+        StoreRegistrationJpaEntity entityToSave;
+        if (latestOpt.isPresent() && "REJECTED".equalsIgnoreCase(latestOpt.get().getStatus())) {
+            entityToSave = latestOpt.get();
+            entityToSave.setStoreName(cleanStoreName);
+            entityToSave.setPhone(request.phone().trim());
+            entityToSave.setEmail(request.email().trim().toLowerCase());
+            entityToSave.setBusinessType(request.businessType() != null ? request.businessType().trim().toUpperCase() : "INDIVIDUAL");
+            entityToSave.setIdentificationNumber(request.identificationNumber().trim());
+            entityToSave.setPickupAddress(request.pickupAddress().trim());
+            entityToSave.setCity(request.city().trim());
+            entityToSave.setWard(request.ward() != null ? request.ward().trim() : null);
+            entityToSave.setDescription(request.description() != null ? request.description().trim() : null);
+            entityToSave.setStatus("PENDING_REVIEW");
+            entityToSave.setRejectionReason(null);
+            entityToSave.setReviewedBy(null);
+            entityToSave.setReviewedAt(null);
+        } else {
+            entityToSave = StoreRegistrationJpaEntity.builder()
+                    .userId(userId)
+                    .storeName(cleanStoreName)
+                    .phone(request.phone().trim())
+                    .email(request.email().trim().toLowerCase())
+                    .businessType(request.businessType() != null ? request.businessType().trim().toUpperCase() : "INDIVIDUAL")
+                    .identificationNumber(request.identificationNumber().trim())
+                    .pickupAddress(request.pickupAddress().trim())
+                    .city(request.city().trim())
+                    .ward(request.ward() != null ? request.ward().trim() : null)
+                    .description(request.description() != null ? request.description().trim() : null)
+                    .status("PENDING_REVIEW")
+                    .build();
+        }
+
+        StoreRegistrationJpaEntity saved = storeRegistrationRepository.save(entityToSave);
+        log.info("Store registration resubmitted: id={}, userId={}, storeName={}", saved.getId(), userId, cleanStoreName);
+
+        return new StoreRegistrationResponse(
+                saved.getId(),
+                saved.getStoreName(),
+                "PENDING_REVIEW",
+                "Hồ sơ mở gian hàng đã được nộp lại thành công và đang chờ Admin phê duyệt."
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StoreRegistrationStatusResponse getRegistrationStatus(UUID userId) {
+        UserJpaEntity user = userRepository.findByIdAndDeletedAtIsNull(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        Optional<StoreRegistrationJpaEntity> latestOpt = storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId);
+
+        if ("SELLER".equalsIgnoreCase(user.getRole())) {
+            return new StoreRegistrationStatusResponse(
+                    true,
+                    "APPROVED",
+                    latestOpt.map(StoreRegistrationJpaEntity::getId).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getStoreName).orElse(user.getAlias() != null ? user.getAlias() : user.getFullName()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getPhone).orElse(user.getPhone()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getEmail).orElse(user.getEmail()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getBusinessType).orElse("INDIVIDUAL"),
+                    latestOpt.map(StoreRegistrationJpaEntity::getIdentificationNumber).orElse(user.getIdentificationNumber()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getPickupAddress).orElse(user.getAddress()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getCity).orElse(""),
+                    latestOpt.map(StoreRegistrationJpaEntity::getWard).orElse(""),
+                    latestOpt.map(StoreRegistrationJpaEntity::getDescription).orElse(user.getBio()),
+                    null,
+                    latestOpt.map(StoreRegistrationJpaEntity::getCreatedAt).orElse(user.getCreatedAt()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getReviewedAt).orElse(user.getUpdatedAt())
+            );
+        }
+
+        if (latestOpt.isEmpty()) {
+            return new StoreRegistrationStatusResponse(
+                    false,
+                    "NONE",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+            );
+        }
+
+        StoreRegistrationJpaEntity reg = latestOpt.get();
+        return new StoreRegistrationStatusResponse(
+                true,
+                reg.getStatus(),
+                reg.getId(),
+                reg.getStoreName(),
+                reg.getPhone(),
+                reg.getEmail(),
+                reg.getBusinessType(),
+                reg.getIdentificationNumber(),
+                reg.getPickupAddress(),
+                reg.getCity(),
+                reg.getWard(),
+                reg.getDescription(),
+                reg.getRejectionReason(),
+                reg.getCreatedAt(),
+                reg.getReviewedAt()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminStoreRegistrationPageResponse listRegistrations(String keyword, String status, int page, int limit) {
+        int pageIndex = Math.max(0, page - 1);
+        int pageSize = Math.max(1, limit);
+        Pageable pageable = PageRequest.of(pageIndex, pageSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        String filterStatus = status != null && !status.isBlank() ? status.trim().toUpperCase() : null;
+        Page<StoreRegistrationJpaEntity> pageResult = storeRegistrationRepository.searchRegistrations(keyword, filterStatus, pageable);
+
+        List<UUID> userIds = pageResult.getContent().stream()
+                .map(StoreRegistrationJpaEntity::getUserId)
+                .distinct()
+                .toList();
+
+        Map<UUID, UserJpaEntity> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(UserJpaEntity::getId, Function.identity()));
+
+        List<AdminStoreRegistrationSummaryDto> items = pageResult.getContent().stream().map(reg -> {
+            UserJpaEntity applicant = userMap.get(reg.getUserId());
+            String applicantName = "N/A";
+            if (applicant != null) {
+                if (applicant.getFullName() != null && !applicant.getFullName().isBlank()) {
+                    applicantName = applicant.getFullName();
+                } else if (applicant.getAlias() != null && !applicant.getAlias().isBlank()) {
+                    applicantName = applicant.getAlias();
+                } else if (applicant.getEmail() != null) {
+                    applicantName = applicant.getEmail().split("@")[0];
+                }
+            } else if (reg.getEmail() != null && !reg.getEmail().isBlank()) {
+                applicantName = reg.getEmail().split("@")[0];
+            }
+
+            String applicantEmail = applicant != null && applicant.getEmail() != null && !applicant.getEmail().isBlank()
+                    ? applicant.getEmail()
+                    : reg.getEmail();
+            String applicantPhone = reg.getPhone() != null && !reg.getPhone().isBlank()
+                    ? reg.getPhone()
+                    : (applicant != null && applicant.getPhone() != null ? applicant.getPhone() : "");
+
+            return new AdminStoreRegistrationSummaryDto(
+                    reg.getId(),
+                    reg.getUserId(),
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    reg.getStoreName(),
+                    reg.getBusinessType(),
+                    reg.getIdentificationNumber(),
+                    reg.getCity(),
+                    reg.getStatus(),
+                    reg.getCreatedAt(),
+                    reg.getReviewedAt()
+            );
+        }).toList();
+
+        long pendingCount = storeRegistrationRepository.countByStatus("PENDING_REVIEW");
+        long approvedCount = storeRegistrationRepository.countByStatus("APPROVED");
+        long rejectedCount = storeRegistrationRepository.countByStatus("REJECTED");
+
+        return new AdminStoreRegistrationPageResponse(
+                items,
+                pageResult.getTotalElements(),
+                pageResult.getTotalPages(),
+                page,
+                pendingCount,
+                approvedCount,
+                rejectedCount
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminStoreRegistrationDetailResponse getRegistrationDetail(UUID registrationId) {
+        StoreRegistrationJpaEntity reg = storeRegistrationRepository.findById(registrationId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_NOT_FOUND));
+
+        UserJpaEntity applicant = userRepository.findByIdAndDeletedAtIsNull(reg.getUserId()).orElse(null);
+        UserJpaEntity reviewer = reg.getReviewedBy() != null ? userRepository.findById(reg.getReviewedBy()).orElse(null) : null;
+
+        String applicantName = "N/A";
+        if (applicant != null) {
+            if (applicant.getFullName() != null && !applicant.getFullName().isBlank()) {
+                applicantName = applicant.getFullName();
+            } else if (applicant.getAlias() != null && !applicant.getAlias().isBlank()) {
+                applicantName = applicant.getAlias();
+            } else if (applicant.getEmail() != null) {
+                applicantName = applicant.getEmail().split("@")[0];
+            }
+        } else if (reg.getEmail() != null && !reg.getEmail().isBlank()) {
+            applicantName = reg.getEmail().split("@")[0];
+        }
+
+        String reviewerName = reviewer != null
+                ? (reviewer.getFullName() != null && !reviewer.getFullName().isBlank() ? reviewer.getFullName() : reviewer.getAlias())
+                : null;
+
+        return new AdminStoreRegistrationDetailResponse(
+                reg.getId(),
+                reg.getUserId(),
+                applicantName,
+                applicant != null && applicant.getEmail() != null ? applicant.getEmail() : reg.getEmail(),
+                reg.getPhone() != null && !reg.getPhone().isBlank() ? reg.getPhone() : (applicant != null ? applicant.getPhone() : ""),
+                reg.getStoreName(),
+                reg.getPhone(),
+                reg.getEmail(),
+                reg.getBusinessType(),
+                reg.getIdentificationNumber(),
+                reg.getPickupAddress(),
+                reg.getCity(),
+                reg.getWard(),
+                reg.getDescription(),
+                reg.getStatus(),
+                reg.getRejectionReason(),
+                reg.getReviewedBy(),
+                reviewerName,
+                reg.getReviewedAt(),
+                reg.getCreatedAt(),
+                reg.getUpdatedAt()
+        );
+    }
+
+    @Override
+    @Transactional
+    public StoreRegistrationResponse approveRegistration(UUID adminId, UUID registrationId) {
+        StoreRegistrationJpaEntity reg = storeRegistrationRepository.findById(registrationId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_NOT_FOUND));
+
+        if (!"PENDING_REVIEW".equalsIgnoreCase(reg.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_ALREADY_PROCESSED);
+        }
+
+        reg.setStatus("APPROVED");
+        reg.setReviewedBy(adminId);
+        reg.setReviewedAt(Instant.now());
+        storeRegistrationRepository.save(reg);
+
+        UserJpaEntity user = userRepository.findByIdAndDeletedAtIsNull(reg.getUserId())
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        user.setRole("SELLER");
+        user.setAlias(reg.getStoreName());
+        user.setIdentificationNumber(reg.getIdentificationNumber());
+        if (reg.getDescription() != null && !reg.getDescription().isBlank()) {
+            user.setBio(reg.getDescription());
+        }
+        userRepository.save(user);
+
+        // Tạo địa chỉ kho hàng mặc định
+        try {
+            String fullAddr = reg.getPickupAddress() + ", " +
+                    (reg.getWard() != null && !reg.getWard().isBlank() ? reg.getWard() + ", " : "") +
+                    reg.getCity();
+
+            UserAddressJpaEntity address = UserAddressJpaEntity.builder()
+                    .userId(user.getId())
+                    .label("Kho hàng / Địa chỉ lấy hàng")
+                    .recipientName(reg.getStoreName())
+                    .phoneNumber(reg.getPhone())
+                    .province(reg.getCity())
+                    .ward(reg.getWard() != null ? reg.getWard() : "")
+                    .streetAddress(reg.getPickupAddress())
+                    .fullAddress(fullAddr)
+                    .country("Vietnam")
+                    .build();
+            userAddressRepository.save(address);
+        } catch (Exception e) {
+            log.warn("Non-critical: could not create default warehouse address for user {}: {}", user.getId(), e.getMessage());
+        }
+
+        log.info("Store registration APPROVED: regId={}, userId={}, storeName={}, reviewedBy={}",
+                reg.getId(), user.getId(), reg.getStoreName(), adminId);
+
+        return new StoreRegistrationResponse(
+                reg.getId(),
+                reg.getStoreName(),
+                "APPROVED",
+                "Gian hàng đã được phê duyệt thành công. Tài khoản người dùng đã được nâng cấp thành Seller."
+        );
+    }
+
+    @Override
+    @Transactional
+    public StoreRegistrationResponse rejectRegistration(UUID adminId, UUID registrationId, String reason) {
+        if (reason == null || reason.trim().isBlank()) {
+            throw new BusinessException(UserErrorCode.USR_STORE_REJECTION_REASON_REQUIRED);
+        }
+
+        StoreRegistrationJpaEntity reg = storeRegistrationRepository.findById(registrationId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_NOT_FOUND));
+
+        if (!"PENDING_REVIEW".equalsIgnoreCase(reg.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_ALREADY_PROCESSED);
+        }
+
+        reg.setStatus("REJECTED");
+        reg.setRejectionReason(reason.trim());
+        reg.setReviewedBy(adminId);
+        reg.setReviewedAt(Instant.now());
+        storeRegistrationRepository.save(reg);
+
+        log.info("Store registration REJECTED: regId={}, userId={}, storeName={}, reason={}",
+                reg.getId(), reg.getUserId(), reg.getStoreName(), reason.trim());
+
+        return new StoreRegistrationResponse(
+                reg.getId(),
+                reg.getStoreName(),
+                "REJECTED",
+                "Hồ sơ mở gian hàng đã bị từ chối."
+        );
+    }
+}
+
