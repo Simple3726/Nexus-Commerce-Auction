@@ -119,7 +119,7 @@ describe('ProductShippingAndPromotions', () => {
     fireEvent.click(infoButtons[0]);
 
     expect(screen.getByText('Terms & Conditions')).toBeInTheDocument();
-    expect(screen.getByText('NOV2026NEW06')).toBeInTheDocument();
+    expect(screen.getAllByText('NOV2026NEW06').length).toBeGreaterThanOrEqual(1);
 
     const understoodBtn = screen.getByRole('button', { name: /Got it/i });
     fireEvent.click(understoodBtn);

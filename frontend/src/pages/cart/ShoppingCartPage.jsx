@@ -4,6 +4,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
 import {
   getCartItems,
   loadCartFromServer,
@@ -60,7 +61,25 @@ export const ShoppingCartPage = () => {
     if (typeof window === 'undefined') return null;
     try {
       const saved = sessionStorage.getItem('nexus_applied_voucher');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.code?.toUpperCase() === 'MYSHOP30') {
+        const healed = {
+          ...parsed,
+          percent: 30,
+          rate: 0.3,
+          maxDiscount: 80000,
+          minOrder: 200000,
+          type: 'percentage',
+        };
+        try {
+          sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(healed));
+        } catch {
+          // ignore
+        }
+        return healed;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -74,11 +93,25 @@ export const ShoppingCartPage = () => {
   // Discount Calculation
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
-    if (appliedVoucher.type === 'percentage') {
-      const raw = subtotal * (appliedVoucher.rate || 0);
-      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
+    const fullVoucher = findVoucherByCode(appliedVoucher.code);
+    const merged = {
+      ...appliedVoucher,
+      ...(fullVoucher || {}),
+      maxDiscount: fullVoucher?.maxDiscount ?? appliedVoucher.maxDiscount ?? null,
+      minOrder: fullVoucher?.minOrder ?? appliedVoucher.minOrder ?? 0,
+      type: fullVoucher?.type || appliedVoucher.type || 'fixed',
+      rate: (fullVoucher?.percent ? fullVoucher.percent / 100 : fullVoucher?.rate) || appliedVoucher.rate || 0,
+      percent: fullVoucher?.percent ?? appliedVoucher.percent,
+    };
+    if (appliedVoucher.code?.toUpperCase() === 'MYSHOP30') {
+      merged.percent = 30;
+      merged.rate = 0.3;
+      merged.maxDiscount = 80000;
+      merged.minOrder = 200000;
+      merged.type = 'percentage';
     }
-    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
+    const calculated = calculateVoucherDiscount(merged, subtotal);
+    return Math.min(calculated, subtotal);
   }, [appliedVoucher, subtotal]);
 
   // Total Payment Calculation

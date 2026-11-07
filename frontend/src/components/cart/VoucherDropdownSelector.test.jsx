@@ -50,11 +50,15 @@ describe('VoucherDropdownSelector Component Tests', () => {
 
     // Check presence of vouchers
     expect(screen.getByText('30K OFF')).toBeInTheDocument();
+    expect(screen.getByText('NOV2026NEW06')).toBeInTheDocument();
     expect(screen.getByText('For orders from 699K')).toBeInTheDocument();
     expect(screen.getByText('25K OFF')).toBeInTheDocument();
+    expect(screen.getByText('SAIGIO25K')).toBeInTheDocument();
     expect(screen.getByText('For orders from 800K')).toBeInTheDocument();
     expect(screen.getByText('4% OFF up to 25K')).toBeInTheDocument();
+    expect(screen.getByText('NEXUS4PCT')).toBeInTheDocument();
     expect(screen.getByText('6% OFF up to 20K')).toBeInTheDocument();
+    expect(screen.getByText('NEXUS6PCT')).toBeInTheDocument();
     expect(screen.getAllByText('EXP: 31/12/26').length).toBeGreaterThanOrEqual(4);
   });
 

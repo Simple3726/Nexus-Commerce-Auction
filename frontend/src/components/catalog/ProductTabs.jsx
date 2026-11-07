@@ -109,41 +109,50 @@ export const ProductTabs = ({ product }) => {
             </div>
           </div>
 
-          {/* Verification & Featured Review Quote (4 cols) */}
+          {/* Verification & Protection Assurance (4 cols) */}
           <div className="lg:col-span-4 flex flex-col justify-between gap-6 bg-surface border border-line rounded-xl p-6 shadow-2xs">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-line pb-3">
                 <span className="text-[11px] uppercase tracking-wider text-[#E46E2E] font-bold">
-                  Collector Endorsement
+                  Bảo Đảm Chất Lượng
                 </span>
-                <span className="text-[11px] text-secondary">Verified Lot Inspection</span>
+                <span className="text-[11px] text-secondary">Nexus Escrow Protection</span>
               </div>
 
-              <div className="flex items-center gap-1 text-[#E46E2E]">
-                {[...Array(5)].map((_, i) => (
-                  <span key={i} className="material-symbols-outlined text-[16px] fill">
-                    star
-                  </span>
-                ))}
-              </div>
-
-              <blockquote className="text-ink italic text-sm leading-relaxed">
-                "Exceptional build quality and flawless provenance authentication. The product matches the specifications with absolute fidelity."
-              </blockquote>
-
-              <div className="flex items-center gap-3 pt-2">
-                <div className="w-10 h-10 rounded-full bg-white border border-line overflow-hidden shrink-0">
-                  <img
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80"
-                    alt="Alex Vance"
-                    className="w-full h-full object-cover"
-                  />
+              <div className="space-y-3.5">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                    <span className="material-symbols-outlined text-[18px]">verified</span>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-ink">100% Chính Hãng</h4>
+                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
+                      Sản phẩm được niêm phong, kiểm tra đối chiếu nguồn gốc và chất lượng trước khi bàn giao.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-ink">Alex Vance</p>
-                  <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
-                    <span className="material-symbols-outlined text-[13px] fill">verified</span>
-                    <span>Verified Buyer • London Vault Transfer</span>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-amber-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-amber-100">
+                    <span className="material-symbols-outlined text-[18px]">shield</span>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-ink">Bảo Vệ Thanh Toán Ký Quỹ</h4>
+                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
+                      Khoản thanh toán được bảo lưu an toàn, chỉ giải ngân cho Người bán khi bạn hài lòng với đơn hàng.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+                    <span className="material-symbols-outlined text-[18px]">local_shipping</span>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-ink">Giao Vận Đảm Bảo</h4>
+                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
+                      Giao hàng nhanh có bảo hiểm toàn diện và đóng gói chống sốc tiêu chuẩn.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -151,14 +160,14 @@ export const ProductTabs = ({ product }) => {
 
             <div className="bg-white border border-line rounded-lg p-3 text-center">
               <p className="text-[11px] text-secondary">
-                Need bespoke lot inspection or vault delivery options?
+                Cần hỗ trợ thông tin hoặc kiểm tra quy cách?
               </p>
-              <button
-                type="button"
-                className="mt-1 text-xs font-bold text-[#E46E2E] hover:underline cursor-pointer"
+              <a
+                href="/support/create"
+                className="mt-1 text-xs font-bold text-[#E46E2E] hover:underline block"
               >
-                Contact Nexus Authentication Specialist
-              </button>
+                Liên hệ Nexus Specialist
+              </a>
             </div>
           </div>
         </div>
