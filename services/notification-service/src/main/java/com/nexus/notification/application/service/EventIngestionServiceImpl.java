@@ -137,6 +137,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             case "catalog.category_mapping_reviewed.v1" -> handleCategoryMappingReviewed(request, payload);
             case "catalog.category_mapping_requested.v1" -> handleCategoryMappingRequested(request, payload);
+            case "user.seller_registration_submitted.v1" -> handleSellerRegistrationSubmitted(request, payload);
+            case "user.seller_registration_reviewed.v1" -> handleSellerRegistrationReviewed(request, payload);
+            case "user.wallet_topup_completed.v1" -> handleWalletTopupCompleted(request, payload);
             default -> log.info("No notification handler configured for event type [{}]", eventType);
         }
     }
@@ -658,6 +661,101 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         adminNotice.put("createdAt", Instant.now().toString());
 
         webSocketPushPort.pushBroadcast("/topic/admin/notifications", adminNotice);
+    }
+
+    private void handleSellerRegistrationSubmitted(InternalEventRequest request, Map<String, Object> payload) {
+        String storeName = payload.getOrDefault("storeName", "Cửa hàng mới").toString();
+        String storeSlug = payload.getOrDefault("storeSlug", "").toString();
+        String contactEmail = payload.getOrDefault("contactEmail", "").toString();
+
+        // 1. Alert Admin via WebSocket Broadcast
+        Map<String, Object> adminNotice = new HashMap<>(payload);
+        adminNotice.put("type", NotificationType.STORE_REGISTRATION_SUBMITTED.name());
+        adminNotice.put("title", "Đơn đăng ký Store mới đang chờ duyệt");
+        adminNotice.put("content", "Người dùng (" + contactEmail + ") vừa gửi đơn mở gian hàng '" + storeName + "' (" + storeSlug + ").");
+        adminNotice.put("createdAt", Instant.now().toString());
+
+        webSocketPushPort.pushBroadcast("/topic/admin/notifications", adminNotice);
+
+        // 2. Notify Buyer
+        Object userObj = payload.get("userId");
+        if (userObj != null) {
+            UUID userId = parseUuid(userObj.toString());
+            if (userId != null) {
+                Notification buyerNotif = Notification.builder()
+                        .userId(userId)
+                        .type(NotificationType.STORE_REGISTRATION_SUBMITTED)
+                        .title("Hồ sơ đăng ký Cửa hàng đã được gửi")
+                        .content("Đơn đăng ký mở gian hàng '" + storeName + "' của bạn đã được tiếp nhận và đang chờ Quản trị viên xét duyệt.")
+                        .sourceEventId(request.getEventId())
+                        .isMandatory(false)
+                        .isRead(false)
+                        .createdAt(Instant.now())
+                        .build();
+
+                Notification saved = notificationRepository.save(buyerNotif);
+                webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+            }
+        }
+    }
+
+    private void handleSellerRegistrationReviewed(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) return;
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) return;
+
+        boolean approved = Boolean.parseBoolean(String.valueOf(payload.getOrDefault("approved", false)));
+        String storeName = payload.getOrDefault("storeName", "Cửa hàng").toString();
+        String rejectionReason = payload.getOrDefault("rejectionReason", "").toString();
+
+        NotificationType notifType = approved ? NotificationType.STORE_APPROVED : NotificationType.STORE_REJECTED;
+        String title = approved ? "Chúc mừng! Gian hàng của bạn đã được phê duyệt" : "Hồ sơ đăng ký Gian hàng chưa được duyệt";
+        String content = approved
+                ? "Gian hàng '" + storeName + "' của bạn đã được kích hoạt thành công. Bạn đã nhận quyền Bán hàng (SELLER) và Ví Người bán."
+                : "Rất tiếc, đơn đăng ký gian hàng '" + storeName + "' chưa được phê duyệt. Lý do: " + rejectionReason + ". Bạn có thể chỉnh sửa hồ sơ và gửi lại.";
+
+        Notification reviewNotif = Notification.builder()
+                .userId(userId)
+                .type(notifType)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(true)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(reviewNotif);
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+    }
+
+    private void handleWalletTopupCompleted(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) return;
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) return;
+
+        String walletType = payload.getOrDefault("walletType", "BUYER").toString();
+        Object amountObj = payload.get("amount");
+        String txnRef = payload.getOrDefault("txnRef", "").toString();
+
+        String title = "Nạp tiền Ví thành công";
+        String content = "Ví " + walletType + " của bạn đã được nạp thành công số tiền " + amountObj + " VND qua VNPay (Mã GD: " + txnRef + ").";
+
+        Notification topupNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.WALLET_TOPUP)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(topupNotif);
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
     }
 
     private boolean isChannelEnabled(UUID userId, String type, ChannelType channel, boolean isMandatory) {

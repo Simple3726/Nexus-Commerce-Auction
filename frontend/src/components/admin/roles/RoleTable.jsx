@@ -1,3 +1,6 @@
+import { Badge } from '../../ui/badge'
+import { Button } from '../../ui/button'
+
 export default function RoleTable({
   roles = [],
   selectedRoleIds = [],
@@ -32,25 +35,25 @@ export default function RoleTable({
         return 'bg-teal-50 text-teal-700 border-teal-200'
       case 'orange':
       default:
-        return 'bg-[#FDF3EC] text-[#E46E2E] border-[#F5D6C3]'
+        return 'bg-orange-50 text-[#E46E2E] border-orange-200'
     }
   }
 
   const getIconContainerClasses = (color) => {
     switch (color) {
       case 'purple':
-        return 'bg-purple-100 text-purple-700 border-purple-200'
+        return 'bg-purple-50 text-purple-700 border-purple-200'
       case 'blue':
-        return 'bg-blue-100 text-blue-700 border-blue-200'
+        return 'bg-blue-50 text-blue-700 border-blue-200'
       case 'emerald':
-        return 'bg-emerald-100 text-emerald-700 border-emerald-200'
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200'
       case 'amber':
-        return 'bg-amber-100 text-amber-700 border-amber-200'
+        return 'bg-amber-50 text-amber-700 border-amber-200'
       case 'teal':
-        return 'bg-teal-100 text-teal-700 border-teal-200'
+        return 'bg-teal-50 text-teal-700 border-teal-200'
       case 'orange':
       default:
-        return 'bg-orange-100 text-orange-700 border-orange-200'
+        return 'bg-orange-50 text-[#E46E2E] border-orange-200'
     }
   }
 
@@ -73,76 +76,88 @@ export default function RoleTable({
   }
 
   return (
-    <div className="rounded-xl bg-surface-card border border-border-subtle shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden">
+    <div className="rounded-2xl bg-white border border-[#E5E2DA] shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-surface-tinted/60 border-b border-border-subtle text-[12px] font-semibold text-muted-text uppercase tracking-wider">
-              <th scope="col" className="py-3.5 px-6 w-12 text-center">
+            <tr className="bg-[#F4F1EA]/60 border-b border-[#E5E2DA] text-[11px] font-bold text-[#737373] uppercase tracking-wider">
+              <th scope="col" className="py-3 px-4 w-12 text-center">
                 <input
                   type="checkbox"
-                  disabled={isLoading}
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all roles"
-                  className="rounded border-border-subtle text-brand focus:ring-brand focus:ring-offset-0 cursor-pointer disabled:opacity-40"
+                  aria-label="Chọn tất cả vai trò"
+                  className="rounded border-[#E5E2DA] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Role Name</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Role Code</th>
-              <th scope="col" className="py-3.5 px-6 font-semibold">Role Description</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Privileges Assigned</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Assigned Users</th>
-              <th scope="col" className="py-3.5 px-6 font-semibold text-right">Actions</th>
+              <th scope="col" className="py-3 px-4 min-w-[200px]">
+                Vai Trò &amp; Phân Cấp
+              </th>
+              <th scope="col" className="py-3 px-4">
+                Mã Định Danh (Code)
+              </th>
+              <th scope="col" className="py-3 px-4 max-w-xs">
+                Mô Tả Vai Trò
+              </th>
+              <th scope="col" className="py-3 px-4">
+                Số Quyền Hạn
+              </th>
+              <th scope="col" className="py-3 px-4">
+                Người Dùng Gán
+              </th>
+              <th scope="col" className="py-3 px-4 text-right">
+                Thao Tác
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-subtle text-sm">
+
+          <tbody className="divide-y divide-[#E5E2DA]">
             {isLoading ? (
               [...Array(rowsPerPage > 5 ? 5 : rowsPerPage)].map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
-                  <td className="py-4 px-6 text-center">
-                    <div className="w-4 h-4 bg-surface-tinted rounded mx-auto" />
+                  <td className="py-3.5 px-4 text-center">
+                    <div className="w-4 h-4 bg-[#E5E2DA] rounded mx-auto" />
                   </td>
-                  <td className="py-4 px-4 min-w-[220px]">
+                  <td className="py-3.5 px-4 min-w-[200px]">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-surface-tinted shrink-0" />
+                      <div className="w-8 h-8 rounded-lg bg-[#E5E2DA] shrink-0" />
                       <div className="space-y-1.5 flex-1">
-                        <div className="h-4 bg-surface-tinted rounded w-28" />
-                        <div className="h-3 bg-surface-tinted rounded w-36" />
+                        <div className="h-3.5 bg-[#E5E2DA] rounded w-28" />
+                        <div className="h-3 bg-[#E5E2DA] rounded w-36" />
                       </div>
                     </div>
                   </td>
-                  <td className="py-4 px-4">
-                    <div className="h-6 bg-surface-tinted rounded w-20" />
+                  <td className="py-3.5 px-4">
+                    <div className="h-6 bg-[#E5E2DA] rounded w-24" />
                   </td>
-                  <td className="py-4 px-6 max-w-xs">
-                    <div className="h-3.5 bg-surface-tinted rounded w-full mb-1" />
-                    <div className="h-3 bg-surface-tinted rounded w-2/3" />
+                  <td className="py-3.5 px-4 max-w-xs">
+                    <div className="h-3.5 bg-[#E5E2DA] rounded w-full mb-1" />
+                    <div className="h-3 bg-[#E5E2DA] rounded w-2/3" />
                   </td>
-                  <td className="py-4 px-4">
-                    <div className="h-3.5 bg-surface-tinted rounded w-16 mb-1" />
-                    <div className="h-1.5 bg-surface-tinted rounded w-24" />
+                  <td className="py-3.5 px-4">
+                    <div className="h-3.5 bg-[#E5E2DA] rounded w-16 mb-1" />
+                    <div className="h-1.5 bg-[#E5E2DA] rounded w-24" />
                   </td>
-                  <td className="py-4 px-4">
-                    <div className="h-4 bg-surface-tinted rounded w-20" />
+                  <td className="py-3.5 px-4">
+                    <div className="h-3.5 bg-[#E5E2DA] rounded w-20" />
                   </td>
-                  <td className="py-4 px-6 text-right">
+                  <td className="py-3.5 px-4 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <div className="w-7 h-7 bg-surface-tinted rounded" />
-                      <div className="w-7 h-7 bg-surface-tinted rounded" />
+                      <div className="w-7 h-7 bg-[#E5E2DA] rounded" />
+                      <div className="w-7 h-7 bg-[#E5E2DA] rounded" />
                     </div>
                   </td>
                 </tr>
               ))
             ) : roles.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-muted-text">
+                <td colSpan={7} className="py-12 text-center text-[#737373]">
                   <div className="flex flex-col items-center justify-center gap-2">
-                    <span className="material-symbols-outlined text-[36px] text-muted-text/50">
+                    <span className="material-symbols-outlined text-[36px] text-gray-300">
                       search_off
                     </span>
-                    <p className="font-medium text-charcoal">No roles found matching your criteria</p>
-                    <p className="text-xs text-muted-text">Try adjusting your search query or filter settings</p>
+                    <p className="font-semibold text-sm text-[#222222]">Không tìm thấy vai trò nào phù hợp</p>
+                    <p className="text-xs text-[#737373]">Hãy thử điều chỉnh từ khóa tìm kiếm hoặc bộ lọc phân loại</p>
                   </div>
                 </td>
               </tr>
@@ -152,48 +167,48 @@ export default function RoleTable({
                 return (
                   <tr
                     key={role.id}
-                    className={`hover:bg-surface-warm/75 transition-colors group ${
-                      isSelected ? 'bg-brand/5' : ''
+                    className={`hover:bg-[#FAF9F5] transition-colors group ${
+                      isSelected ? 'bg-orange-50/40' : ''
                     }`}
                   >
                     {/* Checkbox */}
-                    <td className="py-4 px-6 text-center">
+                    <td className="py-3.5 px-4 text-center">
                       <input
                         type="checkbox"
                         disabled={!role.canDelete}
                         checked={isSelected}
                         onChange={() => onToggleSelectRole(role.id)}
-                        aria-label={`Select ${role.name}`}
-                        className={`rounded border-border-subtle text-brand focus:ring-brand focus:ring-offset-0 ${
-                          !role.canDelete ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                        aria-label={`Chọn vai trò ${role.name}`}
+                        className={`rounded border-[#E5E2DA] text-[#E46E2E] focus:ring-[#E46E2E] ${
+                          !role.canDelete ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'
                         }`}
                       />
                     </td>
 
                     {/* Role Name & Type */}
-                    <td className="py-4 px-4 min-w-[220px]">
+                    <td className="py-3.5 px-4 min-w-[200px]">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${getIconContainerClasses(
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${getIconContainerClasses(
                             role.badgeColor
                           )}`}
                         >
-                          <span className="material-symbols-outlined text-[20px]">
+                          <span className="material-symbols-outlined text-[18px]">
                             {role.icon || 'admin_panel_settings'}
                           </span>
                         </div>
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-charcoal">{role.name}</span>
+                            <span className="font-bold text-xs text-[#222222]">{role.name}</span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getBadgeClasses(
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getBadgeClasses(
                                 role.badgeColor
                               )}`}
                             >
                               {role.badgeType}
                             </span>
                           </div>
-                          <span className="text-xs text-muted-text line-clamp-1">
+                          <span className="text-[11px] text-[#737373] line-clamp-1">
                             {role.subtitle}
                           </span>
                         </div>
@@ -201,35 +216,35 @@ export default function RoleTable({
                     </td>
 
                     {/* Role Code */}
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-tinted border border-border-subtle text-xs font-mono font-medium text-charcoal">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#FAF9F5] border border-[#E5E2DA] text-[11px] font-mono font-bold text-[#222222]">
                         <span className={`w-1.5 h-1.5 rounded-full ${getDotClasses(role.badgeColor)}`}></span>
                         {role.code}
                       </span>
                     </td>
 
                     {/* Role Description */}
-                    <td className="py-4 px-6 text-muted-text text-xs leading-relaxed max-w-md">
+                    <td className="py-3.5 px-4 text-[#737373] text-xs leading-relaxed max-w-xs truncate" title={role.description}>
                       {role.description}
                     </td>
 
                     {/* Privileges Assigned */}
-                    <td className="py-4 px-4 whitespace-nowrap">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {role.isWildcard ? (
-                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200">
-                            {role.privilegeCount} of {role.totalPrivileges} privileges (All)
-                          </span>
+                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                            {role.privilegeCount}/{role.totalPrivileges} Toàn Quyền (*)
+                          </Badge>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-tinted text-charcoal border border-border-subtle">
-                            {role.privilegeCount} privileges assigned
-                          </span>
+                          <Badge variant="secondary">
+                            {role.privilegeCount} đặc quyền
+                          </Badge>
                         )}
                       </div>
 
                       {role.isWildcard && (
-                        <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-muted-text">
-                          <span className="material-symbols-outlined text-[14px] text-emerald-600">
+                        <div className="flex items-center gap-1 mt-1 text-[11px] text-[#737373]">
+                          <span className="material-symbols-outlined text-[13px] text-emerald-600">
                             lock_open
                           </span>
                           <span>{role.privilegeSnippet}</span>
@@ -237,11 +252,11 @@ export default function RoleTable({
                       )}
 
                       {!role.isWildcard && role.permissionPills && (
-                        <div className="flex flex-wrap gap-1 mt-1.5 max-w-xs">
+                        <div className="flex flex-wrap gap-1 mt-1 max-w-xs">
                           {role.permissionPills.map((pill) => (
                             <span
                               key={pill}
-                              className="text-[10px] font-mono px-1.5 py-0.5 bg-surface-tinted rounded text-muted-text border border-border-subtle/50"
+                              className="text-[10px] font-mono px-1.5 py-0.2 bg-[#FAF9F5] rounded text-[#737373] border border-[#E5E2DA]"
                             >
                               {pill}
                             </span>
@@ -251,18 +266,18 @@ export default function RoleTable({
                     </td>
 
                     {/* Assigned Users */}
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-charcoal">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-xs text-[#222222]">
                           {role.assignedUsersCount.toLocaleString()}
                         </span>
-                        <span className="text-xs text-muted-text">{role.assignedUsersUnit}</span>
+                        <span className="text-[11px] text-[#737373]">{role.assignedUsersUnit}</span>
                       </div>
                       <span
-                        className={`text-[11px] block mt-0.5 ${
-                          role.securityNote.includes('Verified')
-                            ? 'text-emerald-600 font-medium'
-                            : 'text-muted-text'
+                        className={`text-[10px] block mt-0.5 ${
+                          role.securityNote.includes('Verified') || role.securityNote.includes('Core')
+                            ? 'text-emerald-600 font-semibold'
+                            : 'text-[#737373]'
                         }`}
                       >
                         {role.securityNote}
@@ -270,50 +285,52 @@ export default function RoleTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="xs"
                           onClick={() => onViewMatrix(role)}
-                          title="View Permission Matrix"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-text hover:text-charcoal hover:bg-surface-tinted border border-transparent hover:border-border-subtle transition-all cursor-pointer"
+                          title="Xem Ma Trận Quyền Hạn"
+                          className="px-2.5 py-1 text-xs text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] hover:bg-[#F4F1EA]"
                         >
-                          <span className="material-symbols-outlined text-[18px]">
+                          <span className="material-symbols-outlined text-[15px]">
                             visibility
                           </span>
-                        </button>
+                          <span>Ma trận</span>
+                        </Button>
 
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="xs"
                           onClick={() => onEditRole(role)}
-                          title="Edit Role & Privileges"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-text hover:text-charcoal hover:bg-surface-tinted border border-transparent hover:border-border-subtle transition-all cursor-pointer"
+                          title="Chỉnh Sửa Vai Trò"
+                          className="px-2.5 py-1 text-xs text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] hover:bg-[#F4F1EA]"
                         >
-                          <span className="material-symbols-outlined text-[18px]">
+                          <span className="material-symbols-outlined text-[15px]">
                             edit_square
                           </span>
-                        </button>
+                        </Button>
 
                         {role.canDelete ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="destructive"
+                            size="xs"
                             onClick={() => onDeleteRole(role)}
-                            title="Delete Role"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-text hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-all cursor-pointer"
+                            title="Xóa Vai Trò"
+                            className="px-2 py-1 text-xs"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[15px]">
                               delete
                             </span>
-                          </button>
+                          </Button>
                         ) : (
-                          <button
-                            type="button"
-                            disabled
-                            title="System Core Role Cannot be Deleted"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-text/30 cursor-not-allowed"
+                          <span
+                            title="Vai trò hệ thống bảo vệ không thể xóa"
+                            className="px-2 py-1 text-xs text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed flex items-center"
                           >
-                            <span className="material-symbols-outlined text-[18px]">lock</span>
-                          </button>
+                            <span className="material-symbols-outlined text-[15px]">lock</span>
+                          </span>
                         )}
                       </div>
                     </td>
@@ -326,28 +343,28 @@ export default function RoleTable({
       </div>
 
       {/* 5. Pagination & Table Footer Section */}
-      <div className="px-6 py-4 bg-surface-card border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="p-4 bg-[#FAF9F5] border-t border-[#E5E2DA] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#737373]">
         {/* Showing entries info & Rows per page */}
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-text">
+        <div className="flex flex-wrap items-center gap-3">
           <span>
-            Showing <strong className="text-charcoal font-semibold">{roles.length > 0 ? 1 : 0} to {roles.length}</strong> of{' '}
-            <strong className="text-charcoal font-semibold">{roles.length}</strong> roles
+            Hiển thị <strong className="text-[#222222] font-semibold">{roles.length > 0 ? 1 : 0} đến {roles.length}</strong> trong tổng số{' '}
+            <strong className="text-[#222222] font-semibold">{roles.length}</strong> vai trò
           </span>
-          <span className="hidden sm:inline text-border-subtle">•</span>
+          <span className="hidden sm:inline text-gray-300">•</span>
           <span className="hidden sm:inline">
-            Selected:{' '}
-            <strong className="text-charcoal font-semibold">
-              {selectedRoleIds.length} {selectedRoleIds.length === 1 ? 'role' : 'roles'}
+            Đã chọn:{' '}
+            <strong className="text-[#222222] font-semibold">
+              {selectedRoleIds.length} vai trò
             </strong>
           </span>
-          <span className="hidden sm:inline text-border-subtle">•</span>
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
+          <span className="hidden sm:inline text-gray-300">•</span>
+          <div className="flex items-center gap-1.5">
+            <span>Dòng/trang:</span>
             <select
               value={rowsPerPage}
               onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
-              aria-label="Rows per page"
-              className="h-7 px-2 text-xs rounded border border-border-subtle bg-surface-card text-charcoal font-medium focus:ring-1 focus:ring-brand focus:border-brand cursor-pointer"
+              aria-label="Số dòng mỗi trang"
+              className="h-7 px-2 text-xs rounded-lg border border-[#E5E2DA] bg-white text-[#222222] font-semibold focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] cursor-pointer"
             >
               <option value="10">10</option>
               <option value="25">25</option>
@@ -362,11 +379,11 @@ export default function RoleTable({
             type="button"
             disabled={currentPage <= 1}
             onClick={() => onPageChange(currentPage - 1)}
-            aria-label="Previous page"
-            className="px-3 h-8 rounded-lg border border-border-subtle text-xs font-medium text-muted-text hover:text-charcoal hover:bg-surface-tinted disabled:text-muted-text/40 disabled:bg-surface-card disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            aria-label="Trang trước"
+            className="px-2.5 py-1 rounded-lg border border-[#E5E2DA] text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white hover:bg-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-            <span className="hidden sm:inline">Previous</span>
+            <span className="material-symbols-outlined text-[15px]">chevron_left</span>
+            <span className="hidden sm:inline">Trước</span>
           </button>
 
           {Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1).map((page) => (
@@ -374,10 +391,10 @@ export default function RoleTable({
               key={page}
               type="button"
               onClick={() => onPageChange(page)}
-              className={`w-8 h-8 rounded-lg font-semibold text-xs flex items-center justify-center transition-all cursor-pointer ${
+              className={`w-7 h-7 rounded-lg font-bold text-xs flex items-center justify-center transition-all cursor-pointer ${
                 currentPage === page
-                  ? 'bg-brand text-white shadow-sm'
-                  : 'border border-border-subtle hover:bg-surface-tinted text-charcoal font-medium'
+                  ? 'bg-[#E46E2E] text-white shadow-2xs'
+                  : 'border border-[#E5E2DA] bg-white hover:bg-[#F4F1EA] text-[#222222]'
               }`}
             >
               {page}
@@ -388,11 +405,11 @@ export default function RoleTable({
             type="button"
             disabled={currentPage >= totalPages}
             onClick={() => onPageChange(currentPage + 1)}
-            aria-label="Next page"
-            className="px-3 h-8 rounded-lg border border-border-subtle hover:bg-surface-tinted text-xs font-medium text-charcoal disabled:text-muted-text/40 disabled:bg-surface-card disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            aria-label="Trang tiếp"
+            className="px-2.5 py-1 rounded-lg border border-[#E5E2DA] text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white hover:bg-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
           >
-            <span className="hidden sm:inline">Next</span>
-            <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+            <span className="hidden sm:inline">Tiếp</span>
+            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
           </button>
         </div>
       </div>

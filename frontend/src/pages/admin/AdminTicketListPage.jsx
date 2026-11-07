@@ -7,7 +7,6 @@ import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
 import TicketListToolbar from '../../components/admin/tickets/TicketListToolbar'
 import TicketListTable from '../../components/admin/tickets/TicketListTable'
 import TicketListPagination from '../../components/admin/tickets/TicketListPagination'
-import TicketSlaComplianceBanner from '../../components/admin/tickets/TicketSlaComplianceBanner'
 import TicketDetailModal from '../../components/admin/tickets/TicketDetailModal'
 
 export default function AdminTicketListPage({ initialTickets = [] }) {
@@ -420,16 +419,6 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
             onPageChange={setCurrentPage}
             selectedCount={selectedIds.length}
             currentCount={paginatedTickets.length}
-          />
-
-          {/* Section 6: Support SLA Compliance Box */}
-          <TicketSlaComplianceBanner
-            onProtocolSpecsClick={() =>
-              showToast(
-                'RFC-SLA-892 High Priority VIP Arbitration Protocol: Active',
-                'info'
-              )
-            }
           />
         </div>
       </main>
