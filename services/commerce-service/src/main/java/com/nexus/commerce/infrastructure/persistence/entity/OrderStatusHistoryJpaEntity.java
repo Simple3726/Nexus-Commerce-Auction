@@ -38,6 +38,9 @@ public class OrderStatusHistoryJpaEntity {
     @Column(name = "changed_by")
     private UUID changedBy;
 
+    @Column(name = "actor_role", length = 20)
+    private String actorRole;
+
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 

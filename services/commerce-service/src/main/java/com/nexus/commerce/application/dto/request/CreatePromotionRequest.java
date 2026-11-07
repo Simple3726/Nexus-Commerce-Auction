@@ -51,9 +51,39 @@ public class CreatePromotionRequest {
         this.minSpend = parseMoney(val);
     }
 
+    @JsonSetter("min_order_value")
+    public void setMinOrderValueRaw(Object val) {
+        this.minSpend = parseMoney(val);
+    }
+
     @JsonSetter("maxCap")
     public void setMaxCapRaw(Object val) {
         this.maxCap = parseMoney(val);
+    }
+
+    @JsonSetter("max_discount_amount")
+    public void setMaxDiscountAmountRaw(Object val) {
+        this.maxCap = parseMoney(val);
+    }
+
+    @JsonSetter("discount_value")
+    public void setDiscountValueSnake(BigDecimal val) {
+        this.discountValue = val;
+    }
+
+    @JsonSetter("discount_type")
+    public void setDiscountTypeSnake(String val) {
+        this.discountType = val;
+    }
+
+    @JsonSetter("usage_limit_total")
+    public void setUsageLimitTotalSnake(Integer val) {
+        this.limit = val;
+    }
+
+    @JsonSetter("scope_type")
+    public void setScopeTypeSnake(String val) {
+        this.scope = val;
     }
 
     private BigDecimal parseMoney(Object val) {

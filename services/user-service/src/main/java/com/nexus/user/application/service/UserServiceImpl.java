@@ -51,6 +51,30 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PublicUserProfileResponse getPublicProfile(UUID userId) {
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        String storeName = user.getAlias() != null && !user.getAlias().isBlank()
+                ? user.getAlias()
+                : user.getFullName();
+
+        return new PublicUserProfileResponse(
+                user.getId(),
+                user.getFullName(),
+                storeName,
+                user.getRole(),
+                user.getReputationScore() != null ? user.getReputationScore() : 100,
+                user.getTotalTx() != null ? user.getTotalTx() : 0,
+                user.getAuctionsWon() != null ? user.getAuctionsWon() : 0,
+                user.getAvatarUrl(),
+                user.getBio(),
+                user.getAlias()
+        );
+    }
+
+    @Override
     @Transactional
     public IdResponse updateProfile(UUID userId, UpdateProfileRequest request) {
         User user = userRepository.findByIdNotDeleted(userId)

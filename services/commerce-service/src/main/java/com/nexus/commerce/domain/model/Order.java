@@ -38,6 +38,8 @@ public class Order {
     private String shippingQuoteId;
     private String carrierCode;
     private String carrierServiceCode;
+    private String trackingNumber;
+    private boolean statusLockedByAdmin;
     private Instant estimatedDeliveryAt;
     private Instant paymentDeadlineAt;
     private Instant paidAt;

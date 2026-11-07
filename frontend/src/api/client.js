@@ -45,17 +45,23 @@ export function getAccessToken() {
  * Helper to get active refresh token (sessionStorage takes precedence for multi-tab isolation)
  */
 export function getRefreshToken() {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    const sessionToken = sessionStorage.getItem('nexus_refresh_token')
-    if (sessionToken) return sessionToken
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      const sessionToken = sessionStorage.getItem('nexus_refresh_token')
+      if (sessionToken) return sessionToken
+    }
     const cookieToken = getCookie('refresh_token')
     if (cookieToken) {
       try {
-        sessionStorage.setItem('nexus_refresh_token', cookieToken)
+        sessionStorage?.setItem('nexus_refresh_token', cookieToken)
       } catch {
         // ignore
       }
       return cookieToken
+    }
+    if (window.localStorage) {
+      const localToken = localStorage.getItem('nexus_refresh_token')
+      if (localToken) return localToken
     }
     return null
   }
@@ -95,9 +101,19 @@ async function performTokenRefresh() {
   const newRefreshToken = tokenData.refreshToken || tokenData.refresh_token
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
 
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
-    if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+      if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+    }
+    if (window.localStorage) {
+      if (localStorage.getItem('nexus_access_token') && accessToken) {
+        localStorage.setItem('nexus_access_token', accessToken)
+      }
+      if (localStorage.getItem('nexus_refresh_token') && newRefreshToken) {
+        localStorage.setItem('nexus_refresh_token', newRefreshToken)
+      }
+    }
   }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'

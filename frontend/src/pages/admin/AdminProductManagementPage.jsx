@@ -6,6 +6,8 @@ import ProductDetailModal from '../../components/admin/products/ProductDetailMod
 import CreateProductModal from '../../components/admin/products/CreateProductModal'
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import { request } from '../../api/client'
+import { Badge } from '../../components/ui/badge'
+import { Button } from '../../components/ui/button'
 
 function normalizeAdminProduct(p) {
   const isAuction = Boolean(p.is_auction_enabled ?? p.isAuctionEnabled)
@@ -255,11 +257,11 @@ export default function AdminProductManagementPage() {
       prev.map((p) =>
         p.id === product.id
           ? {
-              ...p,
-              status: 'active',
-              statusLabel: 'ACTIVE',
-              statusNotice: null,
-            }
+            ...p,
+            status: 'active',
+            statusLabel: 'ACTIVE',
+            statusNotice: null,
+          }
           : p
       )
     )
@@ -339,9 +341,8 @@ export default function AdminProductManagementPage() {
       <div
         id="actionToast"
         aria-live="polite"
-        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${
-          toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
-        }`}
+        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
+          }`}
       >
         <span className="material-symbols-outlined text-[20px] text-emerald-400">
           {toast?.icon || 'check_circle'}
@@ -381,9 +382,9 @@ export default function AdminProductManagementPage() {
                 <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
                   Product Management
                 </h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#efeeea] text-[#434343]">
+                <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343]">
                   Global Registry
-                </span>
+                </Badge>
               </div>
 
               <p className="text-xs text-[#434343] leading-relaxed">
@@ -637,40 +638,43 @@ export default function AdminProductManagementPage() {
               </div>
 
               {/* More Filters button */}
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => showToast('Advanced catalog filters opened', 'tune')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:border-[#222222] text-xs rounded-xl transition-colors cursor-pointer"
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">tune</span>
                 <span>More Filters</span>
-              </button>
+              </Button>
             </div>
 
             {/* Actions Right */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:border-[#222222] text-xs font-medium rounded-xl transition-colors cursor-pointer"
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   download
                 </span>
                 <span>Export CSV</span>
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="brand"
+                size="sm"
                 onClick={() => {
                   setProductToEdit(null)
                   setIsCreateModalOpen(true)
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[18px]">add</span>
                 <span>Add Product</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -690,55 +694,6 @@ export default function AdminProductManagementPage() {
             onRowsPerPageChange={setRowsPerPage}
           />
 
-          {/* 6. Quick Catalog Governance Notice / Protocol Footnote */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#efeeea] text-[#222222] flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]">
-                  policy
-                </span>
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-[13px] font-bold text-[#222222] tracking-wide uppercase">
-                    NEXUS Catalog Integrity Guidelines &amp; Protocol v4.18
-                  </h2>
-                  <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#e7f7ed] text-[#15803d] rounded-full">
-                    Active Enforcement
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-[#434343] max-w-4xl">
-                  Escrow release triggers strictly enforce verified carrier tracking and 48-hour buyer inspection acceptance. Any lot flagged for counterfeit or unverified authenticity will automatically forfeit seller performance bond and incur a 72-hour freeze on pending payout distributions.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 shrink-0 self-end md:self-center">
-              <a
-                href="#escalation-sla"
-                onClick={(e) => {
-                  e.preventDefault()
-                  showToast('Viewing Escalation SLA Terms', 'description')
-                }}
-                className="text-xs text-[#434343] hover:text-[#222222] underline underline-offset-2 transition-colors cursor-pointer"
-              >
-                View Escalation SLA
-              </a>
-              <a
-                href="#policy-docs"
-                onClick={(e) => {
-                  e.preventDefault()
-                  showToast('Opening Compliance & Audit Policy Dossier', 'menu_book')
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E46E2E] hover:underline cursor-pointer"
-              >
-                <span>Audit Policy Docs</span>
-                <span className="material-symbols-outlined text-[14px]">
-                  arrow_forward
-                </span>
-              </a>
-            </div>
-          </div>
         </div>
       </main>
 

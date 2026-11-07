@@ -5,7 +5,6 @@ import AuditMetricsOverview from '../../components/admin/audit/AuditMetricsOverv
 import AuditToolbar from '../../components/admin/audit/AuditToolbar'
 import AuditLogTable from '../../components/admin/audit/AuditLogTable'
 import AuditPayloadInspectorModal from '../../components/admin/audit/AuditPayloadInspectorModal'
-import AuditGovernanceCard from '../../components/admin/audit/AuditGovernanceCard'
 export default function AdminAuditLogsPage() {
   const [logs] = useState([])
 
@@ -299,8 +298,6 @@ export default function AdminAuditLogsPage() {
           </div>
         </div>
 
-        {/* Section 5: Architecture & Compliance Callout */}
-        <AuditGovernanceCard />
       </main>
 
       {/* Global Administrative Footer */}

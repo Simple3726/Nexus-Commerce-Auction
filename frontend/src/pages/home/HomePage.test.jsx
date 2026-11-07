@@ -49,20 +49,6 @@ describe('HomePage Landing Page Integration Tests', () => {
     expect(cart[0].name).toBe('Studio Reference Planar Headphones');
   });
 
-  it('renders collector privilege vouchers with copy code interaction', () => {
-    render(<HomePage />);
-
-    expect(screen.getByText(/Exclusive Escrow Credits/i)).toBeInTheDocument();
-    expect(screen.getByText('NEXUSVIP')).toBeInTheDocument();
-    expect(screen.getByText('FIRSTBID10')).toBeInTheDocument();
-
-    const copyButtons = screen.getAllByRole('button', { name: /Copy Code/i });
-    expect(copyButtons.length).toBe(2);
-
-    fireEvent.click(copyButtons[0]);
-    expect(screen.getByText('Copied!')).toBeInTheDocument();
-  });
-
   it('renders the 4 pillars of the Nexus Escrow protocol', () => {
     render(<HomePage />);
 

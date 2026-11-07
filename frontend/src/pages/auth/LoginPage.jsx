@@ -6,6 +6,7 @@ import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies, clearAuthCookies } from '../../api/auth'
+import { getUserProfile } from '../../api/user'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -91,6 +92,9 @@ function LoginPage() {
         setWorkspaceMode(userRole === 'SELLER' ? 'SELLER' : 'BUYER')
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
+
+      // Immediately sync full profile name & avatar from user-service
+      getUserProfile().catch(() => {})
 
       // Notify global auth listeners
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))

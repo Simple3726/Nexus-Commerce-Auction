@@ -16,7 +16,7 @@ public record ShippingAddressDto(
 
         String ward,
 
-        @NotBlank(message = "District is required")
+        // Optional: omitted in Vietnam 2-level administrative system (province + ward)
         String district,
 
         @NotBlank(message = "City or Province is required")

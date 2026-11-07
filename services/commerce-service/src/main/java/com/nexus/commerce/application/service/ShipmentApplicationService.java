@@ -1,0 +1,232 @@
+package com.nexus.commerce.application.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
+import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
+import com.nexus.commerce.domain.model.Order;
+import com.nexus.commerce.domain.model.OrderItem;
+import com.nexus.commerce.domain.model.OrderStatus;
+import com.nexus.commerce.domain.model.OrderStatusHistory;
+import com.nexus.commerce.domain.repository.OrderRepository;
+import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.common.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Order <-> carrier shipment orchestration (GHN via fulfillment-service):
+ * seller creates waybill / prints label / cancels, buyer & seller track, and fulfillment pushes status updates back.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ShipmentApplicationService {
+
+    private static final UUID SYSTEM_USER = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final Set<OrderStatus> SHIPPABLE = Set.of(OrderStatus.PAID, OrderStatus.CONFIRMED, OrderStatus.PROCESSING);
+    /** Progress rank; carrier callbacks may only move an order forward. */
+    private static final Map<OrderStatus, Integer> RANK = Map.of(
+            OrderStatus.PAID, 1, OrderStatus.CONFIRMED, 2, OrderStatus.PROCESSING, 3,
+            OrderStatus.SHIPPED, 4, OrderStatus.DELIVERED, 5);
+
+    private final OrderRepository orderRepository;
+    private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+    private final FulfillmentClientPort fulfillmentClientPort;
+    private final ObjectMapper objectMapper;
+
+    // ------------------------------------------------------------ seller actions
+
+    /** Not transactional on purpose: fulfillment calls back into commerce while creating, so we must not hold a stale Order. */
+    public Map<String, Object> createShipment(UUID sellerId, String orderId) {
+        Order order = requireOwnedBySeller(sellerId, orderId);
+        if (!SHIPPABLE.contains(order.getStatus())) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Order must be paid before creating a shipment (current status: " + order.getStatus() + ")");
+        }
+        ShippingAddressDto addr = parseAddress(order.getShippingAddress());
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (order.getItems() != null) {
+            for (OrderItem it : order.getItems()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("productId", it.getProductId());
+                m.put("skuId", it.getSkuId());
+                m.put("name", it.getProductName());
+                m.put("code", it.getSkuCode());
+                m.put("quantity", it.getQuantity());
+                m.put("price", it.getUnitPrice());
+                items.add(m);
+            }
+        }
+        Map<String, Object> receiver = new LinkedHashMap<>();
+        receiver.put("fullName", addr.fullName());
+        receiver.put("phone", addr.phone());
+        receiver.put("street", addr.street());
+        receiver.put("ward", addr.ward());
+        receiver.put("city", addr.city());
+        receiver.put("country", addr.country());
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderId", order.getOrderId());
+        payload.put("orderNumber", order.getOrderNumber());
+        payload.put("warehouseId", "WH_001");
+        payload.put("receiver", receiver);
+        payload.put("items", items);
+        payload.put("serviceTypeCode", order.getCarrierServiceCode());
+        payload.put("insuranceValue", order.getSubtotal());
+        payload.put("note", "Nexus order " + order.getOrderNumber());
+
+        Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
+        String trackingNumber = shipment.get("trackingNumber") != null ? shipment.get("trackingNumber").toString() : null;
+        if (trackingNumber != null && !trackingNumber.isBlank()) {
+            Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
+            fresh.setTrackingNumber(trackingNumber);
+            fresh.setCarrierCode("GHN");
+            orderRepository.save(fresh);
+        }
+        // fulfillment also notifies via callback; re-apply on a fresh entity so the UI is correct immediately (idempotent, forward-only)
+        applyShipmentCallback(order.getOrderId(), OrderStatus.PROCESSING.name(), "GHN waybill " + shipment.get("trackingNumber"));
+        return shipment;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getSellerShipment(UUID sellerId, String orderId) {
+        Order order = requireOwnedBySeller(sellerId, orderId);
+        return fulfillmentClientPort.getShipmentByOrder(order.getOrderId());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getLabel(UUID sellerId, String orderId, String size) {
+        Order order = requireOwnedBySeller(sellerId, orderId);
+        return fulfillmentClientPort.getShipmentLabel(order.getOrderId(), size);
+    }
+
+    @Transactional
+    public Map<String, Object> syncSellerShipment(UUID sellerId, String orderId) {
+        Order order = requireOwnedBySeller(sellerId, orderId);
+        return fulfillmentClientPort.syncShipment(order.getOrderId());
+    }
+
+    @Transactional
+    public Map<String, Object> cancelShipment(UUID sellerId, String orderId) {
+        Order order = requireOwnedBySeller(sellerId, orderId);
+        return fulfillmentClientPort.cancelShipment(order.getOrderId());
+    }
+
+    // ------------------------------------------------------------ buyer tracking
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getBuyerTracking(UUID buyerId, String orderId) {
+        Order order = findOrder(orderId);
+        if (buyerId == null || !buyerId.equals(order.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to view this order");
+        }
+        return fulfillmentClientPort.getShipmentByOrder(order.getOrderId());
+    }
+
+    // ------------------------------------------------------------ callback from fulfillment
+
+    @Transactional
+    public void applyShipmentCallback(UUID orderId, String orderStatus, String note) {
+        if (orderStatus == null || orderStatus.isBlank()) {
+            return; // shipment-only event (failed delivery, returning, ...) -> no order status change
+        }
+        OrderStatus target;
+        try {
+            target = OrderStatus.valueOf(orderStatus.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + orderStatus);
+        }
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
+        applyProgress(order, target, note, SYSTEM_USER);
+    }
+
+    /** Moves the order forward only; never touches cancelled / refunded / pending-payment orders. */
+    private void applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
+        if (order.isStatusLockedByAdmin()) {
+            log.info("Order {} status is locked by admin (currently {}). Skipping automatic status change to {}.",
+                    order.getOrderId(), order.getStatus(), target);
+            return;
+        }
+        Integer cur = RANK.get(order.getStatus());
+        Integer next = RANK.get(target);
+        if (cur == null || next == null || next <= cur) {
+            log.debug("Ignoring shipment progress {} -> {} for order {}", order.getStatus(), target, order.getOrderId());
+            return;
+        }
+        OrderStatus old = order.getStatus();
+        order.setStatus(target);
+        order.setUpdatedAt(Instant.now());
+        if (target == OrderStatus.DELIVERED) {
+            order.setCompletedAt(Instant.now());
+        }
+        Order saved = orderRepository.save(order);
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(saved.getOrderId())
+                .oldStatus(old.name())
+                .newStatus(target.name())
+                .changedBy(changedBy)
+                .actorRole("CARRIER")
+                .changedAt(Instant.now())
+                .note(note)
+                .build());
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private Order requireOwnedBySeller(UUID sellerId, String orderId) {
+        if (sellerId == null) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Seller ID is required");
+        }
+        Order order = findOrder(orderId);
+        boolean owns = order.getItems() != null && order.getItems().stream()
+                .anyMatch(i -> sellerId.equals(i.getSellerId()));
+        if (!owns) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to manage shipment of this order");
+        }
+        return order;
+    }
+
+    private Order findOrder(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order ID is required");
+        }
+        try {
+            UUID id = UUID.fromString(orderId.trim());
+            return orderRepository.findById(id)
+                    .or(() -> orderRepository.findByOrderNumber(orderId.trim()))
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
+        } catch (IllegalArgumentException e) {
+            return orderRepository.findByOrderNumber(orderId.trim())
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
+        }
+    }
+
+    private ShippingAddressDto parseAddress(String json) {
+        try {
+            JsonNode n = objectMapper.readTree(json);
+            return new ShippingAddressDto(
+                    n.path("fullName").asText(null), n.path("phone").asText(null), n.path("street").asText(null),
+                    n.path("ward").asText(null), n.path("district").asText(null), n.path("city").asText(null),
+                    n.path("country").asText(null));
+        } catch (Exception e) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Order has no valid structured shipping address");
+        }
+    }
+}

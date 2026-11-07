@@ -1,5 +1,5 @@
 import { request } from './client'
-import { formatVND } from '../utils/currency'
+import { formatVND, parseVNDAmount } from '../utils/currency'
 import { getStoredSellerProducts } from './seller/products'
 
 const SELLER_PROMOTIONS_STORAGE_KEY = 'nexus_seller_promotions_v1'
@@ -142,7 +142,7 @@ export function normalizeSellerPromotion(p) {
     ? p.min_order_value
     : typeof p.minOrderValue === 'number'
       ? p.minOrderValue
-      : parseFloat(String(p.min_order_value || p.minOrderValue || p.minSpend || '0').replace(/[^\d.]/g, '')) || 0
+      : parseVNDAmount(p.min_order_value || p.minOrderValue || p.minSpend || 0)
 
   const maxCapNum = typeof p.max_discount_amount === 'number'
     ? p.max_discount_amount
@@ -150,7 +150,7 @@ export function normalizeSellerPromotion(p) {
       ? p.maxDiscountAmount
       : p.maxCap && (String(p.maxCap).toLowerCase().includes('không') || String(p.maxCap).toLowerCase().includes('no'))
         ? null
-        : parseFloat(String(p.max_discount_amount || p.maxDiscountAmount || p.maxCap || '0').replace(/[^\d.]/g, '')) || null
+        : parseVNDAmount(p.max_discount_amount || p.maxDiscountAmount || p.maxCap || 0) || null
 
   const used = Number(p.used_count ?? p.usedCount ?? p.used ?? 0)
   const limit = Number(p.usage_limit_total ?? p.usageLimitTotal ?? p.limit ?? 500)
@@ -245,15 +245,23 @@ export async function createSellerPromotion(promoData) {
     description: normalized.description,
     creator_role: 'SELLER',
     seller_id: normalized.sellerId,
+    scope: normalized.scopeType,
     scope_type: normalized.scopeType,
+    discountType: normalized.discountType,
     discount_type: normalized.discountType,
+    discountValue: normalized.discountValue,
     discount_value: normalized.discountValue,
+    discountLabel: normalized.discountLabel,
+    maxCap: normalized.maxDiscountAmount,
     max_discount_amount: normalized.maxDiscountAmount,
+    minSpend: normalized.minOrderValue,
     min_order_value: normalized.minOrderValue,
+    limit: normalized.usageLimitTotal,
     usage_limit_total: normalized.usageLimitTotal,
     usage_limit_per_user: normalized.usageLimitPerUser,
     is_public: normalized.isPublic,
     status: normalized.status,
+    dateRange: normalized.dateRange,
     start_time: normalized.startTime,
     end_time: normalized.endTime,
     target_product_ids: normalized.targetProducts.map((p) => p.id || p),
@@ -268,7 +276,14 @@ export async function createSellerPromotion(promoData) {
       body: JSON.stringify(payload),
     })
     const rawData = res?.data || res
-    createdItem = normalizeSellerPromotion(rawData) || normalized
+    const normalizedRes = normalizeSellerPromotion(rawData)
+    createdItem = {
+      ...normalized,
+      ...(normalizedRes || {}),
+      discountValue: normalized.discountValue,
+      maxDiscountAmount: normalized.maxDiscountAmount,
+      minOrderValue: normalized.minOrderValue,
+    }
   } catch {
     // Offline / Mock fallback
   }

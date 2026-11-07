@@ -151,12 +151,12 @@ class CheckoutRepositoryAdapterTest {
     @Test
     @DisplayName("findOpenByCartId should query STARTED and CONFIRMED statuses")
     void findOpenByCartId_shouldQueryCorrectStatuses() {
-        when(checkoutRepository.findByCartIdAndStatusIn(eq(cartId), any())).thenReturn(Optional.empty());
+        when(checkoutRepository.findByCartIdAndStatusInOrderByCreatedAtDesc(eq(cartId), any())).thenReturn(List.of());
 
         Optional<Checkout> result = adapter.findOpenByCartId(cartId);
 
         assertThat(result).isEmpty();
-        verify(checkoutRepository).findByCartIdAndStatusIn(eq(cartId), eq(List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED)));
+        verify(checkoutRepository).findByCartIdAndStatusInOrderByCreatedAtDesc(eq(cartId), eq(List.of(CheckoutStatus.STARTED, CheckoutStatus.CONFIRMED)));
     }
 
     @Test
