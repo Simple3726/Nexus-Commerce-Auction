@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { formatVND } from '../../../utils/currency';
 import { addToCart } from '../../../utils/cart';
+import { canBuyerCancelOrder } from '../../../api/orders';
+import { CENTRAL_WAREHOUSE } from '../../../api/shipping';
 import { ProductReviewModal } from '../ProductReviewModal';
 import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
 import { Card, Badge, Button } from '../../ui';
 
-export const OrderCard = ({ order, onCancelOrder }) => {
+export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [isRefundOpen, setIsRefundOpen] = useState(false);
+  const [copiedTracking, setCopiedTracking] = useState(false);
 
   const handleReorder = (e) => {
     e.stopPropagation();
@@ -35,6 +38,7 @@ export const OrderCard = ({ order, onCancelOrder }) => {
       window.location.assign('/cart');
     }
   };
+
   const handleNavigateProduct = (e, productId) => {
     e.stopPropagation();
     if (!productId) return;
@@ -54,6 +58,27 @@ export const OrderCard = ({ order, onCancelOrder }) => {
     } else {
       window.location.assign(url);
     }
+  };
+
+  const realTrackingNumber =
+    order.trackingNumber ||
+    (order.carrier?.trackingCode &&
+    !String(order.carrier.trackingCode).startsWith('TRK-') &&
+    order.carrier.trackingCode !== 'Chưa tạo vận đơn'
+      ? order.carrier.trackingCode
+      : null) ||
+    order.fulfillment?.trackingNumber ||
+    null;
+
+  const handleCopyWaybill = (e) => {
+    e.stopPropagation();
+    if (!realTrackingNumber) return;
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(realTrackingNumber);
+    }
+    setCopiedTracking(true);
+    setTimeout(() => setCopiedTracking(false), 2000);
+    onCopyTracking?.(realTrackingNumber);
   };
 
   const statusToneClasses = {
@@ -77,14 +102,35 @@ export const OrderCard = ({ order, onCancelOrder }) => {
       })
     : '';
 
+  const isAuctionOrder =
+    order.orderType === 'AUCTION_WIN' ||
+    String(order.source || '').toUpperCase().includes('AUCTION');
+  const orderTypeLabel = order.orderTypeLabel || (isAuctionOrder ? 'Đấu giá thắng' : 'Mua trực tiếp');
+  const canCancel =
+    order.canCancel ?? canBuyerCancelOrder(order.status, order.statusLockedByAdmin);
+
   return (
-    <Card as="article" className="rounded-2xl shadow-xs overflow-hidden transition-all hover:shadow-md border-line bg-surface-container-lowest">
+    <Card
+      as="article"
+      className="rounded-2xl shadow-xs overflow-hidden transition-all hover:shadow-md border-line bg-surface-container-lowest font-sans"
+    >
       {/* 1. Order Card Header */}
       <div className="bg-[#FAF9F5] px-5 sm:px-6 py-3.5 border-b border-[#E5E5E0] flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <span className="font-mono font-bold text-sm text-[#222222]">
             #{order.orderNumber || order.id}
           </span>
+
+          <Badge
+            variant="outline"
+            className="px-2 py-0.5 text-[11px] font-semibold bg-white border-[#DDD8CE] text-[#222222] gap-1"
+          >
+            <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">
+              {isAuctionOrder ? 'gavel' : 'shopping_bag'}
+            </span>
+            <span>{orderTypeLabel}</span>
+          </Badge>
+
           {formattedDate && (
             <>
               <span className="text-[#A1A1AA]">•</span>
@@ -97,6 +143,15 @@ export const OrderCard = ({ order, onCancelOrder }) => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {order.statusLockedByAdmin && (
+            <Badge
+              variant="outline"
+              className="px-2.5 py-1 text-[11px] font-bold bg-amber-50 text-amber-900 border-amber-300 gap-1"
+            >
+              <span className="material-symbols-outlined text-[13px]">lock</span>
+              <span>Trọng tài Admin</span>
+            </Badge>
+          )}
           {order.isWithin7Days && (
             <Badge variant="warning" className="px-2.5 py-1 text-[11px] gap-1 font-semibold">
               <span className="material-symbols-outlined text-[13px]">verified_user</span>
@@ -121,7 +176,9 @@ export const OrderCard = ({ order, onCancelOrder }) => {
               key={item.id || idx}
               onClick={(e) => handleNavigateProduct(e, item.productId)}
               className={`py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group ${
-                item.productId ? 'cursor-pointer hover:bg-neutral-50/70 -mx-5 sm:-mx-6 px-5 sm:px-6 transition-colors' : ''
+                item.productId
+                  ? 'cursor-pointer hover:bg-neutral-50/70 -mx-5 sm:-mx-6 px-5 sm:px-6 transition-colors'
+                  : ''
               }`}
               title={item.productId ? 'Click để xem chi tiết sản phẩm này' : undefined}
             >
@@ -177,6 +234,42 @@ export const OrderCard = ({ order, onCancelOrder }) => {
         )}
       </div>
 
+      {/* 2b. GHN Fulfillment Strip (inherited from Admin Order Console) */}
+      {(realTrackingNumber || ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)) && (
+        <div className="px-5 sm:px-6 py-2.5 bg-orange-50/40 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-[#52525B] flex-wrap">
+            <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">local_shipping</span>
+            <span className="font-semibold text-[#222222]">Giao Hàng Nhanh (GHN Express)</span>
+            <span className="text-[#D4D4D8]">•</span>
+            <span className="text-[11px] text-[#71717A]">
+              Kho xuất phát: {CENTRAL_WAREHOUSE.name} ({CENTRAL_WAREHOUSE.address})
+            </span>
+          </div>
+
+          {realTrackingNumber ? (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-[#71717A]">Mã vận đơn:</span>
+              <span className="font-mono font-bold text-[#E46E2E]">{realTrackingNumber}</span>
+              <button
+                type="button"
+                onClick={handleCopyWaybill}
+                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white border border-orange-200 text-[11px] font-semibold text-[#E46E2E] hover:bg-orange-50 transition-colors cursor-pointer"
+                title="Sao chép mã vận đơn GHN"
+              >
+                <span className="material-symbols-outlined text-[13px]">
+                  {copiedTracking ? 'check' : 'content_copy'}
+                </span>
+                <span>{copiedTracking ? 'Đã chép' : 'Sao chép'}</span>
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium text-sky-700">
+              Chờ xuất kho &amp; cấp mã vận đơn GHN
+            </span>
+          )}
+        </div>
+      )}
+
       {/* 3. Order Card Footer: Summary & Actions */}
       <div className="bg-[#FAFAFA] px-5 sm:px-6 py-4 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         {/* Total Summary */}
@@ -196,7 +289,7 @@ export const OrderCard = ({ order, onCancelOrder }) => {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap">
-          {order.status === 'PENDING_PAYMENT' && onCancelOrder && (
+          {canCancel && onCancelOrder && (
             <Button
               variant="destructive"
               size="sm"
@@ -294,4 +387,3 @@ export const OrderCard = ({ order, onCancelOrder }) => {
 };
 
 export default OrderCard;
-

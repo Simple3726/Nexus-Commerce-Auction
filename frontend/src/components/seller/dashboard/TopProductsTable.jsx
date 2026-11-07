@@ -3,17 +3,21 @@ import Icon from '../../common/Icon'
 import { getSellerProducts, getStoredSellerProducts } from '../../../api/seller/products'
 import { navigate } from '../../../utils/navigation'
 
+const ALL_CATEGORIES_VALUE = 'ALL_CATEGORIES'
+
 function TopProductsTable({ onEditProduct, onAddProduct }) {
   const [products, setProducts] = useState(() => getStoredSellerProducts())
-  const [selectedCategory, setSelectedCategory] = useState('All Categories')
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES_VALUE)
 
   useEffect(() => {
     let isMounted = true
-    getSellerProducts().then((live) => {
-      if (isMounted && Array.isArray(live)) {
-        setProducts(live)
-      }
-    })
+    getSellerProducts()
+      .then((live) => {
+        if (isMounted && Array.isArray(live)) {
+          setProducts(live)
+        }
+      })
+      .catch(() => {})
     return () => {
       isMounted = false
     }
@@ -24,11 +28,11 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
     products.forEach((p) => {
       if (p.category) set.add(p.category)
     })
-    return ['All Categories', ...Array.from(set)]
+    return [ALL_CATEGORIES_VALUE, ...Array.from(set)]
   }, [products])
 
   const filteredProducts = useMemo(() => {
-    if (selectedCategory === 'All Categories') return products
+    if (selectedCategory === ALL_CATEGORIES_VALUE) return products
     return products.filter((p) => p.category === selectedCategory)
   }, [products, selectedCategory])
 
@@ -38,8 +42,8 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
         {/* Header with Search & Filter */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#E5E2DA]">
           <div>
-            <h2 className="text-base font-bold text-[#222222]">Top Products</h2>
-            <p className="text-xs text-[#737373] mt-0.5">Top performing merchandise by revenue</p>
+            <h2 className="text-base font-bold text-[#222222]">Sản phẩm hàng đầu</h2>
+            <p className="text-xs text-[#737373] mt-0.5">Các mặt hàng có hiệu quả doanh thu nổi bật</p>
           </div>
           <div className="flex items-center gap-2">
             <select
@@ -49,7 +53,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {cat === ALL_CATEGORIES_VALUE ? 'Tất cả danh mục' : cat}
                 </option>
               ))}
             </select>
@@ -58,10 +62,10 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                 type="button"
                 onClick={onAddProduct}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 bg-[#E46E2E] text-white rounded-lg hover:bg-[#d05c1e] transition-all shadow-xs cursor-pointer"
-                title="Add New Product"
+                title="Thêm sản phẩm mới"
               >
                 <Icon name="add" className="size-3.5" />
-                <span>Add Product</span>
+                <span>Thêm sản phẩm</span>
               </button>
             )}
             <button
@@ -69,7 +73,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
               onClick={() => navigate('/seller/products')}
               className="text-xs font-semibold text-[#E46E2E] hover:underline whitespace-nowrap cursor-pointer ml-1"
             >
-              View All ({products.length}) →
+              Xem tất cả ({products.length}) →
             </button>
           </div>
         </div>
@@ -79,13 +83,13 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA] bg-[#FAF9F5]/70">
-                <th className="py-2.5 px-3">Product</th>
-                <th className="py-2.5 px-2">SKU</th>
-                <th className="py-2.5 px-2 text-center">Units</th>
-                <th className="py-2.5 px-2 text-right">Revenue</th>
-                <th className="py-2.5 px-2 text-center">Rating</th>
-                <th className="py-2.5 px-2">Stock</th>
-                <th className="py-2.5 px-2 text-center">Action</th>
+                <th className="py-2.5 px-3">Sản phẩm</th>
+                <th className="py-2.5 px-2">Mã SKU</th>
+                <th className="py-2.5 px-2 text-center">Đã bán</th>
+                <th className="py-2.5 px-2 text-right">Giá bán</th>
+                <th className="py-2.5 px-2 text-center">Đánh giá</th>
+                <th className="py-2.5 px-2">Tồn kho</th>
+                <th className="py-2.5 px-2 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E2DA]/60">
@@ -96,9 +100,9 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                       <div className="size-10 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center">
                         <Icon name="inventory_2" className="size-5 text-[#999999]" />
                       </div>
-                      <span className="font-semibold text-xs text-[#222222]">No products added yet</span>
+                      <span className="font-semibold text-xs text-[#222222]">Chưa có sản phẩm nào</span>
                       <span className="text-[11px] text-[#737373]">
-                        Click Add Product to create your first store listing.
+                        Nhấn &ldquo;Thêm sản phẩm&rdquo; để đăng mặt hàng đầu tiên cho gian hàng.
                       </span>
                     </div>
                   </td>
@@ -132,10 +136,10 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                         </div>
                       </td>
                       <td className="py-3 px-2 font-mono text-[11px] text-[#737373]">
-                        {product.sku || 'N/A'}
+                        {product.sku || 'Chưa có'}
                       </td>
                       <td className="py-3 px-2 text-center font-semibold text-[#222222]">
-                        0
+                        {product.soldCount ?? 0}
                       </td>
                       <td className="py-3 px-2 text-right font-semibold text-[#222222]">
                         {formattedRev}
@@ -160,7 +164,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                         <button
                           type="button"
                           className="p-1.5 text-[#737373] hover:text-[#E46E2E] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
-                          title="Edit Product"
+                          title="Chỉnh sửa sản phẩm"
                           onClick={() => onEditProduct && onEditProduct(product)}
                         >
                           <Icon name="edit" className="size-3.5" />
@@ -176,13 +180,13 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
       </div>
 
       <div className="pt-3.5 mt-3 border-t border-[#E5E2DA] flex items-center justify-between text-xs text-[#737373]">
-        <span>Showing {filteredProducts.length} of {products.length} products</span>
+        <span>Hiển thị {filteredProducts.length} / {products.length} sản phẩm</span>
         <button
           type="button"
           onClick={() => navigate('/seller/products')}
           className="text-[#434343] font-medium hover:text-[#E46E2E] transition-colors cursor-pointer"
         >
-          Manage Catalog &amp; Stock Limits →
+          Quản lý danh mục &amp; định mức tồn kho →
         </button>
       </div>
     </div>

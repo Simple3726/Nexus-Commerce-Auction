@@ -113,6 +113,31 @@ function composeFullAddress({ addressLine, ward, city, country } = {}) {
   return deduped.join(', ');
 }
 
+function translateAddressError(msg) {
+  if (!msg) return null;
+  const s = String(msg);
+  if (/address label is required/i.test(s)) return 'Vui lòng nhập tên gợi nhớ địa chỉ.';
+  if (/address label/i.test(s)) return 'Tên gợi nhớ địa chỉ không hợp lệ.';
+  if (/recipient name is required/i.test(s)) return 'Vui lòng nhập họ tên người nhận.';
+  if (/recipient name/i.test(s)) return 'Họ tên người nhận phải từ 2 đến 120 ký tự.';
+  if (/phone number is required|phone is required/i.test(s)) return 'Vui lòng nhập số điện thoại người nhận.';
+  if (/valid phone/i.test(s)) return 'Vui lòng nhập số điện thoại hợp lệ.';
+  if (/street address is required/i.test(s)) return 'Vui lòng nhập địa chỉ cụ thể.';
+  if (/street address/i.test(s)) return 'Địa chỉ cụ thể phải có ít nhất 3 ký tự.';
+  if (/city \/ province is required/i.test(s)) return 'Vui lòng chọn Tỉnh / Thành phố.';
+  if (/city \/ province/i.test(s)) return 'Tỉnh / Thành phố không hợp lệ.';
+  if (/country is required/i.test(s)) return 'Vui lòng nhập quốc gia.';
+  return s;
+}
+
+function translateAddressErrorsMap(errs = {}) {
+  const mapped = {};
+  for (const [k, v] of Object.entries(errs)) {
+    if (v) mapped[k] = translateAddressError(v);
+  }
+  return mapped;
+}
+
 export const ProfileAddressesTab = ({
   profile,
   onAddAddress,
@@ -148,7 +173,7 @@ export const ProfileAddressesTab = ({
     addressLine: '',
     ward: '',
     city: '',
-    country: 'Vietnam',
+    country: 'Việt Nam',
     fullAddress: '',
     deliveryNotes: '',
     latitude: null,
@@ -227,7 +252,7 @@ export const ProfileAddressesTab = ({
       addressLine: '',
       ward: '',
       city: '',
-      country: 'Vietnam',
+      country: 'Việt Nam',
       fullAddress: '',
       deliveryNotes: '',
       latitude: null,
@@ -253,7 +278,7 @@ export const ProfileAddressesTab = ({
     const cityVal = addr.city || addr.province || '';
     const wardVal = addr.ward || addr.district || '';
     const streetVal = addr.addressLine || addr.streetAddress || addr.street || '';
-    const countryVal = addr.country || 'Vietnam';
+    const countryVal = addr.country || 'Việt Nam';
     const fullVal =
       (addr.fullAddress || addr.full_address || '').trim() ||
       composeFullAddress({
@@ -264,7 +289,7 @@ export const ProfileAddressesTab = ({
       });
 
     setNewAddr({
-      label: addr.label || addr.title || 'Home',
+      label: addr.label || addr.title || 'Nhà riêng',
       recipientName: addr.recipientName || '',
       phone: addr.phone || addr.phoneNumber || '',
       addressLine: streetVal,
@@ -331,7 +356,7 @@ export const ProfileAddressesTab = ({
         setErrors((prevErrs) => {
           const next = { ...prevErrs };
           if (result.errors[field]) {
-            next[field] = result.errors[field];
+            next[field] = translateAddressError(result.errors[field]);
           } else {
             delete next[field];
           }
@@ -348,7 +373,7 @@ export const ProfileAddressesTab = ({
     setErrors((prev) => {
       const next = { ...prev };
       if (result.errors[field]) {
-        next[field] = result.errors[field];
+        next[field] = translateAddressError(result.errors[field]);
       } else {
         delete next[field];
       }
@@ -512,9 +537,9 @@ export const ProfileAddressesTab = ({
       setAddresses((prev) =>
         prev.map((a) => ({ ...a, isDefault: a.id === id }))
       );
-      showToast('Default delivery address updated.');
+      showToast('Đã cập nhật địa chỉ giao hàng mặc định.');
     } catch (err) {
-      showToast(err?.message || 'Could not update default address.', true);
+      showToast(err?.message || 'Không thể cập nhật địa chỉ mặc định.', true);
     }
   };
 
@@ -522,13 +547,13 @@ export const ProfileAddressesTab = ({
     let ok = true;
     if (window.nexusConfirm) {
       ok = await window.nexusConfirm({
-        title: 'Remove Delivery Address',
-        message: 'Are you sure you want to remove this delivery address?',
-        confirmText: 'Remove Address',
+        title: 'Xóa địa chỉ giao hàng',
+        message: 'Bạn có chắc chắn muốn xóa địa chỉ giao hàng này không?',
+        confirmText: 'Xóa địa chỉ',
         variant: 'danger',
       });
     } else if (typeof window !== 'undefined' && window.confirm) {
-      ok = window.confirm('Are you sure you want to remove this delivery address?');
+      ok = window.confirm('Bạn có chắc chắn muốn xóa địa chỉ giao hàng này không?');
     }
     if (!ok) {
       return;
@@ -538,9 +563,9 @@ export const ProfileAddressesTab = ({
         await onDeleteAddress(id);
       }
       setAddresses((prev) => prev.filter((a) => a.id !== id));
-      showToast('Address removed successfully.');
+      showToast('Đã xóa địa chỉ thành công.');
     } catch (err) {
-      showToast(err?.message || 'Could not remove address.', true);
+      showToast(err?.message || 'Không thể xóa địa chỉ.', true);
     }
   };
 
@@ -558,7 +583,7 @@ export const ProfileAddressesTab = ({
 
     const validation = validateShippingAddressForm(newAddr);
     if (!validation.isValid) {
-      setErrors(validation.errors);
+      setErrors(translateAddressErrorsMap(validation.errors));
       return;
     }
 
@@ -585,7 +610,7 @@ export const ProfileAddressesTab = ({
           })
         );
         handleCloseModal();
-        showToast('Shipping address updated successfully.');
+        showToast('Đã cập nhật địa chỉ giao hàng thành công.');
         return;
       }
 
@@ -615,9 +640,9 @@ export const ProfileAddressesTab = ({
       }
 
       handleCloseModal();
-      showToast('New shipping address added successfully.');
+      showToast('Đã thêm địa chỉ giao hàng mới thành công.');
     } catch (err) {
-      showToast(err?.message || 'Could not save shipping address.', true);
+      showToast(err?.message || 'Không thể lưu địa chỉ giao hàng.', true);
     }
   };
 
@@ -643,13 +668,13 @@ export const ProfileAddressesTab = ({
         <CardHeader>
           <div>
             <div className="flex items-center gap-2.5">
-              <CardTitle>Saved Shipping Addresses</CardTitle>
+              <CardTitle>Địa chỉ giao hàng đã lưu</CardTitle>
               <Badge variant="warm" className="tabular-nums">
                 {addresses.length}
               </Badge>
             </div>
             <CardDescription>
-              Manage delivery addresses, warehouse locations, and GPS coordinates for auction shipments and orders.
+              Quản lý địa chỉ nhận hàng, kho lưu nhận và tọa độ định vị cho các đơn hàng và vật phẩm trúng đấu giá.
             </CardDescription>
           </div>
 
@@ -660,121 +685,127 @@ export const ProfileAddressesTab = ({
             className="self-start sm:self-auto"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
-            <span>Add New Address</span>
+            <span>Thêm địa chỉ mới</span>
           </Button>
         </CardHeader>
 
         <CardContent>
           {/* Addresses Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {addresses.map((addr) => {
-              const displayLabel = addr.label || addr.title || 'Home';
-              const displayStreet = addr.addressLine || addr.streetAddress || addr.street || '';
-              const displayWard = addr.ward || addr.district || '';
-              const displayCity = addr.city || addr.province || '';
-              const displayFullAddress =
-                (addr.fullAddress || addr.full_address || '').trim() ||
-                composeFullAddress({
-                  addressLine: displayStreet,
-                  ward: displayWard,
-                  city: displayCity,
-                  country: addr.country,
-                });
-              const hasCoords =
-                addr.latitude !== null &&
-                addr.latitude !== undefined &&
-                addr.longitude !== null &&
-                addr.longitude !== undefined &&
-                Number.isFinite(Number(addr.latitude)) &&
-                Number.isFinite(Number(addr.longitude));
+          {addresses.length === 0 ? (
+            <p className="text-xs text-secondary text-center py-6">
+              Chưa có địa chỉ giao hàng nào được lưu.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {addresses.map((addr) => {
+                const displayLabel = addr.label || addr.title || 'Nhà riêng';
+                const displayStreet = addr.addressLine || addr.streetAddress || addr.street || '';
+                const displayWard = addr.ward || addr.district || '';
+                const displayCity = addr.city || addr.province || '';
+                const displayFullAddress =
+                  (addr.fullAddress || addr.full_address || '').trim() ||
+                  composeFullAddress({
+                    addressLine: displayStreet,
+                    ward: displayWard,
+                    city: displayCity,
+                    country: addr.country,
+                  });
+                const hasCoords =
+                  addr.latitude !== null &&
+                  addr.latitude !== undefined &&
+                  addr.longitude !== null &&
+                  addr.longitude !== undefined &&
+                  Number.isFinite(Number(addr.latitude)) &&
+                  Number.isFinite(Number(addr.longitude));
 
-              return (
-                <div
-                  key={addr.id}
-                  className={`p-5 rounded-2xl border flex flex-col justify-between transition-all duration-150 ${
-                    addr.isDefault
-                      ? 'border-primary bg-brand-light/45 shadow-xs'
-                      : 'border-line bg-surface-container-lowest hover:border-outline/60 shadow-2xs'
-                  }`}
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-on-surface leading-snug">
-                        {displayLabel}
-                      </h3>
-                      {addr.isDefault && (
-                        <Badge variant="default" className="uppercase text-[10px] px-2 py-0.5 rounded-md">
-                          Default
-                        </Badge>
+                return (
+                  <div
+                    key={addr.id}
+                    className={`p-5 rounded-2xl border flex flex-col justify-between transition-all duration-150 ${
+                      addr.isDefault
+                        ? 'border-primary bg-brand-light/45 shadow-xs'
+                        : 'border-line bg-surface-container-lowest hover:border-outline/60 shadow-2xs'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-on-surface leading-snug">
+                          {displayLabel}
+                        </h3>
+                        {addr.isDefault && (
+                          <Badge variant="default" className="uppercase text-[10px] px-2 py-0.5 rounded-md">
+                            Mặc định
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="space-y-0.5 text-xs text-secondary">
+                        <div className="font-semibold text-ink">{addr.recipientName}</div>
+                        <div className="font-mono text-secondary">{addr.phone || addr.phoneNumber}</div>
+                        <div className="pt-1.5 text-muted leading-relaxed">
+                          {displayFullAddress}
+                        </div>
+                      </div>
+
+                      {hasCoords && (
+                        <div className="pt-1 flex items-center gap-1.5 text-[11px] text-secondary font-mono">
+                          <span className="material-symbols-outlined text-[14px] text-primary">
+                            my_location
+                          </span>
+                          <span>
+                            {Number(addr.latitude).toFixed(5)}, {Number(addr.longitude).toFixed(5)}
+                          </span>
+                        </div>
+                      )}
+
+                      {addr.deliveryNotes && (
+                        <div className="pt-2 border-t border-line text-xs text-secondary italic">
+                          Ghi chú: {addr.deliveryNotes}
+                        </div>
                       )}
                     </div>
 
-                    <div className="space-y-0.5 text-xs text-secondary">
-                      <div className="font-semibold text-ink">{addr.recipientName}</div>
-                      <div className="font-mono text-secondary">{addr.phone || addr.phoneNumber}</div>
-                      <div className="pt-1.5 text-muted leading-relaxed">
-                        {displayFullAddress}
+                    {/* Action Buttons */}
+                    <div className="flex items-center justify-between pt-3.5 mt-4 border-t border-line text-xs">
+                      {!addr.isDefault ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDefault(addr.id)}
+                          className="font-semibold text-primary hover:text-primary-container transition-colors duration-150 cursor-pointer"
+                        >
+                          Đặt làm mặc định
+                        </button>
+                      ) : (
+                        <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">check</span>
+                          <span>Địa chỉ chính</span>
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(addr)}
+                          className="text-secondary hover:text-primary cursor-pointer p-1.5 rounded-lg hover:bg-surface-container-low transition-colors duration-150"
+                          title="Chỉnh sửa địa chỉ & vị trí bản đồ"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(addr.id)}
+                          className="text-secondary hover:text-rose-600 cursor-pointer p-1.5 rounded-lg hover:bg-rose-50 transition-colors duration-150"
+                          title="Xóa địa chỉ"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
                       </div>
                     </div>
-
-                    {hasCoords && (
-                      <div className="pt-1 flex items-center gap-1.5 text-[11px] text-secondary font-mono">
-                        <span className="material-symbols-outlined text-[14px] text-primary">
-                          my_location
-                        </span>
-                        <span>
-                          {Number(addr.latitude).toFixed(5)}, {Number(addr.longitude).toFixed(5)}
-                        </span>
-                      </div>
-                    )}
-
-                    {addr.deliveryNotes && (
-                      <div className="pt-2 border-t border-line text-xs text-secondary italic">
-                        Note: {addr.deliveryNotes}
-                      </div>
-                    )}
                   </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center justify-between pt-3.5 mt-4 border-t border-line text-xs">
-                    {!addr.isDefault ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSetDefault(addr.id)}
-                        className="font-semibold text-primary hover:text-primary-container transition-colors duration-150 cursor-pointer"
-                      >
-                        Set as Default
-                      </button>
-                    ) : (
-                      <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px]">check</span>
-                        <span>Primary Address</span>
-                      </span>
-                    )}
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(addr)}
-                        className="text-secondary hover:text-primary cursor-pointer p-1.5 rounded-lg hover:bg-surface-container-low transition-colors duration-150"
-                        title="Edit Address & Map Location"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(addr.id)}
-                        className="text-secondary hover:text-rose-600 cursor-pointer p-1.5 rounded-lg hover:bg-rose-50 transition-colors duration-150"
-                        title="Remove Address"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -783,10 +814,10 @@ export const ProfileAddressesTab = ({
         <DialogContent onClose={handleCloseModal} size="3xl" className="max-w-6xl xl:max-w-7xl p-5 sm:p-6 md:p-7 space-y-4 max-h-[82vh] my-auto">
           <DialogHeader className="pb-3 pr-8 space-y-0.5">
             <DialogTitle className="text-base sm:text-lg">
-              {editingAddressId ? 'Edit Shipping Address' : 'Add New Shipping Address'}
+              {editingAddressId ? 'Chỉnh sửa địa chỉ giao hàng' : 'Thêm địa chỉ giao hàng mới'}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Tìm kiếm địa điểm trên bản đồ hoặc chọn Tỉnh/Thành phố & Phường/Xã để định vị giao hàng chính xác.
+              Tìm kiếm địa điểm trên bản đồ hoặc chọn Tỉnh/Thành phố &amp; Phường/Xã để định vị giao hàng chính xác.
             </DialogDescription>
           </DialogHeader>
 
@@ -839,7 +870,7 @@ export const ProfileAddressesTab = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <Label>
-                      Address Label <span className="text-rose-500">*</span>
+                      Tên gợi nhớ địa chỉ <span className="text-rose-500">*</span>
                     </Label>
                     {suggestedPlaceLabel && newAddr.label !== suggestedPlaceLabel && (
                       <button
@@ -855,7 +886,7 @@ export const ProfileAddressesTab = ({
                           });
                         }}
                         className="text-[11px] text-primary hover:underline font-semibold cursor-pointer truncate max-w-[65%]"
-                        title={`Điền nhanh "${suggestedPlaceLabel}" vào Address Label`}
+                        title={`Điền nhanh "${suggestedPlaceLabel}" vào tên gợi nhớ`}
                       >
                         Dùng tên địa điểm: {suggestedPlaceLabel}
                       </button>
@@ -863,7 +894,7 @@ export const ProfileAddressesTab = ({
                   </div>
                   <Input
                     type="text"
-                    placeholder="e.g. Home (Hanoi), Office, hoặc tên công ty/tòa nhà..."
+                    placeholder="VD: Nhà riêng (Hà Nội), Văn phòng, hoặc tên công ty/tòa nhà..."
                     value={newAddr.label}
                     onChange={(e) => handleFieldChange('label', e.target.value)}
                     onBlur={() => handleBlur('label')}
@@ -883,7 +914,7 @@ export const ProfileAddressesTab = ({
                   {/* Recipient Name */}
                   <div className="space-y-1">
                     <Label>
-                      Recipient Name <span className="text-rose-500">*</span>
+                      Họ tên người nhận <span className="text-rose-500">*</span>
                     </Label>
                     <Input
                       type="text"
@@ -891,7 +922,7 @@ export const ProfileAddressesTab = ({
                       onChange={(e) => handleFieldChange('recipientName', e.target.value)}
                       onBlur={() => handleBlur('recipientName')}
                       aria-invalid={Boolean(touched.recipientName && errors.recipientName)}
-                      placeholder="Full name"
+                      placeholder="Nhập họ và tên người nhận"
                       className="h-9"
                       required
                     />
@@ -906,7 +937,7 @@ export const ProfileAddressesTab = ({
                   {/* Phone Number */}
                   <div className="space-y-1">
                     <Label>
-                      Phone Number <span className="text-rose-500">*</span>
+                      Số điện thoại <span className="text-rose-500">*</span>
                     </Label>
                     <Input
                       type="text"
@@ -927,12 +958,12 @@ export const ProfileAddressesTab = ({
                   </div>
                 </div>
 
-                {/* 1 & 2. Chọn Tỉnh/Thành phố rồi chọn Phường/Xã (Vietnam Provinces Open API v2) */}
+                {/* 1 & 2. Chọn Tỉnh/Thành phố rồi chọn Phường/Xã */}
                 <div className="p-2.5 bg-surface-container-low/75 border border-line rounded-xl space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-on-surface flex items-center gap-1.5">
                       <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
-                      <span>1. Chọn Tỉnh / Thành phố & 2. Chọn Phường / Xã</span>
+                      <span>1. Chọn Tỉnh / Thành phố &amp; 2. Chọn Phường / Xã</span>
                     </span>
                     <button
                       type="button"
@@ -948,7 +979,7 @@ export const ProfileAddressesTab = ({
                       }}
                       className="text-[11px] text-primary hover:underline font-semibold cursor-pointer shrink-0"
                     >
-                      {isManualLocation ? 'Chọn từ danh sách' : 'Nhập tay (Enter manually)'}
+                      {isManualLocation ? 'Chọn từ danh sách' : 'Nhập thủ công'}
                     </button>
                   </div>
 
@@ -962,7 +993,7 @@ export const ProfileAddressesTab = ({
                         <Select
                           id="city-select"
                           name="city"
-                          ariaLabel="City / Province"
+                          ariaLabel="Tỉnh / Thành phố"
                           icon="location_city"
                           size="sm"
                           allowClear
@@ -1004,7 +1035,7 @@ export const ProfileAddressesTab = ({
                         <Select
                           id="ward-select"
                           name="ward"
-                          ariaLabel="Phường / Xã (Ward / District)"
+                          ariaLabel="Phường / Xã"
                           icon="signpost"
                           size="sm"
                           allowClear
@@ -1036,7 +1067,7 @@ export const ProfileAddressesTab = ({
                         </Label>
                         <Input
                           type="text"
-                          placeholder="City / Province"
+                          placeholder="Nhập Tỉnh / Thành phố"
                           value={newAddr.city}
                           onChange={(e) => handleFieldChange('city', e.target.value)}
                           onBlur={() => handleBlur('city')}
@@ -1057,7 +1088,7 @@ export const ProfileAddressesTab = ({
                         <Label className="text-[11px]">2. Phường / Xã</Label>
                         <Input
                           type="text"
-                          placeholder="Phường / Xã (Ward / District)"
+                          placeholder="Nhập Phường / Xã"
                           value={newAddr.ward}
                           onChange={(e) => handleFieldChange('ward', e.target.value)}
                           className="bg-surface-container-lowest h-9 text-xs"
@@ -1067,11 +1098,11 @@ export const ProfileAddressesTab = ({
                   )}
                 </div>
 
-                {/* 3. Địa chỉ cụ thể do người dùng tự nhập hoặc chỉnh sửa lại sau Reverse Geocoding */}
+                {/* 3. Địa chỉ cụ thể */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <Label>
-                      3. Địa chỉ cụ thể (Street Address) <span className="text-rose-500">*</span>
+                      3. Địa chỉ cụ thể <span className="text-rose-500">*</span>
                     </Label>
                     <span className="text-[10px] text-secondary font-normal">
                       Có thể chỉnh sửa số nhà, ngõ/ngách trước khi lưu
@@ -1079,7 +1110,7 @@ export const ProfileAddressesTab = ({
                   </div>
                   <Input
                     type="text"
-                    placeholder="House / building number, street name..."
+                    placeholder="Số nhà, tòa nhà, ngõ/ngách, tên đường..."
                     value={newAddr.addressLine}
                     onChange={(e) => handleFieldChange('addressLine', e.target.value)}
                     onBlur={() => handleBlur('addressLine')}
@@ -1099,11 +1130,11 @@ export const ProfileAddressesTab = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
                     <Label>
-                      Quốc gia (Country) <span className="text-rose-500">*</span>
+                      Quốc gia <span className="text-rose-500">*</span>
                     </Label>
                     <Input
                       type="text"
-                      placeholder="Country"
+                      placeholder="Việt Nam"
                       value={newAddr.country}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1126,10 +1157,10 @@ export const ProfileAddressesTab = ({
                   </div>
 
                   <div className="space-y-1">
-                    <Label>Delivery Instructions (Optional)</Label>
+                    <Label>Ghi chú giao hàng (Tùy chọn)</Label>
                     <Input
                       type="text"
-                      placeholder="Gate code, reception drop-off..."
+                      placeholder="Mã cổng, gửi lễ tân tòa nhà..."
                       value={newAddr.deliveryNotes}
                       onChange={(e) => handleFieldChange('deliveryNotes', e.target.value)}
                       className="h-9"
@@ -1146,7 +1177,7 @@ export const ProfileAddressesTab = ({
                     className="w-3.5 h-3.5 rounded accent-primary border-line text-primary focus:ring-primary cursor-pointer"
                   />
                   <label htmlFor="setAsDefault" className="text-on-surface text-xs font-medium cursor-pointer select-none">
-                    Set as default shipping address
+                    Đặt làm địa chỉ giao hàng mặc định
                   </label>
                 </div>
               </div>
@@ -1154,10 +1185,10 @@ export const ProfileAddressesTab = ({
 
             <DialogFooter className="pt-2.5 mt-1 border-t border-line/80">
               <Button variant="outline" size="sm" onClick={handleCloseModal}>
-                Cancel
+                Hủy
               </Button>
               <Button type="submit" variant="default" size="sm">
-                Save Address
+                Lưu địa chỉ
               </Button>
             </DialogFooter>
           </form>

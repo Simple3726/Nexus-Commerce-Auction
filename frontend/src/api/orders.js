@@ -1,4 +1,5 @@
 import { request } from './client'
+import { CENTRAL_WAREHOUSE } from './shipping'
 
 export const ORDER_STATUS_LABELS_VI = {
   PENDING_PAYMENT: 'Chờ thanh toán',
@@ -24,6 +25,20 @@ export const GHN_STATUS_LABELS_VI = {
   return: 'Đang hoàn hàng',
   returned: 'Đã hoàn hàng',
   cancel: 'Đã hủy vận đơn',
+  CREATED: 'Đã tạo vận đơn',
+  PICKING: 'Chờ lấy hàng',
+  IN_TRANSIT: 'Đang luân chuyển',
+  OUT_FOR_DELIVERY: 'Đang giao hàng',
+  DELIVERED: 'Giao thành công',
+  CANCELLED: 'Đã hủy vận đơn',
+}
+
+export const ACTOR_ROLE_LABELS_VI = {
+  ADMIN: 'Trọng tài Admin',
+  SELLER: 'Người bán',
+  CARRIER: 'Vận chuyển GHN',
+  BUYER: 'Người mua',
+  SYSTEM: 'Hệ thống NEXUS',
 }
 
 /**
@@ -41,19 +56,76 @@ export const ORDER_STATUS_META = {
   REFUNDED: { label: 'Đã hoàn tiền', tone: 'neutral' },
 }
 
-/** Status filter tabs available on the buyer "My Orders" page. */
+/** Status filter tabs available on the buyer "My Orders" page (synchronized with Admin 8-status lifecycle). */
 export const ORDER_STATUS_TABS = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'PENDING_PAYMENT', label: ORDER_STATUS_META.PENDING_PAYMENT.label },
-  { id: 'PROCESSING', label: 'Đang xử lý' },
+  { id: 'PAID', label: ORDER_STATUS_META.PAID.label },
+  { id: 'CONFIRMED', label: ORDER_STATUS_META.CONFIRMED.label },
+  { id: 'PROCESSING', label: ORDER_STATUS_META.PROCESSING.label },
   { id: 'SHIPPED', label: ORDER_STATUS_META.SHIPPED.label },
   { id: 'DELIVERED', label: ORDER_STATUS_META.DELIVERED.label },
   { id: 'CANCELLED', label: ORDER_STATUS_META.CANCELLED.label },
+  { id: 'REFUNDED', label: ORDER_STATUS_META.REFUNDED.label },
 ]
 
 export function getOrderStatusMeta(status) {
   const key = String(status || '').toUpperCase()
   return ORDER_STATUS_META[key] || { label: key || 'Không xác định', tone: 'neutral' }
+}
+
+/**
+ * Determines whether a buyer can cancel an order according to OrderApplicationService.cancelOrder policy:
+ * Pre-shipment statuses (PENDING_PAYMENT, PAID, CONFIRMED, PROCESSING) are cancellable unless locked by Admin arbitration.
+ */
+export function canBuyerCancelOrder(status, statusLockedByAdmin = false) {
+  if (statusLockedByAdmin) return false
+  const key = String(status || '').toUpperCase()
+  return ['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'PROCESSING'].includes(key)
+}
+
+/**
+ * Normalizes a backend OrderStatusHistoryResponse entry so both Admin Console and Buyer Audit Trail render accurately.
+ */
+export function normalizeStatusHistoryItem(item = {}, index = 0) {
+  const rawOld = item.oldStatus || item.old_status || item.fromStatus || item.from_status || null
+  const rawNew = item.newStatus || item.new_status || item.toStatus || item.to_status || null
+  const oldStatus = rawOld ? String(rawOld).toUpperCase() : null
+  const newStatus = rawNew ? String(rawNew).toUpperCase() : null
+
+  const oldStatusLabel =
+    item.oldStatusLabel ||
+    item.old_status_label ||
+    item.fromStatusLabel ||
+    (oldStatus ? ORDER_STATUS_LABELS_VI[oldStatus] || oldStatus : 'Khởi tạo đơn')
+
+  const newStatusLabel =
+    item.newStatusLabel ||
+    item.new_status_label ||
+    item.toStatusLabel ||
+    (newStatus ? ORDER_STATUS_LABELS_VI[newStatus] || newStatus : 'Cập nhật')
+
+  const actorRole = String(item.actorRole || item.actor_role || 'SYSTEM').toUpperCase()
+  const changedAt = item.changedAt || item.changed_at || item.createdAt || item.created_at || null
+
+  return {
+    id: item.historyId || item.history_id || item.id || `hist-${index}`,
+    historyId: item.historyId || item.history_id || item.id || `hist-${index}`,
+    oldStatus,
+    oldStatusLabel,
+    fromStatus: oldStatus,
+    fromStatusLabel: oldStatusLabel,
+    newStatus,
+    newStatusLabel,
+    toStatus: newStatus,
+    toStatusLabel: newStatusLabel,
+    changedBy: item.changedBy || item.changed_by || null,
+    actorRole,
+    actorRoleLabel: ACTOR_ROLE_LABELS_VI[actorRole] || actorRole,
+    changedAt,
+    createdAt: changedAt,
+    note: item.note || '',
+  }
 }
 
 function toNumber(value, fallback = 0) {
@@ -236,7 +308,7 @@ export function buildOrderCheckpoints({ status, createdAt, paidAt, cancelledAt, 
       {
         id: 'chk-2',
         title: 'Đã xuất kho phân loại trung tâm',
-        description: 'Bàn giao cho đối tác vận chuyển GHTK / Viettel Post.',
+        description: `Bàn giao cho đối tác vận chuyển Giao Hàng Nhanh (GHN Express) tại ${CENTRAL_WAREHOUSE.name}.`,
         timestamp: paidTime,
         status: 'done',
       },
@@ -367,36 +439,77 @@ export function normalizeOrderDetail(data, fallbackId) {
         .join(', ') || recipientAddress
   }
 
-  const trackingNumber = data.trackingNumber || data.trackingCode || (data.carrier?.trackingCode) || null
-  const carrierCode = data.carrierCode || 'GHN'
-  const carrierServiceCode = data.carrierServiceCode || 'STANDARD'
-  const statusLockedByAdmin = Boolean(data.statusLockedByAdmin || data.adminStatusLocked)
-  const statusHistory = Array.isArray(data.statusHistory) ? data.statusHistory : []
+  const rawTracking =
+    data.trackingNumber ||
+    data.tracking_number ||
+    data.trackingCode ||
+    data.carrier?.trackingCode ||
+    null
+  const trackingNumber =
+    rawTracking &&
+    !String(rawTracking).startsWith('TRK-') &&
+    String(rawTracking) !== 'Chưa tạo vận đơn'
+      ? String(rawTracking).trim()
+      : null
+
+  const carrierCode = String(data.carrierCode || data.carrier_code || 'GHN').toUpperCase()
+  const carrierServiceCode = String(data.carrierServiceCode || data.carrier_service_code || '2')
+  const serviceLabel =
+    carrierServiceCode === '5' || carrierServiceCode === 'HEAVY'
+      ? 'Giao hàng nặng GHN'
+      : 'Giao hàng tiêu chuẩn GHN'
+
+  const statusLockedByAdmin = Boolean(
+    data.statusLockedByAdmin || data.status_locked_by_admin || data.adminStatusLocked
+  )
+  const rawStatusHistory = data.statusHistory || data.status_history
+  const statusHistory = Array.isArray(rawStatusHistory)
+    ? rawStatusHistory.map(normalizeStatusHistoryItem)
+    : []
+
+  const source = String(data.source || 'CART').toUpperCase()
+  const isAuctionOrder =
+    source.includes('AUCTION') || String(data.type || '').toUpperCase().includes('AUCTION')
+  const orderType = isAuctionOrder ? 'AUCTION_WIN' : 'DIRECT'
+  const orderTypeLabel = isAuctionOrder ? 'Đấu giá thắng' : 'Mua trực tiếp'
+  const canCancel = canBuyerCancelOrder(status, statusLockedByAdmin)
 
   const financials = {
     itemSubtotal: toNumber(data.subtotal),
-    shippingTitle: 'Phí vận chuyển tiêu chuẩn',
-    shippingTooltip: 'Cước phí đối tác logistics',
+    shippingTitle:
+      carrierCode === 'GHN' ? `Phí vận chuyển GHN (${serviceLabel})` : 'Phí vận chuyển tiêu chuẩn',
+    shippingTooltip: 'Cước phí đối tác Giao Hàng Nhanh (GHN Express)',
     shippingFee: toNumber(data.shippingFee ?? data.shipping_fee),
     escrowBadge: 'NEXUS Bảo chứng 100%',
     escrowFee: 0,
     taxes: toNumber(data.taxAmount ?? data.tax_amount),
     memberCredit: -toNumber(data.discountAmount ?? data.discount_amount),
-    paymentMethod: data.paymentMethod === 'VNPAY' ? 'Cổng VNPAY (ATM/QR/Visa)' : 'Tiền mặt khi nhận hàng (COD)',
+    paymentMethod:
+      data.paymentMethod === 'VNPAY'
+        ? 'Cổng VNPAY (ATM/QR/Visa)'
+        : 'Tiền mặt khi nhận hàng (COD)',
     totalSettled: toNumber(data.totalAmount ?? data.total_amount),
   }
 
   const carrier = {
-    provider: 'GHTK / Viettel Post',
-    fullName: 'Đơn vị vận chuyển đối tác',
-    trackingCode: data.trackingNumber || `TRK-${orderNumber.replace(/[^a-zA-Z0-9]/g, '')}`,
-    telemetrySensor: 'Giám sát lộ trình',
+    provider: carrierCode === 'GHN' ? 'GHN Express' : carrierCode,
+    fullName:
+      carrierCode === 'GHN'
+        ? 'Giao Hàng Nhanh (GHN Express)'
+        : `Đối tác vận chuyển ${carrierCode}`,
+    serviceLabel,
+    serviceTypeCode: carrierServiceCode,
+    trackingCode: trackingNumber,
+    warehouse: CENTRAL_WAREHOUSE.fullDisplay,
+    warehouseCode: CENTRAL_WAREHOUSE.code,
+    telemetrySensor: 'Đồng bộ trực tiếp hành trình GHN Express',
     driver: {
-      name: 'Nhân viên giao nhận',
-      badge: 'NEXUS Courier',
-      phone: '1900 6092',
-      vehicle: 'Xe giao nhận chuyên dụng',
-      tamperSeal: 'Niêm phong NEXUS',
+      name: 'Bưu tá Giao Hàng Nhanh',
+      badge: 'GHN Express',
+      phone: '1900 636677',
+      vehicle:
+        carrierServiceCode === '5' ? 'Xe tải giao nhận GHN' : 'Xe giao nhận chuyên dụng GHN',
+      tamperSeal: 'Niêm phong bảo chứng NEXUS',
     },
   }
 
@@ -408,11 +521,13 @@ export function normalizeOrderDetail(data, fallbackId) {
 
   const createdAtVal = data.createdAt || data.created_at || null
   const paidAtVal = data.paidAt || data.paid_at || null
+  const completedAtVal = data.completedAt || data.completed_at || null
   const cancelledAtVal = data.cancelledAt || data.cancelled_at || null
   const cancelReasonVal = data.cancelReason || data.cancel_reason || null
 
-  const within7Days = isWithin7Days(createdAtVal)
-  const daysRemaining = getDaysRemaining(createdAtVal, 7)
+  const guaranteeRefDate = completedAtVal || paidAtVal || createdAtVal
+  const within7Days = isWithin7Days(guaranteeRefDate)
+  const daysRemaining = getDaysRemaining(guaranteeRefDate, 7)
 
   const checkpoints = buildOrderCheckpoints({
     status,
@@ -430,12 +545,16 @@ export function normalizeOrderDetail(data, fallbackId) {
     year: 'numeric',
   })
   const estimatedTime = '08:00 - 18:00'
-  const currentHub = 'Trung tâm Điều phối Logistics & Kiểm định NEXUS TP.HCM'
+  const currentHub = CENTRAL_WAREHOUSE.fullDisplay
 
   return {
     id,
     orderId: id,
     orderNumber,
+    source,
+    type: orderType,
+    orderType,
+    orderTypeLabel,
     status,
     statusLabel: data.statusLabel || ORDER_STATUS_LABELS_VI[status] || meta.label || status,
     statusTone: meta.tone,
@@ -444,9 +563,11 @@ export function normalizeOrderDetail(data, fallbackId) {
     carrierServiceCode,
     statusLockedByAdmin,
     statusHistory,
+    canCancel,
     currency: data.currency || 'VND',
     createdAt: createdAtVal,
     paidAt: paidAtVal,
+    completedAt: completedAtVal,
     cancelledAt: cancelledAtVal,
     cancelReason: cancelReasonVal,
     paymentDeadlineAt: data.paymentDeadlineAt || data.payment_deadline_at || null,
@@ -464,6 +585,14 @@ export function normalizeOrderDetail(data, fallbackId) {
       phone: recipientPhone,
       address: recipientAddress,
       street: recipientAddress,
+    },
+    fulfillment: {
+      carrier: carrier.fullName,
+      carrierCode,
+      serviceTypeCode: carrierServiceCode,
+      serviceLabel,
+      trackingNumber,
+      warehouse: CENTRAL_WAREHOUSE.fullDisplay,
     },
     financials,
     carrier,

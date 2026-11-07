@@ -47,7 +47,7 @@ function mapOrderToProfileTransaction(order) {
     category: isDelivered ? 'past_order' : 'active_order',
     statusType: isDelivered ? 'delivered' : 'in_transit',
     statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
-    escrowStatus: '100% Escrow Secured',
+    escrowStatus: 'Bảo chứng ký quỹ 100%',
     image:
       firstItem.imageUrl ||
       firstItem.productImageUrl ||
@@ -56,7 +56,7 @@ function mapOrderToProfileTransaction(order) {
     typeLabel: order.source === 'AUCTION' || order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua ngay',
     subCategory: firstItem.category || 'Vận chuyển qua Giao Hàng Nhanh (GHN)',
     title: firstItem.title || firstItem.productName || `Đơn hàng #${order.orderNumber || id}`,
-    sellerInfo: order.sellerReview?.sellerName || 'Nexus Verified Merchant',
+    sellerInfo: order.sellerReview?.sellerName || 'Đối tác đã xác thực NEXUS',
     trackingNumber: order.carrier?.trackingCode || order.trackingNumber || 'Chưa tạo vận đơn',
     carrier: 'Giao Hàng Nhanh (GHN)',
     eta: order.estimatedArrival || 'Dự kiến 2-3 ngày làm việc',
@@ -202,7 +202,7 @@ export const UserProfilePage = () => {
       ...prev,
       activeSessions: prev.activeSessions?.filter((s) => s.id !== sessionId) || [],
     }));
-    return { success: true, message: 'Session revoked successfully' };
+    return { success: true, message: 'Đã thu hồi phiên đăng nhập thành công' };
   };
 
   const isUuid = (id) =>
@@ -279,7 +279,7 @@ export const UserProfilePage = () => {
         addresses,
       };
     });
-    return { success: true, message: 'Address removed successfully' };
+    return { success: true, message: 'Đã xóa địa chỉ thành công' };
   };
 
   const handleSetDefaultAddress = async (addressId) => {
@@ -298,7 +298,7 @@ export const UserProfilePage = () => {
         addresses,
       };
     });
-    return { success: true, message: 'Default address updated' };
+    return { success: true, message: 'Đã cập nhật địa chỉ mặc định' };
   };
 
 
@@ -307,12 +307,20 @@ export const UserProfilePage = () => {
       <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
         {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} cartCount={0} />}
         <main className="flex-1 flex items-center justify-center p-12">
-          <div className="flex flex-col items-center space-y-3">
-            <div className="w-8 h-8 border-2 border-line border-t-primary rounded-full animate-spin"></div>
-            <p className="text-sm text-secondary font-normal">
-              Loading profile information...
-            </p>
-          </div>
+          {isLoading ? (
+            <div className="flex flex-col items-center space-y-3">
+              <div className="w-8 h-8 border-2 border-line border-t-primary rounded-full animate-spin"></div>
+              <p className="text-sm text-secondary font-normal">
+                Đang tải thông tin hồ sơ...
+              </p>
+            </div>
+          ) : (
+            <div className="text-center space-y-2">
+              <span className="material-symbols-outlined text-4xl text-secondary">person_off</span>
+              <h2 className="text-base font-bold text-on-surface">Không thể tải thông tin hồ sơ</h2>
+              <p className="text-xs text-secondary">Vui lòng đăng nhập lại hoặc làm mới trang để tiếp tục.</p>
+            </div>
+          )}
         </main>
         <CatalogFooter />
       </div>
@@ -346,19 +354,19 @@ export const UserProfilePage = () => {
 
         {/* 2. Breadcrumbs & Sub-nav */}
         <div className="relative z-10 w-full max-w-[1360px] mx-auto px-5 md:px-10 pt-5 pb-1">
-          <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-xs text-secondary">
+          <nav aria-label="Điều hướng phân cấp" className="flex items-center space-x-1.5 text-xs text-secondary">
             <a href="/products" className="hover:text-primary transition-colors duration-150">
-              Home
+              Trang chủ
             </a>
             <span className="material-symbols-outlined text-[13px] text-outline/70">
               chevron_right
             </span>
-            <span className="text-secondary font-normal">Account</span>
+            <span className="text-secondary font-normal">Tài khoản</span>
             <span className="material-symbols-outlined text-[13px] text-outline/70">
               chevron_right
             </span>
             <span aria-current="page" className="text-on-surface font-semibold">
-              Profile & Reputation
+              Hồ sơ &amp; Uy tín
             </span>
           </nav>
         </div>
@@ -380,10 +388,10 @@ export const UserProfilePage = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-neutral-900">
-                    Bắt đầu kinh doanh trên Sàn Đấu Giá & Thương Mại NEXUS
+                    Bắt đầu kinh doanh trên Sàn Đấu Giá &amp; Thương Mại NEXUS
                   </h3>
                   <p className="text-xs text-neutral-500 mt-0.5">
-                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua Escrow.
+                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua ký quỹ NEXUS.
                   </p>
                 </div>
               </div>
@@ -407,25 +415,25 @@ export const UserProfilePage = () => {
             <TabsList className="w-full sm:w-auto justify-start shadow-2xs">
               <TabsTrigger value="personal">
                 <span className="material-symbols-outlined text-[18px]">badge</span>
-                <span>Personal Information</span>
+                <span>Thông tin cá nhân</span>
               </TabsTrigger>
 
               <TabsTrigger value="security">
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Security & Sessions</span>
+                <span>Bảo mật &amp; Phiên đăng nhập</span>
               </TabsTrigger>
 
               <TabsTrigger value="reputation">
                 <span className="material-symbols-outlined text-[18px]">shield</span>
-                <span>Reputation History</span>
+                <span>Lịch sử uy tín</span>
                 <Badge variant="success" className="text-[10px] px-2 py-0 tabular-nums">
-                  Score: {profile.reputation?.trustScore || 98}
+                  Điểm: {profile.reputation?.trustScore || 98}
                 </Badge>
               </TabsTrigger>
 
               <TabsTrigger value="addresses">
                 <span className="material-symbols-outlined text-[18px]">local_shipping</span>
-                <span>Saved Addresses</span>
+                <span>Sổ địa chỉ</span>
                 <Badge
                   variant={activeTab === 'addresses' ? 'warm' : 'outline'}
                   className="text-[10px] px-2 py-0 tabular-nums"

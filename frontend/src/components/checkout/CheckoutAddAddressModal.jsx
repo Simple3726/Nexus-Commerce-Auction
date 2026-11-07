@@ -117,7 +117,7 @@ function buildInitialAddrState({
   const initialCity = defaultCity || '';
   const initialStreet = defaultAddressLine || '';
   return {
-    label: 'Home',
+    label: 'Nhà riêng',
     recipientName: defaultRecipient || '',
     phone: defaultPhone || '',
     addressLine: initialStreet,
@@ -488,7 +488,7 @@ export const CheckoutAddAddressModal = ({
       onClose();
     } catch (err) {
       console.error('Failed to save shipping address:', err);
-      setErrorMessage(err?.message || 'Could not save shipping address to database. Please check inputs and try again.');
+      setErrorMessage(err?.message || 'Không thể lưu địa chỉ giao hàng. Vui lòng kiểm tra lại thông tin và thử lại.');
     } finally {
       setIsSubmitting(false);
     }
@@ -499,7 +499,7 @@ export const CheckoutAddAddressModal = ({
       <DialogContent onClose={onClose} size="3xl" className="max-w-6xl xl:max-w-7xl p-5 sm:p-6 md:p-7 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
         <DialogHeader className="pb-3 pr-8 space-y-0.5">
           <DialogTitle className="text-base sm:text-lg">
-            Add New Shipping Address
+            Thêm địa chỉ giao hàng mới
           </DialogTitle>
           <DialogDescription className="text-xs">
             Tìm kiếm địa điểm trên bản đồ hoặc chọn Tỉnh/Thành phố & Phường/Xã để định vị giao hàng chính xác.
@@ -556,7 +556,7 @@ export const CheckoutAddAddressModal = ({
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <Label>
-                    Address Label <span className="text-rose-500">*</span>
+                    Nhãn địa chỉ <span className="text-rose-500">*</span>
                   </Label>
                   {suggestedPlaceLabel && newAddr.label !== suggestedPlaceLabel && (
                     <button
@@ -572,7 +572,7 @@ export const CheckoutAddAddressModal = ({
                         });
                       }}
                       className="text-[11px] text-[#E46E2E] hover:underline font-semibold cursor-pointer truncate max-w-[65%]"
-                      title={`Điền nhanh "${suggestedPlaceLabel}" vào Address Label`}
+                      title={`Điền nhanh "${suggestedPlaceLabel}" vào nhãn địa chỉ`}
                     >
                       Dùng tên địa điểm: {suggestedPlaceLabel}
                     </button>
@@ -580,7 +580,7 @@ export const CheckoutAddAddressModal = ({
                 </div>
                 <Input
                   type="text"
-                  placeholder="e.g. Home (Hanoi), Office, hoặc tên công ty/tòa nhà..."
+                  placeholder="VD: Nhà riêng (Hà Nội), Văn phòng, hoặc tên tòa nhà..."
                   value={newAddr.label}
                   onChange={(e) => handleFieldChange('label', e.target.value)}
                   onBlur={() => handleBlur('label')}
@@ -600,7 +600,7 @@ export const CheckoutAddAddressModal = ({
                 {/* Recipient Name */}
                 <div className="space-y-1">
                   <Label>
-                    Recipient Name <span className="text-rose-500">*</span>
+                    Họ và tên người nhận <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     type="text"
@@ -608,7 +608,7 @@ export const CheckoutAddAddressModal = ({
                     onChange={(e) => handleFieldChange('recipientName', e.target.value)}
                     onBlur={() => handleBlur('recipientName')}
                     aria-invalid={Boolean(touched.recipientName && errors.recipientName)}
-                    placeholder="Full name"
+                    placeholder="Họ và tên đầy đủ"
                     className="h-9"
                     required
                   />
@@ -623,7 +623,7 @@ export const CheckoutAddAddressModal = ({
                 {/* Phone Number */}
                 <div className="space-y-1">
                   <Label>
-                    Phone Number <span className="text-rose-500">*</span>
+                    Số điện thoại <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     type="text"
@@ -658,7 +658,7 @@ export const CheckoutAddAddressModal = ({
                     }}
                     className="text-[11px] text-[#E46E2E] hover:underline font-semibold cursor-pointer shrink-0"
                   >
-                    {isManualLocation ? 'Dùng danh mục hành chính' : 'Nhập tự do (Manual)'}
+                    {isManualLocation ? 'Dùng danh mục hành chính' : 'Nhập tự do'}
                   </button>
                 </div>
 
@@ -666,14 +666,14 @@ export const CheckoutAddAddressModal = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <Label htmlFor="checkout-address-province-select" className="text-[11px]">
-                        City / Province <span className="text-rose-500">*</span>
+                        Tỉnh / Thành phố <span className="text-rose-500">*</span>
                       </Label>
                       <Select
                         id="checkout-address-province-select"
                         value={selectedProvinceCode}
                         onChange={handleProvinceChange}
                         options={[
-                          { value: '', label: isLoadingProvinces ? 'Loading provinces...' : '-- Select Province / City --' },
+                          { value: '', label: isLoadingProvinces ? 'Đang tải tỉnh/thành...' : '-- Chọn Tỉnh / Thành phố --' },
                           ...provinceSelectOptions,
                         ]}
                         className="h-9 text-xs"
@@ -682,7 +682,7 @@ export const CheckoutAddAddressModal = ({
 
                     <div className="space-y-1">
                       <Label htmlFor="checkout-address-ward-select" className="text-[11px]">
-                        Ward / District (Phường / Xã)
+                        Phường / Xã
                       </Label>
                       <Select
                         id="checkout-address-ward-select"
@@ -695,8 +695,8 @@ export const CheckoutAddAddressModal = ({
                             label: !selectedProvinceCode
                               ? '-- Chọn tỉnh trước --'
                               : isLoadingWards
-                              ? 'Loading wards...'
-                              : '-- Select Ward / Commune --',
+                              ? 'Đang tải phường/xã...'
+                              : '-- Chọn Phường / Xã --',
                           },
                           ...wardSelectOptions,
                         ]}
@@ -708,11 +708,11 @@ export const CheckoutAddAddressModal = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <Label className="text-[11px]">
-                        City / Province <span className="text-rose-500">*</span>
+                        Tỉnh / Thành phố <span className="text-rose-500">*</span>
                       </Label>
                       <Input
                         type="text"
-                        placeholder="e.g. Thành phố Hồ Chí Minh"
+                        placeholder="VD: Thành phố Hồ Chí Minh"
                         value={newAddr.city}
                         onChange={(e) => handleFieldChange('city', e.target.value)}
                         onBlur={() => handleBlur('city')}
@@ -721,10 +721,10 @@ export const CheckoutAddAddressModal = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Ward / District</Label>
+                      <Label className="text-[11px]">Phường / Xã</Label>
                       <Input
                         type="text"
-                        placeholder="e.g. Phường Bến Thành"
+                        placeholder="VD: Phường Bến Thành"
                         value={newAddr.ward}
                         onChange={(e) => handleFieldChange('ward', e.target.value)}
                         className="h-9 text-xs"
@@ -743,7 +743,7 @@ export const CheckoutAddAddressModal = ({
               {/* Street Address */}
               <div className="space-y-1">
                 <Label>
-                  House / Street Address <span className="text-rose-500">*</span>
+                  Số nhà, tên đường <span className="text-rose-500">*</span>
                 </Label>
                 <Input
                   type="text"
@@ -751,7 +751,7 @@ export const CheckoutAddAddressModal = ({
                   onChange={(e) => handleFieldChange('addressLine', e.target.value)}
                   onBlur={() => handleBlur('addressLine')}
                   aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
-                  placeholder="House number, building, street (e.g. 123 Đường Lê Lợi)"
+                  placeholder="Số nhà, tòa nhà, tên đường (VD: 123 Đường Lê Lợi)"
                   className="h-9"
                   required
                 />
@@ -765,12 +765,12 @@ export const CheckoutAddAddressModal = ({
 
               {/* Delivery Notes */}
               <div className="space-y-1">
-                <Label>Delivery Instructions (Optional)</Label>
+                <Label>Ghi chú giao hàng (Tùy chọn)</Label>
                 <Input
                   type="text"
                   value={newAddr.deliveryNotes}
                   onChange={(e) => handleFieldChange('deliveryNotes', e.target.value)}
-                  placeholder="e.g. Gate code, deliver during business hours..."
+                  placeholder="VD: Mã cổng, giao trong giờ hành chính..."
                   className="h-9"
                 />
               </div>
@@ -784,7 +784,7 @@ export const CheckoutAddAddressModal = ({
                     onChange={(e) => setNewAddr((prev) => ({ ...prev, isDefault: e.target.checked }))}
                     className="rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] w-4 h-4 cursor-pointer"
                   />
-                  <span>Set as primary default shipping address</span>
+                  <span>Đặt làm địa chỉ giao hàng mặc định</span>
                 </label>
               </div>
             </div>
@@ -798,7 +798,7 @@ export const CheckoutAddAddressModal = ({
               onClick={onClose}
               disabled={isSubmitting}
             >
-              Cancel
+              Hủy
             </Button>
             <Button
               type="submit"
@@ -807,7 +807,7 @@ export const CheckoutAddAddressModal = ({
               disabled={isSubmitting}
               className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold shadow-sm cursor-pointer"
             >
-              {isSubmitting ? 'Saving to Database...' : 'Save & Use This Address'}
+              {isSubmitting ? 'Đang lưu địa chỉ...' : 'Lưu & Sử dụng địa chỉ này'}
             </Button>
           </DialogFooter>
         </form>
@@ -817,4 +817,3 @@ export const CheckoutAddAddressModal = ({
 };
 
 export default CheckoutAddAddressModal;
-

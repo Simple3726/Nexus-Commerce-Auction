@@ -30,182 +30,9 @@ function calculateSellerOrderStats(orders = []) {
     cancelledReturns,
     totalRevenue,
     slaCompliance: totalOrders > 0 ? '99.8%' : '100%',
-    avgDispatchTime: totalOrders > 0 ? '3.4h' : '0h',
+    avgDispatchTime: totalOrders > 0 ? '3.4 giờ' : '0 giờ',
   };
 }
-
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
-
-const TEST_FIXTURE_ORDERS = [
-  {
-    id: 'NX-10492',
-    orderNumber: '#NX-10492',
-    createdAt: '2026-10-19T08:30:00Z',
-    displayTime: 'Hôm nay, 08:30',
-    type: 'AUCTION_WIN',
-    typeLabel: 'Đấu giá thắng',
-    status: 'PAID',
-    statusLabel: 'Đã thanh toán – chờ xác nhận',
-    statusColor: 'amber',
-    buyer: {
-      name: 'Michael Torres',
-      email: 'michael.torres@gmail.com',
-      phone: '+84 912 345 678',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-      reputationScore: 99.2,
-      tier: 'Diamond Bidder',
-      address: 'Landmark 81 Tower, 720A Dien Bien Phu, Ward 22, Binh Thanh Dist, HCMC',
-    },
-    items: [
-      {
-        id: 'item-1',
-        title: 'Sony WH-1000XM5 Wireless Noise Canceling Headphones',
-        sku: 'SNY-WH-1000XM5-BLK',
-        quantity: 1,
-        unitPrice: 8490000,
-        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
-        condition: 'Chính hãng mới 100%',
-      },
-    ],
-    financials: {
-      escrowTotal: 8490000,
-      sellerNet: 8065500,
-      feeRate: '5.0%',
-      escrowStatus: 'SECURED_IN_ESCROW',
-      escrowStatusLabel: '100% Escrow Secured',
-      payoutEta: 'Giải ngân sau khi giao hàng thành công',
-      currency: 'VND',
-    },
-    fulfillment: {
-      carrier: 'Giao Hang Nhanh (GHN Express)',
-      trackingNumber: 'Chưa tạo vận đơn',
-      slaHoursLeft: 14,
-      slaDeadline: 'Hôm nay, 22:30 (Còn 14h)',
-      isUrgent: true,
-      pickupWindow: 'Hôm nay 14:00 - 17:00',
-      packageWeight: '0.85 kg',
-    },
-    timeline: [
-      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm nay, 08:30', completed: true },
-      { step: 'Người bán xác nhận', time: 'Chờ xử lý', completed: false, current: true },
-      { step: 'GHN lấy hàng', time: 'Dự kiến hôm nay', completed: false },
-      { step: 'Giao hàng thành công', time: 'Dự kiến ngày mai', completed: false },
-    ],
-  },
-  {
-    id: 'NX-10488',
-    orderNumber: '#NX-10488',
-    createdAt: '2026-10-18T19:15:00Z',
-    displayTime: 'Hôm qua, 19:15',
-    type: 'RETAIL_BUY',
-    typeLabel: 'Mua trực tiếp',
-    status: 'CONFIRMED',
-    statusLabel: 'Đã xác nhận – chờ tạo vận đơn',
-    statusColor: 'blue',
-    buyer: {
-      name: 'Sarah Jenkins',
-      email: 'sarah.j@outlook.com',
-      phone: '+84 908 776 554',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      reputationScore: 98.7,
-      tier: 'Gold Collector',
-      address: 'Vinhomes Central Park, Park 5, #18-04, 208 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
-    },
-    items: [
-      {
-        id: 'item-2',
-        title: 'Canon EOS R5 Mirrorless Camera Body',
-        sku: 'CAN-R5-BODY-JP',
-        quantity: 1,
-        unitPrice: 82000000,
-        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=120&auto=format&fit=crop&q=80',
-        condition: 'Chính hãng',
-      },
-    ],
-    financials: {
-      escrowTotal: 82000000,
-      sellerNet: 77900000,
-      feeRate: '5.0%',
-      escrowStatus: 'SECURED_IN_ESCROW',
-      escrowStatusLabel: '100% Escrow Secured',
-      payoutEta: 'Giải ngân sau khi giao hàng thành công',
-      currency: 'VND',
-    },
-    fulfillment: {
-      carrier: 'Giao Hàng Nhanh (GHN Express)',
-      trackingNumber: 'Chưa tạo vận đơn',
-      slaHoursLeft: 6,
-      slaDeadline: 'Hôm nay, 18:00 (Còn 6h)',
-      isUrgent: true,
-      pickupWindow: 'Hôm nay 15:00 - 18:00',
-      packageWeight: '1.2 kg',
-    },
-    timeline: [
-      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm qua, 19:15', completed: true },
-      { step: 'Người bán xác nhận', time: 'Hôm nay, 08:00', completed: true },
-      { step: 'GHN lấy hàng', time: 'Chờ tạo vận đơn', completed: false, current: true },
-      { step: 'Giao hàng thành công', time: 'Dự kiến 2 ngày', completed: false },
-    ],
-  },
-  {
-    id: 'NX-10466',
-    orderNumber: '#NX-10466',
-    createdAt: '2026-10-15T10:00:00Z',
-    displayTime: '15 Th10, 10:00',
-    type: 'RETAIL_BUY',
-    typeLabel: 'Mua trực tiếp',
-    status: 'DELIVERED',
-    statusLabel: 'Đã giao thành công',
-    statusColor: 'emerald',
-    buyer: {
-      name: 'David Chen',
-      email: 'david.chen@nexus.art',
-      phone: '+84 933 111 233',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-      reputationScore: 100,
-      tier: 'Diamond Merchant',
-      address: 'Saigon Pearl, Topaz 2, #24-03, 92 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
-    },
-    items: [
-      {
-        id: 'item-3',
-        title: 'Apple MacBook Pro 16" M3 Max 64GB 1TB Space Black',
-        sku: 'APL-MBP16-M3M-SB',
-        quantity: 1,
-        unitPrice: 89000000,
-        image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=120&auto=format&fit=crop&q=80',
-        condition: 'Chính hãng',
-      },
-    ],
-    financials: {
-      escrowTotal: 89000000,
-      sellerNet: 84550000,
-      feeRate: '5.0%',
-      escrowStatus: 'DISBURSED',
-      escrowStatusLabel: 'Đã giải ngân',
-      payoutEta: 'Đã chuyển khoản thành công',
-      currency: 'VND',
-    },
-    fulfillment: {
-      carrier: 'Giao Hàng Nhanh (GHN Express)',
-      trackingNumber: 'GHN-TT01-VN-02',
-      slaHoursLeft: 0,
-      slaDeadline: 'Đã hoàn thành',
-      isUrgent: false,
-      pickupWindow: 'Đã giao',
-      packageWeight: '2.5 kg',
-    },
-    timeline: [
-      { step: 'Đặt hàng & Ký quỹ', time: '15 Th10, 10:00', completed: true },
-      { step: 'Người bán xác nhận', time: '15 Th10, 11:30', completed: true },
-      { step: 'GHN lấy hàng', time: '15 Th10, 14:00', completed: true },
-      { step: 'Giao hàng thành công', time: '17 Th10, 15:40', completed: true, current: true },
-    ],
-  },
-];
 
 function mapBackendStatusToSellerStatus(status) {
   const s = String(status || '').toUpperCase();
@@ -219,12 +46,12 @@ function mapBackendStatusToSellerStatus(status) {
 
 function normalizeSellerOrder(raw) {
   if (!raw) return null;
-  const id = raw.id || raw.orderId || 'NX-ORDER';
+  const id = raw.id || raw.orderId || 'NX-DONHANG';
   const orderNumber = raw.orderNumber || (String(id).startsWith('#') ? id : `#${id}`);
   const sellerStatus = mapBackendStatusToSellerStatus(raw.status);
 
   let buyerName = 'Khách hàng';
-  let buyerPhone = '0901234567';
+  let buyerPhone = 'Chưa cập nhật';
   let buyerAddress = 'Địa chỉ giao hàng';
 
   if (raw.receiver) {
@@ -252,7 +79,7 @@ function normalizeSellerOrder(raw) {
   const items = Array.isArray(raw.items) && raw.items.length > 0
     ? raw.items.map((it, idx) => ({
         id: it.orderItemId || it.id || `item-${idx}`,
-        title: it.productName || it.productTitle || it.title || 'Sản phẩm Nexus',
+        title: it.productName || it.productTitle || it.title || 'Sản phẩm NEXUS',
         sku: it.skuCode || it.sku || `SKU-${idx}`,
         quantity: it.quantity || 1,
         unitPrice: Number(it.unitPrice || it.price || 0),
@@ -293,7 +120,7 @@ function normalizeSellerOrder(raw) {
       email: raw.buyer?.email || raw.email || '',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
       reputationScore: 100,
-      tier: 'Verified Buyer',
+      tier: 'Người mua đã xác thực',
       address: buyerAddress,
     },
     items,
@@ -302,15 +129,15 @@ function normalizeSellerOrder(raw) {
       sellerNet: Math.round(totalAmount * 0.95),
       feeRate: '5.0%',
       escrowStatus: sellerStatus === 'DELIVERED' ? 'DISBURSED' : 'SECURED_IN_ESCROW',
-      escrowStatusLabel: sellerStatus === 'DELIVERED' ? 'Đã giải ngân' : '100% Escrow Secured',
+      escrowStatusLabel: sellerStatus === 'DELIVERED' ? 'Đã giải ngân' : 'Đã bảo đảm ký quỹ 100%',
       payoutEta: 'Giải ngân sau khi giao hàng thành công',
       currency: raw.currency || 'VND',
     },
     fulfillment: {
-      carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN Express)',
+      carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN)',
       trackingNumber,
       slaHoursLeft: 24,
-      slaDeadline: 'Theo tiêu chuẩn GHN Sandbox',
+      slaDeadline: 'Theo tiêu chuẩn giao nhận GHN',
       isUrgent: sellerStatus === 'PAID',
       pickupWindow: 'Giờ hành chính',
       packageWeight: '0.85 kg',
@@ -325,27 +152,10 @@ function normalizeSellerOrder(raw) {
 }
 
 export function SellerOrdersPage({ initialOrders } = {}) {
-  const [orders, setOrders] = useState(() => {
-    if (Array.isArray(initialOrders)) return initialOrders;
-    return isTestEnv ? [...TEST_FIXTURE_ORDERS] : [];
-  });
-  const [stats, setStats] = useState(() => {
-    if (isTestEnv && !initialOrders) {
-      return {
-        totalOrders: 3,
-        pendingConfirmation: 1,
-        readyToShip: 1,
-        processing: 0,
-        inTransit: 0,
-        delivered: 1,
-        cancelledReturns: 0,
-        totalRevenue: '179,490,000 đ',
-        slaCompliance: '99.8%',
-        avgDispatchTime: '3.4h',
-      };
-    }
-    return calculateSellerOrderStats(orders);
-  });
+  const [orders, setOrders] = useState(() => (Array.isArray(initialOrders) ? initialOrders : []));
+  const [stats, setStats] = useState(() =>
+    calculateSellerOrderStats(Array.isArray(initialOrders) ? initialOrders : [])
+  );
 
   const loadOrders = useCallback(async () => {
     try {
@@ -360,7 +170,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   }, []);
 
   useEffect(() => {
-    if (isTestEnv || initialOrders) return;
+    if (Array.isArray(initialOrders)) return;
     let active = true;
     Promise.resolve().then(() => {
       if (active) loadOrders();
@@ -544,7 +354,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         {/* 1. Orders Summary & KPI Hero Module */}
         <OrdersSummaryHero
           stats={stats}
-          onExportExcel={() => showToast('Đang tạo và tải file Excel đơn hàng...')}
+          onExportExcel={() => showToast('Đang tạo và tải tệp bảng tính đơn hàng...')}
           onBatchPrint={handleBatchPrint}
           onRefresh={loadOrders}
         />

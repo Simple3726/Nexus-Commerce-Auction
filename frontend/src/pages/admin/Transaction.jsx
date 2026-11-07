@@ -78,9 +78,9 @@ export default function Transaction() {
           ? {
               ...t,
               status: 'COMPLETED',
-              statusLabel: 'Đã giải ngân cho Seller',
+              statusLabel: 'Đã giải ngân cho Người bán',
               releasedAt: new Date().toISOString(),
-              note: 'Admin can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.',
+              note: 'Quản trị viên can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.',
             }
           : t
       )
@@ -89,7 +89,7 @@ export default function Transaction() {
       setSelectedTxn((prev) => ({
         ...prev,
         status: 'COMPLETED',
-        statusLabel: 'Đã giải ngân cho Seller',
+        statusLabel: 'Đã giải ngân cho Người bán',
         releasedAt: new Date().toISOString(),
       }))
     }
@@ -109,9 +109,9 @@ export default function Transaction() {
               status: 'REFUNDED',
               statusLabel: 'Đã hoàn tiền',
               type: 'REFUND',
-              typeLabel: 'Hoàn tiền cho Buyer',
+              typeLabel: 'Hoàn tiền cho Người mua',
               releasedAt: new Date().toISOString(),
-              note: 'Admin đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.',
+              note: 'Quản trị viên đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.',
             }
           : t
       )
@@ -156,16 +156,16 @@ export default function Transaction() {
               <span>/</span>
               <span>Tài Chính &amp; Ký Quỹ</span>
               <span>/</span>
-              <span className="text-[#222222] font-semibold">Giao Dịch (Transactions)</span>
+              <span className="text-[#222222] font-semibold">Sổ Cái Giao Dịch</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
-              <span>Sổ Cái Giao Dịch &amp; Quản Lý Escrow</span>
+              <span>Sổ Cái Giao Dịch &amp; Quản Lý Ký Quỹ</span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                Live Settlement
+                Quyết Toán Thời Gian Thực
               </span>
             </h1>
             <p className="text-xs text-[#737373] mt-0.5">
-              Theo dõi toàn bộ dòng tiền thanh toán đơn hàng, tiền cọc đấu giá, quỹ bảo chứng Escrow và quyết toán tài chính
+              Theo dõi toàn bộ dòng tiền thanh toán đơn hàng, tiền cọc đấu giá, quỹ bảo chứng ký quỹ và quyết toán tài chính
             </p>
           </div>
 
@@ -203,7 +203,7 @@ export default function Transaction() {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                Ký Quỹ Đang Giữ (Escrow)
+                Ký Quỹ Đang Giữ
               </span>
               <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                 <Icon name="lock" className="size-4" />
@@ -219,7 +219,7 @@ export default function Transaction() {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                Doanh Thu Phí Sàn (Take Rate)
+                Doanh Thu Phí Sàn
               </span>
               <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
                 <Icon name="account_balance" className="size-4" />
@@ -227,7 +227,7 @@ export default function Transaction() {
             </div>
             <div className="text-2xl font-black text-purple-700">{formatVND(metrics.totalPlatformFee)}</div>
             <div className="mt-2 text-[11px] text-purple-600 font-medium">
-              Phí hoa hồng 5% và Buyer&apos;s Premium
+              Phí hoa hồng 5% và phí dịch vụ đấu giá
             </div>
           </div>
 
@@ -272,7 +272,7 @@ export default function Transaction() {
                 <option value="ORDER_PAYMENT">🛒 Thanh toán đơn hàng</option>
                 <option value="AUCTION_SETTLEMENT">🔨 Quyết toán đấu giá</option>
                 <option value="AUCTION_DEPOSIT">🔒 Tiền cọc đấu giá</option>
-                <option value="REFUND">↩️ Hoàn tiền (Refund)</option>
+                <option value="REFUND">↩️ Hoàn tiền</option>
               </select>
 
               <select
@@ -470,7 +470,7 @@ export default function Transaction() {
                 {/* Total amount highlight */}
                 <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md">
                   <span className="text-[11px] uppercase tracking-wider text-emerald-100 font-semibold">
-                    Tổng Giá Trị Giao Dịch (Gross Value)
+                    Tổng Giá Trị Giao Dịch
                   </span>
                   <div className="text-3xl font-black mt-1 font-mono">
                     {formatVND(selectedTxn.amount)}
@@ -492,7 +492,7 @@ export default function Transaction() {
                       <span className="font-bold text-[#222222]">{formatVND(selectedTxn.amount)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-gray-200">
-                      <span className="text-[#737373]">Phí hoa hồng sàn thu (Take Rate):</span>
+                      <span className="text-[#737373]">Phí hoa hồng sàn thu:</span>
                       <span className="font-bold text-purple-700">- {formatVND(selectedTxn.platformFee)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-gray-200">
@@ -513,14 +513,14 @@ export default function Transaction() {
                   </h4>
                   <div className="p-4 bg-white border border-[#E5E2DA] rounded-xl space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-[#737373]">Mã tham chiếu ngân hàng (Ref):</span>
+                      <span className="text-[#737373]">Mã tham chiếu ngân hàng:</span>
                       <button
                         type="button"
                         onClick={() => handleCopy(selectedTxn.gatewayRef)}
                         className="text-[11px] text-[#E46E2E] font-semibold hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Icon name={copiedCode ? 'check' : 'content_copy'} className="size-3" />
-                        <span>{copiedCode ? 'Đã sao chép' : 'Copy'}</span>
+                        <span>{copiedCode ? 'Đã sao chép' : 'Sao chép'}</span>
                       </button>
                     </div>
                     <div className="font-mono text-xs p-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 break-all">
@@ -536,14 +536,14 @@ export default function Transaction() {
                 {/* Parties details */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs">
-                    <span className="text-[10px] text-[#737373] uppercase font-bold">Người Mua (Buyer)</span>
+                    <span className="text-[10px] text-[#737373] uppercase font-bold">Người Mua</span>
                     <p className="font-bold text-[#222222] mt-1">{selectedTxn.buyer.name}</p>
                     <p className="text-[11px] text-[#737373] truncate">{selectedTxn.buyer.email}</p>
                     <p className="text-[11px] text-[#737373]">{selectedTxn.buyer.phone}</p>
                   </div>
 
                   <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs">
-                    <span className="text-[10px] text-[#737373] uppercase font-bold">Người Bán (Seller)</span>
+                    <span className="text-[10px] text-[#737373] uppercase font-bold">Người Bán</span>
                     <p className="font-bold text-orange-700 mt-1">{selectedTxn.seller.storeName}</p>
                     <p className="text-[11px] text-[#737373]">{selectedTxn.seller.name}</p>
                     <p className="text-[10px] font-mono text-gray-500">{selectedTxn.seller.storeId}</p>
@@ -559,7 +559,7 @@ export default function Transaction() {
                   className="px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   <Icon name="replay" className="size-4" />
-                  <span>Hoàn Tiền Cho Buyer</span>
+                  <span>Hoàn Tiền Cho Người Mua</span>
                 </button>
 
                 {selectedTxn.status === 'ESCROW_HELD' && (

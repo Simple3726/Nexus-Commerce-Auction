@@ -4,7 +4,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
-import { calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
 import {
   getCartItems,
   loadCartFromServer,
@@ -170,13 +170,13 @@ export const ShoppingCartPage = () => {
     let ok = true;
     if (window.nexusConfirm) {
       ok = await window.nexusConfirm({
-        title: 'Clear Shopping Bag',
-        message: 'Are you sure you want to clear all reserved lots and items from your bag?',
-        confirmText: 'Clear Bag',
+        title: 'Xóa toàn bộ giỏ hàng',
+        message: 'Bạn có chắc chắn muốn xóa tất cả sản phẩm khỏi giỏ hàng không?',
+        confirmText: 'Xóa giỏ hàng',
         variant: 'danger',
       });
     } else if (typeof window !== 'undefined' && window.confirm) {
-      ok = window.confirm('Are you sure you want to clear your reserved items?');
+      ok = window.confirm('Bạn có chắc chắn muốn xóa tất cả sản phẩm khỏi giỏ hàng không?');
     }
     if (ok) {
       if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
@@ -220,11 +220,11 @@ export const ShoppingCartPage = () => {
         {/* Breadcrumb Context */}
         <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
           <a href="/products" className="hover:text-[#E46E2E] transition-colors">
-            Catalog & Products
+            Danh mục & Sản phẩm
           </a>
           <span>/</span>
           <span className="font-semibold text-[#222222]">
-            Shopping Cart
+            Giỏ hàng
           </span>
         </div>
 
@@ -236,14 +236,14 @@ export const ShoppingCartPage = () => {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
-                  Seller Partner Mode
+                  Chế độ Đối tác Bán hàng
                 </span>
                 <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
-                  Purchases Disabled
+                  Tạm khóa mua hàng
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-[#71717A] mt-1 leading-relaxed">
-                You are currently signed in with a Seller account. Purchasing lots or products is disabled for sellers. To complete orders, please sign in with a Buyer account.
+                Bạn đang đăng nhập bằng tài khoản Người bán. Tính năng mua hàng tạm khóa đối với tài khoản Người bán. Để đặt mua sản phẩm, vui lòng đăng nhập bằng tài khoản Người mua.
               </p>
               <div className="pt-2">
                 <a
@@ -251,7 +251,7 @@ export const ShoppingCartPage = () => {
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E46E2E] hover:underline"
                 >
                   <span className="material-symbols-outlined text-[15px]">arrow_back</span>
-                  Return to Seller Console
+                  Quay lại Kênh người bán
                 </a>
               </div>
             </div>
@@ -279,13 +279,13 @@ export const ShoppingCartPage = () => {
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
-                <span>0 Lots Reserved</span>
+                <span>0 sản phẩm trong giỏ</span>
               </div>
               <h2 className="text-2xl font-bold text-[#222222]">
-                Your cart is currently empty.
+                Giỏ hàng của bạn đang trống.
               </h2>
               <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
-                Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
+                Bạn chưa thêm sản phẩm nào vào giỏ hàng. Khám phá ngay các sản phẩm chính hãng và phiên đấu giá trực tiếp được bảo vệ ký quỹ.
               </p>
             </div>
 
@@ -301,7 +301,7 @@ export const ShoppingCartPage = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
-                <span>Discover Curated Lots & Direct Buy Products →</span>
+                <span>Khám phá sản phẩm mua ngay →</span>
               </a>
               <a
                 href="/auctions"
@@ -314,7 +314,7 @@ export const ShoppingCartPage = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
               >
                 <span className="material-symbols-outlined text-[18px]">gavel</span>
-                <span>Explore Live Auctions</span>
+                <span>Khám phá đấu giá trực tiếp</span>
               </a>
             </div>
           </div>
@@ -338,20 +338,20 @@ export const ShoppingCartPage = () => {
                 {/* Header */}
                 <div className="pb-4 border-b border-[#E5E5E0]">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Order Summary</h3>
+                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
                     <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
-                      {items.length} {items.length === 1 ? 'item' : 'items'}
+                      {items.length} sản phẩm
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A] mt-0.5">
-                    Review your items and proceed to shipping & payment.
+                    Kiểm tra lại sản phẩm và tiến hành giao hàng & thanh toán.
                   </p>
                 </div>
 
                 {/* Subtotal & Discount Breakdown */}
                 <div className="space-y-3.5 text-xs">
                   <div className="flex items-center justify-between text-[#71717A]">
-                    <span>Items Subtotal</span>
+                    <span>Tạm tính</span>
                     <span className="font-bold text-[#222222] tabular-nums text-sm">
                       {formatVND(subtotal)}
                     </span>
@@ -371,7 +371,7 @@ export const ShoppingCartPage = () => {
                           type="button"
                           onClick={handleRemoveVoucher}
                           className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer"
-                          title="Remove voucher"
+                          title="Xóa mã giảm giá"
                         >
                           <span className="material-symbols-outlined text-[16px]">close</span>
                         </button>
@@ -380,9 +380,9 @@ export const ShoppingCartPage = () => {
                   )}
 
                   <div className="flex items-center justify-between text-[#71717A]">
-                    <span>Shipping & Delivery Fee</span>
+                    <span>Phí vận chuyển</span>
                     <span className="font-medium text-[#71717A] italic">
-                      Calculated at checkout
+                      Tính ở bước thanh toán
                     </span>
                   </div>
                 </div>
@@ -402,9 +402,9 @@ export const ShoppingCartPage = () => {
                 <div className="pt-4 border-t border-[#E5E5E0] flex items-baseline justify-between">
                   <div>
                     <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
-                      Total Payment
+                      Tổng thanh toán
                     </span>
-                    <span className="text-[11px] text-[#71717A]">Taxes included</span>
+                    <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
                   </div>
                   <div className="text-right">
                     <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
@@ -421,7 +421,7 @@ export const ShoppingCartPage = () => {
                       className="w-full h-12 rounded-xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                     >
                       <span className="material-symbols-outlined text-[20px]">storefront</span>
-                      <span>Return to Seller Console</span>
+                      <span>Quay lại Kênh người bán</span>
                     </a>
                   ) : (
                     <button
@@ -429,7 +429,7 @@ export const ShoppingCartPage = () => {
                       onClick={handleProceedToCheckout}
                       className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
                     >
-                      <span>Proceed to Checkout</span>
+                      <span>Tiến hành thanh toán</span>
                       <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                     </button>
                   )}

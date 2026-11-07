@@ -1,18 +1,12 @@
-import { MOCK_ADMIN_USERS } from '../data/mockAdminUsers';
 import { getStoredAuthUser } from '../api/user';
 
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
-
 /**
- * Resolves comprehensive seller and storefront metadata for a catalog product.
+ * Phân giải thông tin cửa hàng & người bán cho sản phẩm trên sàn.
  */
 export function resolveSellerInfo(product) {
   if (!product) {
     return {
-      name: 'Nexus Official Store',
+      name: 'Gian hàng Chính hãng Nexus',
       avatar: null,
       initials: 'NX',
       sellerId: null,
@@ -40,12 +34,21 @@ export function resolveSellerInfo(product) {
 
   const sellerId = product?.seller_id || product?.sellerId;
 
-  // In test environment only, provide fixture fallback for test runner
-  const matchedUser = isTestEnv && sellerId
-    ? MOCK_ADMIN_USERS?.find((u) => u.id === sellerId)
-    : null;
+  let cachedSeller = null;
+  if (sellerId && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const saved = window.localStorage.getItem('nexus_admin_users');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          cachedSeller = parsed.find((u) => u.id === sellerId) || null;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
 
-  // Check active auth user (if user is current seller)
   let authUser = null;
   try {
     authUser = getStoredAuthUser();
@@ -58,10 +61,9 @@ export function resolveSellerInfo(product) {
     (authUser.id === sellerId ||
       (!sellerId && (authUser.role === 'SELLER' || authUser.role === 'ROLE_SELLER')));
 
-  // Smart resolution of store/seller name
   let name = explicitName;
-  if (!name && matchedUser) {
-    name = matchedUser.storeName || matchedUser.name || matchedUser.fullName;
+  if (!name && cachedSeller) {
+    name = cachedSeller.storeName || cachedSeller.name || cachedSeller.fullName;
   }
   if (!name && isCurrentAuthSeller) {
     name = authUser.storeName || authUser.name;
@@ -70,21 +72,19 @@ export function resolveSellerInfo(product) {
     name = product.brand;
   }
   if (!name) {
-    name = 'Nexus Verified Merchant';
+    name = 'Đối tác Xác thực Nexus';
   }
 
-  // Avatar resolution
   const avatar =
     product?.seller?.avatar ||
     product?.seller?.avatarUrl ||
     product?.seller_info?.avatar ||
     product?.seller_avatar ||
-    matchedUser?.avatar ||
-    matchedUser?.avatarUrl ||
+    cachedSeller?.avatar ||
+    cachedSeller?.avatarUrl ||
     (isCurrentAuthSeller ? authUser.avatar : null) ||
     null;
 
-  // Initials for fallback avatar badge
   const initials =
     name
       .split(' ')
@@ -93,13 +93,12 @@ export function resolveSellerInfo(product) {
       .map((w) => w[0]?.toUpperCase())
       .join('') || 'NX';
 
-  // Read structured metrics without hardcoded mock data
   const rawReviews =
     product?.seller_info?.total_reviews ??
     product?.seller_info?.review_count ??
     product?.reviews?.length ??
     0;
-  const rating = product?.seller_info?.rating || matchedUser?.rating || product?.rating || 5.0;
+  const rating = product?.seller_info?.rating || cachedSeller?.rating || product?.rating || 5.0;
   const reviewCountFormatted =
     product?.seller_info?.review_count_formatted ||
     (rawReviews > 0 ? `${rawReviews}` : '0');

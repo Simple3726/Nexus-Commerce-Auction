@@ -1,50 +1,50 @@
 import { useState } from 'react'
 
-const TIME_RANGES = ['7 Days', '30 Days', '3 Months', '12 Months']
+const TIME_RANGES = ['7 ngày', '30 ngày', '3 tháng', '12 tháng']
 
 const REAL_TIMEFRAMES = {
-  '7 Days': {
+  '7 ngày': {
     type: 'bar',
-    title: 'Revenue Overview',
-    subtitle: 'Direct vs. Auctions',
+    title: 'Tổng quan doanh thu',
+    subtitle: 'Bán trực tiếp & Đấu giá',
     totalRevenue: '0 đ',
-    growthBadge: '0.0% vs. previous 7 days',
-    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    growthBadge: '0.0% so với 7 ngày trước',
+    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
     currentPeriodTotal: '0 đ',
     previousPeriodTotal: '0 đ',
-    axisLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-    yLabels: ['10M', '7.5M', '5M', '2.5M', '0'],
+    axisLabels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
+    yLabels: ['10tr', '7.5tr', '5tr', '2.5tr', '0'],
     yMax: 10,
     highlightIndex: 6,
     defaultTooltip: {
-      dayLabel: 'No transactions recorded',
+      dayLabel: 'Chưa có giao dịch phát sinh',
       revenue: '0 đ',
       direct: '0 đ',
       auction: '0 đ',
     },
     items: [
-      { label: 'Mon', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tue', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Wed', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thu', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Fri', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Sat', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Sun', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Today' },
+      { label: 'Thứ 2', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thứ 3', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thứ 4', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thứ 5', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thứ 6', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Thứ 7', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Chủ nhật', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Hôm nay' },
     ],
   },
-  '30 Days': {
+  '30 ngày': {
     type: 'line',
-    title: 'Revenue Overview',
-    subtitle: 'Direct vs. Auctions',
+    title: 'Tổng quan doanh thu',
+    subtitle: 'Bán trực tiếp & Đấu giá',
     totalRevenue: '0 đ',
-    growthBadge: '0.0% vs. previous 30 days',
-    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    growthBadge: '0.0% so với 30 ngày trước',
+    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
     currentPeriodTotal: '0 đ',
     previousPeriodTotal: '0 đ',
-    axisLabels: ['Day 1', 'Day 7', 'Day 14', 'Day 21', 'Day 28', 'Day 30'],
-    yLabels: ['25M', '20M', '15M', '10M', '0'],
+    axisLabels: ['Ngày 1', 'Ngày 7', 'Ngày 14', 'Ngày 21', 'Ngày 28', 'Ngày 30'],
+    yLabels: ['25tr', '20tr', '15tr', '10tr', '0'],
     defaultTooltip: {
-      dayLabel: 'No transactions recorded',
+      dayLabel: 'Chưa có giao dịch phát sinh',
       revenue: '0 đ',
       direct: '0 đ',
       auction: '0 đ',
@@ -54,27 +54,27 @@ const REAL_TIMEFRAMES = {
     areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
     previousPath: 'M 50 200 L 680 200',
     points: [
-      { x: 50, y: 200, dayLabel: 'Day 01', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 175, y: 200, dayLabel: 'Day 07', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 300, y: 200, dayLabel: 'Day 14', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 425, y: 200, dayLabel: 'Day 21', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 540, y: 200, dayLabel: 'Day 28', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
-      { x: 680, y: 200, dayLabel: 'Day 30', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 50, y: 200, dayLabel: 'Ngày 01', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 175, y: 200, dayLabel: 'Ngày 07', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 300, y: 200, dayLabel: 'Ngày 14', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 425, y: 200, dayLabel: 'Ngày 21', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 540, y: 200, dayLabel: 'Ngày 28', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
+      { x: 680, y: 200, dayLabel: 'Ngày 30', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
     ],
   },
-  '3 Months': {
+  '3 tháng': {
     type: 'line',
-    title: 'Revenue Overview',
-    subtitle: 'Direct vs. Auctions',
+    title: 'Tổng quan doanh thu',
+    subtitle: 'Bán trực tiếp & Đấu giá',
     totalRevenue: '0 đ',
-    growthBadge: '0.0% vs. previous 3 months',
-    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    growthBadge: '0.0% so với 3 tháng trước',
+    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
     currentPeriodTotal: '0 đ',
     previousPeriodTotal: '0 đ',
-    axisLabels: ['Month 1', 'Month 2', 'Month 3'],
-    yLabels: ['50M', '35M', '20M', '10M', '0'],
+    axisLabels: ['Tháng 1', 'Tháng 2', 'Tháng 3'],
+    yLabels: ['50tr', '35tr', '20tr', '10tr', '0'],
     defaultTooltip: {
-      dayLabel: 'No transactions recorded',
+      dayLabel: 'Chưa có giao dịch phát sinh',
       revenue: '0 đ',
       direct: '0 đ',
       auction: '0 đ',
@@ -84,55 +84,54 @@ const REAL_TIMEFRAMES = {
     areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
     previousPath: 'M 50 200 L 680 200',
     points: [
-      { x: 50, y: 200, dayLabel: 'Month 1', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 365, y: 200, dayLabel: 'Month 2', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 680, y: 200, dayLabel: 'Month 3', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
+      { x: 50, y: 200, dayLabel: 'Tháng 1', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 365, y: 200, dayLabel: 'Tháng 2', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
+      { x: 680, y: 200, dayLabel: 'Tháng 3', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
     ],
   },
-  '12 Months': {
+  '12 tháng': {
     type: 'bar',
-    title: 'Revenue Overview',
-    subtitle: 'Direct vs. Auctions',
+    title: 'Tổng quan doanh thu',
+    subtitle: 'Bán trực tiếp & Đấu giá',
     totalRevenue: '0 đ',
-    growthBadge: '0.0% vs. previous year',
-    previousPeriodBenchmark: 'vs. 0 đ previous period',
+    growthBadge: '0.0% so với năm trước',
+    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
     currentPeriodTotal: '0 đ',
     previousPeriodTotal: '0 đ',
-    axisLabels: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'],
-    yLabels: ['100M', '75M', '50M', '25M', '0'],
+    axisLabels: ['Thg 1', 'Thg 3', 'Thg 5', 'Thg 7', 'Thg 9', 'Thg 11'],
+    yLabels: ['100tr', '75tr', '50tr', '25tr', '0'],
     yMax: 100,
     highlightIndex: 11,
     defaultTooltip: {
-      dayLabel: 'No transactions recorded',
+      dayLabel: 'Chưa có giao dịch phát sinh',
       revenue: '0 đ',
       direct: '0 đ',
       auction: '0 đ',
     },
     items: [
-      { label: 'Jan', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Feb', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Mar', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Apr', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'May', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Jun', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Jul', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Aug', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Sep', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Oct', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Nov', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Dec', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Current Month' },
+      { label: 'Tháng 1', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 2', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 3', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 4', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 5', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 6', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 7', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 8', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 9', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 10', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 11', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
+      { label: 'Tháng 12', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Tháng hiện tại' },
     ],
   },
 }
 
 function RevenueAnalyticsCard() {
-  const [selectedRange, setSelectedRange] = useState('30 Days')
+  const [selectedRange, setSelectedRange] = useState('30 ngày')
   const [hoveredIndex, setHoveredIndex] = useState(null)
 
-  const currentData = REAL_TIMEFRAMES[selectedRange] || REAL_TIMEFRAMES['30 Days']
+  const currentData = REAL_TIMEFRAMES[selectedRange] || REAL_TIMEFRAMES['30 ngày']
   const isBarChart = currentData.type === 'bar'
 
-  // Tooltip details: use hovered item or fallback to highlight default
   const activeTooltip = (() => {
     if (isBarChart) {
       if (hoveredIndex !== null && currentData.items[hoveredIndex]) {
@@ -159,7 +158,6 @@ function RevenueAnalyticsCard() {
     }
   })()
 
-  // Tooltip X/Y position calculation in percentages
   const tooltipCoords = (() => {
     if (isBarChart) {
       const activeIdx = hoveredIndex !== null ? hoveredIndex : currentData.highlightIndex
@@ -249,14 +247,14 @@ function RevenueAnalyticsCard() {
         >
           <div className="bg-[#1A1A1A] text-white text-[11px] rounded-lg px-3.5 py-2.5 shadow-xl whitespace-nowrap">
             <div className="font-medium text-gray-300">{activeTooltip.dayLabel}</div>
-            <div className="font-bold text-sm text-white mt-0.5">Revenue: {activeTooltip.revenue}</div>
+            <div className="font-bold text-sm text-white mt-0.5">Doanh thu: {activeTooltip.revenue}</div>
             <div className="flex items-center gap-2 text-[10px] text-gray-300 mt-1.5 border-t border-neutral-700 pt-1.5">
               <span>
-                Direct: <span className="text-amber-400 font-semibold">{activeTooltip.direct}</span>
+                Trực tiếp: <span className="text-amber-400 font-semibold">{activeTooltip.direct}</span>
               </span>
               <span>•</span>
               <span>
-                Auction: <span className="text-orange-400 font-semibold">{activeTooltip.auction}</span>
+                Đấu giá: <span className="text-orange-400 font-semibold">{activeTooltip.auction}</span>
               </span>
             </div>
           </div>
@@ -307,7 +305,7 @@ function RevenueAnalyticsCard() {
               {currentData.items.map((item, idx) => {
                 const totalSlots = currentData.items.length
                 const slotWidth = (680 - 50) / totalSlots
-                const barWidth = selectedRange === '7 Days' ? 14 : 7
+                const barWidth = selectedRange === '7 ngày' ? 14 : 7
                 const slotCenter = 50 + idx * slotWidth + slotWidth / 2
                 const isHovered = hoveredIndex === idx
                 const isDefaultHighlight = hoveredIndex === null && item.isHighlight
@@ -397,18 +395,18 @@ function RevenueAnalyticsCard() {
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-[2px] bg-[#E46E2E]"></span>
-            <span className="font-medium text-[#1A1A1A]">Current Period</span>
+            <span className="font-medium text-[#1A1A1A]">Kỳ hiện tại</span>
             <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-[2px] bg-[#E5E7EB]"></span>
-            <span className="font-medium text-[#5A5A5A]">Previous Period</span>
+            <span className="font-medium text-[#5A5A5A]">Kỳ trước</span>
             <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
           </div>
         </div>
 
-        <span className="text-[11px] text-[#737373]">Live revenue sync active</span>
+        <span className="text-[11px] text-[#737373]">Đồng bộ doanh thu trực tiếp</span>
       </div>
     </div>
   )

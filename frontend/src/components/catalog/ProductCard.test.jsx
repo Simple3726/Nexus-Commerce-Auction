@@ -22,11 +22,11 @@ describe('ProductCard - Layout & Action Controls', () => {
     render(<ProductCard product={singleProduct} />);
 
     // Label and price are rendered
-    expect(screen.getByText('BUY NOW PRICE')).toBeInTheDocument();
-    expect(screen.getByText('250,000 VND')).toBeInTheDocument();
+    expect(screen.getByText(/GIÁ MUA NGAY|BUY NOW PRICE/i)).toBeInTheDocument();
+    expect(screen.getByText(/250,000 VNĐ|250,000 VND/i)).toBeInTheDocument();
 
     // Add to Cart button is omitted
-    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add to Cart|Thêm vào giỏ/i })).not.toBeInTheDocument();
   });
 
   it('renders high-value product price with VND unclipped and navigates to detail on click', () => {
@@ -41,9 +41,9 @@ describe('ProductCard - Layout & Action Controls', () => {
 
     render(<ProductCard product={highValueProduct} />);
 
-    expect(screen.getByText('BUY NOW PRICE')).toBeInTheDocument();
-    expect(screen.getByText('4,500,000 VND')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/GIÁ MUA NGAY|BUY NOW PRICE/i)).toBeInTheDocument();
+    expect(screen.getByText(/4,500,000 VNĐ|4,500,000 VND/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add to Cart|Thêm vào giỏ/i })).not.toBeInTheDocument();
 
     // Clicking title navigates
     const titleLink = screen.getByRole('heading', { name: /Bàn phím cơ Custom Keychron Q1 Pro Wireless/i });
@@ -62,12 +62,12 @@ describe('ProductCard - Layout & Action Controls', () => {
 
     render(<ProductCard product={auctionProduct} />);
 
-    expect(screen.getByText('CURRENT BID')).toBeInTheDocument();
-    expect(screen.getByText('349 VND')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Place Bid/i })).toBeInTheDocument();
+    expect(screen.getByText(/GIÁ HIỆN TẠI|CURRENT BID/i)).toBeInTheDocument();
+    expect(screen.getByText(/349 VNĐ|349 VND/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt giá ngay|Place Bid/i })).toBeInTheDocument();
 
     // Clicking Place Bid navigates to auction room
-    const bidBtn = screen.getByRole('button', { name: /Place Bid/i });
+    const bidBtn = screen.getByRole('button', { name: /Đặt giá ngay|Place Bid/i });
     fireEvent.click(bidBtn);
     expect(window.location.pathname).toBe('/auctions/prod-auction');
   });

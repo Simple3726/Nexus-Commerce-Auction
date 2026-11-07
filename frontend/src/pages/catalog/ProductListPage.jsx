@@ -6,11 +6,11 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 
 const SORT_OPTIONS = [
-  { value: 'relevance', label: 'Sort by: Best Match (Relevance)', icon: 'auto_awesome' },
-  { value: 'newest', label: 'Sort by: Newest Arrivals', icon: 'schedule' },
-  { value: 'price_asc', label: 'Price: Low to High', icon: 'arrow_upward' },
-  { value: 'price_desc', label: 'Price: High to Low', icon: 'arrow_downward' },
-  { value: 'rating', label: 'Highest Collector Rating', icon: 'star' },
+  { value: 'relevance', label: 'Sắp xếp: Phù hợp nhất', icon: 'auto_awesome' },
+  { value: 'newest', label: 'Sắp xếp: Mới nhất', icon: 'schedule' },
+  { value: 'price_asc', label: 'Giá: Thấp đến Cao', icon: 'arrow_upward' },
+  { value: 'price_desc', label: 'Giá: Cao đến Thấp', icon: 'arrow_downward' },
+  { value: 'rating', label: 'Đánh giá cao nhất', icon: 'star' },
 ];
 
 export const ProductListPage = () => {
@@ -291,20 +291,20 @@ export const ProductListPage = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-container-high">
             <nav className="flex items-center gap-2 text-xs text-secondary">
               <a href="/" className="hover:text-on-surface transition-colors">
-                Home
+                Trang chủ
               </a>
               <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-              <span className="text-on-surface font-semibold">Buy Now Products</span>
+              <span className="text-on-surface font-semibold">Sản phẩm Mua ngay</span>
             </nav>
 
             {/* Toolbar: Counter, View Switcher & Sort */}
             <div className="flex items-center gap-4 flex-wrap">
               <span className="text-xs text-secondary tabular-nums">
-                Showing{' '}
+                Hiển thị{' '}
                 <span className="font-semibold text-on-surface">
                   {displayedProducts.length > 0 ? `1–${displayedProducts.length}` : '0'}
                 </span>{' '}
-                of {pagination?.total || products.length} products
+                trong {pagination?.total || products.length} sản phẩm
               </span>
 
               <div className="h-5 w-px bg-surface-container-high hidden sm:block"></div>
@@ -319,7 +319,7 @@ export const ProductListPage = () => {
                       ? 'bg-surface-container-high text-on-surface shadow-xs'
                       : 'text-secondary hover:bg-surface-container-low'
                   }`}
-                  title="Grid View"
+                  title="Xem dạng lưới"
                 >
                   <span className="material-symbols-outlined text-[1.15rem]">grid_view</span>
                 </button>
@@ -331,7 +331,7 @@ export const ProductListPage = () => {
                       ? 'bg-surface-container-high text-on-surface shadow-xs'
                       : 'text-secondary hover:bg-surface-container-low'
                   }`}
-                  title="List View"
+                  title="Xem dạng danh sách"
                 >
                   <span className="material-symbols-outlined text-[1.15rem]">view_list</span>
                 </button>
@@ -349,7 +349,7 @@ export const ProductListPage = () => {
                   }`}
                   aria-haspopup="listbox"
                   aria-expanded={isSortOpen}
-                  aria-label="Sort products"
+                  aria-label="Sắp xếp sản phẩm"
                 >
                   <div className="flex items-center gap-2 truncate">
                     <span className="material-symbols-outlined text-[16px] text-[#71717A]">
@@ -473,11 +473,11 @@ export const ProductListPage = () => {
             {hasActiveFilters && (
               <div className="flex items-center justify-between flex-wrap gap-2 pb-1">
                 <div className="flex items-center flex-wrap gap-2">
-                  <span className="text-xs text-secondary font-medium mr-1">Active:</span>
+                  <span className="text-xs text-secondary font-medium mr-1">Bộ lọc:</span>
 
                   {selectedCategory && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Category: {selectedCategory}
+                      Danh mục: {selectedCategory}
                       <button
                         type="button"
                         onClick={() => handleSelectCategory(null)}
@@ -503,12 +503,12 @@ export const ProductListPage = () => {
 
                   {conditionFilter && conditionFilter !== 'all' && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Condition:{' '}
+                      Tình trạng:{' '}
                       {conditionFilter === 'NEW'
-                        ? 'Brand New'
+                        ? 'Mới 100%'
                         : conditionFilter === 'LIKE_NEW'
-                        ? 'Like New'
-                        : 'Used'}
+                        ? 'Như mới'
+                        : 'Đã qua sử dụng'}
                       <button
                         type="button"
                         onClick={() => setConditionFilter('all')}
@@ -521,8 +521,8 @@ export const ProductListPage = () => {
 
                   {(appliedPriceRange.min !== null || appliedPriceRange.max !== null) && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Price: {appliedPriceRange.min?.toLocaleString('en-US') || 0} -{' '}
-                      {appliedPriceRange.max?.toLocaleString('en-US') || '∞'} đ
+                      Giá: {appliedPriceRange.min?.toLocaleString('vi-VN') || 0} -{' '}
+                      {appliedPriceRange.max?.toLocaleString('vi-VN') || '∞'} đ
                       <button
                         type="button"
                         onClick={() => {
@@ -539,7 +539,7 @@ export const ProductListPage = () => {
 
                   {auctionOnly && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Live Auction
+                      Đấu giá trực tiếp
                       <button
                         type="button"
                         onClick={() => setAuctionOnly(false)}
@@ -552,7 +552,7 @@ export const ProductListPage = () => {
 
                   {ratingFilter > 0 && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Rating: {ratingFilter}+
+                      Đánh giá: {ratingFilter}+ sao
                       <button
                         type="button"
                         onClick={() => setRatingFilter(0)}
@@ -569,7 +569,7 @@ export const ProductListPage = () => {
                   onClick={handleResetFilters}
                   className="text-xs font-semibold text-secondary hover:text-primary transition-colors underline cursor-pointer"
                 >
-                  Reset All
+                  Đặt lại tất cả
                 </button>
               </div>
             )}
@@ -601,7 +601,7 @@ export const ProductListPage = () => {
                   onClick={() => setPage(1)}
                   className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
                 >
-                  Try Again
+                  Thử lại
                 </button>
               </div>
             )}
@@ -628,17 +628,17 @@ export const ProductListPage = () => {
                   inventory_2
                 </span>
                 <h3 className="text-base font-semibold text-on-surface">
-                  No matching products found
+                  Không tìm thấy sản phẩm phù hợp
                 </h3>
                 <p className="text-xs text-secondary max-w-sm mx-auto">
-                  Please try searching with different keywords or clear active filters to discover more lots.
+                  Vui lòng thử tìm kiếm với từ khóa khác hoặc xóa bớt bộ lọc để khám phá thêm sản phẩm.
                 </p>
                 <button
                   type="button"
                   onClick={handleResetFilters}
                   className="mt-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
                 >
-                  Reset Filters
+                  Đặt lại bộ lọc
                 </button>
               </div>
             )}
@@ -660,7 +660,7 @@ export const ProductListPage = () => {
                         className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[1.1rem]">chevron_left</span>
-                        Previous
+                        Trước
                       </button>
 
                       {[...Array(Math.max(pagination.total_pages, 1))].map((_, index) => {
@@ -694,7 +694,7 @@ export const ProductListPage = () => {
                         }}
                         className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-high text-secondary hover:text-on-surface hover:border-outline text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer"
                       >
-                        Next
+                        Sau
                         <span className="material-symbols-outlined text-[1.1rem]">chevron_right</span>
                       </button>
                     </nav>

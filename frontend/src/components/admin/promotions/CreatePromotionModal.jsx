@@ -56,15 +56,15 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
     const minSpendNum = parseVNDAmount(minSpend)
     const maxCapNum = maxCap ? parseVNDAmount(maxCap) || null : null
 
-    const label = discountType === 'PERCENTAGE' ? `${valNum}% OFF` : `${formatVND(valNum)} Flat OFF`
+    const label = discountType === 'PERCENTAGE' ? `Giảm ${valNum}%` : `Giảm ${formatVND(valNum)}`
 
     const newPromo = {
       id: promoToEdit ? promoToEdit.id : `promo-${Date.now()}`,
       code: cleanCode,
       name: name.trim(),
-      description: description.trim() || 'Voucher ưu đãi áp dụng toàn sàn Nexus.',
+      description: description.trim() || 'Voucher ưu đãi áp dụng toàn sàn NEXUS.',
       scope: 'GLOBAL',
-      scopeBadge: 'Sitewide',
+      scopeBadge: 'Toàn sàn',
       discountType,
       discountValue: valNum,
       discountLabel: label,
@@ -110,7 +110,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
 
       <div>
         <label className="block text-xs font-semibold text-[#222222] mb-1">
-          Mã Voucher (Promo Code) *
+          Mã Khuyến Mãi *
         </label>
         <div className="flex gap-2">
           <input
@@ -152,8 +152,8 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
             }}
             className="w-full px-3 py-2 text-xs bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
           >
-            <option value="PERCENTAGE">Giảm theo phần trăm (% OFF)</option>
-            <option value="FIXED">Giảm số tiền cố định (VNĐ Flat OFF)</option>
+            <option value="PERCENTAGE">Giảm theo phần trăm (%)</option>
+            <option value="FIXED">Giảm số tiền cố định (VNĐ)</option>
           </select>
         </div>
 
@@ -196,7 +196,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Đơn tối thiểu (Min Spend VNĐ)
+            Giá trị đơn tối thiểu (VNĐ)
           </label>
           <input
             type="text"
@@ -217,7 +217,7 @@ function PromotionForm({ promoToEdit, onSavePromotion, onClose }) {
         {discountType === 'PERCENTAGE' ? (
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Giảm tối đa (Max Cap VNĐ)
+              Mức giảm tối đa (VNĐ)
             </label>
             <input
               type="text"
@@ -347,7 +347,7 @@ export default function CreatePromotionModal({
               confirmation_number
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              {promoToEdit ? 'Chỉnh sửa Voucher Sàn' : 'Tạo mới Voucher Sàn (Platform Voucher)'}
+              {promoToEdit ? 'Chỉnh sửa Voucher Toàn Sàn' : 'Tạo mới Voucher Toàn Sàn'}
             </h2>
           </div>
           <button

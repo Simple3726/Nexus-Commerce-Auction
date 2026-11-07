@@ -286,7 +286,7 @@ export const CatalogHeader = ({
             <button
               type="submit"
               className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-secondary hover:text-primary transition-colors cursor-pointer"
-              title="Search products"
+              title="Tìm kiếm sản phẩm"
             >
               <span className="material-symbols-outlined text-[1.2rem]">search</span>
             </button>
@@ -296,13 +296,13 @@ export const CatalogHeader = ({
               value={localSearch}
               onChange={handleSearchChange}
               onKeyDown={handleSearchKeyDown}
-              placeholder="Search products, verified lots, collections... ⌘K"
+              placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập... ⌘K"
               className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
             />
             <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
               <button
                 type="submit"
-                aria-label="Submit search"
+                aria-label="Thực hiện tìm kiếm"
                 className="px-1.5 py-0.5 text-[0.6875rem] font-semibold text-secondary hover:text-primary bg-surface-container-highest rounded border border-surface-container-high cursor-pointer transition-colors"
               >
                 ↵
@@ -327,7 +327,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Home
+            Trang chủ
           </a>
           <a
             href="/auctions"
@@ -344,7 +344,7 @@ export const CatalogHeader = ({
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-            <span>Live Auctions</span>
+            <span>Đấu giá trực tuyến</span>
           </a>
           <a
             href="/products"
@@ -360,7 +360,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Buy Now
+            Mua ngay
           </a>
           {currentUser?.role === 'ADMIN' && (
             <a
@@ -374,7 +374,7 @@ export const CatalogHeader = ({
               className="text-purple-700 hover:text-purple-900 font-semibold pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
-              <span>Admin Portal</span>
+              <span>Cổng quản trị</span>
             </a>
           )}
           <a
@@ -391,7 +391,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Private Sales
+            Giao dịch kín
           </a>
         </nav>
 
@@ -404,7 +404,7 @@ export const CatalogHeader = ({
           <button
             type="button"
             className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 cursor-pointer"
-            title="Wishlist"
+            title="Danh sách yêu thích"
           >
             <span className="material-symbols-outlined text-[1.35rem]">favorite</span>
           </button>
@@ -418,7 +418,7 @@ export const CatalogHeader = ({
                 ? 'scale-125 ring-2 ring-emerald-500 bg-emerald-50 text-emerald-700'
                 : 'text-secondary hover:bg-surface-container-low'
             }`}
-            title="Shopping Cart"
+            title="Giỏ hàng"
           >
             <span className={`material-symbols-outlined text-[1.35rem] ${isCartBouncing ? 'text-emerald-600' : ''}`}>
               shopping_bag
@@ -441,11 +441,11 @@ export const CatalogHeader = ({
                 type="button"
                 onClick={() => setIsDropdownOpen((prev) => !prev)}
                 className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-surface-container-low cursor-pointer transition-colors duration-150 border border-surface-container-high group"
-                title="Account Menu"
+                title="Menu tài khoản"
               >
                 <img
                   src={currentUser.avatar || DEFAULT_USER_AVATAR}
-                  alt={currentUser.name || 'User'}
+                  alt={currentUser.name || 'Người dùng'}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
                     e.target.onerror = null;
@@ -476,7 +476,7 @@ export const CatalogHeader = ({
                         ? currentUser.email
                         : (syncedUser?.email && syncedUser.email !== 'user@nexus.io'
                             ? syncedUser.email
-                            : (getStoredUser(null)?.email || currentUser.email || 'nguyenngoc2151@gmail.com'))}
+                            : (getStoredUser(null)?.email || currentUser.email || ''))}
                     </p>
                   </div>
                   <a
@@ -488,7 +488,7 @@ export const CatalogHeader = ({
                     className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
-                    <span>My Profile</span>
+                    <span>Hồ sơ của tôi</span>
                   </a>
                   <a
                     href="/orders"
@@ -521,7 +521,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-purple-600">admin_panel_settings</span>
-                      <span>Admin Portal</span>
+                      <span>Cổng quản trị</span>
                     </a>
                   )}
                   {currentUser?.role === 'SELLER' && (
@@ -540,7 +540,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">storefront</span>
-                      <span>Kênh Người Bán (Seller Hub)</span>
+                      <span>Kênh Người Bán</span>
                     </a>
                   )}
                   {currentUser?.role !== 'SELLER' && currentUser?.role !== 'ADMIN' && (
@@ -568,7 +568,7 @@ export const CatalogHeader = ({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
-                    <span>Sign Out</span>
+                    <span>Đăng xuất</span>
                   </button>
                 </div>
               )}
@@ -578,10 +578,10 @@ export const CatalogHeader = ({
               href="/login"
               onClick={handleNavigateLogin}
               className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-surface-container-high hover:border-primary text-on-surface hover:text-primary font-semibold text-xs sm:text-sm transition-all duration-150 bg-surface-container-low hover:bg-surface-container-lowest cursor-pointer shadow-2xs"
-              title="Sign In to NEXUS"
+              title="Đăng nhập NEXUS"
             >
               <span className="material-symbols-outlined text-[1.125rem]">person</span>
-              <span>Sign In</span>
+              <span>Đăng nhập</span>
             </a>
           )}
         </div>

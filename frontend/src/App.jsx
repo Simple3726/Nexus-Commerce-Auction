@@ -76,7 +76,7 @@ function PageFallback() {
         <span className="absolute font-bold text-xs tracking-wider text-[#E46E2E]">N</span>
       </div>
       <p className="text-sm font-medium text-neutral-500 animate-pulse tracking-wide">
-        Loading...
+        Đang tải...
       </p>
     </div>
   )

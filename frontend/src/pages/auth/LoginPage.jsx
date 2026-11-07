@@ -34,7 +34,7 @@ function LoginPage() {
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
       let userEmail = (identifier || email || '').trim()
-      let userName = userEmail ? userEmail.split('@')[0] : 'User'
+      let userName = userEmail ? userEmail.split('@')[0] : 'Người dùng'
       let userId = result.id || 'usr-default'
       if (token) {
         try {
@@ -63,7 +63,7 @@ function LoginPage() {
               id: userId,
               email: userEmail || identifier || '',
               role: userRole,
-              name: userName || identifier?.split('@')[0] || 'User',
+              name: userName || identifier?.split('@')[0] || 'Người dùng',
             }
             if (typeof window !== 'undefined' && window.sessionStorage) {
               window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
@@ -86,7 +86,7 @@ function LoginPage() {
           email: userEmail,
           role: userRole,
           name: userName,
-          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+          storeName: userRole === 'SELLER' ? 'Đối tác bán hàng' : null,
         }
         window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
@@ -142,15 +142,15 @@ function LoginPage() {
       }, 250)
     } catch (err) {
       if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401 || err.status === 400) {
-        setErrorMessage('Invalid email/phone or password. Please try again.')
+        setErrorMessage('Email/số điện thoại hoặc mật khẩu không chính xác. Vui lòng thử lại.')
       } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
-        setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
+        setErrorMessage('Tài khoản của bạn tạm thời bị khóa do nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.')
       } else if (err.code === 'USR_ACCOUNT_INACTIVE' || err.status === 403) {
-        setErrorMessage('Your account has been deactivated. Please contact support.')
+        setErrorMessage('Tài khoản của bạn đã bị vô hiệu hóa. Vui lòng liên hệ bộ phận hỗ trợ.')
       } else if (err.status === 0 || err.code === 'NETWORK_ERROR' || err.status >= 500) {
-        setErrorMessage('Unable to connect to the authentication server. Please try again in a moment.')
+        setErrorMessage('Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau giây lát.')
       } else {
-        setErrorMessage(err.message || 'Invalid email/phone or password. Please try again.')
+        setErrorMessage(err.message || 'Email/số điện thoại hoặc mật khẩu không chính xác. Vui lòng thử lại.')
       }
     } finally {
       setIsSubmitting(false)

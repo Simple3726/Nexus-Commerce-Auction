@@ -8,58 +8,58 @@ import { NotificationBell } from '../notifications/NotificationBell'
 const NAV_GROUPS = [
   {
     id: 'commerce',
-    label: 'Commerce',
+    label: 'Thương mại',
     icon: 'storefront',
-    description: 'Products, Orders, Auctions & Promotions',
+    description: 'Sản phẩm, Đơn hàng, Đấu giá & Khuyến mãi',
     sections: [
       {
-        title: 'Catalog & Auctions',
+        title: 'Danh mục & Đấu giá',
         links: [
-          { label: 'Products', path: '/admin/products', id: 'products', icon: 'inventory_2', desc: 'Catalogue & inventory registry' },
-          { label: 'Categories', path: '/admin/categories', id: 'categories', icon: 'category', desc: 'Category hierarchy & tree mapping' },
-          { label: 'Auctions', path: '/admin/auctions', id: 'auctions', icon: 'gavel', desc: 'Live auction rooms & scheduled lots' },
-          { label: 'Commerce Hub', path: '/admin/commerce', id: 'commerce', icon: 'storefront', desc: 'Enterprise channels & operations' },
+          { label: 'Sản phẩm', path: '/admin/products', id: 'products', icon: 'inventory_2', desc: 'Quản lý danh mục & kho hàng' },
+          { label: 'Danh mục', path: '/admin/categories', id: 'categories', icon: 'category', desc: 'Cấu trúc cây danh mục ngành hàng' },
+          { label: 'Đấu giá', path: '/admin/auctions', id: 'auctions', icon: 'gavel', desc: 'Phòng đấu giá trực tuyến & lịch phiên' },
+          { label: 'Trung tâm thương mại', path: '/admin/commerce', id: 'commerce', icon: 'storefront', desc: 'Kênh vận hành & đối tác doanh nghiệp' },
         ],
       },
       {
-        title: 'Sales & Promotions',
+        title: 'Bán hàng & Khuyến mãi',
         links: [
-          { label: 'Orders', path: '/admin/orders', id: 'orders', icon: 'receipt_long', desc: 'Customer orders & fulfillment' },
-          { label: 'Transactions', path: '/admin/transactions', id: 'transactions', icon: 'account_balance_wallet', desc: 'Payment flows & escrow ledger' },
-          { label: 'Promotions', path: '/admin/promotions', id: 'promotions', icon: 'confirmation_number', desc: 'Vouchers, discounts & campaigns' },
+          { label: 'Đơn hàng', path: '/admin/orders', id: 'orders', icon: 'receipt_long', desc: 'Đơn hàng khách mua & vận chuyển' },
+          { label: 'Giao dịch', path: '/admin/transactions', id: 'transactions', icon: 'account_balance_wallet', desc: 'Dòng tiền thanh toán & sổ cái ký quỹ' },
+          { label: 'Khuyến mãi', path: '/admin/promotions', id: 'promotions', icon: 'confirmation_number', desc: 'Mã giảm giá, ưu đãi & chiến dịch' },
         ],
       },
     ],
   },
   {
     id: 'users',
-    label: 'Users & Access',
+    label: 'Người dùng & Phân quyền',
     icon: 'group',
-    description: 'Identity, RBAC Roles & Dispute Arbitration',
+    description: 'Định danh, Vai trò RBAC & Giải quyết tranh chấp',
     sections: [
       {
-        title: 'Identity & Access Control',
+        title: 'Định danh & Kiểm soát truy cập',
         links: [
-          { label: 'Users', path: '/admin/users', id: 'users', icon: 'group', desc: 'Buyer, seller & staff accounts directory' },
-          { label: 'Store Approvals', path: '/admin/store-approvals', id: 'store-approvals', icon: 'verified', desc: 'Merchant KYC & store registration requests' },
-          { label: 'Roles', path: '/admin/roles', id: 'roles', icon: 'badge', desc: 'Role definitions & permission matrix' },
-          { label: 'Disputes', path: '/admin/disputes', id: 'disputes', icon: 'policy', desc: 'Dispute arbitration & seller resolution' },
+          { label: 'Người dùng', path: '/admin/users', id: 'users', icon: 'group', desc: 'Danh bạ tài khoản người mua, người bán & nhân sự' },
+          { label: 'Duyệt cửa hàng', path: '/admin/store-approvals', id: 'store-approvals', icon: 'verified', desc: 'Hồ sơ KYC đối tác & yêu cầu mở gian hàng' },
+          { label: 'Vai trò', path: '/admin/roles', id: 'roles', icon: 'badge', desc: 'Định nghĩa vai trò & ma trận phân quyền' },
+          { label: 'Tranh chấp', path: '/admin/disputes', id: 'disputes', icon: 'policy', desc: 'Trọng tài khiếu nại & xử lý tranh chấp' },
         ],
       },
     ],
   },
   {
     id: 'system',
-    label: 'System & Audit',
+    label: 'Hệ thống & Kiểm toán',
     icon: 'security',
-    description: 'Helpdesk Tickets, Event Telemetry & Audit Logs',
+    description: 'Phiếu hỗ trợ, Nhật ký sự kiện & Kiểm toán',
     sections: [
       {
-        title: 'Operations & Monitoring',
+        title: 'Vận hành & Giám sát',
         links: [
-          { label: 'Tickets', path: '/admin/tickets', id: 'tickets', icon: 'support_agent', desc: 'Helpdesk support tickets & SLA' },
-          { label: 'Event Logs', path: '/admin/event-logs', id: 'event-logs', icon: 'list_alt', desc: 'System telemetry & streaming events' },
-          { label: 'Audit Logs', path: '/admin/audit-logs', id: 'audit-logs', icon: 'security', desc: 'Compliance audit trail & access ledger' },
+          { label: 'Phiếu hỗ trợ', path: '/admin/tickets', id: 'tickets', icon: 'support_agent', desc: 'Yêu cầu hỗ trợ khách hàng & cam kết SLA' },
+          { label: 'Nhật ký sự kiện', path: '/admin/event-logs', id: 'event-logs', icon: 'list_alt', desc: 'Giám sát hệ thống & luồng sự kiện' },
+          { label: 'Nhật ký kiểm toán', path: '/admin/audit-logs', id: 'audit-logs', icon: 'security', desc: 'Lịch sử truy cập & đối soát bảo mật' },
         ],
       },
     ],
@@ -167,7 +167,7 @@ export default function AdminHeader({ activeNav }) {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
+              aria-label="Mở/đóng menu điều hướng"
               className="lg:hidden p-1.5 -ml-1 text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[20px]">
@@ -186,7 +186,7 @@ export default function AdminHeader({ activeNav }) {
                 </span>
               </div>
               <span className="text-[16px] sm:text-[18px] font-bold tracking-tight text-[#1b1c1a] whitespace-nowrap">
-                NEXUS ADMIN
+                NEXUS QUẢN TRỊ
               </span>
             </a>
           </div>
@@ -195,7 +195,7 @@ export default function AdminHeader({ activeNav }) {
           <nav
             ref={navContainerRef}
             className="hidden lg:flex items-center relative"
-            aria-label="Admin Navigation"
+            aria-label="Điều hướng quản trị"
           >
             <div className="flex items-center gap-1.5 p-1.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl shadow-2xs">
               {/* 1. Dashboard Direct Link */}
@@ -209,7 +209,7 @@ export default function AdminHeader({ activeNav }) {
                 }`}
               >
                 <span className="material-symbols-outlined text-[18px]">dashboard</span>
-                <span>Dashboard</span>
+                <span>Tổng quan</span>
               </a>
 
               {/* Vertical Divider */}
@@ -234,7 +234,7 @@ export default function AdminHeader({ activeNav }) {
                           : 'text-[#574239] border-transparent hover:text-[#1b1c1a] hover:bg-white/70'
                       }`}
                       aria-expanded={isOpen}
-                      aria-label={`Toggle ${group.label} menu`}
+                      aria-label={`Mở menu ${group.label}`}
                     >
                       <span className="material-symbols-outlined text-[18px]">
                         {group.icon}
@@ -335,7 +335,7 @@ export default function AdminHeader({ activeNav }) {
             <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-[#f4f4f0] border border-[#e3e2df]">
               <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
               <span className="text-sm font-semibold text-[#1b1c1a]">
-                All Systems Operational
+                Hệ thống hoạt động ổn định
               </span>
             </div>
 
@@ -348,14 +348,14 @@ export default function AdminHeader({ activeNav }) {
                 type="button"
                 onClick={() => setIsAdminMenuOpen((prev) => !prev)}
                 className="flex items-center gap-2 sm:gap-2.5 pl-1.5 sm:pl-2 border-l border-[#dec0b4] cursor-pointer hover:opacity-85 transition-opacity"
-                title="Admin Account Menu"
+                title="Menu tài khoản quản trị"
               >
                 <div className="w-7 h-7 rounded-full bg-[#000000] flex items-center justify-center text-white shrink-0 shadow-xs">
                   <span className="material-symbols-outlined text-[17px]">person</span>
                 </div>
                 <div className="hidden lg:flex flex-col text-left">
                   <span className="text-sm font-semibold text-[#1b1c1a] leading-tight truncate max-w-[140px]">
-                    {currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}
+                    {currentUser?.alias || currentUser?.displayName || currentUser?.name || 'Quản trị viên hệ thống'}
                   </span>
                   <span className="text-xs text-purple-700 font-bold uppercase tracking-wider font-mono">
                     ADMIN
@@ -369,10 +369,12 @@ export default function AdminHeader({ activeNav }) {
               {isAdminMenuOpen && (
                 <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-4 py-2.5 border-b border-slate-100">
-                    <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.alias || currentUser?.displayName || currentUser?.name || 'System Admin'}</p>
-                    <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
+                    <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.alias || currentUser?.displayName || currentUser?.name || 'Quản trị viên hệ thống'}</p>
+                    {currentUser?.email && (
+                      <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser.email}</p>
+                    )}
                     <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
-                      Administrator
+                      Quản trị viên
                     </span>
                   </div>
                   <a
@@ -381,7 +383,7 @@ export default function AdminHeader({ activeNav }) {
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-slate-500">admin_panel_settings</span>
-                    <span>Admin Console</span>
+                    <span>Bảng điều khiển quản trị</span>
                   </a>
                   <a
                     href="/marketplace"
@@ -389,7 +391,7 @@ export default function AdminHeader({ activeNav }) {
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-slate-500">storefront</span>
-                    <span>View Marketplace</span>
+                    <span>Xem sàn giao dịch</span>
                   </a>
                   <a
                     href="/profile"
@@ -397,7 +399,7 @@ export default function AdminHeader({ activeNav }) {
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-slate-500">account_circle</span>
-                    <span>Admin Profile</span>
+                    <span>Hồ sơ quản trị viên</span>
                   </a>
                   <div className="h-px bg-slate-100 my-1"></div>
                   <button
@@ -406,7 +408,7 @@ export default function AdminHeader({ activeNav }) {
                     className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold"
                   >
                     <span className="material-symbols-outlined text-[18px] text-rose-500">logout</span>
-                    <span>Sign Out</span>
+                    <span>Đăng xuất</span>
                   </button>
                 </div>
               )}
@@ -422,7 +424,7 @@ export default function AdminHeader({ activeNav }) {
               <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#f4f4f0] border border-[#e3e2df] text-sm font-medium">
                 <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
                 <span className="text-[#1b1c1a]">
-                  All Systems Operational
+                  Hệ thống hoạt động ổn định
                 </span>
               </div>
 
@@ -437,7 +439,7 @@ export default function AdminHeader({ activeNav }) {
                 }`}
               >
                 <span className="material-symbols-outlined text-[18px]">dashboard</span>
-                <span>Dashboard</span>
+                <span>Tổng quan</span>
               </a>
 
               {/* Categorized groups for mobile */}

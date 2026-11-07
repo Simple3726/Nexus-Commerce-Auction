@@ -8,21 +8,15 @@ export default function AuditGovernanceCard() {
       <div className="space-y-2 flex-1 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xs font-bold tracking-wider text-[#1b1c1a] uppercase">
-            NEXUS IMMUTABLE AUDIT TRAIL ARCHITECTURE (NIST SP 800-92 &amp; RFC-3161)
+            KIẾN TRÚC NHẬT KÝ KIỂM TOÁN BẤT BIẾN NEXUS (NIST SP 800-92 &amp; RFC-3161)
           </h2>
           <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
-            SEC 17a-4 COMPLIANT
+            TUÂN THỦ SEC 17a-4
           </span>
         </div>
 
         <p className="text-[13px] leading-relaxed text-[#5f5e5e]">
-          Audit trails in the NEXUS ecosystem are strictly stored in
-          write-once-read-many (WORM) hardware-isolated volumes. Each action payload
-          is serialized, canonicalized, and hashed using SHA-256 into a
-          continuously linked Merkle root. No administrator, platform superuser,
-          or automated workflow maintains deletion or mutation privileges over
-          stored records. Cross-anchored hourly notary pulses ensure mathematically
-          verifiable non-repudiation across public time-stamping authorities.
+          Toàn bộ nhật ký kiểm toán trong hệ sinh thái NEXUS được lưu trữ nghiêm ngặt trên phân vùng phần cứng cách ly theo cơ chế ghi một lần, đọc nhiều lần (WORM). Mỗi gói dữ liệu thao tác đều được chuẩn hóa và băm SHA-256 liên kết vào cây Merkle liên tục. Không quản trị viên hay quy trình tự động nào có quyền xóa hoặc sửa đổi bản ghi đã lưu, đảm bảo tính chống chối bỏ toàn vẹn.
         </p>
 
         <div className="pt-2 flex flex-wrap items-center gap-4 font-mono text-[11px] text-[#1b1c1a]">
@@ -30,19 +24,19 @@ export default function AuditGovernanceCard() {
             <span className="material-symbols-outlined text-[16px] text-emerald-600">
               done_all
             </span>
-            Append-Only Storage Verified
+            Lưu trữ chỉ ghi nối tiếp đã xác minh
           </span>
           <span className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[16px] text-emerald-600">
               key
             </span>
-            Asymmetric Ed25519 Platform Signatures
+            Chữ ký số bất đối xứng Ed25519
           </span>
           <span className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[16px] text-emerald-600">
               public
             </span>
-            Global Timestamp Quorum Sync
+            Đồng bộ dấu thời gian chuẩn quốc tế
           </span>
         </div>
       </div>

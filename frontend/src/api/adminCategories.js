@@ -1,5 +1,4 @@
 import { request } from './client'
-import { MOCK_STORE_CATEGORY_MAPPINGS } from '../data/mockAdminCategories'
 
 /**
  * Convert any string into a URL-friendly slug
@@ -288,7 +287,7 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
     const key = String(item.id || item.storeCategoryId)
     combinedMap.set(key, item)
   })
-  const baseItems = backendItems.length > 0 ? backendItems : MOCK_STORE_CATEGORY_MAPPINGS
+  const baseItems = backendItems
   baseItems.forEach((item) => {
     const key = String(item.id || item.storeCategoryId)
     if (combinedMap.has(key)) {

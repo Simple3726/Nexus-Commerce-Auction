@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
 import { AUCTION_CATEGORIES } from '../../../api/seller/auctions'
 import { getSellerProducts } from '../../../api/seller/products'
+import { formatAuctionCategoryVi } from './AuctionsFilterToolbar'
 
 export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
   const [inventoryProducts, setInventoryProducts] = useState([])
@@ -18,7 +19,6 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
   const [durationHours, setDurationHours] = useState(24)
   const [antiSniping, setAntiSniping] = useState(true)
 
-  // Load seller inventory products when modal opens
   useEffect(() => {
     let isMounted = true
     if (isOpen) {
@@ -37,7 +37,6 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
     }
   }, [isOpen])
 
-  // Handle auto-filling details when selecting from inventory
   const handleSelectProduct = (productId) => {
     setSelectedProductId(productId)
     if (!productId) return
@@ -67,7 +66,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
 
     const newAuction = {
       id: `auc-${Date.now()}`,
-      lotNumber: `LOT #${Math.floor(1000 + Math.random() * 9000)}`,
+      lotNumber: `LÔ #${Math.floor(1000 + Math.random() * 9000)}`,
       sku: sku.trim() || `NEX-${Math.floor(100000 + Math.random() * 900000)}`,
       title: title.trim(),
       category,
@@ -101,15 +100,16 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
               <Icon name="gavel" className="size-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#1A1A1A]">Create New Auction Lot</h2>
+              <h2 className="text-sm font-bold text-[#1A1A1A]">Tạo phiên đấu giá mới</h2>
               <p className="text-[11px] text-[#737373]">
-                Launch a live competitive bidding session on the NEXUS exchange
+                Mở phiên trả giá cạnh tranh trực tiếp trên sàn đấu giá NEXUS
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng cửa sổ tạo đấu giá"
             className="p-1 text-[#737373] hover:text-[#1A1A1A] hover:bg-neutral-100 rounded-lg transition cursor-pointer"
           >
             <Icon name="close" className="size-5" />
@@ -123,17 +123,17 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
             <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl">
               <label className="text-xs font-bold text-amber-900 mb-1 flex items-center gap-1.5">
                 <Icon name="inventory_2" className="size-4 text-[#E46E2E]" />
-                Select Product from Inventory (Chọn sản phẩm từ kho)
+                Chọn sản phẩm có sẵn từ kho
               </label>
               <select
                 value={selectedProductId}
                 onChange={(e) => handleSelectProduct(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               >
-                <option value="">-- Choose from your inventory or enter manually below --</option>
+                <option value="">-- Chọn từ kho của bạn hoặc tự nhập bên dưới --</option>
                 {inventoryProducts.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.title || p.name} ({p.sku || 'No SKU'}) - {Number(p.price || 0).toLocaleString('vi-VN')} đ
+                    {p.title || p.name} ({p.sku || 'Chưa có SKU'}) - {Number(p.price || 0).toLocaleString('vi-VN')} đ
                   </option>
                 ))}
               </select>
@@ -143,14 +143,14 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           {/* Title */}
           <div>
             <label className="text-xs font-semibold text-[#333333] block mb-1">
-              Lot Title *
+              Tiêu đề lô đấu giá *
             </label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Rolex Submariner Date 126610LN (Unworn 2024)"
+              placeholder="VD: Đồng hồ Rolex Submariner Date 126610LN (Mới 100% 2024)"
               className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
             />
           </div>
@@ -159,19 +159,19 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                SKU / Ref Code
+                Mã SKU / Mã tham chiếu
               </label>
               <input
                 type="text"
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
-                placeholder="RLX-126610"
+                placeholder="VD: RLX-126610"
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               />
             </div>
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Category
+                Danh mục
               </label>
               <select
                 value={category}
@@ -180,7 +180,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
               >
                 {AUCTION_CATEGORIES.filter((c) => c !== 'All Categories').map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {formatAuctionCategoryVi(c)}
                   </option>
                 ))}
               </select>
@@ -191,7 +191,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Starting Bid (VND) *
+                Giá khởi điểm (VNĐ) *
               </label>
               <input
                 type="number"
@@ -205,7 +205,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
             </div>
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Reserve Price (Minimum Selling Price - VND) *
+                Giá sàn (Giá bán tối thiểu - VNĐ) *
               </label>
               <input
                 type="number"
@@ -223,7 +223,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Minimum Bid Step (VND)
+                Bước giá tối thiểu (VNĐ)
               </label>
               <input
                 type="number"
@@ -236,18 +236,18 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
             </div>
             <div>
               <label className="text-xs font-semibold text-[#333333] block mb-1">
-                Auction Duration
+                Thời lượng đấu giá
               </label>
               <select
                 value={durationHours}
                 onChange={(e) => setDurationHours(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               >
-                <option value={1}>1 Hour (Quick Auction)</option>
-                <option value={6}>6 Hours (Same-Day Auction)</option>
-                <option value={24}>24 Hours (1 Day)</option>
-                <option value={48}>48 Hours (2 Days)</option>
-                <option value={72}>72 Hours (3 Days)</option>
+                <option value={1}>1 giờ (Đấu giá nhanh)</option>
+                <option value={6}>6 giờ (Trong ngày)</option>
+                <option value={24}>24 giờ (1 ngày)</option>
+                <option value={48}>48 giờ (2 ngày)</option>
+                <option value={72}>72 giờ (3 ngày)</option>
               </select>
             </div>
           </div>
@@ -256,10 +256,10 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-[#1A1A1A] block">
-                Automatic Time Extension (Anti-Sniping)
+                Tự động gia hạn thời gian (Chống trả giá phút chót)
               </span>
               <span className="text-[11px] text-[#737373] block">
-                Automatically adds 2 minutes if a bid is placed in the final 60 seconds
+                Tự động cộng thêm 2 phút nếu có lượt đặt giá mới trong 60 giây cuối cùng
               </span>
             </div>
             <input
@@ -273,7 +273,7 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
           {/* Image URL preview */}
           <div>
             <label className="text-xs font-semibold text-[#333333] block mb-1">
-              Lot Photo URL
+              Đường dẫn ảnh sản phẩm đấu giá
             </label>
             <input
               type="url"
@@ -290,13 +290,13 @@ export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
               onClick={onClose}
               className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#1A1A1A] bg-[#FAF9F5] hover:bg-neutral-100 border border-[#E5E2DA] rounded-lg transition cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg shadow-sm transition cursor-pointer"
             >
-              Launch Auction Lot
+              Mở phiên đấu giá
             </button>
           </div>
         </form>

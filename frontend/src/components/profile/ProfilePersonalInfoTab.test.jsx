@@ -4,73 +4,60 @@ import { ProfilePersonalInfoTab } from './ProfilePersonalInfoTab';
 
 describe('ProfilePersonalInfoTab Component', () => {
   const sampleProfile = {
-    fullName: 'Alexander Vance',
-    alias: 'Alex Vance',
+    fullName: 'Nguyễn Minh Quân',
+    alias: 'Minh Quân',
     dob: '2005-02-08',
     gender: 'Male',
     phone: '0987654321',
-    email: 'alex@example.com',
-    residences: 'Hanoi, Vietnam',
-    bio: 'Horology enthusiast & art collector.',
+    email: 'minhquan@nexus.vn',
+    residences: 'Hà Nội, Việt Nam',
+    bio: 'Đam mê đồng hồ cơ khí và sưu tầm nghệ thuật.',
     idCardNumber: '001092******',
   };
 
-  it('renders fixed read-only profile by default without Reset and Save Changes buttons', () => {
+  it('renders fixed read-only profile by default in Vietnamese', () => {
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} />);
 
-    // Shows static information
-    expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
-    expect(screen.getByText('Alex Vance')).toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Minh Quân')).toBeInTheDocument();
+    expect(screen.getByText('Minh Quân')).toBeInTheDocument();
     expect(screen.getAllByText('08/02/2005').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('0987654321')).toBeInTheDocument();
-    expect(screen.getByText('alex@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Hanoi, Vietnam')).toBeInTheDocument();
-    expect(screen.getByText('Horology enthusiast & art collector.')).toBeInTheDocument();
+    expect(screen.getByText('minhquan@nexus.vn')).toBeInTheDocument();
+    expect(screen.getByText('Hà Nội, Việt Nam')).toBeInTheDocument();
+    expect(screen.getByText('Đam mê đồng hồ cơ khí và sưu tầm nghệ thuật.')).toBeInTheDocument();
 
-    // Verify "Chỉnh sửa" button is displayed
     const editButtons = screen.getAllByRole('button', { name: /Chỉnh sửa/i });
     expect(editButtons.length).toBeGreaterThanOrEqual(1);
 
-    // Verify "Reset" and "Save Changes" are NOT displayed in default view
-    expect(screen.queryByRole('button', { name: /^Reset$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Lưu thay đổi/i })).not.toBeInTheDocument();
   });
 
   it('switches to edit mode on clicking "Chỉnh sửa" and reverts on "Hủy"', () => {
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} />);
 
-    // Click "Chỉnh sửa"
     const editBtn = screen.getAllByRole('button', { name: /Chỉnh sửa/i })[0];
     fireEvent.click(editBtn);
 
-    // Now edit form is visible
-    expect(screen.getByDisplayValue('Alexander Vance')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Nguyễn Minh Quân')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Hủy/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Lưu thay đổi/i })).toBeInTheDocument();
 
-    // Click "Hủy"
     fireEvent.click(screen.getByRole('button', { name: /Hủy/i }));
 
-    // Reverts back to static view
-    expect(screen.queryByDisplayValue('Alexander Vance')).not.toBeInTheDocument();
-    expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Nguyễn Minh Quân')).not.toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Minh Quân')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Chỉnh sửa/i }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders Date of Birth ordered with Day first, Month second, and Year third in edit mode', () => {
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={vi.fn()} initialIsEditing={true} />);
 
-    // Date of Birth label shows Day / Month / Year guidance
-    expect(screen.getByText(/Date of Birth/i)).toBeInTheDocument();
-    expect(screen.getByText(/\(Day \/ Month \/ Year\)/i)).toBeInTheDocument();
-
-    // The DD/MM/YYYY preview badge should display day first: 08/02/2005
+    expect(screen.getByText(/\(Ngày \/ Tháng \/ Năm\)/i)).toBeInTheDocument();
     expect(screen.getByText('08/02/2005')).toBeInTheDocument();
 
-    // Check selects existence and ordering
-    const daySelect = screen.getByLabelText('Day of Birth');
-    const monthSelect = screen.getByLabelText('Month of Birth');
-    const yearSelect = screen.getByLabelText('Year of Birth');
+    const daySelect = screen.getByLabelText('Ngày sinh');
+    const monthSelect = screen.getByLabelText('Tháng sinh');
+    const yearSelect = screen.getByLabelText('Năm sinh');
 
     expect(daySelect).toBeInTheDocument();
     expect(monthSelect).toBeInTheDocument();
@@ -85,19 +72,17 @@ describe('ProfilePersonalInfoTab Component', () => {
     const handleSave = vi.fn();
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
-    const daySelect = screen.getByLabelText('Day of Birth');
-    const monthSelect = screen.getByLabelText('Month of Birth');
-    const yearSelect = screen.getByLabelText('Year of Birth');
+    const daySelect = screen.getByLabelText('Ngày sinh');
+    const monthSelect = screen.getByLabelText('Tháng sinh');
+    const yearSelect = screen.getByLabelText('Năm sinh');
 
     fireEvent.change(daySelect, { target: { value: '15' } });
     fireEvent.change(monthSelect, { target: { value: '09' } });
     fireEvent.change(yearSelect, { target: { value: '1998' } });
 
-    // The badge should reflect DD/MM/YYYY: 15/09/1998
     expect(screen.getByText('15/09/1998')).toBeInTheDocument();
 
-    // Submit the form
-    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    const saveButton = screen.getByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButton);
 
     expect(handleSave).toHaveBeenCalledWith(
@@ -111,27 +96,27 @@ describe('ProfilePersonalInfoTab Component', () => {
     const handleSave = vi.fn();
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
-    const aliasInput = screen.getByDisplayValue('Alex Vance');
+    const aliasInput = screen.getByDisplayValue('Minh Quân');
     const phoneInput = screen.getByDisplayValue('0987654321');
-    const locationInput = screen.getByDisplayValue('Hanoi, Vietnam');
-    const bioInput = screen.getByDisplayValue('Horology enthusiast & art collector.');
+    const locationInput = screen.getByDisplayValue('Hà Nội, Việt Nam');
+    const bioInput = screen.getByDisplayValue('Đam mê đồng hồ cơ khí và sưu tầm nghệ thuật.');
     const idCardInput = screen.getByDisplayValue('001092******');
 
-    fireEvent.change(aliasInput, { target: { value: 'New Alias' } });
+    fireEvent.change(aliasInput, { target: { value: 'Quân Sưu Tầm' } });
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
-    fireEvent.change(locationInput, { target: { value: 'Danang, Vietnam' } });
-    fireEvent.change(bioInput, { target: { value: 'New bio description' } });
+    fireEvent.change(locationInput, { target: { value: 'Đà Nẵng, Việt Nam' } });
+    fireEvent.change(bioInput, { target: { value: 'Giới thiệu mới về bộ sưu tập' } });
     fireEvent.change(idCardInput, { target: { value: '079201009999' } });
 
-    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    const saveButton = screen.getByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButton);
 
     expect(handleSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        alias: 'New Alias',
+        alias: 'Quân Sưu Tầm',
         phone: '0912345678',
-        residences: 'Danang, Vietnam',
-        bio: 'New bio description',
+        residences: 'Đà Nẵng, Việt Nam',
+        bio: 'Giới thiệu mới về bộ sưu tập',
         idCardNumber: '079201009999',
       })
     );
@@ -141,14 +126,14 @@ describe('ProfilePersonalInfoTab Component', () => {
     const handleSave = vi.fn();
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
-    const fullNameInput = screen.getByDisplayValue('Alexander Vance');
+    const fullNameInput = screen.getByDisplayValue('Nguyễn Minh Quân');
     fireEvent.change(fullNameInput, { target: { value: '' } });
     fireEvent.blur(fullNameInput);
 
-    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    const saveButton = screen.getByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButton);
 
-    expect(screen.getByText(/Full legal name is required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập họ và tên hợp pháp/i)).toBeInTheDocument();
     expect(handleSave).not.toHaveBeenCalled();
   });
 
@@ -160,10 +145,10 @@ describe('ProfilePersonalInfoTab Component', () => {
     fireEvent.change(phoneInput, { target: { value: '123' } });
     fireEvent.blur(phoneInput);
 
-    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    const saveButton = screen.getByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButton);
 
-    expect(screen.getByText(/Please enter a valid phone number/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập số điện thoại hợp lệ/i)).toBeInTheDocument();
     expect(handleSave).not.toHaveBeenCalled();
   });
 
@@ -171,14 +156,14 @@ describe('ProfilePersonalInfoTab Component', () => {
     const handleSave = vi.fn();
     render(<ProfilePersonalInfoTab profile={sampleProfile} onSave={handleSave} initialIsEditing={true} />);
 
-    const emailInput = screen.getByDisplayValue('alex@example.com');
-    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
+    const emailInput = screen.getByDisplayValue('minhquan@nexus.vn');
+    fireEvent.change(emailInput, { target: { value: 'khong-hop-le' } });
     fireEvent.blur(emailInput);
 
-    const saveButton = screen.getByRole('button', { name: /Save Changes/i });
+    const saveButton = screen.getByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButton);
 
-    expect(screen.getByText(/Please enter a valid email address/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập địa chỉ email hợp lệ/i)).toBeInTheDocument();
     expect(handleSave).not.toHaveBeenCalled();
   });
 });

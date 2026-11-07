@@ -22,7 +22,7 @@ function ForgotPasswordPage() {
 
       sessionStorage.setItem('pending_verification_email', normalizedEmail)
       markOtpSent()
-      setSuccessMessage('Recovery instructions sent! Navigating to verification...')
+      setSuccessMessage('Đã gửi hướng dẫn khôi phục! Đang chuyển đến bước xác thực...')
 
       // Smoothly navigate to OTP verification page
       setTimeout(() => {
@@ -35,9 +35,9 @@ function ForgotPasswordPage() {
       }, 500)
     } catch (err) {
       if (err.code === 'COMMON_VALIDATION') {
-        setErrorMessage('Please enter a valid email address.')
+        setErrorMessage('Vui lòng nhập địa chỉ email hợp lệ.')
       } else {
-        setErrorMessage(err.message || 'Unable to send recovery instructions. Please try again.')
+        setErrorMessage(err.message || 'Không thể gửi hướng dẫn khôi phục. Vui lòng thử lại.')
       }
       setIsSubmitting(false)
     }
@@ -53,7 +53,7 @@ function ForgotPasswordPage() {
             className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface"
           >
             <Icon name="arrow_back" className="size-[18px]" />
-            <span>Back to Store</span>
+            <span>Quay lại Cửa hàng</span>
           </a>
 
           <a href="/marketplace" className="flex items-center gap-2">
@@ -61,7 +61,7 @@ function ForgotPasswordPage() {
               NEXUS
             </span>
             <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs tracking-wider text-on-surface uppercase">
-              Auctions
+              Đấu giá
             </span>
           </a>
 
@@ -118,10 +118,10 @@ function ForgotPasswordPage() {
 
                 <div className="relative z-10 my-auto flex flex-1 flex-col justify-center">
                   <h2 className="text-[20px] leading-snug font-bold tracking-tight text-on-surface">
-                    Account Recovery
+                    Khôi phục tài khoản
                   </h2>
                   <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
-                    Enter the email address associated with your NEXUS account to receive secure password reset instructions.
+                    Nhập địa chỉ email liên kết với tài khoản NEXUS của bạn để nhận mã xác thực đặt lại mật khẩu an toàn.
                   </p>
                 </div>
               </div>
@@ -141,17 +141,17 @@ function ForgotPasswordPage() {
             <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-on-surface-variant">
               <div className="flex items-center gap-2">
                 <Icon name="enhanced_encryption" className="size-4 text-on-surface" />
-                <span>Protected by NEXUS Escrow &amp; 256-bit AES Protocol</span>
+                <span>Được bảo vệ bởi Ký quỹ NEXUS &amp; Giao thức mã hóa AES 256-bit</span>
               </div>
               <span className="hidden size-1 rounded-full bg-surface-container-highest sm:inline-block" />
               <div className="flex items-center gap-2">
                 <Icon name="gavel" className="size-4 text-on-surface" />
-                <span>Empirical Live Auction Audit</span>
+                <span>Kiểm toán đấu giá trực tuyến minh bạch</span>
               </div>
               <span className="hidden size-1 rounded-full bg-surface-container-highest sm:inline-block" />
               <div className="flex items-center gap-2">
                 <Icon name="lock_clock" className="size-4 text-on-surface" />
-                <span>Two-Factor Authentication (2FA) Ready</span>
+                <span>Hỗ trợ xác thực hai yếu tố (2FA)</span>
               </div>
             </div>
           </div>
@@ -161,16 +161,16 @@ function ForgotPasswordPage() {
       {/* Footer */}
       <footer className="w-full bg-surface-container-low py-6 shadow-[0_-1px_8px_rgba(0,0,0,0.02)]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-on-surface-variant sm:flex-row lg:px-12">
-          <p>© {new Date().getFullYear()} NEXUS Live Auctions Inc. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} NEXUS Đấu Giá Trực Tuyến. Bảo lưu mọi quyền.</p>
           <nav className="flex items-center gap-6">
             <a href="/terms" className="transition-colors hover:text-on-surface">
-              Terms of Service
+              Điều khoản dịch vụ
             </a>
             <a href="/privacy" className="transition-colors hover:text-on-surface">
-              Privacy Policy
+              Chính sách bảo mật
             </a>
             <a href="/help" className="transition-colors hover:text-on-surface">
-              Help Center
+              Trung tâm trợ giúp
             </a>
           </nav>
         </div>

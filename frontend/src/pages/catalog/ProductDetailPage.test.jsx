@@ -239,7 +239,7 @@ describe('ProductDetailPage', () => {
     render(<ProductDetailContent product={sampleProduct} />)
 
     // Renders Seller Console Header & Seller Product Detail layout
-    expect(screen.getByText('Partner Console')).toBeInTheDocument()
+    expect(screen.getByText(/Trung tâm Đối tác|Partner Console/i)).toBeInTheDocument()
     expect(screen.getByText('Seller View Mode')).toBeInTheDocument()
     expect(screen.getByText('Product Variants & Pricing Matrix')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Edit Product/i })).toBeInTheDocument()

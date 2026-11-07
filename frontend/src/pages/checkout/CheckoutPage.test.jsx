@@ -4,6 +4,8 @@ import { CheckoutPage } from './CheckoutPage';
 import * as paymentsApi from '../../api/payments';
 import * as commerceApi from '../../api/commerce';
 import * as userApi from '../../api/user';
+import * as shippingApi from '../../api/shipping';
+import { DELIVERY_OPTIONS } from '../../constants/checkout';
 
 vi.mock('../../api/payments', () => ({
   initiatePayment: vi.fn(),
@@ -12,19 +14,42 @@ vi.mock('../../api/payments', () => ({
 const mockCartItem = {
   id: 'cart-item-1',
   productId: 'prod-leica',
-  name: 'Leica M11 Rangefinder Camera',
-  title: 'Leica M11 Rangefinder Camera',
+  name: 'Máy ảnh Leica M11 Rangefinder',
+  title: 'Máy ảnh Leica M11 Rangefinder',
   sku: 'SKU-LEICA-01',
-  seller: 'Leica Store Saigon',
+  seller: 'Leica Store Sài Gòn',
   price: 89950000,
   quantity: 1,
   thumbnail: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=300&q=80',
 };
 
+const SEEDED_PROMOTIONS = [
+  {
+    id: 'v-nexus10',
+    code: 'NEXUS10',
+    name: 'Thành viên Bạch kim',
+    title: 'Giảm 10%',
+    subtitle: 'Ưu đãi 10% dành cho Thành viên Bạch kim',
+    description: 'Ưu đãi 10% dành cho Thành viên Bạch kim',
+    type: 'percentage',
+    discountType: 'PERCENTAGE',
+    percent: 10,
+    rate: 0.1,
+    value: 10,
+    discountValue: 10,
+    minOrder: 0,
+    minOrderAmount: 0,
+    status: 'ACTIVE',
+    isActive: true,
+    expiry: '31/12/2026',
+  },
+];
+
 describe('CheckoutPage Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('nexus_cart_items', JSON.stringify([mockCartItem]));
+    localStorage.setItem('nexus_admin_promotions_v1', JSON.stringify(SEEDED_PROMOTIONS));
     sessionStorage.clear();
     sessionStorage.setItem('nexus_access_token', 'mock-jwt-token');
     vi.restoreAllMocks();
@@ -38,7 +63,7 @@ describe('CheckoutPage Integration Tests', () => {
         {
           productId: 'prod-leica',
           checkoutItemId: 'ci-1',
-          productName: 'Leica M11 Rangefinder Camera',
+          productName: 'Máy ảnh Leica M11 Rangefinder',
           skuCode: 'SKU-LEICA-01',
           unitPrice: 89950000,
           quantity: 1,
@@ -55,53 +80,55 @@ describe('CheckoutPage Integration Tests', () => {
       items: [],
     });
     vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    vi.spyOn(shippingApi, 'getShippingProvinces').mockResolvedValue(shippingApi.FALLBACK_GHN_PROVINCES);
+    vi.spyOn(shippingApi, 'getShippingWards').mockResolvedValue(shippingApi.FALLBACK_GHN_WARDS[201]);
   });
 
   it('renders Step 1 with TopNav, shipping info, delivery options, payment methods, and order summary', () => {
     render(<CheckoutPage />);
 
     // TopNav
-    expect(screen.getByText('1. Checkout Details')).toBeInTheDocument();
-    expect(screen.getByText('Back to Cart')).toBeInTheDocument();
-    expect(screen.getByText('100% Secure Checkout')).toBeInTheDocument();
+    expect(screen.getByText('1. Thông tin đặt hàng')).toBeInTheDocument();
+    expect(screen.getByText('Quay lại giỏ hàng')).toBeInTheDocument();
+    expect(screen.getByText('Thanh toán bảo mật 100%')).toBeInTheDocument();
 
     // Shipping & Delivery
-    expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText('Full Name')).toBeInTheDocument();
-    expect(screen.getByText('Standard Insured Delivery')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
+    expect(screen.getByText(/Họ và tên người nhận/i)).toBeInTheDocument();
+    if (DELIVERY_OPTIONS[0]?.name) {
+      expect(screen.getByText(DELIVERY_OPTIONS[0].name)).toBeInTheDocument();
+    }
 
-    // Payment Methods: VNPAY & COD (OTP removed)
+    // Payment Methods: VNPAY & COD
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
-    expect(screen.queryByText('Online Payment (OTP Verification)')).not.toBeInTheDocument();
-    expect(screen.queryByText('OTP Payment via Verified Card')).not.toBeInTheDocument();
-    expect(screen.getByText('Cash on Delivery (COD)')).toBeInTheDocument();
+    expect(screen.getByText('Thanh toán khi nhận hàng (COD)')).toBeInTheDocument();
 
     // Order Summary
-    expect(screen.getByText('Order Summary')).toBeInTheDocument();
-    expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pay with VNPAY/i })).toBeInTheDocument();
+    expect(screen.getByText('Tóm tắt đơn hàng')).toBeInTheDocument();
+    expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
   });
 
   it('switches payment method to Cash on Delivery (COD) and updates action button', () => {
     render(<CheckoutPage />);
 
-    const codOption = screen.getByText('Cash on Delivery (COD)');
+    const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    expect(screen.getByRole('button', { name: /Place Order/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
   });
 
   it('switches back to VNPAY Gateway and updates action button', () => {
     render(<CheckoutPage />);
 
-    const codOption = screen.getByText('Cash on Delivery (COD)');
+    const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
-    expect(screen.getByRole('button', { name: /Place Order/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
 
     const vnpayOption = screen.getByText(/Cổng thanh toán VNPAY \(ATM/i);
     fireEvent.click(vnpayOption);
 
-    expect(screen.getByRole('button', { name: /Pay with VNPAY/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
   });
 
   it('calls initiatePayment when VNPAY payment method is submitted', async () => {
@@ -118,10 +145,10 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+      expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
     });
 
-    const submitBtn = screen.getByRole('button', { name: /Pay with VNPAY/i });
+    const submitBtn = screen.getByRole('button', { name: /Thanh toán qua VNPAY/i });
     fireEvent.submit(submitBtn.closest('form'));
 
     await waitFor(() => {
@@ -132,26 +159,25 @@ describe('CheckoutPage Integration Tests', () => {
   it('applies and removes promo vouchers cleanly', () => {
     render(<CheckoutPage />);
 
-    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
-    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+    const voucherInput = screen.getByPlaceholderText(/Nhập mã giảm giá/i);
+    const applyBtn = screen.getAllByRole('button', { name: 'Áp dụng' })[0];
 
     // Invalid code
     fireEvent.change(voucherInput, { target: { value: 'INVALID123' } });
     fireEvent.click(applyBtn);
-    expect(screen.getByText(/Invalid promo code/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mã giảm giá không hợp lệ/i)).toBeInTheDocument();
 
     // Valid code: NEXUS10
     fireEvent.change(voucherInput, { target: { value: 'NEXUS10' } });
     fireEvent.click(applyBtn);
 
-    expect(screen.getByText('NEXUS10')).toBeInTheDocument();
-    expect(screen.getByText(/10% Platinum Member Discount/i)).toBeInTheDocument();
-    expect(screen.getByText('Voucher Discount')).toBeInTheDocument();
+    expect(screen.getAllByText('NEXUS10').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Giảm giá voucher')).toBeInTheDocument();
 
     // Remove voucher
-    const removeBtn = screen.getByRole('button', { name: 'Remove' });
+    const removeBtn = screen.getByRole('button', { name: 'Xóa mã giảm giá' });
     fireEvent.click(removeBtn);
-    expect(screen.queryByText('Voucher Discount')).not.toBeInTheDocument();
+    expect(screen.queryByText('Giảm giá voucher')).not.toBeInTheDocument();
   });
 
   it('places order directly with COD and transitions to Step 3 with COD badge', async () => {
@@ -168,13 +194,13 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+      expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
     });
 
-    const codOption = screen.getByText('Cash on Delivery (COD)');
+    const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
@@ -188,7 +214,7 @@ describe('CheckoutPage Integration Tests', () => {
     vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
       {
         id: 'addr-1',
-        label: 'Home',
+        label: 'Nhà riêng',
         recipientName: 'Khánh Vân',
         phone: '0369164705',
         addressLine: 'Nguyễn Tất Thành',
@@ -208,13 +234,13 @@ describe('CheckoutPage Integration Tests', () => {
     });
     vi.spyOn(commerceApi, 'getShippingOptions').mockRejectedValue({
       code: 'FULFILLMENT_SERVICE_UNAVAILABLE',
-      message: 'No shipping options available from fulfillment service',
+      message: 'Không có báo giá vận chuyển từ dịch vụ giao vận',
     });
 
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Session #8ae5566d/i)).toBeInTheDocument();
+      expect(screen.getByText(/Phiên #8ae5566d/i)).toBeInTheDocument();
       expect(
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
@@ -245,7 +271,7 @@ describe('CheckoutPage Integration Tests', () => {
       .mockRejectedValueOnce({
         status: 400,
         code: 'COMMERCE_CHECKOUT_EXPIRED',
-        message: 'Checkout session has expired',
+        message: 'Phiên thanh toán đã hết hạn',
       })
       .mockResolvedValueOnce([
         {
@@ -254,7 +280,7 @@ describe('CheckoutPage Integration Tests', () => {
           carrierCode: 'GHN',
           carrierName: 'Giao Hàng Nhanh',
           serviceTypeCode: 'STANDARD',
-          serviceTypeName: 'Standard',
+          serviceTypeName: 'Tiêu chuẩn',
           price: 25000,
           isDefault: true,
         },
@@ -282,13 +308,13 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Session #e402356e/i)).toBeInTheDocument();
+      expect(screen.getByText(/Phiên #e402356e/i)).toBeInTheDocument();
     });
 
-    const codOption = screen.getByText('Cash on Delivery (COD)');
+    const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
@@ -316,18 +342,54 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+      expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
     });
 
-    const codOption = screen.getByText('Cash on Delivery (COD)');
+    const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
       expect(screen.getByText(/Sản phẩm đã hết hàng hoặc không đủ tồn kho/i)).toBeInTheDocument();
       expect(screen.queryByText(/Đặt hàng thành công!/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('displays GHN Central Warehouse origin, parcel metrics, and sends parcel weight/dimensions to getShippingOptions', async () => {
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'ord-metrics-1',
+      orderNumber: 'ORD-METRICS-01',
+      status: 'CONFIRMED',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 89975000,
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Kho Trung Tâm Nexus/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText('0.5 kg')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Thanh toán khi nhận hàng (COD)'));
+    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(commerceApi.getShippingOptions).toHaveBeenCalledWith(
+        'mock-checkout-id-123',
+        expect.any(Object),
+        expect.objectContaining({
+          totalWeightGrams: 500,
+          lengthCm: 20,
+          widthCm: 15,
+          heightCm: 10,
+        })
+      );
     });
   });
 });

@@ -62,7 +62,7 @@ export function DialogContent({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close modal"
+          aria-label="Đóng hộp thoại"
           className="absolute top-4 right-4 w-8 h-8 rounded-xl flex items-center justify-center text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 z-10"
         >
           <span className="material-symbols-outlined text-[19px]">close</span>

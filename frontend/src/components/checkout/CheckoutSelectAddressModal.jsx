@@ -85,7 +85,7 @@ export const CheckoutSelectAddressModal = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {addresses.map((addr) => {
                 const isSelected = currentSelectedId === addr.id;
-                const tagLabel = addr.tag || addr.label || 'Home';
+                const tagLabel = addr.tag || addr.label || 'Nhà riêng';
                 const name = addr.fullName || addr.recipientName || '';
                 const phone = addr.phone || addr.phoneNumber || '';
                 const street = addr.street || addr.addressLine || '';

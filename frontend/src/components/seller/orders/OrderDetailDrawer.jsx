@@ -349,7 +349,7 @@ export function OrderDetailDrawer({
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-orange-50 text-[#E46E2E] border border-orange-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
-                  GHN Sandbox Express
+                  Giao Hàng Nhanh (GHN)
                 </span>
               </div>
 
@@ -493,7 +493,7 @@ export function OrderDetailDrawer({
                     <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
                   </button>
                   <p className="text-[10px] text-[#888888]">
-                    Hệ thống sẽ gọi API GHN Sandbox và cấp mã vận đơn từ kho trung tâm.
+                    Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.
                   </p>
                 </div>
               )}

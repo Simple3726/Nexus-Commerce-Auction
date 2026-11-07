@@ -15,6 +15,39 @@ import {
   Label,
 } from '../ui';
 
+const STRENGTH_LABEL_VI = {
+  Weak: 'Yếu',
+  Fair: 'Trung bình',
+  Good: 'Khá mạnh',
+  Strong: 'Rất mạnh',
+  'Very Strong': 'Cực kỳ mạnh',
+};
+
+function translateSecurityError(msg) {
+  if (!msg) return null;
+  const s = String(msg);
+  if (/current password is required/i.test(s)) return 'Vui lòng nhập mật khẩu hiện tại.';
+  if (/new password is required/i.test(s)) return 'Vui lòng nhập mật khẩu mới.';
+  if (/at least 8 characters/i.test(s)) return 'Mật khẩu mới phải có tối thiểu 8 ký tự.';
+  if (/uppercase, lowercase, and a number or symbol/i.test(s)) {
+    return 'Mật khẩu phải bao gồm chữ hoa, chữ thường và ít nhất một chữ số hoặc ký tự đặc biệt.';
+  }
+  if (/different from your current password/i.test(s)) {
+    return 'Mật khẩu mới phải khác với mật khẩu hiện tại.';
+  }
+  if (/confirm your new password/i.test(s)) return 'Vui lòng xác nhận mật khẩu mới.';
+  if (/do not match/i.test(s)) return 'Mật khẩu xác nhận không khớp.';
+  return s;
+}
+
+function translateErrorsMap(errs = {}) {
+  const mapped = {};
+  for (const [k, v] of Object.entries(errs)) {
+    if (v) mapped[k] = translateSecurityError(v);
+  }
+  return mapped;
+}
+
 export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword }) => {
   const [passwords, setPasswords] = useState({
     currentPassword: '',
@@ -41,6 +74,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
   };
 
   const strength = checkPasswordStrength(passwords.newPassword);
+  const strengthLabelVi = STRENGTH_LABEL_VI[strength.label] || strength.label;
 
   const handleBlur = (field) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -48,7 +82,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
     setErrors((prev) => {
       const next = { ...prev };
       if (result.errors[field]) {
-        next[field] = result.errors[field];
+        next[field] = translateSecurityError(result.errors[field]);
       } else {
         delete next[field];
       }
@@ -65,13 +99,13 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       setErrors((prev) => {
         const next = { ...prev };
         if (result.errors[field]) {
-          next[field] = result.errors[field];
+          next[field] = translateSecurityError(result.errors[field]);
         } else {
           delete next[field];
         }
         if (field === 'newPassword' && touched.confirmPassword) {
           if (result.errors.confirmPassword) {
-            next.confirmPassword = result.errors.confirmPassword;
+            next.confirmPassword = translateSecurityError(result.errors.confirmPassword);
           } else {
             delete next.confirmPassword;
           }
@@ -91,8 +125,8 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
 
     const validation = validatePasswordChangeForm(passwords);
     if (!validation.isValid) {
-      setErrors(validation.errors);
-      showStatus('Please fix the validation errors below before submitting.', true);
+      setErrors(translateErrorsMap(validation.errors));
+      showStatus('Vui lòng kiểm tra và sửa các lỗi bên dưới trước khi gửi.', true);
       return;
     }
 
@@ -101,12 +135,12 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       if (onChangePassword) {
         await onChangePassword(passwords);
       }
-      showStatus('Password updated successfully!');
+      showStatus('Cập nhật mật khẩu thành công!');
       setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setTouched({});
       setErrors({});
     } catch (err) {
-      showStatus(err.message || 'Failed to update password.', true);
+      showStatus(err.message || 'Không thể cập nhật mật khẩu.', true);
     } finally {
       setIsUpdatingPassword(false);
     }
@@ -118,9 +152,9 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
         await onRevokeSession(sessionId);
       }
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      showStatus('Session revoked successfully.');
+      showStatus('Đã thu hồi phiên đăng nhập thành công.');
     } catch {
-      showStatus('Could not revoke session.', true);
+      showStatus('Không thể thu hồi phiên đăng nhập.', true);
     }
   };
 
@@ -130,7 +164,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       if (onRevokeSession) await onRevokeSession(s.id);
     }
     setSessions((prev) => prev.filter((s) => s.isCurrent));
-    showStatus('All other active sessions have been terminated.');
+    showStatus('Đã đăng xuất khỏi tất cả các thiết bị khác.');
   };
 
   return (
@@ -155,9 +189,9 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Authentication & Password</CardTitle>
+            <CardTitle>Xác thực &amp; Mật khẩu</CardTitle>
             <CardDescription>
-              Ensure your account is secured with a strong password (minimum 8 characters with letters and numbers).
+              Đảm bảo tài khoản của bạn được bảo vệ bằng mật khẩu mạnh (tối thiểu 8 ký tự bao gồm chữ cái và chữ số).
             </CardDescription>
           </div>
         </CardHeader>
@@ -167,7 +201,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
             {/* Current Password */}
             <div className="space-y-1.5">
               <Label>
-                Current Password <span className="text-rose-500">*</span>
+                Mật khẩu hiện tại <span className="text-rose-500">*</span>
               </Label>
               <div className="relative">
                 <Input
@@ -186,7 +220,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                     setShowPassword((prev) => ({ ...prev, current: !prev.current }))
                   }
                   className="absolute inset-y-0 right-0 flex items-center pr-3 text-secondary hover:text-on-surface cursor-pointer"
-                  aria-label={showPassword.current ? 'Hide current password' : 'Show current password'}
+                  aria-label={showPassword.current ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'}
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     {showPassword.current ? 'visibility_off' : 'visibility'}
@@ -205,7 +239,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
               {/* New Password */}
               <div className="space-y-1.5">
                 <Label>
-                  New Password <span className="text-rose-500">*</span>
+                  Mật khẩu mới <span className="text-rose-500">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -214,7 +248,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                     onChange={(e) => handlePasswordChange('newPassword', e.target.value)}
                     onBlur={() => handleBlur('newPassword')}
                     aria-invalid={Boolean(touched.newPassword && errors.newPassword)}
-                    placeholder="At least 8 characters"
+                    placeholder="Tối thiểu 8 ký tự"
                     className="pr-10"
                     required
                   />
@@ -224,7 +258,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                       setShowPassword((prev) => ({ ...prev, new: !prev.new }))
                     }
                     className="absolute inset-y-0 right-0 flex items-center pr-3 text-secondary hover:text-on-surface cursor-pointer"
-                    aria-label={showPassword.new ? 'Hide new password' : 'Show new password'}
+                    aria-label={showPassword.new ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
                   >
                     <span className="material-symbols-outlined text-[18px]">
                       {showPassword.new ? 'visibility_off' : 'visibility'}
@@ -242,7 +276,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
               {/* Confirm New Password */}
               <div className="space-y-1.5">
                 <Label>
-                  Confirm New Password <span className="text-rose-500">*</span>
+                  Xác nhận mật khẩu mới <span className="text-rose-500">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -251,7 +285,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                     onChange={(e) => handlePasswordChange('confirmPassword', e.target.value)}
                     onBlur={() => handleBlur('confirmPassword')}
                     aria-invalid={Boolean(touched.confirmPassword && errors.confirmPassword)}
-                    placeholder="Repeat new password"
+                    placeholder="Nhập lại mật khẩu mới"
                     className="pr-10"
                     required
                   />
@@ -261,7 +295,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                       setShowPassword((prev) => ({ ...prev, confirm: !prev.confirm }))
                     }
                     className="absolute inset-y-0 right-0 flex items-center pr-3 text-secondary hover:text-on-surface cursor-pointer"
-                    aria-label={showPassword.confirm ? 'Hide confirm password' : 'Show confirm password'}
+                    aria-label={showPassword.confirm ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
                   >
                     <span className="material-symbols-outlined text-[18px]">
                       {showPassword.confirm ? 'visibility_off' : 'visibility'}
@@ -281,7 +315,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
             {passwords.newPassword && (
               <div className="p-3.5 bg-surface-container-low/85 border border-line rounded-xl space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-secondary font-medium">Password Strength:</span>
+                  <span className="text-secondary font-medium">Độ mạnh mật khẩu:</span>
                   <span
                     className={`font-semibold ${
                       strength.score <= 1
@@ -293,7 +327,7 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                             : 'text-emerald-600'
                     }`}
                   >
-                    {strength.label}
+                    {strengthLabelVi}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 h-1.5">
@@ -319,25 +353,25 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                     <span className="material-symbols-outlined text-[14px]">
                       {strength.criteria.length ? 'check' : 'close'}
                     </span>
-                    <span>8+ characters</span>
+                    <span>Từ 8 ký tự</span>
                   </span>
                   <span className={`flex items-center gap-1 ${strength.criteria.upper ? 'text-emerald-700 font-medium' : 'text-secondary/70'}`}>
                     <span className="material-symbols-outlined text-[14px]">
                       {strength.criteria.upper ? 'check' : 'close'}
                     </span>
-                    <span>Uppercase letter</span>
+                    <span>Chữ cái in hoa</span>
                   </span>
                   <span className={`flex items-center gap-1 ${strength.criteria.lower ? 'text-emerald-700 font-medium' : 'text-secondary/70'}`}>
                     <span className="material-symbols-outlined text-[14px]">
                       {strength.criteria.lower ? 'check' : 'close'}
                     </span>
-                    <span>Lowercase letter</span>
+                    <span>Chữ cái in thường</span>
                   </span>
                   <span className={`flex items-center gap-1 ${strength.criteria.numberOrSpecial ? 'text-emerald-700 font-medium' : 'text-secondary/70'}`}>
                     <span className="material-symbols-outlined text-[14px]">
                       {strength.criteria.numberOrSpecial ? 'check' : 'close'}
                     </span>
-                    <span>Number / symbol</span>
+                    <span>Chữ số / ký tự đặc biệt</span>
                   </span>
                 </div>
               </div>
@@ -348,10 +382,10 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
                 {isUpdatingPassword ? (
                   <>
                     <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                    <span>Updating...</span>
+                    <span>Đang cập nhật...</span>
                   </>
                 ) : (
-                  <span>Update Password</span>
+                  <span>Cập nhật mật khẩu</span>
                 )}
               </Button>
             </div>
@@ -364,14 +398,14 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
         <div className="space-y-1 max-w-xl">
           <div className="flex items-center gap-2.5">
             <h3 className="text-base sm:text-lg font-semibold text-on-surface">
-              Two-Factor Authentication (2FA)
+              Xác thực hai lớp (2FA)
             </h3>
             <Badge variant={is2faActive ? 'success' : 'secondary'}>
-              {is2faActive ? 'Active' : 'Disabled'}
+              {is2faActive ? 'Đang bật' : 'Đang tắt'}
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-secondary leading-relaxed">
-            Add an extra layer of security to your account during sign-in and high-value transactions with authenticator apps (TOTP).
+            Tăng cường lớp bảo vệ bổ sung cho tài khoản khi đăng nhập và thực hiện giao dịch giá trị cao bằng ứng dụng tạo mã xác thực (TOTP).
           </p>
         </div>
 
@@ -382,13 +416,13 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
             setIs2faActive(!is2faActive);
             showStatus(
               is2faActive
-                ? 'Two-factor authentication disabled'
-                : 'Two-factor authentication enabled'
+                ? 'Đã tắt xác thực hai lớp (2FA)'
+                : 'Đã bật xác thực hai lớp (2FA)'
             );
           }}
           className="shrink-0"
         >
-          {is2faActive ? 'Reconfigure 2FA' : 'Enable 2FA'}
+          {is2faActive ? 'Cấu hình lại 2FA' : 'Bật xác thực 2FA'}
         </Button>
       </Card>
 
@@ -396,9 +430,9 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Active Login Sessions</CardTitle>
+            <CardTitle>Phiên đăng nhập đang hoạt động</CardTitle>
             <CardDescription>
-              Devices currently signed into your account. Terminate any unrecognized sessions.
+              Danh sách các thiết bị hiện đang đăng nhập vào tài khoản của bạn. Hãy thu hồi ngay nếu phát hiện thiết bị lạ.
             </CardDescription>
           </div>
 
@@ -409,57 +443,63 @@ export const ProfileSecurityTab = ({ profile, onRevokeSession, onChangePassword 
               onClick={handleRevokeAllOthers}
               className="self-start sm:self-auto"
             >
-              Revoke All Other Sessions
+              Đăng xuất mọi thiết bị khác
             </Button>
           )}
         </CardHeader>
 
         <CardContent className="pt-2 pb-4">
-          <div className="divide-y divide-line">
-            {sessions.map((sess) => (
-              <div
-                key={sess.id}
-                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-surface-container-low border border-line flex items-center justify-center text-on-surface-variant shrink-0">
-                    <span className="material-symbols-outlined text-[18px]">
-                      {sess.device?.includes('iPhone')
-                        ? 'smartphone'
-                        : sess.device?.includes('iPad')
-                          ? 'tablet_mac'
-                          : 'laptop_mac'}
-                    </span>
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-on-surface">{sess.device}</span>
-                      {sess.isCurrent && (
-                        <Badge variant="success" className="text-[10px] px-2 py-0">
-                          This Device
-                        </Badge>
-                      )}
+          {sessions.length === 0 ? (
+            <p className="text-xs text-secondary text-center py-4">
+              Không có phiên đăng nhập nào đang hoạt động.
+            </p>
+          ) : (
+            <div className="divide-y divide-line">
+              {sessions.map((sess) => (
+                <div
+                  key={sess.id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-surface-container-low border border-line flex items-center justify-center text-on-surface-variant shrink-0">
+                      <span className="material-symbols-outlined text-[18px]">
+                        {sess.device?.includes('iPhone')
+                          ? 'smartphone'
+                          : sess.device?.includes('iPad')
+                            ? 'tablet_mac'
+                            : 'laptop_mac'}
+                      </span>
                     </div>
-                    <div className="text-xs text-secondary">{sess.browser}</div>
-                    <div className="text-[11px] text-secondary/80 font-mono">
-                      IP: {sess.ipAddress} • {sess.lastActive}
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-on-surface">{sess.device}</span>
+                        {sess.isCurrent && (
+                          <Badge variant="success" className="text-[10px] px-2 py-0">
+                            Thiết bị này
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-xs text-secondary">{sess.browser}</div>
+                      <div className="text-[11px] text-secondary/80 font-mono">
+                        IP: {sess.ipAddress} • {sess.lastActive}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {!sess.isCurrent && (
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    onClick={() => handleRevoke(sess.id)}
-                    className="hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 self-start sm:self-center"
-                  >
-                    Revoke
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
+                  {!sess.isCurrent && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={() => handleRevoke(sess.id)}
+                      className="hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 self-start sm:self-center"
+                    >
+                      Thu hồi
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

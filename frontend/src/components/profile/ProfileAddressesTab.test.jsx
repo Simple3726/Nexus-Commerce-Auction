@@ -9,13 +9,13 @@ describe('ProfileAddressesTab Component', () => {
     addresses: [
       {
         id: 'addr-1',
-        label: 'Home (Hanoi)',
-        recipientName: 'Alexander Vance',
+        label: 'Nhà riêng (Hà Nội)',
+        recipientName: 'Nguyễn Minh Quân',
         phone: '0987654321',
-        addressLine: '123 Tran Hung Dao',
-        ward: 'Cua Nam',
-        city: 'Hanoi',
-        country: 'Vietnam',
+        addressLine: '123 Trần Hưng Đạo',
+        ward: 'Phường Cửa Nam',
+        city: 'Thành phố Hà Nội',
+        country: 'Việt Nam',
         isDefault: true,
       },
     ],
@@ -25,33 +25,31 @@ describe('ProfileAddressesTab Component', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders existing addresses list', () => {
+  it('renders existing addresses list in Vietnamese', () => {
     render(<ProfileAddressesTab profile={sampleProfile} />);
 
-    expect(screen.getByText('Home (Hanoi)')).toBeInTheDocument();
-    expect(screen.getByText('Alexander Vance')).toBeInTheDocument();
-    expect(screen.getByText('Primary Address')).toBeInTheDocument();
+    expect(screen.getByText('Nhà riêng (Hà Nội)')).toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Minh Quân')).toBeInTheDocument();
+    expect(screen.getByText('Địa chỉ chính')).toBeInTheDocument();
   });
 
   it('validates address modal fields when empty and prevents submit', () => {
     const handleAddAddress = vi.fn();
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
-    // Open Modal
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    expect(screen.getByText('Add New Shipping Address')).toBeInTheDocument();
+    expect(screen.getByText('Thêm địa chỉ giao hàng mới')).toBeInTheDocument();
 
-    // Click submit with empty form
-    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu địa chỉ/i });
     fireEvent.click(saveBtn);
 
-    expect(screen.getByText(/Address label is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/Recipient name is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/Primary phone number is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/Street address is required/i)).toBeInTheDocument();
-    expect(screen.getByText(/City \/ Province is required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập tên gợi nhớ địa chỉ/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập họ tên người nhận/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập số điện thoại người nhận/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng nhập địa chỉ cụ thể/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng chọn Tỉnh \/ Thành phố/i)).toBeInTheDocument();
     expect(handleAddAddress).not.toHaveBeenCalled();
   });
 
@@ -59,28 +57,27 @@ describe('ProfileAddressesTab Component', () => {
     const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), { target: { value: 'Office' } });
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Alex Vance' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i), { target: { value: 'Văn phòng' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), { target: { value: 'Nguyễn Minh Quân' } });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
-    fireEvent.change(screen.getByPlaceholderText(/House \/ building number/i), { target: { value: '456 Le Duan St' } });
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, tòa nhà/i), { target: { value: '456 Lê Duẩn' } });
 
-    // Select province from dropdown (code 48 is Da Nang)
-    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    const provinceSelect = screen.getByLabelText(/Tỉnh \/ Thành phố/i);
     fireEvent.change(provinceSelect, { target: { value: '48' } });
 
-    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu địa chỉ/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(handleAddAddress).toHaveBeenCalledWith(
         expect.objectContaining({
-          label: 'Office',
-          recipientName: 'Alex Vance',
+          label: 'Văn phòng',
+          recipientName: 'Nguyễn Minh Quân',
           phone: '0912345678',
-          addressLine: '456 Le Duan St',
+          addressLine: '456 Lê Duẩn',
           city: 'Thành phố Đà Nẵng',
         })
       );
@@ -91,31 +88,30 @@ describe('ProfileAddressesTab Component', () => {
     const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    // Switch to manual mode
-    const manualBtn = screen.getByRole('button', { name: /Enter manually/i });
+    const manualBtn = screen.getByRole('button', { name: /Nhập thủ công/i });
     fireEvent.click(manualBtn);
 
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), { target: { value: 'Branch' } });
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Alex Vance' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i), { target: { value: 'Chi nhánh' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), { target: { value: 'Nguyễn Minh Quân' } });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
-    fireEvent.change(screen.getByPlaceholderText(/House \/ building number/i), { target: { value: '789 Nguyen Hue' } });
-    fireEvent.change(screen.getByPlaceholderText(/City \/ Province/i), { target: { value: 'Ho Chi Minh' } });
-    fireEvent.change(screen.getByPlaceholderText(/Ward \/ District|Phường \/ Xã/i), { target: { value: 'Xã Tân Triều' } });
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, tòa nhà/i), { target: { value: '789 Nguyễn Huệ' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập Tỉnh \/ Thành phố/i), { target: { value: 'TP. Hồ Chí Minh' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập Phường \/ Xã/i), { target: { value: 'Xã Tân Triều' } });
 
-    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu địa chỉ/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(handleAddAddress).toHaveBeenCalledWith(
         expect.objectContaining({
-          label: 'Branch',
-          recipientName: 'Alex Vance',
+          label: 'Chi nhánh',
+          recipientName: 'Nguyễn Minh Quân',
           phone: '0912345678',
-          addressLine: '789 Nguyen Hue',
-          city: 'Ho Chi Minh',
+          addressLine: '789 Nguyễn Huệ',
+          city: 'TP. Hồ Chí Minh',
           ward: 'Xã Tân Triều',
         })
       );
@@ -131,17 +127,17 @@ describe('ProfileAddressesTab Component', () => {
 
     render(<ProfileAddressesTab profile={sampleProfile} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    const provinceSelect = screen.getByLabelText(/Tỉnh \/ Thành phố/i);
     fireEvent.change(provinceSelect, { target: { value: '48' } });
 
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Phường Hải Châu 1' })).toBeInTheDocument();
     });
 
-    const wardSelect = screen.getByLabelText(/Ward \/ District|Phường \/ Xã/i);
+    const wardSelect = screen.getByLabelText(/Phường \/ Xã/i);
     fireEvent.change(wardSelect, { target: { value: 'Phường Hải Châu 1' } });
 
     expect(wardSelect.value).toBe('Phường Hải Châu 1');
@@ -156,17 +152,17 @@ describe('ProfileAddressesTab Component', () => {
 
     render(<ProfileAddressesTab profile={sampleProfile} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    const provinceSelect = screen.getByLabelText(/City \/ Province/i);
+    const provinceSelect = screen.getByLabelText(/Tỉnh \/ Thành phố/i);
     fireEvent.change(provinceSelect, { target: { value: '1' } });
 
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Xã Bát Tràng' })).toBeInTheDocument();
     });
 
-    const wardSelect = screen.getByLabelText(/Ward \/ District|Phường \/ Xã/i);
+    const wardSelect = screen.getByLabelText(/Phường \/ Xã/i);
     fireEvent.change(wardSelect, { target: { value: 'Xã Bát Tràng' } });
 
     expect(wardSelect.value).toBe('Xã Bát Tràng');
@@ -176,39 +172,36 @@ describe('ProfileAddressesTab Component', () => {
     const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
-    const addBtn = screen.getByRole('button', { name: /Add New Address/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm địa chỉ mới/i });
     fireEvent.click(addBtn);
 
-    // Interactive map canvas and coordinate preview should be rendered
     expect(screen.getByTestId('interactive-map-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('coordinate-preview')).toHaveTextContent('10.776900, 106.700900');
 
-    // Click "Chọn vị trí này" button to trigger reverse geocoding and populate form
     const pickLocationBtn = screen.getByRole('button', { name: /Chọn vị trí này/i });
     fireEvent.click(pickLocationBtn);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/House \/ building number/i).value).not.toBe('');
+      expect(screen.getByPlaceholderText(/Số nhà, tòa nhà/i).value).not.toBe('');
     });
 
-    // Fill label, recipient, phone and save
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), {
-      target: { value: 'Home HCMC' },
+    fireEvent.change(screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i), {
+      target: { value: 'Nhà riêng TP.HCM' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), {
-      target: { value: 'Nguyen Van A' },
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), {
+      target: { value: 'Nguyễn Văn A' },
     });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), {
       target: { value: '0987654321' },
     });
 
-    const saveBtn = screen.getByRole('button', { name: /Save Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu địa chỉ/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(handleAddAddress).toHaveBeenCalledWith(
         expect.objectContaining({
-          label: 'Home HCMC',
+          label: 'Nhà riêng TP.HCM',
           latitude: 10.7769,
           longitude: 106.7009,
         })
@@ -242,35 +235,32 @@ describe('ProfileAddressesTab Component', () => {
 
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Add New Address/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Thêm địa chỉ mới/i }));
 
-    // Search company name in map autocomplete
     const searchInput = screen.getByLabelText(/Tìm kiếm địa điểm trên bản đồ/i);
     fireEvent.change(searchInput, { target: { value: 'FPT Software' } });
 
     const suggestionBtn = await screen.findByText(/FPT Software Ho Chi Minh - F-Town 3 \(Đường D2\)/i);
     fireEvent.click(suggestionBtn);
 
-    // Address Label should be auto-filled with the company name
-    const labelInput = screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i);
+    const labelInput = screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i);
     await waitFor(() => {
       expect(labelInput.value).toBe('FPT Software Ho Chi Minh - F-Town 3');
     });
 
-    // Preview full address box should reflect full address and allow saving verbatim
     const previewInput = screen.getByLabelText(/Xem trước địa chỉ đầy đủ/i);
     expect(previewInput.value).toContain('FPT Software Ho Chi Minh - F-Town 3, Đường D2');
     expect(previewInput.value).toContain('Thành phố Hồ Chí Minh');
 
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), {
-      target: { value: 'Collector' },
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), {
+      target: { value: 'Nhà Sưu Tầm' },
     });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), {
       target: { value: '0987654321' },
     });
 
     const expectedFullAddress = previewInput.value;
-    fireEvent.click(screen.getByRole('button', { name: /Save Address/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu địa chỉ/i }));
 
     await waitFor(() => {
       expect(handleAddAddress).toHaveBeenCalledWith(
@@ -282,7 +272,6 @@ describe('ProfileAddressesTab Component', () => {
       );
     });
 
-    // Saved card renders exact fullAddress from preview
     expect(await screen.findByText(expectedFullAddress)).toBeInTheDocument();
   });
 
@@ -303,12 +292,11 @@ describe('ProfileAddressesTab Component', () => {
 
     render(<ProfileAddressesTab profile={sampleProfile} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Add New Address/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Thêm địa chỉ mới/i }));
 
     const searchInput = screen.getByLabelText(/Tìm kiếm địa điểm trên bản đồ/i);
     fireEvent.change(searchInput, { target: { value: 'Đại học FPT' } });
 
-    // Click the magnifying glass button
     const searchIconBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
     fireEvent.click(searchIconBtn);
 

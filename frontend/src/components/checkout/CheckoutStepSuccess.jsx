@@ -1,5 +1,6 @@
 import { navigate } from '../../utils/navigation';
 import { formatVND } from '../../utils/currency';
+import { CENTRAL_WAREHOUSE } from '../../api/shipping';
 import { Button, Badge } from '../ui';
 
 export const CheckoutStepSuccess = ({
@@ -13,7 +14,7 @@ export const CheckoutStepSuccess = ({
   const items = orderData?.orderItems || [];
 
   const totalAmount = pricing?.totalAmount || 0;
-  const deliveryEstimate = shipping?.deliveryMethod?.estimate || '3–5 Business Days';
+  const deliveryEstimate = shipping?.deliveryMethod?.estimate || '2–4 ngày làm việc';
   const carrier = shipping?.deliveryMethod?.carrier || 'Giao Hàng Nhanh (GHN)';
 
   const handleDownloadReceipt = () => {
@@ -37,7 +38,7 @@ export const CheckoutStepSuccess = ({
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>
               {isVnpay
-                ? `Thanh toán qua VNPAY Gateway • Mã GD: ${transactionId}`
+                ? `Thanh toán qua cổng VNPAY • Mã GD: ${transactionId}`
                 : 'Phương thức thanh toán: Tiền mặt khi nhận hàng (COD)'}
             </span>
           </Badge>
@@ -52,7 +53,7 @@ export const CheckoutStepSuccess = ({
           <div className="bg-[#FAF9F5] rounded-xl p-4 border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-4">
             <div>
               <span className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block">
-                Official Order Reference
+                Mã đơn hàng chính thức
               </span>
               <span className="text-base font-extrabold text-[#222222] font-mono">
                 {orderId}
@@ -65,7 +66,7 @@ export const CheckoutStepSuccess = ({
               </span>
               <div>
                 <span className="text-[11px] font-semibold text-[#71717A] block">
-                  Est. Delivery: {deliveryEstimate}
+                  Dự kiến giao: {deliveryEstimate}
                 </span>
                 <span className="text-xs font-bold text-emerald-700 block">
                   {carrier}
@@ -77,10 +78,10 @@ export const CheckoutStepSuccess = ({
           {/* Recipient Details & Delivery Address */}
           <div className="pb-5 border-b border-[#E5E5E0]">
             <h3 className="text-xs font-bold text-[#222222] uppercase tracking-wider mb-2.5">
-              Consignee & Shipping Destination
+              Người nhận & Địa chỉ giao hàng
             </h3>
             <div className="text-xs text-[#71717A] space-y-1 leading-relaxed">
-              <p className="font-bold text-[#222222]">{shipping?.fullName || shipping?.recipientName || 'Nexus Customer'}</p>
+              <p className="font-bold text-[#222222]">{shipping?.fullName || shipping?.recipientName || 'Khách hàng Nexus'}</p>
               {shipping?.phone && <p>{shipping.phone}</p>}
               {shipping?.street && <p>{shipping.street}</p>}
               {shipping?.ward && <p>{shipping.ward}</p>}
@@ -88,16 +89,20 @@ export const CheckoutStepSuccess = ({
               {shipping?.country && <p>{shipping.country}</p>}
               {shipping?.orderNote && (
                 <p className="mt-2 text-neutral-500 italic">
-                  Note: "{shipping.orderNote}"
+                  Ghi chú: "{shipping.orderNote}"
                 </p>
               )}
+              <p className="pt-2 text-[11px] text-[#52525B] flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">warehouse</span>
+                <span>Kho xuất phát: {CENTRAL_WAREHOUSE.name} — {CENTRAL_WAREHOUSE.fullDisplay}</span>
+              </p>
             </div>
           </div>
 
           {/* Purchased Items List */}
           <div className="pb-5 border-b border-[#E5E5E0]">
             <h3 className="text-xs font-bold text-[#222222] uppercase tracking-wider mb-3">
-              Purchased Items ({items.length})
+              Sản phẩm đã đặt ({items.length})
             </h3>
             <div className="divide-y divide-[#E5E5E0] max-h-64 overflow-y-auto pr-1">
               {items.map((item) => (
@@ -122,7 +127,7 @@ export const CheckoutStepSuccess = ({
                         </p>
                       )}
                       <p className="text-[11px] text-[#71717A]">
-                        Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
+                        SL: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
                     </div>
                   </div>
@@ -137,25 +142,25 @@ export const CheckoutStepSuccess = ({
           {/* Pricing Summary Breakdown */}
           <div className="space-y-2 text-xs pt-2">
             <div className="flex justify-between text-[#71717A]">
-              <span>Items Subtotal</span>
+              <span>Tạm tính</span>
               <span className="font-medium text-[#222222]">
                 {formatVND(pricing?.subtotal || totalAmount - 25)}
               </span>
             </div>
             <div className="flex justify-between text-[#71717A]">
-              <span>Insured Shipping Fee</span>
+              <span>Phí vận chuyển bảo hiểm</span>
               <span className="font-medium text-[#222222]">
                 {formatVND(pricing?.shippingFee || 25)}
               </span>
             </div>
             {pricing?.discountAmount > 0 && (
               <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Voucher Discount</span>
+                <span>Giảm giá voucher</span>
                 <span>-{formatVND(pricing.discountAmount)}</span>
               </div>
             )}
             <div className="pt-3 border-t border-[#E5E5E0] flex justify-between items-baseline">
-              <span className="text-sm font-bold text-[#222222]">Total Paid Amount</span>
+              <span className="text-sm font-bold text-[#222222]">Tổng tiền thanh toán</span>
               <div className="text-right">
                 <span className="text-xl font-extrabold text-[#E46E2E]">
                   {formatVND(totalAmount)}
@@ -172,18 +177,18 @@ export const CheckoutStepSuccess = ({
             <div className="p-6 bg-gradient-to-br from-[#FAF9F5] to-white border-b border-[#E5E5E0]">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[11px] font-extrabold tracking-widest text-[#222222] uppercase">
-                  NEXUS DIGITAL RECEIPT
+                  BIÊN LAI ĐIỆN TỬ NEXUS
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
                   <span className="material-symbols-outlined text-[13px]">verified</span>
-                  VERIFIED PAID
+                  ĐÃ XÁC THỰC
                 </span>
               </div>
               <h2 className="text-sm font-bold text-[#222222]">
-                Digital E-Receipt & Delivery QR
+                Biên lai điện tử & Mã QR giao nhận
               </h2>
               <p className="text-[11px] text-[#71717A] mt-0.5">
-                Official encrypted shipment and authentication token
+                Mã xác thực kiện hàng và chứng từ giao dịch chính thức
               </p>
             </div>
 
@@ -203,7 +208,7 @@ export const CheckoutStepSuccess = ({
                 <div className="w-44 h-44 sm:w-48 sm:h-48 mx-auto relative flex items-center justify-center">
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=NEXUS-VERIFIED-RECEIPT-${orderId.replace('#', '')}-${totalAmount}`}
-                    alt="Digital E-Receipt QR"
+                    alt="Mã QR Biên lai điện tử"
                     className="w-full h-full object-contain"
                   />
                   {/* Central N Badge */}
@@ -220,10 +225,10 @@ export const CheckoutStepSuccess = ({
 
               <div>
                 <span className="text-xs font-mono font-bold text-[#222222] block">
-                  Order Code: {orderId}
+                  Mã đơn: {orderId}
                 </span>
                 <p className="text-[11px] text-[#71717A] leading-relaxed mt-1 max-w-xs mx-auto">
-                  Scan this QR code with your phone to track real-time delivery status or present it to the courier upon delivery.
+                  Quét mã QR này bằng điện thoại để theo dõi trạng thái vận chuyển theo thời gian thực hoặc xuất trình cho bưu tá khi nhận hàng.
                 </p>
               </div>
 
@@ -235,7 +240,7 @@ export const CheckoutStepSuccess = ({
                 className="w-full h-11 border-on-surface text-on-surface hover:bg-on-surface hover:text-surface transition-colors flex items-center justify-center gap-1.5 shadow-xs font-bold text-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
-                <span>Download E-Receipt</span>
+                <span>Tải biên lai điện tử</span>
               </Button>
             </div>
           </div>
@@ -250,7 +255,7 @@ export const CheckoutStepSuccess = ({
           onClick={() => navigate('/products')}
           className="px-6 h-12 border-on-surface text-on-surface hover:bg-surface-container text-xs sm:text-sm font-bold tracking-wide"
         >
-          Continue Shopping
+          Tiếp tục mua sắm
         </Button>
 
         <Button
@@ -260,7 +265,7 @@ export const CheckoutStepSuccess = ({
           className="px-8 h-12 text-xs sm:text-sm font-bold tracking-wide shadow-md hover:shadow-lg flex items-center gap-2"
         >
           <span className="material-symbols-outlined text-[20px]">local_shipping</span>
-          <span>Track My Order</span>
+          <span>Theo dõi đơn hàng</span>
         </Button>
       </div>
     </div>

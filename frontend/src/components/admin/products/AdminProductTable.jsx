@@ -26,30 +26,30 @@ export default function AdminProductTable({
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all products"
+                  aria-label="Chọn tất cả sản phẩm"
                   className="w-4 h-4 rounded border-[#cfc4c5] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Product Details
+                Thông Tin Sản Phẩm
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Seller Info
+                Gian Hàng
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Category
+                Danh Mục
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Price &amp; Stock
+                Giá Niêm Yết &amp; Kho
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
-                Status
+                Trạng Thái
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
-                Type
+                Hình Thức
               </th>
               <th className="py-3.5 pl-3 pr-4 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-right">
-                Actions
+                Thao Tác
               </th>
             </tr>
           </thead>
@@ -63,7 +63,7 @@ export default function AdminProductTable({
                       inventory_2
                     </span>
                     <p className="text-sm font-medium">
-                      No products match your filters.
+                      Chưa có sản phẩm nào phù hợp với điều kiện lọc.
                     </p>
                   </div>
                 </td>
@@ -86,18 +86,16 @@ export default function AdminProductTable({
                         : 'hover:bg-[#FAF9F5]/70'
                     }`}
                   >
-                    {/* Checkbox Column */}
                     <td className="py-3.5 pl-4 pr-2">
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelectOne(product.id)}
-                        aria-label={`Select ${product.title}`}
+                        aria-label={`Chọn ${product.title}`}
                         className="w-4 h-4 rounded border-[#cfc4c5] accent-[#E46E2E] cursor-pointer"
                       />
                     </td>
 
-                    {/* Product Details Column */}
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-lg bg-[#efeeea] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
@@ -105,9 +103,9 @@ export default function AdminProductTable({
                             src={product.image}
                             alt={product.title}
                             onError={(e) => {
-                              const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                              const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80'
                               if (e.target.src !== placeholder) {
-                                e.target.src = placeholder;
+                                e.target.src = placeholder
                               }
                             }}
                             className="w-full h-full object-cover transition-transform group-hover:scale-105"
@@ -139,7 +137,6 @@ export default function AdminProductTable({
                       </div>
                     </td>
 
-                    {/* Seller Info Column */}
                     <td className="py-3.5 px-3">
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1.5">
@@ -147,15 +144,7 @@ export default function AdminProductTable({
                             {product.seller?.name}
                           </span>
                           {product.seller?.tier && (
-                            <span
-                              className={`inline-flex items-center text-[10px] px-1.5 py-0.2 rounded font-medium ${
-                                product.seller.tier === 'Escrow Bonded'
-                                  ? 'bg-[#e7f7ed] text-[#15803d]'
-                                  : product.seller.tier === 'KYC Review'
-                                  ? 'bg-[#ffdad6] text-[#ba1a1a]'
-                                  : 'bg-[#e2dfde] text-[#1b1c1c]'
-                              }`}
-                            >
+                            <span className="inline-flex items-center text-[10px] px-1.5 py-0.2 rounded font-medium bg-[#e2dfde] text-[#1b1c1c]">
                               {product.seller.tier}
                             </span>
                           )}
@@ -167,14 +156,12 @@ export default function AdminProductTable({
                       </div>
                     </td>
 
-                    {/* Category Column */}
                     <td className="py-3.5 px-3">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[12px] bg-[#efeeea] text-[#434343] font-medium whitespace-nowrap">
                         {product.category}
                       </span>
                     </td>
 
-                    {/* Price & Stock Column */}
                     <td className="py-3.5 px-3">
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1">
@@ -182,32 +169,17 @@ export default function AdminProductTable({
                             {product.priceFormatted}
                           </span>
                           {product.lotLabel && (
-                            <span
-                              className={`text-[11px] font-medium ${
-                                product.lotLabel.includes('Reserve Met')
-                                  ? 'text-[#15803d] font-semibold'
-                                  : 'text-[#E46E2E]'
-                              }`}
-                            >
+                            <span className="text-[11px] font-medium text-[#E46E2E]">
                               {product.lotLabel}
                             </span>
                           )}
                         </div>
-                        <span
-                          className={`text-[11px] ${
-                            product.priceSubText.includes('Restocking')
-                              ? 'text-[#ba1a1a] font-medium'
-                              : product.priceSubText.includes('in stock')
-                              ? 'text-[#15803d] font-medium'
-                              : 'text-[#434343]'
-                          }`}
-                        >
+                        <span className="text-[11px] text-[#434343]">
                           {product.priceSubText}
                         </span>
                       </div>
                     </td>
 
-                    {/* Status Column */}
                     <td className="py-3.5 px-3 text-center">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -232,7 +204,6 @@ export default function AdminProductTable({
                       </span>
                     </td>
 
-                    {/* Type Column */}
                     <td className="py-3.5 px-3 text-center">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium border ${
@@ -248,14 +219,13 @@ export default function AdminProductTable({
                       </span>
                     </td>
 
-                    {/* Actions Column */}
                     <td className="py-3.5 pl-3 pr-4 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
                           onClick={() => onViewDetails(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] transition-colors cursor-pointer"
-                          title="View Details"
+                          title="Xem chi tiết"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             visibility
@@ -267,7 +237,7 @@ export default function AdminProductTable({
                             type="button"
                             onClick={() => onAuditProduct(product)}
                             className="w-8 h-8 rounded-md flex items-center justify-center text-[#E46E2E] hover:bg-[#fff3ec] transition-colors cursor-pointer"
-                            title="Audit / Authenticate Lot"
+                            title="Thẩm định & Phê duyệt sản phẩm"
                           >
                             <span className="material-symbols-outlined text-[17px]">
                               verified_user
@@ -279,7 +249,7 @@ export default function AdminProductTable({
                           type="button"
                           onClick={() => onEditProduct(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] transition-colors cursor-pointer"
-                          title="Edit Product"
+                          title="Chỉnh sửa sản phẩm"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             edit
@@ -296,8 +266,8 @@ export default function AdminProductTable({
                           }`}
                           title={
                             isInactive
-                              ? 'Reactivate Product'
-                              : 'Deactivate / Suspend'
+                              ? 'Mở bán lại sản phẩm'
+                              : 'Tạm ngưng / Khóa hiển thị'
                           }
                         >
                           <span className="material-symbols-outlined text-[17px]">
@@ -309,7 +279,7 @@ export default function AdminProductTable({
                           type="button"
                           onClick={() => onDeleteProduct?.(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#ba1a1a] hover:bg-[#ffdad6] transition-colors cursor-pointer"
-                          title="Delete Product"
+                          title="Xóa sản phẩm"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             delete
@@ -325,29 +295,30 @@ export default function AdminProductTable({
         </table>
       </div>
 
-      {/* 5. Bottom Pagination Bar */}
       <div className="p-3 sm:p-4 bg-white border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#434343]">
         <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
           <span>
-            Showing{' '}
+            Hiển thị{' '}
             <strong className="text-[#222222] font-semibold">
-              {products.length > 0 ? 1 : 0} to {products.length}
+              {products.length > 0 ? 1 : 0} đến {products.length}
             </strong>{' '}
-            of{' '}
-            <strong className="text-[#222222] font-semibold">48,290</strong>{' '}
-            products
+            trong tổng số{' '}
+            <strong className="text-[#222222] font-semibold">
+              {products.length.toLocaleString('vi-VN')}
+            </strong>{' '}
+            sản phẩm
           </span>
           <span className="text-[#cfc4c5]">•</span>
           <span>
-            Selected:{' '}
+            Đã chọn:{' '}
             <span className="text-[#222222] font-semibold">
               {selectedIds.length}
             </span>{' '}
-            products
+            sản phẩm
           </span>
           <span className="text-[#cfc4c5]">•</span>
           <div className="flex items-center gap-1.5">
-            <span>Rows:</span>
+            <span>Số dòng:</span>
             <select
               value={rowsPerPage}
               onChange={(e) =>
@@ -364,7 +335,6 @@ export default function AdminProductTable({
           </div>
         </div>
 
-        {/* Page Nav Buttons */}
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -374,7 +344,7 @@ export default function AdminProductTable({
             <span className="material-symbols-outlined text-[16px]">
               chevron_left
             </span>
-            <span>Prev</span>
+            <span>Trước</span>
           </button>
           <button
             type="button"
@@ -384,34 +354,10 @@ export default function AdminProductTable({
           </button>
           <button
             type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
+            disabled
+            className="px-2.5 py-1 rounded-md text-[#434343] border border-[#E5E5E0] disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-0.5"
           >
-            2
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            3
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            4
-          </button>
-          <span className="px-1 text-[#434343]">...</span>
-          <button
-            type="button"
-            className="w-9 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            4,829
-          </button>
-          <button
-            type="button"
-            className="px-2.5 py-1 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] transition-colors cursor-pointer flex items-center gap-0.5"
-          >
-            <span>Next</span>
+            <span>Sau</span>
             <span className="material-symbols-outlined text-[16px]">
               chevron_right
             </span>

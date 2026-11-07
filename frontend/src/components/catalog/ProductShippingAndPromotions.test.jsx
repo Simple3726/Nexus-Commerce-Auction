@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ProductShippingAndPromotions, CustomSelectDropdown } from './ProductShippingAndPromotions';
 import * as userApi from '../../api/user';
+import * as shippingApi from '../../api/shipping';
 
 describe('ProductShippingAndPromotions', () => {
   beforeEach(() => {
@@ -13,6 +14,13 @@ describe('ProductShippingAndPromotions', () => {
       id: 'usr-khanh',
       name: 'Mai Văn Khánh',
       email: 'khanh.van@nexus.com',
+    });
+
+    vi.spyOn(shippingApi, 'getShippingProvinces').mockResolvedValue(
+      shippingApi.FALLBACK_GHN_PROVINCES
+    );
+    vi.spyOn(shippingApi, 'getShippingWards').mockImplementation(async (provId) => {
+      return shippingApi.FALLBACK_GHN_WARDS[provId] || [];
     });
 
     vi.spyOn(userApi, 'getUserProfile').mockResolvedValue({
@@ -47,6 +55,7 @@ describe('ProductShippingAndPromotions', () => {
 
     expect(screen.getByText('Change')).toBeInTheDocument();
     expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getByText(/Kho Trung Tâm Nexus/i)).toBeInTheDocument();
     expect(screen.getByText('FREESHIP XTRA')).toBeInTheDocument();
 
     // Other Offers Card
@@ -77,17 +86,16 @@ describe('ProductShippingAndPromotions', () => {
     ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Default delivery address/i)).toBeInTheDocument();
 
-    // Select custom location option
+    // Select custom location option (2-level GHN administrative model: Province / City + Ward)
     const customRadio = screen.getByLabelText(/Select another delivery area/i);
     fireEvent.click(customRadio);
 
-    // Redesigned custom dropdowns exist
     expect(screen.getByText('Province / City')).toBeInTheDocument();
-    expect(screen.getByText('District')).toBeInTheDocument();
+    expect(screen.queryByText('District')).not.toBeInTheDocument();
     expect(screen.getByText('Ward')).toBeInTheDocument();
 
-    // Open Tỉnh/Thành phố custom dropdown
-    const provinceBtn = screen.getByRole('button', { name: /TP. Hồ Chí Minh/i });
+    // Open Tỉnh/Thành phố custom dropdown (defaults to GHN 'Hồ Chí Minh')
+    const provinceBtn = screen.getByRole('button', { name: /Hồ Chí Minh/i });
     fireEvent.click(provinceBtn);
 
     // Choose Hà Nội from custom popover
@@ -98,9 +106,9 @@ describe('ProductShippingAndPromotions', () => {
     const confirmBtn = screen.getByRole('button', { name: /DELIVER TO THIS ADDRESS/i });
     fireEvent.click(confirmBtn);
 
-    // Modal closes and shipping address updates
+    // Modal closes and shipping address updates with 2-level GHN Ward + Province
     expect(screen.queryByText('Shipping Address')).not.toBeInTheDocument();
-    expect(screen.getByText(/Hà Nội/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phường Kim Liên, Hà Nội/i)).toBeInTheDocument();
   });
 
   it('opens voucher list modal, saves voucher, and opens voucher conditions details', () => {

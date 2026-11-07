@@ -6,8 +6,8 @@ describe('CheckoutSelectAddressModal Component', () => {
   const mockAddresses = [
     {
       id: 'addr-1',
-      tag: 'Home (TP. Hồ Chí Minh)',
-      label: 'Home (TP. Hồ Chí Minh)',
+      tag: 'Nhà riêng (TP. Hồ Chí Minh)',
+      label: 'Nhà riêng (TP. Hồ Chí Minh)',
       fullName: 'Khánh Văn',
       phone: '0369164703',
       street: 'Đường D1, Phường Tăng Nhơn Phú',
@@ -42,7 +42,7 @@ describe('CheckoutSelectAddressModal Component', () => {
     );
 
     expect(screen.getByText('Địa chỉ nhận hàng đã lưu')).toBeInTheDocument();
-    expect(screen.getByText('Home (TP. Hồ Chí Minh)')).toBeInTheDocument();
+    expect(screen.getByText('Nhà riêng (TP. Hồ Chí Minh)')).toBeInTheDocument();
     expect(screen.getByText('Bưu điện thành phố')).toBeInTheDocument();
     expect(screen.getByText('Mặc định')).toBeInTheDocument();
   });
