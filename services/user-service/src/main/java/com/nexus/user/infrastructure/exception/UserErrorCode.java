@@ -338,7 +338,6 @@ public enum UserErrorCode implements ErrorCode {
             "USR_WALLET_PAYOUT_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Payout request not found"
->>>>>>> origin/dev
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
