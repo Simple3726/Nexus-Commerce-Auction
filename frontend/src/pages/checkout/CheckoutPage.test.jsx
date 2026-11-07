@@ -307,4 +307,27 @@ describe('CheckoutPage Integration Tests', () => {
       expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
     });
   });
+
+  it('displays error message and remains on checkout form when placeOrder fails', async () => {
+    vi.spyOn(commerceApi, 'placeOrder').mockRejectedValueOnce(
+      new Error('Sản phẩm đã hết hàng hoặc không đủ tồn kho')
+    );
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+    });
+
+    const codOption = screen.getByText('Cash on Delivery (COD)');
+    fireEvent.click(codOption);
+
+    const placeOrderBtn = screen.getByRole('button', { name: /Place Order/i });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sản phẩm đã hết hàng hoặc không đủ tồn kho/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đặt hàng thành công!/i)).not.toBeInTheDocument();
+    });
+  });
 });

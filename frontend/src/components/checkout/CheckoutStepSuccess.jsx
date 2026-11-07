@@ -14,7 +14,7 @@ export const CheckoutStepSuccess = ({
 
   const totalAmount = pricing?.totalAmount || 0;
   const deliveryEstimate = shipping?.deliveryMethod?.estimate || '3–5 Business Days';
-  const carrier = shipping?.deliveryMethod?.carrier || 'GHTK Secure Logistics';
+  const carrier = shipping?.deliveryMethod?.carrier || 'Giao Hàng Nhanh (GHN)';
 
   const handleDownloadReceipt = () => {
     window.print();
@@ -80,10 +80,12 @@ export const CheckoutStepSuccess = ({
               Consignee & Shipping Destination
             </h3>
             <div className="text-xs text-[#71717A] space-y-1 leading-relaxed">
-              <p className="font-bold text-[#222222]">{shipping?.fullName || ''}</p>
-              <p>{shipping?.phone || ''}</p>
-              <p>{shipping?.street || ''}</p>
-              <p>{shipping?.city || ''}</p>
+              <p className="font-bold text-[#222222]">{shipping?.fullName || shipping?.recipientName || 'Nexus Customer'}</p>
+              {shipping?.phone && <p>{shipping.phone}</p>}
+              {shipping?.street && <p>{shipping.street}</p>}
+              {shipping?.ward && <p>{shipping.ward}</p>}
+              {shipping?.city && <p>{shipping.city}</p>}
+              {shipping?.country && <p>{shipping.country}</p>}
               {shipping?.orderNote && (
                 <p className="mt-2 text-neutral-500 italic">
                   Note: "{shipping.orderNote}"

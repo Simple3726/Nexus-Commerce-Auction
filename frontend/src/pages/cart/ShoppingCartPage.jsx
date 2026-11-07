@@ -1,5 +1,5 @@
 import { isSellerWorkspace } from '../../utils/auth';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
@@ -14,6 +14,7 @@ import {
   clearCart,
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
+import { syncLocalCartToBackend } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
@@ -119,20 +120,50 @@ export const ShoppingCartPage = () => {
     return Math.max(0, subtotal - discountAmount);
   }, [subtotal, discountAmount]);
 
+  // Debounced synchronization to backend when quantity is incremented/decremented rapidly
+  const syncDebounceTimerRef = useRef(null);
+
+  const debouncedSyncCart = useCallback((cartSnapshot) => {
+    if (!getAccessToken()) return;
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+    }
+    syncDebounceTimerRef.current = setTimeout(() => {
+      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (syncDebounceTimerRef.current) {
+        clearTimeout(syncDebounceTimerRef.current);
+      }
+    };
+  }, []);
+
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
     const updated = updateCartQuantity(itemId, newQty);
     setItems(updated);
+    debouncedSyncCart(updated);
   };
 
   const handleRemoveItem = (itemId) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItem(itemId);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveSelected = (itemIds) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleClearCart = async () => {
@@ -148,8 +179,12 @@ export const ShoppingCartPage = () => {
       ok = window.confirm('Are you sure you want to clear your reserved items?');
     }
     if (ok) {
+      if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
       const updated = clearCart();
       setItems(updated);
+      if (getAccessToken()) {
+        syncLocalCartToBackend(updated).catch(() => {});
+      }
     }
   };
 
