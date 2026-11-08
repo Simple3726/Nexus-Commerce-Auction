@@ -73,4 +73,27 @@ class PromotionControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].code").value("FREESHIP"));
     }
+
+    @Test
+    @DisplayName("GET /api/v1/promotions with sellerId and scope returns filtered promotions")
+    void getPromotions_withSellerIdAndScope_returnsFilteredList() throws Exception {
+        java.util.UUID sellerId = java.util.UUID.randomUUID();
+        PromotionResponse promo = PromotionResponse.builder()
+                .id("promo-store")
+                .code("STORE10")
+                .name("Store 10% off")
+                .discountType("PERCENTAGE")
+                .discountValue(BigDecimal.valueOf(10))
+                .status("ACTIVE")
+                .build();
+
+        when(promotionService.getAvailablePromotions(sellerId, "STORE")).thenReturn(List.of(promo));
+
+        mockMvc.perform(get("/api/v1/promotions")
+                        .param("sellerId", sellerId.toString())
+                        .param("scope", "STORE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].code").value("STORE10"));
+    }
 }
