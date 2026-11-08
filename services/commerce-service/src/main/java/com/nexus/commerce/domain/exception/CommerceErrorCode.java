@@ -47,6 +47,12 @@ public enum CommerceErrorCode implements ErrorCode {
             "Promotion campaign not found"
     ),
 
+    COM_PROMOTION_FORBIDDEN(
+            "COM_PROMOTION_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or modify this promotion"
+    ),
+
     COM_PROMOTION_CODE_EXISTS(
             "COM_PROMOTION_CODE_EXISTS",
             HttpStatus.CONFLICT,

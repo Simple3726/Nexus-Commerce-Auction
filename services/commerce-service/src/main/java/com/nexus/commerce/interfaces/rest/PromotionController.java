@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -24,15 +25,27 @@ public class PromotionController {
     private final PromotionService promotionService;
 
     @GetMapping
-    @Operation(summary = "Get available promotions", description = "List all active, non-expired promotions for buyers")
-    public ApiResponse<List<PromotionResponse>> getPromotions() {
-        return ApiResponse.ok(promotionService.getAvailablePromotions(), traceId());
+    @Operation(summary = "Get available promotions", description = "List all active, public, non-expired promotions for buyers with optional store/scope filter")
+    public ApiResponse<List<PromotionResponse>> getPromotions(
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) String scope
+    ) {
+        List<PromotionResponse> promotions = (sellerId == null && (scope == null || scope.isBlank()))
+                ? promotionService.getAvailablePromotions()
+                : promotionService.getAvailablePromotions(sellerId, scope);
+        return ApiResponse.ok(promotions, traceId());
     }
 
     @GetMapping("/available")
-    @Operation(summary = "Get available promotions alias", description = "List all active, non-expired promotions for buyers")
-    public ApiResponse<List<PromotionResponse>> getAvailablePromotions() {
-        return ApiResponse.ok(promotionService.getAvailablePromotions(), traceId());
+    @Operation(summary = "Get available promotions alias", description = "List all active, public, non-expired promotions for buyers with optional store/scope filter")
+    public ApiResponse<List<PromotionResponse>> getAvailablePromotions(
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) String scope
+    ) {
+        List<PromotionResponse> promotions = (sellerId == null && (scope == null || scope.isBlank()))
+                ? promotionService.getAvailablePromotions()
+                : promotionService.getAvailablePromotions(sellerId, scope);
+        return ApiResponse.ok(promotions, traceId());
     }
 
     private String traceId() {
@@ -40,4 +53,3 @@ public class PromotionController {
         return traceId != null ? traceId : UUID.randomUUID().toString();
     }
 }
-

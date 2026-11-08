@@ -28,15 +28,22 @@ public class SecurityConfig {
                                 "/api/v1/buyer/real-estate/properties/*/available-slots"
                         ).authenticated()
                         .requestMatchers(
+                                "/api/v1/admin/promotions",
+                                "/api/v1/admin/promotions/**"
+                        ).hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/v1/seller/promotions",
+                                "/api/v1/seller/promotions/**"
+                        ).hasRole("SELLER")
+                        .requestMatchers(
                                 "/actuator/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/api/v1/internal/**",
+                                "/api/v1/promotions",
                                 "/api/v1/promotions/**",
                                 "/api/v1/admin/disputes/**",
-                                "/api/v1/admin/promotions/**",
-                                "/api/v1/seller/promotions/**",
                                 "/api/v1/admin/orders/**",
                                 "/api/v1/seller/orders/**",
                                 "/api/v1/buyer/real-estate/**",
