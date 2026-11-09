@@ -82,6 +82,8 @@ nexus:
       url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
     fulfillment:
       url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+    auction:
+      url: ${AUCTION_SERVICE_URL:http://localhost:8084}
   outbox:
     relay-ms: ${COMMERCE_OUTBOX_RELAY_MS:2000}
     relay-enabled: ${COMMERCE_OUTBOX_RELAY_ENABLED:true}

@@ -108,6 +108,27 @@ export const notificationApi = {
   },
 
   /**
+   * Delete a single notification of current user
+   * @param {string} id - Notification UUID
+   * @returns {Promise<Object>}
+   */
+  deleteNotification: (id) => {
+    return request(`/notifications/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  /**
+   * Delete all read notifications of current user
+   * @returns {Promise<{ deletedCount: number }>}
+   */
+  deleteAllRead: () => {
+    return request('/notifications/read', {
+      method: 'DELETE',
+    })
+  },
+
+  /**
    * Get notification preferences for current user
    * @returns {Promise<Array>}
    */

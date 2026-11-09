@@ -10,4 +10,6 @@ public interface NotificationUseCase {
     UnreadCountResponse getUnreadCount(UUID userId);
     NotificationResponse markAsRead(UUID notificationId, UUID userId);
     int markAllAsRead(UUID userId);
+    void deleteNotification(UUID notificationId, UUID userId);
+    int deleteAllReadNotifications(UUID userId);
 }

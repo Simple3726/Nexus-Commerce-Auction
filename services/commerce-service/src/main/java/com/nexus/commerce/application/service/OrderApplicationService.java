@@ -17,9 +17,11 @@ import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.*;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.commerce.domain.repository.OutboxEventRepository;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +33,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,6 +52,9 @@ public class OrderApplicationService {
     private final PaymentApplicationService paymentApplicationService;
     private final CheckoutExpirationHelper checkoutExpirationHelper;
     private final TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    private OutboxEventRepository outboxEventRepository;
 
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
         return placeOrder(buyerId, request, "127.0.0.1");
@@ -562,7 +569,41 @@ public class OrderApplicationService {
                 .build();
         orderStatusHistoryRepository.save(history);
 
+        if (outboxEventRepository != null) {
+            emitCancelledOrderOutbox(savedOrder, order.getCancelReason());
+        }
+
         return toResponse(savedOrder, null);
+    }
+
+    private void emitCancelledOrderOutbox(Order order, String reason) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("orderId", order.getOrderId());
+            payload.put("orderNumber", order.getOrderNumber());
+            payload.put("userId", order.getUserId());
+            payload.put("buyerId", order.getUserId());
+            if (order.getSource() != null) {
+                payload.put("source", order.getSource());
+            }
+            if (order.getAuctionId() != null) {
+                payload.put("auctionId", order.getAuctionId());
+            }
+            payload.put("reason", reason);
+            payload.put("cancelledAt", Instant.now().toString());
+
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .id(UUID.randomUUID())
+                    .eventType("order.cancelled.v1")
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getOrderId())
+                    .payload(objectMapper.writeValueAsString(payload))
+                    .createdAt(Instant.now())
+                    .build();
+            outboxEventRepository.save(outboxEvent);
+        } catch (Exception e) {
+            log.warn("Failed to record order.cancelled.v1 outbox event for order {}: {}", order.getOrderId(), e.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)

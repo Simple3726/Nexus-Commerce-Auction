@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -51,8 +53,12 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
         AuctionEntity entity = toEntity(a);
         AuctionEntity saved = jpa.saveAndFlush(entity);
 
-        if (allowedBidderJpa != null && a.getVisibility() == VisibilityType.RESTRICTED && !a.getAllowedBidderIds().isEmpty()) {
-            replaceAllowedBidders(saved.getId(), a.getAllowedBidderIds());
+        if (allowedBidderJpa != null) {
+            if (a.getVisibility() == VisibilityType.RESTRICTED) {
+                replaceAllowedBidders(saved.getId(), a.getAllowedBidderIds());
+            } else {
+                allowedBidderJpa.deleteByAuctionId(saved.getId());
+            }
         }
         return toDomain(saved, a.getAllowedBidderIds());
     }
@@ -117,6 +123,31 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                     .toList();
             allowedBidderJpa.saveAll(entities);
         }
+    }
+
+    @Override
+    public Page<Auction> findBySellerWithFilters(UUID sellerId, AuctionStatus status, String keyword, Pageable pageable) {
+        if (sellerId == null) {
+            return Page.empty(pageable);
+        }
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return jpa.findBySellerWithFilters(sellerId, status, cleanKeyword, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public Page<Auction> findByAdminWithFilters(AuctionStatus status, UUID sellerId, VisibilityType visibility, String keyword, Pageable pageable) {
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return jpa.findByAdminWithFilters(status, sellerId, visibility, cleanKeyword, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public List<Object[]> getSellerStatsGroupedByStatus(UUID sellerId) {
+        if (sellerId == null) {
+            return List.of();
+        }
+        return jpa.getSellerStatsGroupedByStatus(sellerId);
     }
 
     public AuctionEntity toEntity(Auction a) {

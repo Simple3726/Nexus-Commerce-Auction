@@ -139,6 +139,11 @@ public class OrderRepositoryAdapter implements OrderRepository {
     }
 
     @Override
+    public Optional<Order> findByAuctionId(UUID auctionId) {
+        return repository.findByAuctionId(auctionId).map(this::toDomain);
+    }
+
+    @Override
     public List<Order> findByUserId(UUID userId) {
         return repository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(this::toDomain)

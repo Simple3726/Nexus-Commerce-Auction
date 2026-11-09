@@ -11,5 +11,7 @@ public interface NotificationRepository {
     List<Notification> findByUserId(UUID userId, int page, int size);
     long countUnreadByUserId(UUID userId);
     int markAllAsRead(UUID userId);
+    void deleteById(UUID id);
+    int deleteAllReadByUserId(UUID userId);
     boolean existsBySourceEventIdAndUserIdAndType(UUID sourceEventId, UUID userId, String type);
 }

@@ -408,6 +408,12 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             payload.put("orderId", order.getOrderId());
             payload.put("orderNumber", order.getOrderNumber());
             payload.put("userId", order.getUserId());
+            if (order.getSource() != null) {
+                payload.put("source", order.getSource());
+            }
+            if (order.getAuctionId() != null) {
+                payload.put("auctionId", order.getAuctionId());
+            }
             payload.put("paymentId", payment.getPaymentId());
             payload.put("provider", VNPAY_PROVIDER);
             payload.put("providerRef", payment.getProviderRef());

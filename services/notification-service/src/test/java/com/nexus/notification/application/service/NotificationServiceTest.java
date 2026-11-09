@@ -128,4 +128,59 @@ class NotificationServiceTest {
         assertEquals(3, count);
         verify(notificationRepository).markAllAsRead(userId);
     }
+
+    @Test
+    void deleteNotification_whenOwnedByUser_shouldSucceed() {
+        Notification n = Notification.builder()
+                .id(notificationId)
+                .userId(userId)
+                .type(NotificationType.STORE_APPROVED)
+                .title("Store Approved")
+                .isRead(true)
+                .build();
+
+        when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(n));
+
+        notificationService.deleteNotification(notificationId, userId);
+        verify(notificationRepository).deleteById(notificationId);
+    }
+
+    @Test
+    void deleteNotification_whenNotOwnedByUser_shouldThrowForbidden() {
+        UUID otherUser = UUID.randomUUID();
+        Notification n = Notification.builder()
+                .id(notificationId)
+                .userId(otherUser)
+                .type(NotificationType.STORE_APPROVED)
+                .isRead(true)
+                .build();
+
+        when(notificationRepository.findById(notificationId)).thenReturn(Optional.of(n));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                notificationService.deleteNotification(notificationId, userId)
+        );
+
+        assertEquals(NotificationErrorCode.FORBIDDEN_ACCESS, ex.getErrorCode());
+    }
+
+    @Test
+    void deleteNotification_whenNotFound_shouldThrowNotFound() {
+        when(notificationRepository.findById(notificationId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                notificationService.deleteNotification(notificationId, userId)
+        );
+
+        assertEquals(NotificationErrorCode.NOTIFICATION_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    void deleteAllReadNotifications_shouldReturnDeletedCount() {
+        when(notificationRepository.deleteAllReadByUserId(userId)).thenReturn(5);
+
+        int deletedCount = notificationService.deleteAllReadNotifications(userId);
+        assertEquals(5, deletedCount);
+        verify(notificationRepository).deleteAllReadByUserId(userId);
+    }
 }
