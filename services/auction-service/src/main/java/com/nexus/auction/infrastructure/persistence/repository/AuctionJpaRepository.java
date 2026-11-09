@@ -43,14 +43,14 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
         SELECT a FROM AuctionEntity a
         WHERE a.sellerId = :sellerId
           AND (:status IS NULL OR a.status = :status)
-          AND (:keyword IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
         ORDER BY a.createdAt DESC
     """,
     countQuery = """
         SELECT count(a) FROM AuctionEntity a
         WHERE a.sellerId = :sellerId
           AND (:status IS NULL OR a.status = :status)
-          AND (:keyword IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
     """)
     Page<AuctionEntity> findBySellerWithFilters(
             @Param("sellerId") UUID sellerId,
@@ -67,7 +67,7 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
         WHERE (:status IS NULL OR a.status = :status)
           AND (:sellerId IS NULL OR a.sellerId = :sellerId)
           AND (:visibility IS NULL OR a.visibility = :visibility)
-          AND (:keyword IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
         ORDER BY a.createdAt DESC
     """,
     countQuery = """
@@ -75,7 +75,7 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
         WHERE (:status IS NULL OR a.status = :status)
           AND (:sellerId IS NULL OR a.sellerId = :sellerId)
           AND (:visibility IS NULL OR a.visibility = :visibility)
-          AND (:keyword IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
     """)
     Page<AuctionEntity> findByAdminWithFilters(
             @Param("status") AuctionStatus status,
@@ -95,4 +95,56 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
         GROUP BY a.status
     """)
     List<Object[]> getSellerStatsGroupedByStatus(@Param("sellerId") UUID sellerId);
+
+    /**
+     * Khám phá danh sách phiên đấu giá cho Buyer và Guest có hỗ trợ Deep Visibility cho RESTRICTED.
+     */
+    @Query(value = """
+        SELECT a FROM AuctionEntity a
+        WHERE (:filterByStatus = false OR a.status IN :statuses)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (
+            :isAdmin = true
+            OR a.visibility = com.nexus.auction.domain.model.VisibilityType.PUBLIC
+            OR (
+              a.visibility = com.nexus.auction.domain.model.VisibilityType.RESTRICTED
+              AND :viewerId IS NOT NULL
+              AND (
+                a.sellerId = :viewerId
+                OR EXISTS (
+                  SELECT 1 FROM AuctionAllowedBidderEntity ab
+                  WHERE ab.auctionId = a.id AND ab.userId = :viewerId
+                )
+              )
+            )
+          )
+    """,
+    countQuery = """
+        SELECT count(a) FROM AuctionEntity a
+        WHERE (:filterByStatus = false OR a.status IN :statuses)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (
+            :isAdmin = true
+            OR a.visibility = com.nexus.auction.domain.model.VisibilityType.PUBLIC
+            OR (
+              a.visibility = com.nexus.auction.domain.model.VisibilityType.RESTRICTED
+              AND :viewerId IS NOT NULL
+              AND (
+                a.sellerId = :viewerId
+                OR EXISTS (
+                  SELECT 1 FROM AuctionAllowedBidderEntity ab
+                  WHERE ab.auctionId = a.id AND ab.userId = :viewerId
+                )
+              )
+            )
+          )
+    """)
+    Page<AuctionEntity> findDiscoveryAuctions(
+            @Param("statuses") Collection<AuctionStatus> statuses,
+            @Param("filterByStatus") boolean filterByStatus,
+            @Param("keyword") String keyword,
+            @Param("viewerId") UUID viewerId,
+            @Param("isAdmin") boolean isAdmin,
+            Pageable pageable
+    );
 }

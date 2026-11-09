@@ -8,6 +8,8 @@ import com.nexus.auction.infrastructure.persistence.repository.BidJpaRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -55,6 +57,30 @@ public class BidRepositoryAdapter implements BidRepository {
         int updatedWinning = jpa.updateStatusByAuctionId(auctionId, BidStatus.WINNING, BidStatus.OUTBID);
         int updatedAccepted = jpa.updateStatusByAuctionId(auctionId, BidStatus.ACCEPTED, BidStatus.OUTBID);
         return updatedWinning + updatedAccepted;
+    }
+
+    @Override
+    public Page<Bid> findByAuctionIdPaged(UUID auctionId, Pageable pageable) {
+        if (auctionId == null) {
+            return Page.empty();
+        }
+        return jpa.findByAuctionId(auctionId, pageable).map(this::toDomain);
+    }
+
+    @Override
+    public Page<Bid> findByBidderIdPaged(UUID bidderId, BidStatus status, Pageable pageable) {
+        if (bidderId == null) {
+            return Page.empty();
+        }
+        return jpa.findByBidderWithFilters(bidderId, status, pageable).map(this::toDomain);
+    }
+
+    @Override
+    public boolean existsByAuctionIdAndBidderId(UUID auctionId, UUID bidderId) {
+        if (auctionId == null || bidderId == null) {
+            return false;
+        }
+        return jpa.existsByAuctionIdAndBidderId(auctionId, bidderId);
     }
 
     public BidEntity toEntity(Bid b) {

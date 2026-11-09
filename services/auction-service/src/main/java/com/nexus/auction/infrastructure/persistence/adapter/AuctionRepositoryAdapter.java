@@ -150,6 +150,30 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
         return jpa.getSellerStatsGroupedByStatus(sellerId);
     }
 
+    @Override
+    public Page<Auction> findDiscoveryAuctions(
+            Collection<AuctionStatus> statuses,
+            boolean filterByStatus,
+            String keyword,
+            UUID viewerId,
+            boolean isAdmin,
+            Pageable pageable
+    ) {
+        Collection<AuctionStatus> queryStatuses = (statuses != null && !statuses.isEmpty())
+                ? statuses
+                : List.of(AuctionStatus.ACTIVE);
+        return jpa.findDiscoveryAuctions(queryStatuses, filterByStatus, keyword, viewerId, isAdmin, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public List<Auction> findAllByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return jpa.findAllById(ids).stream().map(this::toDomain).toList();
+    }
+
     public AuctionEntity toEntity(Auction a) {
         return new AuctionEntity(
                 a.getId(),

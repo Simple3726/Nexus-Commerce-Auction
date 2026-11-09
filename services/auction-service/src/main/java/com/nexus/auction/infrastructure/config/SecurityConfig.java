@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -32,6 +33,14 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/auctions/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/seller/**").hasAnyRole("SELLER", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/bids").hasRole("BUYER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/bids").hasRole("BUYER")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/auctions",
+                                "/api/v1/auctions/*",
+                                "/api/v1/auctions/*/bids",
+                                "/api/v1/auctions/*/settlement"
+                        ).permitAll()
                         .requestMatchers("/api/v1/auctions/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))

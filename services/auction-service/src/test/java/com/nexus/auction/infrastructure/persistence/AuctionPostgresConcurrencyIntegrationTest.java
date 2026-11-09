@@ -1,0 +1,207 @@
+package com.nexus.auction.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import com.nexus.auction.application.dto.BidResult;
+import com.nexus.auction.application.dto.PlaceBidCommand;
+import com.nexus.auction.application.service.PlaceBidService;
+import com.nexus.auction.domain.exception.AuctionErrorCode;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.auction.domain.model.VisibilityType;
+import com.nexus.auction.infrastructure.persistence.entity.AuctionEntity;
+import com.nexus.auction.infrastructure.persistence.entity.BidEntity;
+import com.nexus.auction.infrastructure.persistence.repository.AuctionJpaRepository;
+import com.nexus.auction.infrastructure.persistence.repository.BidJpaRepository;
+import com.nexus.common.exception.BusinessException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+
+@SpringBootTest
+class AuctionPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @Autowired
+    private PlaceBidService placeBidService;
+
+    @Autowired
+    private AuctionJpaRepository auctionJpaRepository;
+
+    @Autowired
+    private BidJpaRepository bidJpaRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @MockBean
+    private JwtDecoder jwtDecoder;
+
+    @Test
+    @DisplayName("CAS Concurrency: 2 threads đặt cùng mức giá - duy nhất 1 thắng, thread 2 thất bại an toàn, không UnexpectedRollbackException")
+    void concurrentBids_sameAmount_onlyOneWins_secondFailsSafely() throws Exception {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        // Seed phiên ACTIVE trong PostgreSQL
+        AuctionEntity auction = new AuctionEntity(
+                auctionId,
+                sellerId,
+                AuctionStatus.ACTIVE,
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                new BigDecimal("10000000"),
+                null,
+                now.minus(Duration.ofMinutes(30)),
+                now.plus(Duration.ofHours(2)),
+                0
+        );
+        auctionJpaRepository.saveAndFlush(auction);
+
+        UUID buyer1 = UUID.randomUUID();
+        UUID buyer2 = UUID.randomUUID();
+        BigDecimal bidAmount = new BigDecimal("10500000");
+
+        int threadCount = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount);
+
+            List<Future<BidResult>> futures = new ArrayList<>();
+
+            // Thread 1
+            futures.add(executor.submit(() -> {
+                startLatch.await();
+                try {
+                    return placeBidService.placeBid(new PlaceBidCommand(
+                            auctionId, buyer1, bidAmount, "idemp-key-buyer1"
+                    ));
+                } finally {
+                    doneLatch.countDown();
+                }
+            }));
+
+            // Thread 2
+            futures.add(executor.submit(() -> {
+                startLatch.await();
+                try {
+                    return placeBidService.placeBid(new PlaceBidCommand(
+                            auctionId, buyer2, bidAmount, "idemp-key-buyer2"
+                    ));
+                } finally {
+                    doneLatch.countDown();
+                }
+            }));
+
+            // Bắn đồng thời
+            startLatch.countDown();
+            boolean completed = doneLatch.await(10, TimeUnit.SECONDS);
+            assertThat(completed).as("Cả 2 threads phải hoàn tất trong 10 giây").isTrue();
+
+            int successCount = 0;
+            int failedCount = 0;
+            BidResult winningResult = null;
+            Throwable failureCause = null;
+
+            for (Future<BidResult> future : futures) {
+                try {
+                    BidResult res = future.get();
+                    successCount++;
+                    winningResult = res;
+                } catch (ExecutionException e) {
+                    failedCount++;
+                    failureCause = e.getCause();
+                }
+            }
+
+            // Kiểm tra kết quả ứng dụng
+            assertThat(successCount).as("Đúng 1 lượt đặt giá phải thành công").isEqualTo(1);
+            assertThat(failedCount).as("Đúng 1 lượt đặt giá phải thất bại").isEqualTo(1);
+            assertThat(winningResult).isNotNull();
+            assertThat(winningResult.amount()).isEqualByComparingTo(bidAmount);
+
+            // Xác minh lỗi của thread thất bại: phải là BusinessException (BID_TOO_LOW hoặc CONCURRENT_BID)
+            // TUYỆT ĐỐI KHÔNG PHẢI UnexpectedRollbackException
+            assertThat(failureCause).isInstanceOf(BusinessException.class);
+            BusinessException be = (BusinessException) failureCause;
+            assertThat(be.getErrorCode()).isIn(AuctionErrorCode.BID_TOO_LOW, AuctionErrorCode.CONCURRENT_BID);
+
+            // Kiểm tra PostgreSQL state
+            AuctionEntity updatedAuction = auctionJpaRepository.findById(auctionId).orElseThrow();
+            assertThat(updatedAuction.getCurrentPrice()).isEqualByComparingTo(bidAmount);
+            assertThat(updatedAuction.getBidCount()).isEqualTo(1);
+            assertThat(updatedAuction.getHighestBidderId()).isIn(buyer1, buyer2);
+            assertThat(updatedAuction.getVersion()).isEqualTo(1);
+
+            // Kiểm tra danh sách bids trong PostgreSQL
+            List<BidEntity> bids = bidJpaRepository.findByAuctionIdOrderByAmountDescPlacedAtAsc(auctionId);
+            assertThat(bids).hasSize(1);
+            assertThat(bids.get(0).getAmount()).isEqualByComparingTo(bidAmount);
+
+            // Kiểm tra outbox_event: chỉ có duy nhất 1 outbox event được ghi
+            Integer outboxCount = jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM outbox_event WHERE aggregate_id = ?",
+                    Integer.class,
+                    auctionId
+            );
+            assertThat(outboxCount).isEqualTo(1);
+
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Anti-sniping trên PostgreSQL: đặt giá trong ngưỡng 5 phút cuối sẽ tự động gia hạn kết thúc")
+    void antiSniping_bidNearEndTime_extendsEndTimeInDatabase() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        // Phiên kết thúc sau 2 phút (nằm trong ngưỡng threshold 5 phút)
+        Instant originalEndTime = now.plus(Duration.ofMinutes(2));
+        AuctionEntity auction = new AuctionEntity(
+                auctionId,
+                sellerId,
+                AuctionStatus.ACTIVE,
+                new BigDecimal("5000000"),
+                new BigDecimal("200000"),
+                new BigDecimal("5000000"),
+                null,
+                now.minus(Duration.ofHours(1)),
+                originalEndTime,
+                0
+        );
+        auctionJpaRepository.saveAndFlush(auction);
+
+        UUID buyer = UUID.randomUUID();
+        BidResult result = placeBidService.placeBid(new PlaceBidCommand(
+                auctionId, buyer, new BigDecimal("5200000"), "idemp-anti-sniping"
+        ));
+
+        assertThat(result).isNotNull();
+
+        // Kiểm tra PostgreSQL state: end_time đã được gia hạn thêm ít nhất 5 phút
+        AuctionEntity updatedAuction = auctionJpaRepository.findById(auctionId).orElseThrow();
+        assertThat(updatedAuction.getEndTime()).isAfter(originalEndTime);
+        assertThat(updatedAuction.getExtensionCount()).isEqualTo(1);
+    }
+}
