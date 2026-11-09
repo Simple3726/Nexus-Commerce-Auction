@@ -219,6 +219,12 @@ public class PaymentExpiryWorker {
             payload.put("orderNumber", order.getOrderNumber());
             payload.put("userId", order.getUserId());
             payload.put("buyerId", order.getUserId());
+            if (order.getSource() != null) {
+                payload.put("source", order.getSource());
+            }
+            if (order.getAuctionId() != null) {
+                payload.put("auctionId", order.getAuctionId());
+            }
             payload.put("reason", reasonCode);
             payload.put("items", itemPayloads);
             payload.put("cancelledAt", now.toString());

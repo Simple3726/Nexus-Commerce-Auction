@@ -30,6 +30,9 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
     Optional<OrderJpaEntity> findByCheckoutId(UUID checkoutId);
 
     @EntityGraph(attributePaths = {"items"})
+    Optional<OrderJpaEntity> findByAuctionId(UUID auctionId);
+
+    @EntityGraph(attributePaths = {"items"})
     List<OrderJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     @EntityGraph(attributePaths = {"items"})
