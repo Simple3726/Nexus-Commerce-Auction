@@ -1,787 +1,330 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { CollectorOverviewHero } from '../../components/orders/history/CollectorOverviewHero';
-import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
-import { TransactionCard } from '../../components/orders/history/TransactionCard';
-import { OrdersPagination } from '../../components/orders/history/OrdersPagination';
-import { EditorialConsignmentBanner } from '../../components/orders/history/EditorialConsignmentBanner';
-import { getAuthUser } from '../../utils/auth';
+import { OrderCard } from '../../components/orders/history/OrderCard';
+import { fetchOrders, cancelOrder, ORDER_STATUS_TABS } from '../../api/orders';
+import {
+  Button,
+  Input,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../../components/ui';
 
 export const OrdersBidsHistoryPage = () => {
-  const [transactions] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const user = useMemo(() => (typeof getAuthUser === 'function' ? getAuthUser() || {} : {}), []);
-  const profile = useMemo(() => ({
-    name: user.fullName || user.name || 'Nexus Collector',
-    email: user.email || 'collector@nexus.marketplace',
-    membership: 'Nexus Member',
-    avatar: user.avatarUrl || user.avatar || null,
-    tier: 'Verified Collector',
-    trustScore: user.reputationScore ?? 100,
-    trustMax: 100,
-    isKycVerified: Boolean(user.isKycVerified),
-  }), [user]);
-
-  const metrics = useMemo(() => [
-    {
-      id: 'active_orders',
-      label: 'Active Orders',
-      value: `${transactions.filter((t) => t.category === 'active_order').length} In Transit`,
-      subtext: '$0.00 bonded',
-      highlightClass: 'text-on-surface',
-    },
-    {
-      id: 'live_bids',
-      label: 'Live Bids',
-      value: `${transactions.filter((t) => t.category === 'active_bid').length} Active Lots`,
-      subtext: '0 Winning • 0 Active',
-      highlightClass: 'text-primary-container',
-    },
-    {
-      id: 'realized_spend',
-      label: 'Realized Spend',
-      value: '$0.00',
-      subtext: 'Lifetime Verified',
-      highlightClass: 'text-on-surface',
-    },
-    {
-      id: 'escrow_vault',
-      label: 'Escrow Vault',
-      value: '$0.00',
-      subtext: 'Available Guarantee',
-      highlightClass: 'text-emerald-800',
-      subtextClass: 'text-emerald-700',
-    },
-  ], [transactions]);
-
-  const tabs = useMemo(() => [
-    { id: 'all', label: 'All Orders & Shipments', count: transactions.length },
-    { id: 'active_bids', label: 'Active Bids', count: transactions.filter((t) => t.category === 'active_bid').length },
-    { id: 'won_auctions', label: 'Won Auctions', count: transactions.filter((t) => t.category === 'auction_won').length },
-    { id: 'watchlist', label: 'Wishlist & Watchlist', count: transactions.filter((t) => t.category === 'watchlist').length },
-  ], [transactions]);
-
-  // Navigation & Tabs
-  const [activeTab, setActiveTab] = useState('all');
-
-  // Filters State
+  // Filter & Search states
+  const [activeTab, setActiveTab] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [timeframeFilter, setTimeframeFilter] = useState('30_days');
-  const [sortFilter, setSortFilter] = useState('recent');
 
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-
-  // Modal / Toast Feedback States
+  // Cancel order modal state
+  const [cancellingOrder, setCancellingOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Tôi muốn thay đổi thông tin nhận hàng');
+  const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [activeModal, setActiveModal] = useState(null); // 'escrow_portal' | 'adjust_ceiling' | 'counter_bid' | null
-  const [selectedTx, setSelectedTx] = useState(null);
-  const [proxyCeilingInput, setProxyCeilingInput] = useState('850.00');
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  // Reset all filters
-  const handleResetFilters = () => {
-    setSearchTerm('');
-    setStatusFilter('all');
-    setTimeframeFilter('30_days');
-    setSortFilter('recent');
-    setActiveTab('all');
-    showToast('Filters reset to default view.');
+  const reloadOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchOrders({
+        status: activeTab === 'ALL' ? undefined : activeTab,
+        limit: 50,
+      });
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Error fetching orders:', err);
+      setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    let active = true;
+    fetchOrders({
+      status: activeTab === 'ALL' ? undefined : activeTab,
+      limit: 50,
+    })
+      .then((data) => {
+        if (active) {
+          setOrders(Array.isArray(data) ? data : []);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          console.error('Error fetching orders:', err);
+          setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  const handleConfirmCancel = async () => {
+    if (!cancellingOrder) return;
+    setIsSubmittingCancel(true);
+    try {
+      await cancelOrder(cancellingOrder.id, cancelReason);
+      showToast(`Đã hủy thành công đơn hàng #${cancellingOrder.orderNumber || cancellingOrder.id}`);
+      setCancellingOrder(null);
+      await reloadOrders();
+    } catch (err) {
+      showToast(`Lỗi hủy đơn: ${err?.message || 'Không thể hủy đơn hàng này.'}`);
+    } finally {
+      setIsSubmittingCancel(false);
+    }
   };
 
-  // Filter & Sort Logic
-  const filteredTransactions = useMemo(() => {
-    let list = [...transactions];
-
-    // Filter by Tab
-    if (activeTab === 'active_bids') {
-      list = list.filter((t) => t.category === 'active_bid');
-    } else if (activeTab === 'won_auctions') {
-      list = list.filter((t) => t.category === 'auction_won');
-    } else if (activeTab === 'watchlist') {
-      list = list.filter((t) => t.category === 'watchlist');
-    }
-
-    // Filter by Status dropdown
-    if (statusFilter !== 'all') {
-      list = list.filter((t) => t.statusType === statusFilter);
-    }
-
-    // Filter by Search Query
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      list = list.filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.id?.toLowerCase().includes(q) ||
-          t.lotNumber?.toLowerCase().includes(q) ||
-          t.sellerInfo?.toLowerCase().includes(q)
+  // Filter orders by search term locally
+  const filteredOrders = useMemo(() => {
+    if (!searchTerm.trim()) return orders;
+    const q = searchTerm.toLowerCase();
+    return orders.filter((order) => {
+      const matchOrderNum = (order.orderNumber || order.id || '').toLowerCase().includes(q);
+      const matchProduct = order.items?.some((item) =>
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.skuCode || '').toLowerCase().includes(q)
       );
-    }
-
-    // Sort
-    if (sortFilter === 'highest_value') {
-      list.sort((a, b) => b.price - a.price);
-    } else if (sortFilter === 'ending_soon') {
-      list.sort((a, b) =>
-        a.timeRemaining && !b.timeRemaining ? -1 : !a.timeRemaining && b.timeRemaining ? 1 : 0
-      );
-    }
-
-    return list;
-  }, [transactions, activeTab, statusFilter, searchTerm, sortFilter]);
-
-  const generateInvoiceDocument = (tx) => {
-    const invNumber = `INV-2025-${tx.id || (tx.lotNumber ? tx.lotNumber.replace(/[^a-zA-Z0-9]/g, '') : 'ORD')}`;
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <title>NEXUS Certified Invoice - ${invNumber}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #faf9f5; color: #1b1c1a; padding: 32px 16px; margin: 0; }
-    .invoice-card { max-width: 760px; margin: 0 auto; background: #ffffff; border: 1px solid #dec0b4; border-radius: 16px; padding: 36px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
-    .brand-row { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #9d3f00; padding-bottom: 20px; margin-bottom: 24px; }
-    .brand-name { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; color: #1b1c1a; }
-    .brand-name span { color: #9d3f00; }
-    .badge { display: inline-flex; align-items: center; padding: 4px 12px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 9999px; font-size: 11px; font-weight: 700; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: #5f5e5e; margin-bottom: 4px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-    th { text-align: left; padding: 10px 14px; background: #f4f4f0; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #5f5e5e; border-top: 1px solid #e9e8e4; border-bottom: 1px solid #e9e8e4; }
-    td { padding: 14px; border-bottom: 1px solid #efeeea; font-size: 13px; }
-    .total-row td { font-size: 17px; font-weight: 800; color: #9d3f00; border-top: 2px solid #dec0b4; }
-    .escrow-box { background: #f4f4f0; border-left: 4px solid #9d3f00; padding: 14px 18px; border-radius: 8px; font-size: 12px; line-height: 1.6; margin-bottom: 24px; }
-    .footer { text-align: center; font-size: 11px; color: #8b7267; border-top: 1px dashed #dec0b4; padding-top: 16px; }
-    @media print { body { background: #fff; padding: 0; } .invoice-card { border: none; box-shadow: none; padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="invoice-card">
-    <div class="brand-row">
-      <div>
-        <div class="brand-name">NEXUS<span>.</span></div>
-        <p style="margin: 4px 0 0; font-size: 12px; color: #5f5e5e;">Institutional Auction &amp; Sovereign Escrow Settlement</p>
-      </div>
-      <div style="text-align: right;">
-        <span class="badge">✓ ESCROW SETTLED</span>
-        <h3 style="margin: 6px 0 2px; font-size: 15px; font-weight: 700; color: #1b1c1a;">${invNumber}</h3>
-        <p style="margin: 0; font-size: 12px; color: #5f5e5e;">Issued: ${tx.placedDate || 'Nov 15, 2025'}</p>
-      </div>
-    </div>
-
-    <div class="grid">
-      <div>
-        <div class="label">Collector Information</div>
-        <p style="margin: 0 0 2px; font-weight: 700;">Alex Vance</p>
-        <p style="margin: 0; font-size: 12px; color: #5f5e5e;">alex.vance@blackmesa.internal</p>
-        <p style="margin: 0; font-size: 12px; color: #5f5e5e;">Tier-1 Verified Collector • Trust Score 98/100</p>
-      </div>
-      <div>
-        <div class="label">Custody &amp; Provenance Origin</div>
-        <p style="margin: 0 0 2px; font-weight: 700;">${tx.sellerInfo || 'Atelier Guild Vault'}</p>
-        <p style="margin: 0; font-size: 12px; color: #5f5e5e;">${tx.carrier ? `Carrier: ${tx.carrier} (${tx.trackingNumber})` : 'Delivery: Direct Vault Dispatch'}</p>
-        <p style="margin: 0; font-size: 12px; color: #047857; font-weight: 600;">100% Bonded Escrow Guarantee</p>
-      </div>
-    </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Acquisition Lot / Item</th>
-          <th>Type</th>
-          <th style="text-align: right;">Amount (USD)</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>
-            <strong>${tx.title}</strong><br/>
-            <span style="font-size: 11px; color: #5f5e5e;">${tx.lotNumber ? 'Lot #' + tx.lotNumber : 'SKU #' + tx.id}</span>
-          </td>
-          <td>${tx.typeLabel}</td>
-          <td style="text-align: right; font-weight: 700;">$${Number(tx.price).toFixed(2)}</td>
-        </tr>
-        <tr>
-          <td>Bonded Multi-Sig Escrow Custody Fee</td>
-          <td>Protocol Fee</td>
-          <td style="text-align: right; font-weight: 600; color: #047857;">$0.00 (Tier-1 Waived)</td>
-        </tr>
-        <tr class="total-row">
-          <td colspan="2" style="text-align: right;">Total Realized Settled:</td>
-          <td style="text-align: right;">$${Number(tx.price).toFixed(2)}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="escrow-box">
-      <strong>Cryptographic Provenance Verification:</strong><br/>
-      Protocol: NEXUS Smart Custody 2.4 • SHA-256: <code>7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069</code><br/>
-      Payment method: Multi-Sig Cold Vault Escrow • Immutable On-Chain Hash Validated.
-    </div>
-
-    <div class="footer">
-      <p>© 2025 NEXUS Auction House &amp; Curated Marketplace Platform. Geneva &amp; Zurich Depository.</p>
-    </div>
-  </div>
-</body>
-</html>`;
-  };
-
-  const handleDownloadInvoiceFile = (tx) => {
-    const docHtml = generateInvoiceDocument(tx);
-    const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `NEXUS-Invoice-${tx.id || tx.lotNumber}.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  // Handle action buttons on transaction cards
-  const handleAction = (actionId, tx) => {
-    setSelectedTx(tx);
-
-    if (actionId === 'track') {
-      if (window.nexusNavigate) {
-        window.nexusNavigate(`/orders/${tx.id}`);
-      } else {
-        window.history.pushState({}, '', `/orders/${tx.id}`);
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      }
-    } else if (actionId === 'auction_floor' || actionId === 'view_stream') {
-      if (window.nexusNavigate) {
-        window.nexusNavigate('/auctions/AUCT-2025-09');
-      } else {
-        window.history.pushState({}, '', '/auctions/AUCT-2025-09');
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      }
-    } else if (actionId === 'adjust_ceiling') {
-      setActiveModal('adjust_ceiling');
-    } else if (actionId === 'increase_bid') {
-      setActiveModal('counter_bid');
-    } else if (actionId === 'certificate') {
-      setActiveModal('certificate');
-      showToast('Authenticity Certificate #AC-8810 opened.');
-    } else if (actionId === 'invoice' || actionId === 'receipt') {
-      handleDownloadInvoiceFile(tx);
-      setActiveModal('invoice');
-      showToast(`Electronic invoice downloaded for ${tx.id || tx.lotNumber}!`);
-    } else if (actionId === 'review') {
-      showToast('Opening verified buyer appraisal submission form...');
-    } else if (actionId === 'reorder') {
-      showToast('Reorder lot requested with atelier seller.');
-    }
-  };
-
-  // Export CSV handler
-  const handleExportLedger = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      'ID,Type,Title,Status,Price,PlacedDate\n' +
-      transactions
-        .map(
-          (t) =>
-            `"${t.id || t.lotNumber}","${t.typeLabel}","${t.title}","${t.statusBadge}","$${t.price}","${t.placedDate || 'N/A'}"`
-        )
-        .join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `nexus_orders_ledger_${user.name ? user.name.replace(/\s+/g, '_').toLowerCase() : 'user'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    showToast('Ledger export generated (CSV downloaded).');
-  };
+      return matchOrderNum || matchProduct;
+    });
+  }, [orders, searchTerm]);
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
-      {/* Toast Notification Notification Pill */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 bg-inverse-surface text-inverse-on-surface px-4 py-2.5 rounded-lg shadow-xl text-xs font-semibold flex items-center gap-2 border border-surface-container-high animate-in fade-in slide-in-from-top-2">
-          <span className="material-symbols-outlined text-primary text-base">check_circle</span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
+      {/* Top Application Bar */}
+      <CatalogHeader cartCount={0} />
 
-      {/* 1. Header Navigation */}
-      <CatalogHeader cartCount={2} />
+      {/* Main Orders Container */}
+      <main className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+        {/* Toast Alert */}
+        {toastMessage && (
+          <div className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-2">
+            <span className="material-symbols-outlined text-[#E46E2E] text-base">check_circle</span>
+            <span>{toastMessage}</span>
+          </div>
+        )}
 
-      {/* 2. Main Content Canvas */}
-      <main className="flex-grow w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
-        {/* Breadcrumbs & Page Headline */}
-        <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        {/* 1. Header Hero */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E5E0]">
           <div>
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-secondary mb-1">
-              <a href="/profile" className="hover:text-on-surface transition-colors">
-                Collector Hub
-              </a>
-              <span className="text-xs text-secondary/60">/</span>
-              <span className="text-on-surface font-semibold">Orders &amp; Bids History</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-on-surface">
-              Orders &amp; Bidding Activity
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
+              Đơn hàng của tôi
             </h1>
+            <p className="text-xs text-[#71717A] mt-1">
+              Quản lý và theo dõi trạng thái các đơn hàng đã mua trên NEXUS Marketplace.
+            </p>
           </div>
 
-          {/* Action Buttons: Export Ledger & Vault Escrow Portal */}
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={handleExportLedger}
-              className="px-4 py-2 bg-surface-container-lowest border border-surface-container-high text-on-surface hover:bg-surface-container text-xs sm:text-sm font-semibold rounded-lg flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.preventDefault();
+                if (window.nexusNavigate) window.nexusNavigate('/products');
+                else window.location.assign('/products');
+              }}
+              className="gap-1.5 shadow-2xs font-semibold"
             >
-              <span className="material-symbols-outlined text-secondary text-lg">download</span>
-              <span>Export Ledger (CSV)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveModal('escrow_portal')}
-              className="px-4 py-2 bg-surface-dim hover:bg-inverse-surface hover:text-surface text-on-surface text-xs sm:text-sm font-semibold rounded-lg flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
-            >
-              <span className="material-symbols-outlined text-lg">verified_user</span>
-              <span>Vault Escrow Portal</span>
-            </button>
+              <span className="material-symbols-outlined text-[16px]">storefront</span>
+              <span>Mua sắm tiếp</span>
+            </Button>
           </div>
         </div>
 
-        {/* 3. User Overview & Tab Navigation Bar */}
-        <CollectorOverviewHero
-          profile={profile}
-          metrics={metrics}
-          tabs={tabs}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
-
-        {/* 4. Filter & Search Control Bar */}
-        <OrdersFilterToolbar
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          statusFilter={statusFilter}
-          onStatusChange={setStatusFilter}
-          timeframeFilter={timeframeFilter}
-          onTimeframeChange={setTimeframeFilter}
-          sortFilter={sortFilter}
-          onSortChange={setSortFilter}
-          onResetFilters={handleResetFilters}
-        />
-
-        {/* 5. Transaction Cards List */}
-        <div className="space-y-5 mb-8">
-          {filteredTransactions.length > 0 ? (
-            filteredTransactions.map((tx) => (
-              <TransactionCard key={tx.id} transaction={tx} onAction={handleAction} />
-            ))
-          ) : (
-            <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-4">
-              <span className="material-symbols-outlined text-4xl text-secondary">
-                inventory_2
-              </span>
-              <h3 className="text-lg font-bold text-on-surface">No records found</h3>
-              <p className="text-sm text-secondary max-w-md mx-auto">
-                No orders or auction bids matched your selected filter criteria. Try clearing your
-                search keyword or filter parameters.
-              </p>
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-4 py-2 bg-primary hover:bg-brand-dark text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+        {/* 2. Status Filter Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="w-full justify-start overflow-x-auto scrollbar-none pb-1 bg-surface-container-low/95 border-line">
+            {ORDER_STATUS_TABS.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                className="font-bold text-xs"
               >
-                Reset All Filters
-              </button>
-            </div>
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        {/* 3. Search Bar */}
+        <div className="relative max-w-md">
+          <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
+            <span className="material-symbols-outlined text-[18px]">search</span>
+          </span>
+          <Input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm theo Mã đơn hàng hoặc Tên sản phẩm..."
+            className="pl-10 pr-9 text-xs"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="absolute inset-y-0 right-3 flex items-center text-[#A1A1AA] hover:text-[#222222] cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
           )}
         </div>
 
-        {/* 6. Clean Pagination */}
-        <OrdersPagination
-          currentPage={currentPage}
-          totalPages={4}
-          startCount={filteredTransactions.length > 0 ? 1 : 0}
-          endCount={filteredTransactions.length}
-          totalCount={14}
-          onPageChange={setCurrentPage}
-        />
-
-        {/* 7. Bottom Consignment CTA Banner */}
-        <EditorialConsignmentBanner />
+        {/* 4. Orders List or States */}
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="bg-white border border-[#E5E5E0] rounded-2xl p-6 shadow-xs animate-pulse space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="h-4 bg-neutral-200 rounded w-1/4" />
+                  <div className="h-6 bg-neutral-200 rounded-full w-24" />
+                </div>
+                <div className="h-20 bg-neutral-100 rounded-xl" />
+                <div className="flex justify-between items-center pt-2">
+                  <div className="h-4 bg-neutral-200 rounded w-1/3" />
+                  <div className="h-8 bg-neutral-200 rounded-xl w-28" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="bg-white border border-rose-200 rounded-2xl p-10 text-center space-y-3">
+            <span className="material-symbols-outlined text-4xl text-rose-500">error_outline</span>
+            <h3 className="text-base font-bold text-[#222222]">Không thể tải danh sách đơn hàng</h3>
+            <p className="text-xs text-[#71717A] max-w-md mx-auto">{error}</p>
+            <Button
+              variant="brand"
+              size="sm"
+              onClick={reloadOrders}
+              className="mt-2"
+            >
+              Thử lại
+            </Button>
+          </div>
+        ) : filteredOrders.length > 0 ? (
+          <div className="space-y-5">
+            {filteredOrders.map((order) => (
+              <OrderCard
+                key={order.id || order.orderNumber}
+                order={order}
+                onCancelOrder={(ord) => setCancellingOrder(ord)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white border border-[#E5E5E0] rounded-2xl p-12 text-center space-y-4 shadow-xs">
+            <div className="w-16 h-16 rounded-full bg-neutral-100 text-[#71717A] flex items-center justify-center mx-auto">
+              <span className="material-symbols-outlined text-3xl">receipt_long</span>
+            </div>
+            <h3 className="text-base font-bold text-[#222222]">Chưa có đơn hàng nào</h3>
+            <p className="text-xs text-[#71717A] max-w-sm mx-auto leading-relaxed">
+              {searchTerm
+                ? 'Không tìm thấy đơn hàng nào phù hợp với từ khóa tìm kiếm của bạn.'
+                : 'Bạn chưa có đơn hàng nào ở mục này. Hãy khám phá và mua sắm các sản phẩm chính hãng ngay!'}
+            </p>
+            <div className="pt-2">
+              <Button
+                variant="brand"
+                size="sm"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (window.nexusNavigate) window.nexusNavigate('/products');
+                  else window.location.assign('/products');
+                }}
+                className="gap-1.5 shadow-xs"
+              >
+                <span className="material-symbols-outlined text-[16px]">shopping_bag</span>
+                <span>Khám phá sản phẩm ngay</span>
+              </Button>
+            </div>
+          </div>
+        )}
       </main>
 
-      {/* 8. Footer */}
+      {/* Cancel Order Confirmation Modal */}
+      <Dialog open={Boolean(cancellingOrder)} onOpenChange={(open) => !open && setCancellingOrder(null)}>
+        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4">
+          <DialogHeader className="pb-3 border-b border-[#E5E5E0]">
+            <DialogTitle className="text-sm font-bold text-[#222222] flex items-center gap-2">
+              <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
+              <span>Hủy đơn hàng #{cancellingOrder?.orderNumber || cancellingOrder?.id}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#71717A] leading-relaxed pt-1">
+              Bạn có chắc chắn muốn hủy đơn hàng này không? Sau khi hủy, bạn sẽ không thể khôi phục lại đơn hàng.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1.5 py-1">
+            <label className="text-xs font-semibold text-[#222222] block">
+              Lý do hủy đơn:
+            </label>
+            <select
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="w-full p-2.5 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] focus:outline-hidden focus:border-[#E46E2E]"
+            >
+              <option value="Tôi muốn thay đổi thông tin nhận hàng">Tôi muốn thay đổi thông tin nhận hàng</option>
+              <option value="Tôi muốn đổi phương thức thanh toán">Tôi muốn đổi phương thức thanh toán</option>
+              <option value="Tôi tìm thấy sản phẩm giá tốt hơn">Tôi tìm thấy sản phẩm giá tốt hơn</option>
+              <option value="Tôi không có nhu cầu mua nữa">Tôi không có nhu cầu mua nữa</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+
+          <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex items-center justify-end gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCancellingOrder(null)}
+              className="text-xs"
+            >
+              Quay lại
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isSubmittingCancel}
+              onClick={handleConfirmCancel}
+              className="text-xs font-bold gap-1.5"
+            >
+              {isSubmittingCancel ? (
+                <>
+                  <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+                  <span>Đang hủy...</span>
+                </>
+              ) : (
+                <span>Xác nhận hủy</span>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Footer */}
       <CatalogFooter />
-
-      {/* ================= MODALS ================= */}
-
-      {/* Escrow Vault Portal Modal */}
-      {activeModal === 'escrow_portal' && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative animate-in fade-in zoom-in-95">
-            <button
-              type="button"
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 text-secondary hover:text-on-surface cursor-pointer"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <span className="material-symbols-outlined">verified_user</span>
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-on-surface">Vault Escrow Portal</h3>
-                <p className="text-xs text-secondary">Custody Ledger &amp; Bond Guarantees</p>
-              </div>
-            </div>
-
-            <div className="bg-surface-container-low p-4 rounded-xl border border-surface-container-high mb-6 space-y-3">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-secondary">Available Escrow Guarantee:</span>
-                <span className="font-bold text-emerald-800 text-base tabular-nums">$4,250.00</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-secondary">Active In-Flight Bonded:</span>
-                <span className="font-bold text-on-surface tabular-nums">$1,701.92</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-secondary">Settlement Protocol:</span>
-                <span className="font-semibold text-primary">NEXUS Smart Custody 2.4</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-secondary mb-6 leading-relaxed">
-              All transactions are collateralized in sovereign Swiss cold storage. Disbursals occur
-              exclusively following positive multi-sig confirmation and courier receipt scan.
-            </p>
-
-            <div className="flex items-center gap-3 justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModal(null);
-                  showToast('Escrow certificate and audit trail exported.');
-                }}
-                className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
-              >
-                Download Custody Certificate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Adjust Max Ceiling Modal */}
-      {activeModal === 'adjust_ceiling' && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
-            <button
-              type="button"
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 text-secondary hover:text-on-surface cursor-pointer"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                <span className="material-symbols-outlined">tune</span>
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-on-surface">Adjust Proxy Ceiling</h3>
-                <p className="text-xs text-secondary truncate max-w-xs">
-                  {selectedTx ? `${selectedTx.lotNumber || selectedTx.id} • ${selectedTx.title}` : 'Lot #08494 • Forge-65 Titanium Keyboard'}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-secondary mb-4">
-              Enter your maximum proxy limit. The auction engine will automatically bid on your
-              behalf up to this ceiling in increments of $20.00.
-            </p>
-
-            <div className="mb-6">
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                New Max Ceiling (USD)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary font-semibold">
-                  $
-                </span>
-                <input
-                  type="number"
-                  value={proxyCeilingInput}
-                  onChange={(e) => setProxyCeilingInput(e.target.value)}
-                  className="w-full pl-8 pr-4 py-2 text-sm bg-surface border border-surface-container-high rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary font-bold tabular-nums"
-                  min="700"
-                  step="25"
-                />
-              </div>
-              <p className="text-[11px] text-secondary mt-1">
-                Must be higher than current increment of $700.00.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModal(null);
-                  showToast(`Proxy ceiling updated to $${proxyCeilingInput}.`);
-                }}
-                className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
-              >
-                Confirm New Ceiling
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Immediate Counterbid Modal */}
-      {activeModal === 'counter_bid' && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
-            <button
-              type="button"
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 text-secondary hover:text-on-surface cursor-pointer"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center">
-                <span className="material-symbols-outlined">bolt</span>
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-on-surface">Confirm Counter-Bid</h3>
-                <p className="text-xs text-rose-700 font-semibold">
-                  Outbid on {selectedTx ? selectedTx.lotNumber || selectedTx.id : 'Live Lot #08495'}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-rose-50/60 border border-rose-100 rounded-xl p-3.5 mb-4 text-xs space-y-1.5 text-secondary">
-              <div className="flex justify-between">
-                <span>Top Bid:</span>
-                <span className="font-semibold text-on-surface">$3,200.00 (@collector_z)</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Next Minimum Required:</span>
-                <span className="font-bold text-rose-700 text-sm">$3,300.00</span>
-              </div>
-              <div className="flex justify-between text-[11px] text-secondary">
-                <span>Est. Buyer&apos;s Premium:</span>
-                <span>$0.00 (Tier-1 Zero-Fee Escrow)</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-secondary mb-6 leading-relaxed">
-              By confirming, you authorize an immediate cryptographic bid placement on the live
-              auction floor for <strong>$3,300.00</strong>.
-            </p>
-
-            <div className="flex items-center gap-3 justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModal(null);
-                  showToast('Counter-bid of $3,300.00 placed successfully!');
-                }}
-                className="px-5 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-base">bolt</span>
-                <span>Place $3,300.00 Bid</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Invoice & Receipt Preview Modal */}
-      {activeModal === 'invoice' && selectedTx && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl max-w-xl w-full p-6 sm:p-8 shadow-2xl relative animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <button
-              type="button"
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 text-secondary hover:text-on-surface cursor-pointer"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                <span className="material-symbols-outlined">receipt_long</span>
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-on-surface">Certified Tax Invoice</h3>
-                <p className="text-xs text-secondary">
-                  Invoice #INV-2025-{selectedTx.id || selectedTx.lotNumber}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-surface-container-low p-4 rounded-xl border border-surface-container-high mb-4 text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-secondary">Buyer / Collector:</span>
-                <span className="font-semibold text-on-surface">Alex Vance (Tier-1 Verified)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-secondary">Lot Description:</span>
-                <span className="font-semibold text-on-surface truncate max-w-xs">{selectedTx.title}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-secondary">Custody Origin:</span>
-                <span className="font-medium text-secondary">{selectedTx.sellerInfo}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-secondary">Settlement Status:</span>
-                <span className="font-bold text-emerald-800">100% Escrow Funded &amp; Bonded</span>
-              </div>
-              <div className="flex justify-between border-t border-surface-container-high pt-2 text-sm">
-                <span className="font-bold text-on-surface">Total Amount Realized:</span>
-                <span className="font-extrabold text-primary text-base">
-                  ${Number(selectedTx.price).toFixed(2)} USD
-                </span>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-secondary mb-6 leading-relaxed">
-              Your electronic invoice has been downloaded. You can also click &quot;Print / Save PDF&quot; below to view or print the official document.
-            </p>
-
-            <div className="flex items-center gap-3 justify-end flex-wrap">
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleDownloadInvoiceFile(selectedTx);
-                  showToast('Downloading invoice file...');
-                }}
-                className="px-4 py-2 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-sm">download</span>
-                <span>Download Again</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const printWin = window.open('', '_blank');
-                  if (printWin) {
-                    printWin.document.write(generateInvoiceDocument(selectedTx));
-                    printWin.document.close();
-                    printWin.focus();
-                    printWin.print();
-                  }
-                }}
-                className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-sm">print</span>
-                <span>Print / Save PDF</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Vault Certificate Modal */}
-      {activeModal === 'certificate' && selectedTx && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-amber-200 rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative animate-in fade-in zoom-in-95">
-            <button
-              type="button"
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 text-secondary hover:text-on-surface cursor-pointer"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center">
-                <span className="material-symbols-outlined">verified</span>
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-on-surface">Vault Provenance Certificate</h3>
-                <p className="text-xs text-amber-700 font-semibold">Certificate #AC-8810 • Swiss Atelier</p>
-              </div>
-            </div>
-
-            <div className="border border-amber-200 bg-amber-50/40 p-4 rounded-xl mb-4 text-xs space-y-2">
-              <p className="font-bold text-on-surface text-sm">{selectedTx.title}</p>
-              <p className="text-secondary">{selectedTx.sellerInfo}</p>
-              <div className="h-px bg-amber-200/60 my-1"></div>
-              <p className="text-emerald-800 font-medium">
-                ✓ Curated Guild Lot • Horological Rigor &amp; Provenance Validated
-              </p>
-              <p className="text-[11px] text-secondary font-mono">
-                Ledger Hash: 0x8a92f094...de8910 (PCI-DSS &amp; SOC2 Immutable)
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 border border-surface-container-high rounded-lg text-xs font-semibold text-secondary hover:text-on-surface cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModal(null);
-                  showToast('Vault Certificate #AC-8810 verified and issued.');
-                }}
-                className="px-4 py-2 bg-primary hover:bg-brand-dark text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
-              >
-                Download Certificate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

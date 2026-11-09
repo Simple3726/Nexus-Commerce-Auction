@@ -40,6 +40,7 @@ public class OrderStatusHistoryRepositoryAdapter implements OrderStatusHistoryRe
                 .oldStatus(domain.getOldStatus())
                 .newStatus(domain.getNewStatus())
                 .changedBy(domain.getChangedBy())
+                .actorRole(domain.getActorRole())
                 .changedAt(domain.getChangedAt() != null ? domain.getChangedAt() : Instant.now())
                 .note(domain.getNote())
                 .build();
@@ -52,6 +53,7 @@ public class OrderStatusHistoryRepositoryAdapter implements OrderStatusHistoryRe
                 .oldStatus(entity.getOldStatus())
                 .newStatus(entity.getNewStatus())
                 .changedBy(entity.getChangedBy())
+                .actorRole(entity.getActorRole())
                 .changedAt(entity.getChangedAt())
                 .note(entity.getNote())
                 .build();

@@ -1,14 +1,27 @@
-import { useState, useMemo, useEffect } from 'react';
+import { isSellerWorkspace } from '../../utils/auth';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
-import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
+import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
+import {
+  getCartItems,
+  loadCartFromServer,
+  updateCartQuantity,
+  removeCartItem,
+  removeCartItems,
+  clearCart,
+} from '../../utils/cart';
+import { getAccessToken } from '../../api/client';
+import { syncLocalCartToBackend } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
-import { MOCK_VOUCHERS } from '../../data/mockCheckoutData';
 
 export const ShoppingCartPage = () => {
-  // Cart Items State initialized from persistent storage
+  const isSeller = isSellerWorkspace();
+  // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
+  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -23,18 +36,55 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
+  // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
+  useEffect(() => {
+    let active = true;
+    if (!getAccessToken()) return () => { active = false; };
+
+    loadCartFromServer()
+      .then((serverItems) => {
+        if (active) setItems(serverItems);
+      })
+      .catch(() => {
+        // Keep the locally cached cart if the backend cannot be reached
+      })
+      .finally(() => {
+        if (active) setIsLoadingCart(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Voucher State
-  const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
       const saved = sessionStorage.getItem('nexus_applied_voucher');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.code?.toUpperCase() === 'MYSHOP30') {
+        const healed = {
+          ...parsed,
+          percent: 30,
+          rate: 0.3,
+          maxDiscount: 80000,
+          minOrder: 200000,
+          type: 'percentage',
+        };
+        try {
+          sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(healed));
+        } catch {
+          // ignore
+        }
+        return healed;
+      }
+      return parsed;
     } catch {
       return null;
     }
   });
-  const [voucherError, setVoucherError] = useState('');
 
   // Subtotal Calculation
   const subtotal = useMemo(() => {
@@ -44,10 +94,25 @@ export const ShoppingCartPage = () => {
   // Discount Calculation
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
-    if (appliedVoucher.type === 'percentage') {
-      return subtotal * appliedVoucher.rate;
+    const fullVoucher = findVoucherByCode(appliedVoucher.code);
+    const merged = {
+      ...appliedVoucher,
+      ...(fullVoucher || {}),
+      maxDiscount: fullVoucher?.maxDiscount ?? appliedVoucher.maxDiscount ?? null,
+      minOrder: fullVoucher?.minOrder ?? appliedVoucher.minOrder ?? 0,
+      type: fullVoucher?.type || appliedVoucher.type || 'fixed',
+      rate: (fullVoucher?.percent ? fullVoucher.percent / 100 : fullVoucher?.rate) || appliedVoucher.rate || 0,
+      percent: fullVoucher?.percent ?? appliedVoucher.percent,
+    };
+    if (appliedVoucher.code?.toUpperCase() === 'MYSHOP30') {
+      merged.percent = 30;
+      merged.rate = 0.3;
+      merged.maxDiscount = 80000;
+      merged.minOrder = 200000;
+      merged.type = 'percentage';
     }
-    return Math.min(appliedVoucher.amount || appliedVoucher.discount || 0, subtotal);
+    const calculated = calculateVoucherDiscount(merged, subtotal);
+    return Math.min(calculated, subtotal);
   }, [appliedVoucher, subtotal]);
 
   // Total Payment Calculation
@@ -55,20 +120,50 @@ export const ShoppingCartPage = () => {
     return Math.max(0, subtotal - discountAmount);
   }, [subtotal, discountAmount]);
 
+  // Debounced synchronization to backend when quantity is incremented/decremented rapidly
+  const syncDebounceTimerRef = useRef(null);
+
+  const debouncedSyncCart = useCallback((cartSnapshot) => {
+    if (!getAccessToken()) return;
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+    }
+    syncDebounceTimerRef.current = setTimeout(() => {
+      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (syncDebounceTimerRef.current) {
+        clearTimeout(syncDebounceTimerRef.current);
+      }
+    };
+  }, []);
+
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
     const updated = updateCartQuantity(itemId, newQty);
     setItems(updated);
+    debouncedSyncCart(updated);
   };
 
   const handleRemoveItem = (itemId) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItem(itemId);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveSelected = (itemIds) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleClearCart = async () => {
@@ -84,71 +179,18 @@ export const ShoppingCartPage = () => {
       ok = window.confirm('Are you sure you want to clear your reserved items?');
     }
     if (ok) {
+      if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
       const updated = clearCart();
       setItems(updated);
+      if (getAccessToken()) {
+        syncLocalCartToBackend(updated).catch(() => {});
+      }
     }
   };
 
   // Voucher handlers
-  const handleApplyVoucher = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    if (e?.stopPropagation) e.stopPropagation();
-    setVoucherError('');
-    const code = voucherCode.trim().toUpperCase();
-    if (!code) return;
-
-    if (MOCK_VOUCHERS && MOCK_VOUCHERS[code]) {
-      const found = MOCK_VOUCHERS[code];
-      const voucherData = {
-        code: found.code,
-        type: found.type,
-        rate: found.rate,
-        amount: found.amount,
-        description: found.description,
-      };
-      setAppliedVoucher(voucherData);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(voucherData));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else if (code === 'NEXUSVIP') {
-      const vipVoucher = {
-        code: 'NEXUSVIP',
-        type: 'fixed',
-        amount: 100000.0,
-        description: 'Nexus VIP Collector Privilege (100.000 đ off)',
-      };
-      setAppliedVoucher(vipVoucher);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(vipVoucher));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else if (code === 'SUMMER10') {
-      const summerVoucher = {
-        code: 'SUMMER10',
-        type: 'percentage',
-        rate: 0.1,
-        description: 'Summer Curated Event (10% off)',
-      };
-      setAppliedVoucher(summerVoucher);
-      try {
-        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(summerVoucher));
-      } catch {
-        // ignore
-      }
-      setVoucherCode('');
-    } else {
-      setVoucherError('Invalid promo code. Try NEXUS10 or WELCOME');
-    }
-  };
-
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
-    setVoucherError('');
     try {
       sessionStorage.removeItem('nexus_applied_voucher');
     } catch {
@@ -158,6 +200,7 @@ export const ShoppingCartPage = () => {
 
   // Navigation to checkout page
   const handleProceedToCheckout = () => {
+    if (isSeller) return;
     if (items.length === 0) return;
     if (window.nexusNavigate) {
       window.nexusNavigate('/checkout');
@@ -185,7 +228,47 @@ export const ShoppingCartPage = () => {
           </span>
         </div>
 
-        {items.length === 0 ? (
+        {isSeller && (
+          <div className="mb-6 bg-[#FFF8F5] border border-[#E46E2E]/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[22px]">storefront</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
+                  Seller Partner Mode
+                </span>
+                <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
+                  Purchases Disabled
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#71717A] mt-1 leading-relaxed">
+                You are currently signed in with a Seller account. Purchasing lots or products is disabled for sellers. To complete orders, please sign in with a Buyer account.
+              </p>
+              <div className="pt-2">
+                <a
+                  href="/seller/products"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E46E2E] hover:underline"
+                >
+                  <span className="material-symbols-outlined text-[15px]">arrow_back</span>
+                  Return to Seller Console
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isLoadingCart && items.length === 0 ? (
+          /* Loading state while the database cart is fetched */
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
+          >
+            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
+            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
+          </div>
+        ) : items.length === 0 ? (
           /* Empty Cart State */
           <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
             <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
@@ -281,7 +364,7 @@ export const ShoppingCartPage = () => {
                         <span className="font-bold">{appliedVoucher.code}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums">
+                        <span className="font-bold tabular-nums text-rose-600">
                           -{formatVND(discountAmount)}
                         </span>
                         <button
@@ -304,37 +387,15 @@ export const ShoppingCartPage = () => {
                   </div>
                 </div>
 
-                {/* Voucher Code Input */}
-                <div className="pt-4 border-t border-[#E5E5E0] space-y-2">
-                  <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-                    Voucher / Promo Code
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleApplyVoucher(e);
-                        }
-                      }}
-                      placeholder="Promo code (e.g. NEXUS10)"
-                      className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs uppercase focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyVoucher}
-                      className="px-4 h-10 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] hover:bg-neutral-100 text-[#222222] text-xs font-bold transition-all cursor-pointer shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {voucherError && (
-                    <p className="text-[11px] text-rose-600 font-medium">{voucherError}</p>
-                  )}
+                {/* Voucher Dropdown Selector */}
+                <div className="pt-4 border-t border-[#E5E5E0]">
+                  <VoucherDropdownSelector
+                    subtotal={subtotal}
+                    appliedVoucher={appliedVoucher}
+                    onApplyVoucher={(v) => setAppliedVoucher(v)}
+                    onRemoveVoucher={handleRemoveVoucher}
+                    showAppliedPill={false}
+                  />
                 </div>
 
                 {/* Total Payment Due */}
@@ -354,14 +415,24 @@ export const ShoppingCartPage = () => {
 
                 {/* Confirm Order / Proceed to Checkout CTA Button */}
                 <div>
-                  <button
-                    type="button"
-                    onClick={handleProceedToCheckout}
-                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <span>Xác nhận đặt hàng</span>
-                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                  </button>
+                  {isSeller ? (
+                    <a
+                      href="/seller/products"
+                      className="w-full h-12 rounded-xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">storefront</span>
+                      <span>Return to Seller Console</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleProceedToCheckout}
+                      className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <span>Proceed to Checkout</span>
+                      <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

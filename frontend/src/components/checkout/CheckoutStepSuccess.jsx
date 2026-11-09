@@ -1,19 +1,20 @@
 import { navigate } from '../../utils/navigation';
 import { formatVND } from '../../utils/currency';
+import { Button, Badge } from '../ui';
 
 export const CheckoutStepSuccess = ({
   orderData,
   orderId = '#ORD-2026-8829',
   transactionId = '#TXN-849201'
 }) => {
-  const isQr = orderData?.paymentMethod === 'QR_PAY';
+  const isVnpay = orderData?.paymentMethod === 'VNPAY';
   const shipping = orderData?.shippingDetails;
   const pricing = orderData?.pricing;
   const items = orderData?.orderItems || [];
 
-  const totalAmount = pricing?.totalAmount || 17489;
+  const totalAmount = pricing?.totalAmount || 0;
   const deliveryEstimate = shipping?.deliveryMethod?.estimate || '3–5 Business Days';
-  const carrier = shipping?.deliveryMethod?.carrier || 'GHTK Secure Logistics';
+  const carrier = shipping?.deliveryMethod?.carrier || 'Giao Hàng Nhanh (GHN)';
 
   const handleDownloadReceipt = () => {
     window.print();
@@ -28,18 +29,18 @@ export const CheckoutStepSuccess = ({
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222]">
-          Payment Successful! Your Order is Confirmed
+          Đặt hàng thành công!
         </h1>
 
-        <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E5E0] text-xs font-semibold text-[#71717A] shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>
-            {isQr
-              ? `Paid via QR Code • Transaction ID: ${transactionId}`
-              : orderData?.paymentMethod === 'CARD'
-              ? `Paid via Card • Transaction ID: ${transactionId}`
-              : 'Payment Method: Cash on Delivery (COD)'}
-          </span>
+        <div className="mt-3 flex justify-center">
+          <Badge variant="outline" className="px-3.5 py-1 text-xs font-semibold text-secondary gap-2 shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span>
+              {isVnpay
+                ? `Thanh toán qua VNPAY Gateway • Mã GD: ${transactionId}`
+                : 'Phương thức thanh toán: Tiền mặt khi nhận hàng (COD)'}
+            </span>
+          </Badge>
         </div>
       </div>
 
@@ -79,10 +80,12 @@ export const CheckoutStepSuccess = ({
               Consignee & Shipping Destination
             </h3>
             <div className="text-xs text-[#71717A] space-y-1 leading-relaxed">
-              <p className="font-bold text-[#222222]">{shipping?.fullName || 'Alexander Vance'}</p>
-              <p>{shipping?.phone || '+84 912 345 678'}</p>
-              <p>{shipping?.street || 'Villa 18, Riverside Residence, Nguyen Van Linh St.'}</p>
-              <p>{shipping?.city || 'District 7, Ho Chi Minh City, Vietnam'}</p>
+              <p className="font-bold text-[#222222]">{shipping?.fullName || shipping?.recipientName || 'Nexus Customer'}</p>
+              {shipping?.phone && <p>{shipping.phone}</p>}
+              {shipping?.street && <p>{shipping.street}</p>}
+              {shipping?.ward && <p>{shipping.ward}</p>}
+              {shipping?.city && <p>{shipping.city}</p>}
+              {shipping?.country && <p>{shipping.country}</p>}
               {shipping?.orderNote && (
                 <p className="mt-2 text-neutral-500 italic">
                   Note: "{shipping.orderNote}"
@@ -101,12 +104,23 @@ export const CheckoutStepSuccess = ({
                 <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={item.image || item.thumbnail}
+                      src={item.image || item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                       alt={item.name}
                       className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
+                      onError={(e) => {
+                        const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                        if (e.target.src !== placeholder) {
+                          e.target.src = placeholder;
+                        }
+                      }}
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                      {item.variantDescription && (
+                        <p className="text-[11px] text-[#71717A] truncate font-medium">
+                          {item.variantDescription}
+                        </p>
+                      )}
                       <p className="text-[11px] text-[#71717A]">
                         Qty: {item.quantity} • {formatVND(Number(item.price) || 0)}
                       </p>
@@ -214,14 +228,15 @@ export const CheckoutStepSuccess = ({
               </div>
 
               {/* Full-width outline download button */}
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="lg"
                 onClick={handleDownloadReceipt}
-                className="w-full h-11 rounded-xl border border-[#222222] text-xs font-bold text-[#222222] hover:bg-[#222222] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full h-11 border-on-surface text-on-surface hover:bg-on-surface hover:text-surface transition-colors flex items-center justify-center gap-1.5 shadow-xs font-bold text-xs"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
-                <span>Download QR E-Receipt</span>
-              </button>
+                <span>Download E-Receipt</span>
+              </Button>
             </div>
           </div>
         </aside>
@@ -229,22 +244,24 @@ export const CheckoutStepSuccess = ({
 
       {/* 3. Bottom Navigation Actions */}
       <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="lg"
           onClick={() => navigate('/products')}
-          className="px-6 h-12 rounded-xl border border-[#222222] text-[#222222] hover:bg-neutral-100 text-xs sm:text-sm font-bold tracking-wide transition-colors cursor-pointer"
+          className="px-6 h-12 border-on-surface text-on-surface hover:bg-surface-container text-xs sm:text-sm font-bold tracking-wide"
         >
           Continue Shopping
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="brand"
+          size="lg"
           onClick={() => navigate('/orders')}
-          className="px-8 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold tracking-wide shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center gap-2"
+          className="px-8 h-12 text-xs sm:text-sm font-bold tracking-wide shadow-md hover:shadow-lg flex items-center gap-2"
         >
           <span className="material-symbols-outlined text-[20px]">local_shipping</span>
           <span>Track My Order</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -1,10 +1,14 @@
+function formatVND(amount) {
+  if (!amount && amount !== 0) return '0 đ';
+  return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+}
+
 export default function OrderTable({
   orders,
   selectedOrderIds,
   onToggleSelectAll,
   onToggleSelectOrder,
   onInspectOrder,
-  onOpenEscrowModal,
   onCopyTracking,
 }) {
   const isAllSelected =
@@ -12,39 +16,64 @@ export default function OrderTable({
 
   const getStatusBadge = (status, label) => {
     switch (status) {
-      case 'ESCROW_HELD':
+      case 'PENDING_PAYMENT':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-            <span className="material-symbols-outlined text-[13px]">lock</span>
-            {label || 'Escrow Secured'}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            {label || 'Chờ thanh toán'}
           </span>
         )
-      case 'IN_TRANSIT':
+      case 'PAID':
+      case 'PENDING':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            <span className="material-symbols-outlined text-[13px]">local_shipping</span>
-            {label || 'In Transit'}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+            {label || 'Đã thanh toán – chờ xác nhận'}
           </span>
         )
+      case 'CONFIRMED':
       case 'READY_TO_SHIP':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-            <span className="material-symbols-outlined text-[13px]">package_2</span>
-            {label || 'Ready to Ship'}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-900 border border-blue-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-700"></span>
+            {label || 'Đã xác nhận – chờ tạo vận đơn'}
+          </span>
+        )
+      case 'PROCESSING':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-900 border border-purple-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-purple-600"></span>
+            {label || 'Đang chuẩn bị hàng – chờ GHN lấy'}
+          </span>
+        )
+      case 'SHIPPED':
+      case 'IN_TRANSIT':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-900 border border-orange-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
+            {label || 'Đang giao hàng'}
           </span>
         )
       case 'DELIVERED':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <span className="material-symbols-outlined text-[13px]">verified</span>
-            {label || 'Delivered & Settled'}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            {label || 'Đã giao thành công'}
           </span>
         )
-      case 'DISPUTED':
+      case 'CANCELLED':
+      case 'CANCELLED_RETURN':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">
-            <span className="material-symbols-outlined text-[13px]">error</span>
-            {label || 'Disputed / Frozen'}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+            {label || 'Đã hủy'}
+          </span>
+        )
+      case 'REFUNDED':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-800 border border-neutral-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-neutral-500"></span>
+            {label || 'Đã hoàn tiền'}
           </span>
         )
       default:
@@ -71,13 +100,13 @@ export default function OrderTable({
                   className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3.5 px-3 min-w-[130px]">Order &amp; Type</th>
-              <th className="py-3.5 px-3 min-w-[220px]">Product Item</th>
-              <th className="py-3.5 px-3 min-w-[180px]">Buyer / Seller</th>
-              <th className="py-3.5 px-3 min-w-[150px]">Financials &amp; Escrow</th>
-              <th className="py-3.5 px-3 min-w-[170px]">Fulfillment &amp; Carrier</th>
-              <th className="py-3.5 px-3 min-w-[130px]">Escrow Status</th>
-              <th className="py-3.5 pr-4 pl-3 text-right min-w-[110px]">Actions</th>
+              <th className="py-3.5 px-3 min-w-[130px]">Mã đơn &amp; Hình thức</th>
+              <th className="py-3.5 px-3 min-w-[220px]">Sản phẩm</th>
+              <th className="py-3.5 px-3 min-w-[180px]">Người mua / Người bán</th>
+              <th className="py-3.5 px-3 min-w-[150px]">Tổng thanh toán</th>
+              <th className="py-3.5 px-3 min-w-[170px]">Vận chuyển GHN</th>
+              <th className="py-3.5 px-3 min-w-[150px]">Trạng thái</th>
+              <th className="py-3.5 pr-4 pl-3 text-right min-w-[110px]">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs text-[#1b1c1a]">
@@ -88,8 +117,8 @@ export default function OrderTable({
                     <span className="material-symbols-outlined text-[36px] text-[#dec0b4]">
                       receipt_long
                     </span>
-                    <p className="font-medium text-sm text-[#1b1c1a]">No orders found matching filters</p>
-                    <p className="text-xs text-[#574239]">Try resetting your search query or status filters.</p>
+                    <p className="font-medium text-sm text-[#1b1c1a]">Không tìm thấy đơn hàng phù hợp</p>
+                    <p className="text-xs text-[#574239]">Hãy thử đặt lại từ khóa tìm kiếm hoặc bộ lọc trạng thái.</p>
                   </div>
                 </td>
               </tr>
@@ -122,7 +151,7 @@ export default function OrderTable({
                         <button
                           type="button"
                           onClick={() => onInspectOrder(order)}
-                          className="font-bold text-[#1b1c1a] hover:text-[#E46E2E] transition-colors text-left flex items-center gap-1 cursor-pointer"
+                          className="font-bold text-[#1b1c1a] hover:text-[#E46E2E] transition-colors text-left flex items-center gap-1 cursor-pointer font-mono"
                         >
                           <span>{order.orderNumber}</span>
                           <span className="material-symbols-outlined text-[14px]">open_in_new</span>
@@ -131,19 +160,16 @@ export default function OrderTable({
                         <div className="flex items-center gap-1">
                           <span
                             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                              order.type === 'AUCTION_WIN'
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              order.type === 'AUCTION_WIN' || order.type === 'auction'
+                                ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                                : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                             }`}
                           >
-                            <span className="material-symbols-outlined text-[11px]">
-                              {order.typeIcon || 'gavel'}
-                            </span>
-                            {order.typeLabel}
+                            {order.type === 'AUCTION_WIN' || order.type === 'auction' ? 'Đấu giá thắng' : 'Mua trực tiếp'}
                           </span>
                         </div>
 
-                        <span className="text-[11px] text-[#574239]">{order.displayTime}</span>
+                        <span className="text-[11px] text-[#574239]">{order.displayTime || order.createdAt}</span>
                       </div>
                     </td>
 
@@ -151,11 +177,17 @@ export default function OrderTable({
                     <td className="py-4 px-3">
                       <div className="flex items-center gap-3">
                         <img
-                          src={firstItem?.thumbnail}
+                          src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                           alt={firstItem?.title}
                           loading="lazy"
                           decoding="async"
                           className="w-12 h-12 rounded-lg object-cover border border-[#efeeea] shrink-0 bg-neutral-100"
+                          onError={(e) => {
+                            const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                            if (e.target.src !== placeholder) {
+                              e.target.src = placeholder;
+                            }
+                          }}
                         />
                         <div className="flex flex-col min-w-0">
                           <span
@@ -165,10 +197,10 @@ export default function OrderTable({
                             {firstItem?.title}
                           </span>
                           <span className="text-[11px] text-[#574239] font-mono">
-                            SKU: {firstItem?.sku} • Qty: {firstItem?.quantity}
+                            SKU: {firstItem?.sku || 'SKU-NEXUS'} • SL: {firstItem?.quantity || 1}
                           </span>
                           <span className="text-[11px] text-[#574239]">
-                            {firstItem?.category}
+                            {firstItem?.condition || 'Chính hãng'}
                           </span>
                         </div>
                       </div>
@@ -179,26 +211,18 @@ export default function OrderTable({
                       <div className="flex flex-col gap-1.5">
                         {/* Buyer */}
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] uppercase font-bold text-[#574239] w-10">Buyer:</span>
+                          <span className="text-[10px] uppercase font-bold text-[#574239] w-12">Mua:</span>
                           <span className="font-semibold text-[#1b1c1a] truncate max-w-[120px]">
                             {order.buyer?.name}
-                          </span>
-                          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1 rounded">
-                            ★ {order.buyer?.trustScore}
                           </span>
                         </div>
 
                         {/* Seller */}
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] uppercase font-bold text-[#574239] w-10">Seller:</span>
+                          <span className="text-[10px] uppercase font-bold text-[#574239] w-12">Bán:</span>
                           <span className="text-[#574239] truncate max-w-[120px]">
                             {order.seller?.name}
                           </span>
-                          {order.seller?.badge && (
-                            <span className="text-[9px] font-medium text-amber-700 bg-amber-50 px-1 rounded border border-amber-200">
-                              {order.seller.badge}
-                            </span>
-                          )}
                         </div>
                       </div>
                     </td>
@@ -207,18 +231,12 @@ export default function OrderTable({
                     <td className="py-4 px-3">
                       <div className="flex flex-col gap-0.5">
                         <span className="text-sm font-bold text-[#1b1c1a]">
-                          ${order.financials?.totalAmount?.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          {formatVND(order.financials?.totalAmount || order.financials?.escrowTotal)}
                         </span>
 
-                        <span className="text-[11px] text-purple-700 flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 flex items-center gap-1">
                           <span className="material-symbols-outlined text-[12px]">lock</span>
-                          <span>
-                            Escrow: ${order.financials?.escrowLocked?.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                          </span>
-                        </span>
-
-                        <span className="text-[10px] text-[#574239]">
-                          Fee: ${order.financials?.platformFee?.toFixed(2)} • Payout: ${order.financials?.netSellerPayout?.toFixed(2)}
+                          <span>Đã ký quỹ Escrow</span>
                         </span>
                       </div>
                     </td>
@@ -227,32 +245,37 @@ export default function OrderTable({
                     <td className="py-4 px-3">
                       <div className="flex flex-col gap-1">
                         <span className="font-medium text-[#1b1c1a]">
-                          {order.fulfillment?.carrier}
+                          {order.fulfillment?.carrier || 'GHN Express'}
                         </span>
 
                         <div className="flex items-center gap-1">
-                          <code className="text-[10px] text-[#574239] bg-[#faf9f5] px-1.5 py-0.5 rounded border border-[#e3e2df] font-mono">
-                            {order.fulfillment?.trackingNumber}
+                          <code className="text-[10px] text-[#E46E2E] bg-orange-50 px-1.5 py-0.5 rounded border border-orange-200 font-mono font-bold">
+                            {order.fulfillment?.trackingNumber || order.trackingNumber || 'Chưa tạo vận đơn'}
                           </code>
-                          <button
-                            type="button"
-                            onClick={() => onCopyTracking(order.fulfillment?.trackingNumber)}
-                            className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded transition-colors cursor-pointer"
-                            title="Copy tracking number"
-                          >
-                            <span className="material-symbols-outlined text-[14px]">content_copy</span>
-                          </button>
+                          {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
+                            <button
+                              type="button"
+                              onClick={() => onCopyTracking(order.fulfillment.trackingNumber)}
+                              className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded transition-colors cursor-pointer"
+                              title="Sao chép mã"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">content_copy</span>
+                            </button>
+                          )}
                         </div>
-
-                        <span className="text-[10px] text-[#574239]">
-                          {order.fulfillment?.status}
-                        </span>
                       </div>
                     </td>
 
-                    {/* Escrow Status */}
+                    {/* Escrow / Order Status */}
                     <td className="py-4 px-3">
-                      {getStatusBadge(order.status, order.statusLabel)}
+                      <div className="space-y-1">
+                        {getStatusBadge(order.status, order.statusLabel)}
+                        {order.statusLockedByAdmin && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.2 bg-amber-50 border border-amber-300 rounded text-[10px] font-semibold text-amber-900 block">
+                            🔒 Khóa Admin
+                          </div>
+                        )}
+                      </div>
                     </td>
 
                     {/* Actions */}
@@ -261,19 +284,10 @@ export default function OrderTable({
                         <button
                           type="button"
                           onClick={() => onInspectOrder(order)}
-                          className="p-1.5 text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
-                          title="Inspect Order Details"
+                          className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
+                          title="Trọng tài / Can thiệp trạng thái"
                         >
-                          <span className="material-symbols-outlined text-[18px]">visibility</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onOpenEscrowModal(order)}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors cursor-pointer"
-                          title="Arbitrate / Release Escrow"
-                        >
-                          Escrow
+                          Trọng tài
                         </button>
                       </div>
                     </td>

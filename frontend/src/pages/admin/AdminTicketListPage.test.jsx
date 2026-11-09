@@ -30,12 +30,6 @@ describe('AdminTicketListPage', () => {
     expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
     expect(screen.getByText('#TCK-9425')).toBeInTheDocument()
     expect(screen.getByText('Jonathan Vance')).toBeInTheDocument()
-
-    // SLA Banner
-    expect(
-      screen.getByText('High Priority VIP Escalation Active')
-    ).toBeInTheDocument()
-    expect(screen.getByText('SLA Guaranteed')).toBeInTheDocument()
   })
 
   it('filters tickets when searching by subject or ticket id', async () => {
@@ -101,5 +95,31 @@ describe('AdminTicketListPage', () => {
 
     expect(navigateMock).toHaveBeenCalledWith('/admin/tickets/create')
     delete window.nexusNavigate
+  })
+
+  it('renders tickets fetched from backend API without crashing', async () => {
+    const apiTickets = [
+      {
+        id: '#TCK-8812',
+        ticketNumber: '#TCK-8812',
+        subject: 'Disputed Escrow Fund Release',
+        priority: 'HIGH',
+        status: 'OPEN',
+        category: 'PAYMENT_ESCROW',
+        assignedTo: 'Marcus Kane',
+        user: {
+          name: 'Sarah Connor',
+          email: 'sconnor@cyberdyne.io',
+        },
+        description: 'Payment escrow hold timed out prematurely.',
+      },
+    ]
+
+    render(<AdminTicketListPage initialTickets={apiTickets} />)
+
+    expect(screen.getByText('#TCK-8812')).toBeInTheDocument()
+    expect(screen.getByText('Disputed Escrow Fund Release')).toBeInTheDocument()
+    expect(screen.getByText('Sarah Connor')).toBeInTheDocument()
+    expect(screen.getByText('Marcus Kane')).toBeInTheDocument()
   })
 })

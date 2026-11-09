@@ -5,6 +5,7 @@ import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
 import com.nexus.user.application.dto.ChangePasswordRequest;
 import com.nexus.user.application.dto.IdResponse;
+import com.nexus.user.application.dto.PublicUserProfileResponse;
 import com.nexus.user.application.dto.UpdateProfileRequest;
 import com.nexus.user.application.dto.UserProfileResponse;
 import com.nexus.user.application.service.UserService;
@@ -25,6 +26,13 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+
+    @GetMapping("/{id}/public-profile")
+    @Operation(summary = "Get public user profile", description = "Retrieve public profile information of a user or seller by ID")
+    public ApiResponse<PublicUserProfileResponse> getPublicProfile(@PathVariable UUID id) {
+        PublicUserProfileResponse response = userService.getPublicProfile(id);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
 
     @GetMapping({"/profile", "/me"})
     @Operation(summary = "View user profile", description = "Retrieve profile information of the currently authenticated user")

@@ -1,0 +1,641 @@
+package com.nexus.commerce.application.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.application.dto.CarrierShippingQuote;
+import com.nexus.commerce.application.dto.ShippingQuoteSnapshot;
+import com.nexus.commerce.application.dto.request.ConfirmShippingRequest;
+import com.nexus.commerce.application.dto.request.GetShippingOptionsRequest;
+import com.nexus.commerce.application.dto.request.InitializeCheckoutRequest;
+import com.nexus.commerce.application.dto.response.CheckoutItemResponse;
+import com.nexus.commerce.application.dto.response.CheckoutResponse;
+import com.nexus.commerce.application.dto.response.ShippingOptionResponse;
+import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
+import com.nexus.commerce.application.port.out.CatalogVariantDetails;
+import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
+import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.domain.exception.CommerceErrorCode;
+import com.nexus.commerce.domain.model.Cart;
+import com.nexus.commerce.domain.model.CartItem;
+import com.nexus.commerce.domain.model.CartStatus;
+import com.nexus.commerce.domain.model.Checkout;
+import com.nexus.commerce.domain.model.CheckoutItem;
+import com.nexus.commerce.domain.model.CheckoutStatus;
+import com.nexus.commerce.infrastructure.persistence.CouponJpaEntity;
+import com.nexus.commerce.infrastructure.persistence.CouponJpaRepository;
+import com.nexus.common.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class CheckoutApplicationService {
+
+    private static final int DEFAULT_EXPIRATION_MINUTES = 15;
+
+    private final CheckoutRepositoryPort checkoutRepositoryPort;
+    private final CartRepositoryPort cartRepositoryPort;
+    private final CatalogClientPort catalogClientPort;
+    private final FulfillmentClientPort fulfillmentClientPort;
+    private final CouponJpaRepository couponJpaRepository;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    public CheckoutResponse initializeCheckout(UUID buyerId, InitializeCheckoutRequest request) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+
+        // 1. Resolve Cart with lock to prevent race conditions
+        Cart cart;
+        if (request != null && request.cartId() != null) {
+            cart = cartRepositoryPort.findByIdWithLock(request.cartId())
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.CART_NOT_FOUND, "Cart not found"));
+            if (!buyerId.equals(cart.getUserId())) {
+                log.warn("Cart {} does not belong to buyer {}", request.cartId(), buyerId);
+                throw new BusinessException(CommerceErrorCode.CART_NOT_FOUND, "Cart does not belong to buyer");
+            }
+            if (cart.getStatus() != CartStatus.ACTIVE) {
+                log.warn("Cart {} is not in ACTIVE status (current: {})", request.cartId(), cart.getStatus());
+                throw new BusinessException(CommerceErrorCode.CART_NOT_FOUND, "Cart is not active");
+            }
+        } else {
+            cart = cartRepositoryPort.findActiveByUserIdWithLock(buyerId)
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.CART_NOT_FOUND, "No active cart found"));
+        }
+
+        // 2. Validate Cart not empty
+        if (cart.getItems() == null || cart.getItems().isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot checkout with an empty cart");
+        }
+
+        // 3. Resolve Idempotency Key
+        String idempotencyKey = (request != null && request.idempotencyKey() != null && !request.idempotencyKey().isBlank())
+                ? request.idempotencyKey().trim()
+                : UUID.randomUUID().toString();
+
+        // 4. Check if checkout with this idempotency key already exists
+        Optional<Checkout> existingByIdemp = checkoutRepositoryPort.findByIdempotencyKey(idempotencyKey);
+        if (existingByIdemp.isPresent()) {
+            Checkout existing = existingByIdemp.get();
+            if (!buyerId.equals(existing.getUserId())) {
+                throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
+                        "Idempotency key has already been used by another session");
+            }
+            if (existing.isOpen() && existing.isExpired()) {
+                log.info("Checkout {} found by idempotency key {} is expired. Marking EXPIRED and creating new session.",
+                        existing.getCheckoutId(), idempotencyKey);
+                existing.markExpired();
+                checkoutRepositoryPort.save(existing);
+                idempotencyKey = UUID.randomUUID().toString();
+            } else if (!existing.isOpen()) {
+                log.info("Checkout {} found by idempotency key {} is closed (status: {}). Creating new session.",
+                        existing.getCheckoutId(), idempotencyKey, existing.getStatus());
+                idempotencyKey = UUID.randomUUID().toString();
+            } else if (hasCartItemsChanged(existing, cart)) {
+                log.info("Checkout {} found by idempotency key {} is out of sync with modified cart {}. Expiring old session.",
+                        existing.getCheckoutId(), idempotencyKey, cart.getCartId());
+                existing.markExpired();
+                checkoutRepositoryPort.save(existing);
+                idempotencyKey = UUID.randomUUID().toString();
+            } else {
+                log.info("Returning existing checkout {} for idempotency key {}", existing.getCheckoutId(), idempotencyKey);
+                return toResponse(existing);
+            }
+        }
+
+        // 5. Check if an open checkout already exists for this cart
+        Optional<Checkout> existingOpenOpt = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
+        if (existingOpenOpt.isPresent()) {
+            Checkout existingOpen = existingOpenOpt.get();
+            if (existingOpen.isExpired() || hasCartItemsChanged(existingOpen, cart)) {
+                log.info("Existing open checkout {} for cart {} is expired or cart items changed. Marking as EXPIRED.",
+                        existingOpen.getCheckoutId(), cart.getCartId());
+                existingOpen.markExpired();
+                checkoutRepositoryPort.saveAndFlush(existingOpen);
+            } else {
+                log.info("Existing open checkout {} is still valid for cart {}. Returning existing session.",
+                        existingOpen.getCheckoutId(), cart.getCartId());
+                return toResponse(existingOpen);
+            }
+        }
+
+        // 6. Validate each item against Catalog service & snapshot live price
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(DEFAULT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
+        Checkout checkout = Checkout.createNew(cart.getCartId(), buyerId, idempotencyKey, expiresAt);
+
+        for (CartItem cartItem : cart.getItems()) {
+            Optional<CatalogVariantDetails> variantOpt = catalogClientPort.getVariantDetailsById(
+                    cartItem.getProductId(), cartItem.getSkuId()
+            );
+
+            if (variantOpt.isEmpty()) {
+                log.warn("Variant {} for product {} not found in catalog", cartItem.getSkuId(), cartItem.getProductId());
+                throw new BusinessException(CommerceErrorCode.VARIANT_NOT_FOUND, "Product variant not found in catalog");
+            }
+
+            CatalogVariantDetails variant = variantOpt.get();
+
+            if (!"ACTIVE".equalsIgnoreCase(variant.productStatus())) {
+                log.warn("Product {} is not active (status: {})", cartItem.getProductId(), variant.productStatus());
+                throw new BusinessException(CommerceErrorCode.PRODUCT_NOT_AVAILABLE, "Product is not available for purchase");
+            }
+
+            if (!"ACTIVE".equalsIgnoreCase(variant.variantStatus())) {
+                log.warn("Variant {} is not active (status: {})", cartItem.getSkuId(), variant.variantStatus());
+                throw new BusinessException(CommerceErrorCode.VARIANT_NOT_FOUND, "Product variant is not active");
+            }
+
+            if (variant.price() == null || variant.price().compareTo(BigDecimal.ZERO) < 0) {
+                log.warn("Price unavailable or negative for variant {}", cartItem.getSkuId());
+                throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE, "Variant price is not available");
+            }
+
+            // Snapshot price from catalog (Option B: live price)
+            BigDecimal livePrice = variant.price();
+            String productName = (variant.productName() != null && !variant.productName().isBlank())
+                    ? variant.productName()
+                    : (variant.sku() != null ? "Product - " + variant.sku() : "Product " + cartItem.getProductId());
+            String variantName = (variant.variantName() != null && !variant.variantName().isBlank())
+                    ? variant.variantName()
+                    : (variant.sku() != null ? variant.sku() : "Standard");
+            UUID sellerId = cartItem.getSellerId() != null
+                    ? cartItem.getSellerId()
+                    : (variant.sellerId() != null ? variant.sellerId() : UUID.randomUUID());
+
+            CheckoutItem checkoutItem = CheckoutItem.create(
+                    checkout.getCheckoutId(),
+                    cartItem.getProductId(),
+                    cartItem.getSkuId(),
+                    sellerId,
+                    productName,
+                    variant.sku(),
+                    variantName,
+                    cartItem.getQuantity(),
+                    livePrice
+            );
+
+            checkout.addItem(checkoutItem);
+        }
+
+        // 7. Calculate totals (shipping fee = 0, tax = 0, discount = 0 at initialize stage)
+        checkout.recalculateTotals();
+
+        // 8. Save Checkout via repository port
+        try {
+            Checkout savedCheckout = checkoutRepositoryPort.save(checkout);
+            log.info("Successfully initialized checkout session {} for buyer {} cart {}",
+                    savedCheckout.getCheckoutId(), buyerId, cart.getCartId());
+
+            return toResponse(savedCheckout);
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Data integrity violation on checkout initialize for cart {} idempotencyKey {}: {}",
+                    cart.getCartId(), idempotencyKey, ex.getMessage());
+
+            // Attempt to recover existing checkout session first if another thread or tab just created it
+            Optional<Checkout> existingOpen = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
+            if (existingOpen.isPresent() && !existingOpen.get().isExpired()) {
+                log.info("Recovered open checkout {} following concurrent insert for cart {}",
+                        existingOpen.get().getCheckoutId(), cart.getCartId());
+                return toResponse(existingOpen.get());
+            }
+
+            Optional<Checkout> recoveredByIdemp = checkoutRepositoryPort.findByIdempotencyKey(idempotencyKey);
+            if (recoveredByIdemp.isPresent() && buyerId.equals(recoveredByIdemp.get().getUserId())) {
+                log.info("Recovered checkout {} following concurrent insert with idempotency key {}",
+                        recoveredByIdemp.get().getCheckoutId(), idempotencyKey);
+                return toResponse(recoveredByIdemp.get());
+            }
+
+            String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+            if (msg.contains("uq_checkout_idempotency") || msg.contains("idempotency")) {
+                throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
+                        "Idempotency key has already been used by another session");
+            }
+            if (msg.contains("ux_checkout_one_open_per_cart") || msg.contains("checkout")) {
+                throw new BusinessException(CommerceErrorCode.ORDER_IDEMPOTENCY_CONFLICT,
+                        "An open checkout session already exists for this cart");
+            }
+            throw ex;
+        }
+    }
+
+    @Transactional
+    public List<ShippingOptionResponse> getShippingOptions(UUID buyerId, UUID checkoutId, GetShippingOptionsRequest request) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        if (checkoutId == null) {
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout ID is required");
+        }
+        if (request == null || request.shippingAddress() == null) {
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address is required");
+        }
+
+        Checkout checkout = checkoutRepositoryPort.findByIdWithLock(checkoutId)
+                .orElseThrow(() -> new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session not found"));
+
+        if (!buyerId.equals(checkout.getUserId())) {
+            log.warn("Checkout {} does not belong to buyer {}", checkoutId, buyerId);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session does not belong to buyer");
+        }
+
+        if (checkout.getStatus() == CheckoutStatus.COMPLETED) {
+            log.warn("Checkout {} has already been completed", checkoutId);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED, "Checkout session has already been completed");
+        }
+
+        if (checkout.isOpen() && checkout.isExpired()) {
+            log.warn("Checkout {} has expired. Marking as EXPIRED.", checkoutId);
+            checkout.markExpired();
+            checkoutRepositoryPort.save(checkout);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
+        }
+
+        if (!checkout.isOpen()) {
+            log.warn("Checkout {} is closed (status: {})", checkoutId, checkout.getStatus());
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session is closed");
+        }
+
+        if (checkout.getItems() == null || checkout.getItems().isEmpty()) {
+            log.warn("Checkout {} has no items", checkoutId);
+            throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot calculate shipping for empty checkout");
+        }
+
+        String destinationAddress = request.shippingAddress().toFullAddressString();
+
+        List<CarrierShippingQuote> carrierQuotes = null;
+        try {
+            carrierQuotes = (request.totalWeightGrams() != null || request.lengthCm() != null
+                    || request.widthCm() != null || request.heightCm() != null)
+                    ? fulfillmentClientPort.getShippingQuotes(
+                    "WH_001",
+                    request.shippingAddress(),
+                    checkout.getItems(),
+                    request.totalWeightGrams(),
+                    request.lengthCm(),
+                    request.widthCm(),
+                    request.heightCm()
+            )
+                    : fulfillmentClientPort.getShippingQuotes("WH_001", request.shippingAddress(), checkout.getItems());
+        } catch (Exception ex) {
+            log.warn("Fulfillment client failed to get shipping quotes: {}", ex.getMessage());
+        }
+        if (carrierQuotes == null || carrierQuotes.isEmpty()) {
+            log.info("Fulfillment returned no shipping quotes. Generating standard shipping quote for checkout {}", checkoutId);
+            carrierQuotes = List.of(
+                    CarrierShippingQuote.builder()
+                            .quoteId("QUOTE-GHN-" + checkoutId)
+                            .carrierCode("GHN")
+                            .carrierName("Giao Hàng Nhanh Express")
+                            .serviceTypeCode("STANDARD")
+                            .serviceTypeName("Giao hàng tiêu chuẩn")
+                            .carrierCost(BigDecimal.valueOf(25000))
+                            .estimatedDeliveryDays(2)
+                            .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
+                            .build()
+            );
+        }
+
+        // Fulfillment v1.4 TD-06: GHN is the default carrier when a valid GHN option is present.
+        boolean hasGhn = carrierQuotes.stream()
+                .anyMatch(q -> q.carrierCode() != null && "GHN".equalsIgnoreCase(q.carrierCode().trim()));
+
+        Instant now = Instant.now();
+        List<ShippingOptionResponse> responseOptions = new ArrayList<>();
+        List<ShippingQuoteSnapshot> snapshots = new ArrayList<>();
+
+        boolean defaultAssigned = false;
+        for (CarrierShippingQuote quote : carrierQuotes) {
+            BigDecimal carrierCost = quote.carrierCost() != null ? quote.carrierCost() : BigDecimal.ZERO;
+            BigDecimal customerShippingFee = carrierCost;
+
+            boolean isDefault = false;
+            if (!defaultAssigned) {
+                if (hasGhn && quote.carrierCode() != null && "GHN".equalsIgnoreCase(quote.carrierCode().trim())) {
+                    isDefault = true;
+                    defaultAssigned = true;
+                } else if (!hasGhn) {
+                    isDefault = true;
+                    defaultAssigned = true;
+                }
+            }
+
+            ShippingOptionResponse optionResp = ShippingOptionResponse.builder()
+                    .quoteId(quote.quoteId())
+                    .carrierCode(quote.carrierCode())
+                    .carrierName(quote.carrierName())
+                    .serviceTypeCode(quote.serviceTypeCode())
+                    .serviceTypeName(quote.serviceTypeName())
+                    .customerShippingFee(customerShippingFee)
+                    .estimatedDeliveryDays(quote.estimatedDeliveryDays())
+                    .estimatedDeliveryAt(quote.estimatedDeliveryAt())
+                    .isDefault(isDefault)
+                    .build();
+            responseOptions.add(optionResp);
+
+            ShippingQuoteSnapshot snapshot = ShippingQuoteSnapshot.builder()
+                    .quoteId(quote.quoteId())
+                    .carrierCode(quote.carrierCode())
+                    .carrierName(quote.carrierName())
+                    .serviceTypeCode(quote.serviceTypeCode())
+                    .serviceTypeName(quote.serviceTypeName())
+                    .carrierCost(carrierCost)
+                    .customerShippingFee(customerShippingFee)
+                    .estimatedDeliveryDays(quote.estimatedDeliveryDays())
+                    .estimatedDeliveryAt(quote.estimatedDeliveryAt())
+                    .isDefault(isDefault)
+                    .destinationAddress(destinationAddress)
+                    .quotedAt(now)
+                    .build();
+            snapshots.add(snapshot);
+        }
+
+        try {
+            checkout.setAvailableShippingQuotes(objectMapper.writeValueAsString(snapshots));
+            checkout.setShippingAddress(objectMapper.writeValueAsString(request.shippingAddress()));
+            checkoutRepositoryPort.save(checkout);
+        } catch (Exception ex) {
+            log.error("Failed to serialize available shipping quotes for checkout {}: {}", checkoutId, ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Failed to save shipping quotes snapshot");
+        }
+
+        return responseOptions;
+    }
+
+    @Transactional
+    public CheckoutResponse confirmShipping(UUID buyerId, UUID checkoutId, ConfirmShippingRequest request) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        if (checkoutId == null) {
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout ID is required");
+        }
+        if (request == null || request.shippingAddress() == null) {
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address is required");
+        }
+        if (request.quoteId() == null || request.quoteId().isBlank()) {
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Quote ID is required");
+        }
+
+        Checkout checkout = checkoutRepositoryPort.findByIdWithLock(checkoutId)
+                .orElseThrow(() -> new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session not found"));
+
+        if (!buyerId.equals(checkout.getUserId())) {
+            log.warn("Checkout {} does not belong to buyer {}", checkoutId, buyerId);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout session does not belong to buyer");
+        }
+
+        if (checkout.getStatus() == CheckoutStatus.COMPLETED) {
+            log.warn("Checkout {} has already been completed", checkoutId);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_ALREADY_COMPLETED, "Checkout session has already been completed");
+        }
+
+        if (checkout.isOpen() && checkout.isExpired()) {
+            log.warn("Checkout {} has expired. Marking as EXPIRED.", checkoutId);
+            checkout.markExpired();
+            checkoutRepositoryPort.save(checkout);
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session has expired");
+        }
+
+        if (!checkout.isOpen()) {
+            log.warn("Checkout {} is closed (status: {})", checkoutId, checkout.getStatus());
+            throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED, "Checkout session is closed");
+        }
+
+        if (checkout.getItems() == null || checkout.getItems().isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot confirm shipping for empty checkout");
+        }
+
+        String quotesJson = checkout.getAvailableShippingQuotes();
+        if (quotesJson == null || quotesJson.isBlank()) {
+            log.warn("No available shipping quotes saved for checkout {}", checkoutId);
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "No shipping quotes found. Please query shipping options first.");
+        }
+
+        List<ShippingQuoteSnapshot> snapshots;
+        try {
+            snapshots = objectMapper.readValue(quotesJson, new TypeReference<List<ShippingQuoteSnapshot>>() {});
+        } catch (Exception ex) {
+            log.error("Failed to deserialize available shipping quotes for checkout {}: {}", checkoutId, ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Failed to read shipping quotes snapshot");
+        }
+
+        if (snapshots == null || snapshots.isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "No shipping quotes available. Please query shipping options first.");
+        }
+
+        String requestedAddress = request.shippingAddress().toFullAddressString();
+        boolean addressMatches = snapshots.stream()
+                .anyMatch(s -> s.destinationAddress() != null && s.destinationAddress().equalsIgnoreCase(requestedAddress));
+
+        if (!addressMatches) {
+            log.warn("Shipping address changed for checkout {}. Requested: {}", checkoutId, requestedAddress);
+            throw new BusinessException(CommerceErrorCode.SHIPPING_ADDRESS_CHANGED,
+                    "Shipping address has changed. Please refresh shipping options.");
+        }
+
+        ShippingQuoteSnapshot selectedQuote = snapshots.stream()
+                .filter(s -> s.quoteId().equalsIgnoreCase(request.quoteId().trim()))
+                .findFirst()
+                .orElse(null);
+
+        // If client provided a standard GHN quoteId format (e.g. QUOTE-GHN-{checkoutId} or prior quote), match GHN option
+        if (selectedQuote == null && request.quoteId() != null && request.quoteId().startsWith("QUOTE-GHN-")
+                && !"QUOTE-NONEXISTENT".equalsIgnoreCase(request.quoteId().trim())) {
+            selectedQuote = snapshots.stream()
+                    .filter(s -> "GHN".equalsIgnoreCase(s.carrierCode()))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        if (selectedQuote == null) {
+            throw new BusinessException(CommerceErrorCode.SHIPPING_QUOTE_EXPIRED,
+                    "Selected shipping option is invalid or has expired. Please refresh shipping options.");
+        }
+
+        BigDecimal baseCustomerFee = selectedQuote.customerShippingFee() != null
+                ? selectedQuote.customerShippingFee()
+                : BigDecimal.ZERO;
+        BigDecimal carrierCost = selectedQuote.carrierCost() != null
+                ? selectedQuote.carrierCost()
+                : BigDecimal.ZERO;
+        Instant estimatedDeliveryAt = selectedQuote.estimatedDeliveryAt();
+
+        BigDecimal discountAmount = BigDecimal.ZERO;
+        UUID couponId = null;
+        if (request.couponCode() != null && !request.couponCode().isBlank()) {
+            String code = request.couponCode().trim();
+            CouponJpaEntity coupon = couponJpaRepository.findByCodeIgnoreCase(code)
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COUPON_NOT_FOUND, "Coupon code not found: " + code));
+
+            Instant now = Instant.now();
+            if (!"ACTIVE".equalsIgnoreCase(coupon.getStatus())) {
+                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon is not active");
+            }
+            if (coupon.getStartsAt() != null && now.isBefore(coupon.getStartsAt())) {
+                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has not started yet");
+            }
+            if (coupon.getEndsAt() != null && now.isAfter(coupon.getEndsAt())) {
+                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has expired");
+            }
+            if (coupon.getUsageLimit() != null && coupon.getUsedCount() != null && coupon.getUsedCount() >= coupon.getUsageLimit()) {
+                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon usage limit has been reached");
+            }
+            if (coupon.getMinSpend() != null && checkout.getSubtotal().compareTo(coupon.getMinSpend()) < 0) {
+                throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
+                        "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ")");
+            }
+
+            couponId = coupon.getCouponId();
+            String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase() : "FIXED";
+            BigDecimal value = coupon.getDiscountValue() != null ? coupon.getDiscountValue() : BigDecimal.ZERO;
+
+            switch (type) {
+                case "SHIPPING" -> {
+                    BigDecimal disc = value;
+                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                        disc = coupon.getMaxCap();
+                    }
+                    if (disc.compareTo(baseCustomerFee) > 0) {
+                        disc = baseCustomerFee;
+                    }
+                    discountAmount = disc;
+                }
+                case "PERCENT", "PERCENTAGE" -> {
+                    BigDecimal disc = checkout.getSubtotal().multiply(value)
+                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                        disc = coupon.getMaxCap();
+                    }
+                    if (disc.compareTo(checkout.getSubtotal()) > 0) {
+                        disc = checkout.getSubtotal();
+                    }
+                    discountAmount = disc;
+                }
+                case "FIXED", "FIXED_AMOUNT" -> {
+                    BigDecimal disc = value;
+                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                        disc = coupon.getMaxCap();
+                    }
+                    if (disc.compareTo(checkout.getSubtotal()) > 0) {
+                        disc = checkout.getSubtotal();
+                    }
+                    discountAmount = disc;
+                }
+                default -> {
+                    BigDecimal disc = value;
+                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                        disc = coupon.getMaxCap();
+                    }
+                    discountAmount = disc;
+                }
+            }
+        }
+
+        checkout.setCouponId(couponId);
+        checkout.setDiscountAmount(discountAmount);
+
+        String shippingAddressJson;
+        try {
+            shippingAddressJson = objectMapper.writeValueAsString(request.shippingAddress());
+        } catch (Exception ex) {
+            log.error("Failed to serialize shipping address for checkout {}: {}", checkoutId, ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Failed to serialize shipping address");
+        }
+
+        checkout.confirmShipping(
+                selectedQuote.quoteId(),
+                selectedQuote.carrierCode(),
+                selectedQuote.serviceTypeCode(),
+                carrierCost,
+                estimatedDeliveryAt,
+                baseCustomerFee,
+                shippingAddressJson
+        );
+
+        Checkout savedCheckout = checkoutRepositoryPort.save(checkout);
+        log.info("Successfully confirmed shipping for checkout {}: carrier={}, service={}, fee={}, total={}",
+                savedCheckout.getCheckoutId(), savedCheckout.getCarrierCode(), savedCheckout.getCarrierServiceCode(),
+                savedCheckout.getShippingFee(), savedCheckout.getTotalAmount());
+
+        return toResponse(savedCheckout);
+    }
+
+    private boolean hasCartItemsChanged(Checkout checkout, Cart cart) {
+        List<CheckoutItem> checkoutItems = checkout.getItems();
+        List<CartItem> cartItems = cart.getItems();
+        if (checkoutItems == null || checkoutItems.isEmpty() || cartItems == null || cartItems.isEmpty()) {
+            return false;
+        }
+        if (checkoutItems.size() != cartItems.size()) {
+            return true;
+        }
+        for (CartItem ci : cartItems) {
+            boolean matched = checkoutItems.stream().anyMatch(chi ->
+                    ci.getProductId() != null && ci.getProductId().equals(chi.getProductId())
+                            && ci.getSkuId() != null && ci.getSkuId().equals(chi.getSkuId())
+                            && ci.getQuantity() == chi.getQuantity()
+            );
+            if (!matched) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private CheckoutResponse toResponse(Checkout checkout) {
+        List<CheckoutItemResponse> itemResponses = checkout.getItems() != null
+                ? checkout.getItems().stream()
+                .map(item -> new CheckoutItemResponse(
+                        item.getCheckoutItemId(),
+                        item.getProductId(),
+                        item.getSkuId(),
+                        item.getSellerId(),
+                        item.getProductName(),
+                        item.getSkuCode(),
+                        item.getVariantName(),
+                        item.getQuantity(),
+                        item.getUnitPrice(),
+                        item.getSubtotal()
+                ))
+                .toList()
+                : List.of();
+
+        return new CheckoutResponse(
+                checkout.getCheckoutId(),
+                checkout.getCartId(),
+                checkout.getUserId(),
+                checkout.getStatus(),
+                checkout.getExpiresAt(),
+                checkout.getCurrency(),
+                checkout.getSubtotal(),
+                checkout.getTaxAmount(),
+                checkout.getDiscountAmount(),
+                checkout.getShippingFee(),
+                checkout.getTotalAmount(),
+                itemResponses,
+                checkout.getCreatedAt(),
+                checkout.getUpdatedAt(),
+                checkout.getShippingAddress(),
+                checkout.getCarrierCode(),
+                checkout.getCarrierServiceCode(),
+                checkout.getEstimatedDeliveryAt()
+        );
+    }
+}

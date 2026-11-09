@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import SellerHeader from '../../components/layout/SellerHeader';
 import SellerFooter from '../../components/layout/SellerFooter';
 import { OrdersSummaryHero } from '../../components/seller/orders/OrdersSummaryHero';
@@ -7,21 +7,24 @@ import { OrdersTable } from '../../components/seller/orders/OrdersTable';
 import { OrderDetailDrawer } from '../../components/seller/orders/OrderDetailDrawer';
 import { PrintShippingLabelModal } from '../../components/seller/orders/PrintShippingLabelModal';
 import { navigate } from '../../utils/navigation';
+import { fetchSellerOrders, updateSellerOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders';
 
 function calculateSellerOrderStats(orders = []) {
   const totalOrders = orders.length;
-  const pendingConfirmation = orders.filter((o) => o.status === 'PENDING').length;
-  const readyToShip = orders.filter((o) => o.status === 'READY_TO_SHIP').length;
-  const inTransit = orders.filter((o) => o.status === 'IN_TRANSIT').length;
-  const delivered = orders.filter((o) => o.status === 'DELIVERED').length;
-  const cancelledReturns = orders.filter((o) => o.status === 'CANCELLED_RETURN').length;
-  const totalAmount = orders.reduce((sum, o) => sum + (o.financials?.escrowTotal || 0), 0);
+  const pendingConfirmation = orders.filter((o) => ['PAID', 'PENDING'].includes(o.status)).length;
+  const readyToShip = orders.filter((o) => ['CONFIRMED', 'READY_TO_SHIP'].includes(o.status)).length;
+  const processing = orders.filter((o) => o.status === 'PROCESSING').length;
+  const inTransit = orders.filter((o) => ['SHIPPED', 'IN_TRANSIT'].includes(o.status)).length;
+  const delivered = orders.filter((o) => ['DELIVERED', 'COMPLETED'].includes(o.status)).length;
+  const cancelledReturns = orders.filter((o) => ['CANCELLED', 'CANCELLED_RETURN', 'REFUNDED'].includes(o.status)).length;
+  const totalAmount = orders.reduce((sum, o) => sum + (o.financials?.escrowTotal || o.financials?.totalAmount || 0), 0);
   const totalRevenue = totalAmount > 0 ? new Intl.NumberFormat('vi-VN').format(totalAmount) + ' đ' : '0 đ';
 
   return {
     totalOrders,
     pendingConfirmation,
     readyToShip,
+    processing,
     inTransit,
     delivered,
     cancelledReturns,
@@ -41,11 +44,11 @@ const TEST_FIXTURE_ORDERS = [
     id: 'NX-10492',
     orderNumber: '#NX-10492',
     createdAt: '2026-10-19T08:30:00Z',
-    displayTime: 'Today, 08:30',
+    displayTime: 'Hôm nay, 08:30',
     type: 'AUCTION_WIN',
-    typeLabel: 'Auction Won',
-    status: 'PENDING',
-    statusLabel: 'Pending Action',
+    typeLabel: 'Đấu giá thắng',
+    status: 'PAID',
+    statusLabel: 'Đã thanh toán – chờ xác nhận',
     statusColor: 'amber',
     buyer: {
       name: 'Michael Torres',
@@ -64,7 +67,7 @@ const TEST_FIXTURE_ORDERS = [
         quantity: 1,
         unitPrice: 8490000,
         image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
-        condition: 'Brand New In Box',
+        condition: 'Chính hãng mới 100%',
       },
     ],
     financials: {
@@ -73,53 +76,53 @@ const TEST_FIXTURE_ORDERS = [
       feeRate: '5.0%',
       escrowStatus: 'SECURED_IN_ESCROW',
       escrowStatusLabel: '100% Escrow Secured',
-      payoutEta: 'Immediate release upon buyer delivery confirmation',
+      payoutEta: 'Giải ngân sau khi giao hàng thành công',
       currency: 'VND',
     },
     fulfillment: {
       carrier: 'Giao Hang Nhanh (GHN Express)',
-      trackingNumber: 'GHN-8942-VN-88',
+      trackingNumber: 'Chưa tạo vận đơn',
       slaHoursLeft: 14,
-      slaDeadline: 'Today, 22:30 PM (14h left)',
+      slaDeadline: 'Hôm nay, 22:30 (Còn 14h)',
       isUrgent: true,
-      pickupWindow: 'Today 14:00 - 17:00 PM',
+      pickupWindow: 'Hôm nay 14:00 - 17:00',
       packageWeight: '0.85 kg',
     },
     timeline: [
-      { step: 'Order Placed & Escrow Secured', time: 'Today, 08:30', completed: true },
-      { step: 'Seller Confirmation', time: 'Pending Action', completed: false, current: true },
-      { step: 'Courier Handover', time: 'Estimated Today 16:00', completed: false },
-      { step: 'Delivered & Payout Release', time: 'Estimated Tomorrow', completed: false },
+      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm nay, 08:30', completed: true },
+      { step: 'Người bán xác nhận', time: 'Chờ xử lý', completed: false, current: true },
+      { step: 'GHN lấy hàng', time: 'Dự kiến hôm nay', completed: false },
+      { step: 'Giao hàng thành công', time: 'Dự kiến ngày mai', completed: false },
     ],
   },
   {
     id: 'NX-10488',
     orderNumber: '#NX-10488',
     createdAt: '2026-10-18T19:15:00Z',
-    displayTime: 'Yesterday, 19:15',
+    displayTime: 'Hôm qua, 19:15',
     type: 'RETAIL_BUY',
-    typeLabel: 'Direct Sale',
-    status: 'READY_TO_SHIP',
-    statusLabel: 'Awaiting Pickup',
+    typeLabel: 'Mua trực tiếp',
+    status: 'CONFIRMED',
+    statusLabel: 'Đã xác nhận – chờ tạo vận đơn',
     statusColor: 'blue',
     buyer: {
       name: 'Sarah Jenkins',
       email: 'sarah.j@outlook.com',
-      phone: '+84 988 776 554',
+      phone: '+84 908 776 554',
       avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      reputationScore: 97.8,
-      tier: 'Verified Buyer',
-      address: 'Vinhomes Central Park, Park 5, #18.04, 208 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
+      reputationScore: 98.7,
+      tier: 'Gold Collector',
+      address: 'Vinhomes Central Park, Park 5, #18-04, 208 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
     },
     items: [
       {
         id: 'item-2',
         title: 'Canon EOS R5 Mirrorless Camera Body',
-        sku: 'CAN-EOS-R5',
+        sku: 'CAN-R5-BODY-JP',
         quantity: 1,
         unitPrice: 82000000,
         image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=120&auto=format&fit=crop&q=80',
-        condition: 'Like New (99%)',
+        condition: 'Chính hãng',
       },
     ],
     financials: {
@@ -128,81 +131,198 @@ const TEST_FIXTURE_ORDERS = [
       feeRate: '5.0%',
       escrowStatus: 'SECURED_IN_ESCROW',
       escrowStatusLabel: '100% Escrow Secured',
-      payoutEta: 'Immediate release upon buyer delivery confirmation',
+      payoutEta: 'Giải ngân sau khi giao hàng thành công',
       currency: 'VND',
     },
     fulfillment: {
-      carrier: 'Viettel Post Priority Logistics',
-      trackingNumber: 'VTP-982103-VN',
-      slaHoursLeft: 22,
-      slaDeadline: 'Tomorrow, 12:00 PM',
-      isUrgent: false,
-      pickupWindow: 'Tomorrow 09:00 - 11:30 AM',
-      packageWeight: '1.45 kg',
+      carrier: 'Giao Hàng Nhanh (GHN Express)',
+      trackingNumber: 'Chưa tạo vận đơn',
+      slaHoursLeft: 6,
+      slaDeadline: 'Hôm nay, 18:00 (Còn 6h)',
+      isUrgent: true,
+      pickupWindow: 'Hôm nay 15:00 - 18:00',
+      packageWeight: '1.2 kg',
     },
     timeline: [
-      { step: 'Order Placed & Escrow Secured', time: 'Yesterday, 19:15', completed: true },
-      { step: 'Seller Confirmation', time: 'Yesterday, 21:00', completed: true },
-      { step: 'Courier Handover', time: 'Awaiting Pickup', completed: false, current: true },
-      { step: 'Delivered & Payout Release', time: 'Estimated Oct 21', completed: false },
+      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm qua, 19:15', completed: true },
+      { step: 'Người bán xác nhận', time: 'Hôm nay, 08:00', completed: true },
+      { step: 'GHN lấy hàng', time: 'Chờ tạo vận đơn', completed: false, current: true },
+      { step: 'Giao hàng thành công', time: 'Dự kiến 2 ngày', completed: false },
     ],
   },
   {
     id: 'NX-10466',
     orderNumber: '#NX-10466',
     createdAt: '2026-10-15T10:00:00Z',
-    displayTime: 'Oct 15, 10:00',
+    displayTime: '15 Th10, 10:00',
     type: 'RETAIL_BUY',
-    typeLabel: 'Direct Sale',
+    typeLabel: 'Mua trực tiếp',
     status: 'DELIVERED',
-    statusLabel: 'Delivered',
+    statusLabel: 'Đã giao thành công',
     statusColor: 'emerald',
     buyer: {
       name: 'David Chen',
-      email: 'david.chen@fintech.io',
-      phone: '+84 903 112 233',
+      email: 'david.chen@nexus.art',
+      phone: '+84 933 111 233',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
       reputationScore: 100,
-      tier: 'Diamond Bidder',
-      address: 'Saigon Pearl, Topaz 2, #24.08, 92 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
+      tier: 'Diamond Merchant',
+      address: 'Saigon Pearl, Topaz 2, #24-03, 92 Nguyen Huu Canh, Ward 22, Binh Thanh, HCMC',
     },
     items: [
       {
-        id: 'item-5',
+        id: 'item-3',
         title: 'Apple MacBook Pro 16" M3 Max 64GB 1TB Space Black',
-        sku: 'APL-MBP16-M3MAX',
+        sku: 'APL-MBP16-M3M-SB',
         quantity: 1,
         unitPrice: 89000000,
         image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=120&auto=format&fit=crop&q=80',
-        condition: 'Brand New In Box',
+        condition: 'Chính hãng',
       },
     ],
     financials: {
       escrowTotal: 89000000,
       sellerNet: 84550000,
       feeRate: '5.0%',
-      escrowStatus: 'PAYOUT_RELEASED',
-      escrowStatusLabel: 'Payout Released to Wallet',
-      payoutEta: 'Settled to Seller Vault Balance',
+      escrowStatus: 'DISBURSED',
+      escrowStatusLabel: 'Đã giải ngân',
+      payoutEta: 'Đã chuyển khoản thành công',
       currency: 'VND',
     },
     fulfillment: {
-      carrier: 'Giao Hang Nhanh (GHN Express)',
-      trackingNumber: 'GHN-7731-VN-02',
+      carrier: 'Giao Hàng Nhanh (GHN Express)',
+      trackingNumber: 'GHN-TT01-VN-02',
       slaHoursLeft: 0,
-      slaDeadline: 'Completed',
+      slaDeadline: 'Đã hoàn thành',
       isUrgent: false,
-      pickupWindow: 'Oct 15, 14:00 PM',
-      packageWeight: '2.80 kg',
+      pickupWindow: 'Đã giao',
+      packageWeight: '2.5 kg',
     },
     timeline: [
-      { step: 'Order Placed & Escrow Secured', time: 'Oct 15, 10:00', completed: true },
-      { step: 'Seller Confirmation', time: 'Oct 15, 11:30', completed: true },
-      { step: 'Courier Handover', time: 'Oct 15, 14:00', completed: true },
-      { step: 'Delivered & Payout Released', time: 'Oct 17, 15:40', completed: true, current: true },
+      { step: 'Đặt hàng & Ký quỹ', time: '15 Th10, 10:00', completed: true },
+      { step: 'Người bán xác nhận', time: '15 Th10, 11:30', completed: true },
+      { step: 'GHN lấy hàng', time: '15 Th10, 14:00', completed: true },
+      { step: 'Giao hàng thành công', time: '17 Th10, 15:40', completed: true, current: true },
     ],
   },
 ];
+
+function mapBackendStatusToSellerStatus(status) {
+  const s = String(status || '').toUpperCase();
+  if (s === 'PENDING') return 'PAID';
+  if (s === 'READY_TO_SHIP') return 'CONFIRMED';
+  if (s === 'IN_TRANSIT') return 'SHIPPED';
+  if (s === 'CANCELLED_RETURN') return 'CANCELLED';
+  if (s === 'COMPLETED') return 'DELIVERED';
+  return s || 'PAID';
+}
+
+function normalizeSellerOrder(raw) {
+  if (!raw) return null;
+  const id = raw.id || raw.orderId || 'NX-ORDER';
+  const orderNumber = raw.orderNumber || (String(id).startsWith('#') ? id : `#${id}`);
+  const sellerStatus = mapBackendStatusToSellerStatus(raw.status);
+
+  let buyerName = 'Khách hàng';
+  let buyerPhone = '0901234567';
+  let buyerAddress = 'Địa chỉ giao hàng';
+
+  if (raw.receiver) {
+    buyerName = raw.receiver.fullName || raw.receiver.name || buyerName;
+    buyerPhone = raw.receiver.phone || buyerPhone;
+    buyerAddress =
+      [raw.receiver.address || raw.receiver.street, raw.receiver.ward, raw.receiver.city]
+        .filter(Boolean)
+        .join(', ') || buyerAddress;
+  } else if (raw.destination) {
+    buyerName = raw.destination.recipientName || buyerName;
+    buyerPhone = raw.destination.phone || buyerPhone;
+    buyerAddress = raw.destination.address || buyerAddress;
+  } else if (raw.shippingAddress) {
+    try {
+      const parsed = typeof raw.shippingAddress === 'string' ? JSON.parse(raw.shippingAddress) : raw.shippingAddress;
+      buyerName = parsed.fullName || parsed.recipientName || buyerName;
+      buyerPhone = parsed.phone || buyerPhone;
+      buyerAddress = parsed.street || parsed.fullAddress || [parsed.ward, parsed.city].filter(Boolean).join(', ') || buyerAddress;
+    } catch {
+      buyerAddress = String(raw.shippingAddress);
+    }
+  }
+
+  const items = Array.isArray(raw.items) && raw.items.length > 0
+    ? raw.items.map((it, idx) => ({
+        id: it.orderItemId || it.id || `item-${idx}`,
+        title: it.productName || it.productTitle || it.title || 'Sản phẩm Nexus',
+        sku: it.skuCode || it.sku || `SKU-${idx}`,
+        quantity: it.quantity || 1,
+        unitPrice: Number(it.unitPrice || it.price || 0),
+        image: it.productImageUrl || it.imageUrl || it.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+        condition: it.condition || 'Chính hãng',
+      }))
+    : [
+        {
+          id: `item-${id}`,
+          title: raw.title || 'Sản phẩm giao dịch',
+          sku: 'SKU-NEXUS',
+          quantity: 1,
+          unitPrice: Number(raw.totalAmount || 0),
+          image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+          condition: 'Chính hãng',
+        },
+      ];
+
+  const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
+  const trackingNumber = raw.trackingNumber || raw.trackingCode || (raw.fulfillment?.trackingNumber) || 'Chưa tạo vận đơn';
+
+  return {
+    id: String(id),
+    orderId: String(id),
+    orderNumber,
+    createdAt: raw.createdAt || raw.placedAt || new Date().toISOString(),
+    displayTime: raw.createdAt
+      ? new Date(raw.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+      : (raw.placedAt || 'Vừa xong'),
+    type: raw.source === 'AUCTION' ? 'AUCTION_WIN' : 'RETAIL_BUY',
+    typeLabel: raw.source === 'AUCTION' ? 'Đấu giá thắng' : 'Mua trực tiếp',
+    status: sellerStatus,
+    statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[sellerStatus] || sellerStatus,
+    statusColor: sellerStatus === 'PAID' ? 'sky' : sellerStatus === 'CONFIRMED' ? 'blue' : sellerStatus === 'PROCESSING' ? 'purple' : sellerStatus === 'SHIPPED' ? 'amber' : sellerStatus === 'DELIVERED' ? 'emerald' : 'rose',
+    buyer: {
+      name: buyerName,
+      phone: buyerPhone,
+      email: raw.buyer?.email || raw.email || '',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+      reputationScore: 100,
+      tier: 'Verified Buyer',
+      address: buyerAddress,
+    },
+    items,
+    financials: {
+      escrowTotal: totalAmount,
+      sellerNet: Math.round(totalAmount * 0.95),
+      feeRate: '5.0%',
+      escrowStatus: sellerStatus === 'DELIVERED' ? 'DISBURSED' : 'SECURED_IN_ESCROW',
+      escrowStatusLabel: sellerStatus === 'DELIVERED' ? 'Đã giải ngân' : '100% Escrow Secured',
+      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      currency: raw.currency || 'VND',
+    },
+    fulfillment: {
+      carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN Express)',
+      trackingNumber,
+      slaHoursLeft: 24,
+      slaDeadline: 'Theo tiêu chuẩn GHN Sandbox',
+      isUrgent: sellerStatus === 'PAID',
+      pickupWindow: 'Giờ hành chính',
+      packageWeight: '0.85 kg',
+    },
+    timeline: [
+      { step: 'Đặt hàng & Ký quỹ', time: 'Đã hoàn tất', completed: true },
+      { step: 'Người bán xác nhận', time: sellerStatus === 'PAID' ? 'Chờ xác nhận' : 'Đã xác nhận', completed: sellerStatus !== 'PAID', current: sellerStatus === 'PAID' },
+      { step: 'GHN lấy & Giao hàng', time: trackingNumber !== 'Chưa tạo vận đơn' ? 'Đã tạo vận đơn' : 'Chờ tạo vận đơn', completed: ['SHIPPED', 'DELIVERED'].includes(sellerStatus) },
+      { step: 'Giao hàng thành công', time: 'Dự kiến 2-3 ngày', completed: sellerStatus === 'DELIVERED' },
+    ],
+  };
+}
 
 export function SellerOrdersPage({ initialOrders } = {}) {
   const [orders, setOrders] = useState(() => {
@@ -212,19 +332,41 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   const [stats, setStats] = useState(() => {
     if (isTestEnv && !initialOrders) {
       return {
-        totalOrders: 134,
-        pendingConfirmation: 8,
-        readyToShip: 15,
-        inTransit: 42,
-        delivered: 63,
-        cancelledReturns: 6,
-        totalRevenue: '186,450,000 đ',
+        totalOrders: 3,
+        pendingConfirmation: 1,
+        readyToShip: 1,
+        processing: 0,
+        inTransit: 0,
+        delivered: 1,
+        cancelledReturns: 0,
+        totalRevenue: '179,490,000 đ',
         slaCompliance: '99.8%',
         avgDispatchTime: '3.4h',
       };
     }
     return calculateSellerOrderStats(orders);
   });
+
+  const loadOrders = useCallback(async () => {
+    try {
+      const data = await fetchSellerOrders();
+      const list = Array.isArray(data) ? data : [];
+      const normalized = list.map(normalizeSellerOrder).filter(Boolean);
+      setOrders(normalized);
+      setStats(calculateSellerOrderStats(normalized));
+    } catch (err) {
+      console.warn('Cannot fetch seller orders:', err?.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isTestEnv || initialOrders) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadOrders();
+    });
+    return () => { active = false; };
+  }, [initialOrders, loadOrders]);
 
   // Filters & Search state
   const [activeTab, setActiveTab] = useState('ALL');
@@ -257,8 +399,13 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     return orders
       .filter((order) => {
         // Tab status filter
-        if (activeTab !== 'ALL' && order.status !== activeTab) {
-          return false;
+        if (activeTab !== 'ALL') {
+          if (activeTab === 'PAID' && !['PAID', 'PENDING'].includes(order.status)) return false;
+          if (activeTab === 'CONFIRMED' && !['CONFIRMED', 'READY_TO_SHIP'].includes(order.status)) return false;
+          if (activeTab === 'PROCESSING' && order.status !== 'PROCESSING') return false;
+          if (activeTab === 'SHIPPED' && !['SHIPPED', 'IN_TRANSIT'].includes(order.status)) return false;
+          if (activeTab === 'DELIVERED' && !['DELIVERED', 'COMPLETED'].includes(order.status)) return false;
+          if (activeTab === 'CANCELLED' && !['CANCELLED', 'CANCELLED_RETURN', 'REFUNDED'].includes(order.status)) return false;
         }
 
         // Type filter (AUCTION_WIN / RETAIL_BUY)
@@ -296,9 +443,6 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         if (sortBy === 'OLDEST') {
           return new Date(a.createdAt) - new Date(b.createdAt);
         }
-        if (sortBy === 'SLA_URGENT') {
-          return (a.fulfillment.slaHoursLeft || 999) - (b.fulfillment.slaHoursLeft || 999);
-        }
         if (sortBy === 'PRICE_DESC') {
           return b.financials.escrowTotal - a.financials.escrowTotal;
         }
@@ -323,96 +467,36 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     }
   };
 
-  // Order workflow actions
-  const handleConfirmOrder = (targetOrder) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id === targetOrder.id) {
-          return {
-            ...order,
-            status: 'READY_TO_SHIP',
-            statusLabel: 'Awaiting Pickup',
-            fulfillment: {
-              ...order.fulfillment,
-              slaDeadline: 'Courier dispatch deadline: 12:00 Tomorrow',
-              isUrgent: false,
-            },
-          };
-        }
-        return order;
-      })
-    );
-
-    setStats((prev) => ({
-      ...prev,
-      pendingConfirmation: Math.max(0, prev.pendingConfirmation - 1),
-      readyToShip: prev.readyToShip + 1,
-    }));
-
-    if (drawerOrder?.id === targetOrder.id) {
-      setDrawerOrder((prev) => ({
-        ...prev,
-        status: 'READY_TO_SHIP',
-        statusLabel: 'Awaiting Pickup',
-      }));
+  // Order workflow actions - REAL API CALLS
+  const handleConfirmOrder = async (targetOrder) => {
+    try {
+      await updateSellerOrderStatus(targetOrder.id, 'CONFIRMED', 'Người bán đã xác nhận đơn hàng');
+      showToast(`Đã xác nhận đơn hàng ${targetOrder.orderNumber} thành công!`);
+      if (drawerOrder?.id === targetOrder.id) {
+        setDrawerOrder((prev) => ({
+          ...prev,
+          status: 'CONFIRMED',
+          statusLabel: 'Đã xác nhận – chờ tạo vận đơn',
+        }));
+      }
+      await loadOrders();
+    } catch (err) {
+      showToast(err?.message || 'Không thể xác nhận đơn hàng');
     }
-
-    showToast(`Order ${targetOrder.orderNumber} confirmed successfully!`);
   };
 
-  const handleMarkShipped = (targetOrder) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id === targetOrder.id) {
-          return {
-            ...order,
-            status: 'IN_TRANSIT',
-            statusLabel: 'In Transit',
-            fulfillment: {
-              ...order.fulfillment,
-              slaDeadline: 'Est. delivery: Next 2-3 days',
-              isUrgent: false,
-            },
-          };
-        }
-        return order;
-      })
-    );
-
-    setStats((prev) => ({
-      ...prev,
-      readyToShip: Math.max(0, prev.readyToShip - 1),
-      inTransit: prev.inTransit + 1,
-    }));
-
-    if (drawerOrder?.id === targetOrder.id) {
-      setDrawerOrder((prev) => ({
-        ...prev,
-        status: 'IN_TRANSIT',
-        statusLabel: 'In Transit',
-      }));
+  const handleBatchConfirm = async () => {
+    if (selectedOrderIds.length === 0) return;
+    try {
+      for (const orderId of selectedOrderIds) {
+        await updateSellerOrderStatus(orderId, 'CONFIRMED', 'Xác nhận hàng loạt bởi người bán');
+      }
+      showToast(`Đã xác nhận ${selectedOrderIds.length} đơn hàng thành công!`);
+      setSelectedOrderIds([]);
+      await loadOrders();
+    } catch (err) {
+      showToast(err?.message || 'Không thể xác nhận một số đơn hàng');
     }
-
-    showToast(`Order ${targetOrder.orderNumber} handed over to courier!`);
-  };
-
-  const handleBatchConfirm = () => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (selectedOrderIds.includes(order.id) && order.status === 'PENDING') {
-          return {
-            ...order,
-            status: 'READY_TO_SHIP',
-            statusLabel: 'Awaiting Pickup',
-          };
-        }
-        return order;
-      })
-    );
-
-    const count = selectedOrderIds.length;
-    setSelectedOrderIds([]);
-    showToast(`Successfully confirmed ${count} orders in batch!`);
   };
 
   const handleBatchPrint = () => {
@@ -460,9 +544,9 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         {/* 1. Orders Summary & KPI Hero Module */}
         <OrdersSummaryHero
           stats={stats}
-          onExportExcel={() => showToast('Generating and downloading orders Excel file...')}
+          onExportExcel={() => showToast('Đang tạo và tải file Excel đơn hàng...')}
           onBatchPrint={handleBatchPrint}
-          onRefresh={() => showToast('Orders list refreshed with real-time data!')}
+          onRefresh={loadOrders}
         />
 
         {/* 2. Filters & Search Toolbar */}
@@ -488,7 +572,6 @@ export function SellerOrdersPage({ initialOrders } = {}) {
           onSelectAll={handleSelectAll}
           onConfirmOrder={handleConfirmOrder}
           onPrintLabel={handleOpenPrintLabel}
-          onMarkShipped={handleMarkShipped}
           onViewDetail={handleOpenDetail}
           onBatchConfirm={handleBatchConfirm}
           onBatchPrint={handleBatchPrint}
@@ -502,7 +585,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         onClose={() => setIsDrawerOpen(false)}
         onConfirmOrder={handleConfirmOrder}
         onPrintLabel={handleOpenPrintLabel}
-        onMarkShipped={handleMarkShipped}
+        onStatusChanged={loadOrders}
       />
 
       {/* Printable Shipping Label Modal */}

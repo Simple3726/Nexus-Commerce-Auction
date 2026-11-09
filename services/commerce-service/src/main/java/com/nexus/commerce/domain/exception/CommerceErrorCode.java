@@ -4,7 +4,7 @@ import com.nexus.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business error codes for commerce-service (Cart, Order & Payment).
+ * Business error codes for commerce-service (Cart, Checkout, Order, Payment, Dispute, Promotion & Real Estate).
  */
 public enum CommerceErrorCode implements ErrorCode {
 
@@ -19,11 +19,63 @@ public enum CommerceErrorCode implements ErrorCode {
     CATALOG_SERVICE_UNAVAILABLE("COMMERCE_CATALOG_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Catalog service is temporarily unavailable"),
     INTERNAL_ERROR("COMMERCE_INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An internal error occurred"),
 
+    // Checkout Management
+    CHECKOUT_NOT_FOUND("COMMERCE_CHECKOUT_NOT_FOUND", HttpStatus.NOT_FOUND, "Checkout session not found"),
+    CHECKOUT_EXPIRED("COMMERCE_CHECKOUT_EXPIRED", HttpStatus.BAD_REQUEST, "Checkout session has expired"),
+    CHECKOUT_ALREADY_COMPLETED("COMMERCE_CHECKOUT_ALREADY_COMPLETED", HttpStatus.BAD_REQUEST, "Checkout session has already been completed"),
+    CART_EMPTY("COMMERCE_CART_EMPTY", HttpStatus.BAD_REQUEST, "Cannot checkout with an empty cart"),
+    CHECKOUT_NOT_CONFIRMED("COMMERCE_CHECKOUT_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Checkout session has not been confirmed"),
+    INSUFFICIENT_STOCK("COMMERCE_INSUFFICIENT_STOCK", HttpStatus.BAD_REQUEST, "One or more items in the order are out of stock"),
+    FULFILLMENT_SERVICE_UNAVAILABLE("COMMERCE_FULFILLMENT_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Fulfillment service is temporarily unavailable"),
+    SHIPPING_FEE_NOT_CONFIRMED("COMMERCE_SHIPPING_FEE_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Shipping fee has not been confirmed for this checkout session"),
+    SHIPPING_QUOTE_EXPIRED("COMMERCE_SHIPPING_QUOTE_EXPIRED", HttpStatus.BAD_REQUEST, "Shipping quote has expired. Please refresh shipping options."),
+    SHIPPING_ADDRESS_CHANGED("COMMERCE_SHIPPING_ADDRESS_CHANGED", HttpStatus.BAD_REQUEST, "Shipping address has changed. Please refresh shipping options."),
+    COUPON_NOT_FOUND("COMMERCE_COUPON_NOT_FOUND", HttpStatus.NOT_FOUND, "Coupon code not found"),
+    COUPON_INVALID("COMMERCE_COUPON_INVALID", HttpStatus.BAD_REQUEST, "Coupon code is invalid or has expired"),
+    COUPON_MIN_SPEND_NOT_MET("COMMERCE_COUPON_MIN_SPEND_NOT_MET", HttpStatus.BAD_REQUEST, "Order subtotal does not meet the minimum spend for this coupon"),
+
+    // Dispute & Promotion Management
+    COM_DISPUTE_NOT_FOUND(
+            "COM_DISPUTE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Dispute case not found"
+    ),
+
+    COM_PROMOTION_NOT_FOUND(
+            "COM_PROMOTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Promotion campaign not found"
+    ),
+
+    COM_PROMOTION_FORBIDDEN(
+            "COM_PROMOTION_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or modify this promotion"
+    ),
+
+    COM_PROMOTION_CODE_EXISTS(
+            "COM_PROMOTION_CODE_EXISTS",
+            HttpStatus.CONFLICT,
+            "Promotion code already exists"
+    ),
+
+    COM_INVALID_REQUEST(
+            "COM_INVALID_REQUEST",
+            HttpStatus.BAD_REQUEST,
+            "Invalid request parameters"
+    ),
+
     // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(
             "COMMERCE_ORDER_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Order not found"
+    ),
+
+    COMMERCE_ORDER_FORBIDDEN(
+            "COMMERCE_ORDER_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access or pay for this order"
     ),
 
     COMMERCE_ORDER_ALREADY_PAID(
@@ -36,6 +88,18 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_ORDER_CANCELLED",
             HttpStatus.BAD_REQUEST,
             "Order has been cancelled"
+    ),
+
+    ORDER_IDEMPOTENCY_CONFLICT(
+            "COMMERCE_ORDER_IDEMPOTENCY_CONFLICT",
+            HttpStatus.CONFLICT,
+            "An order with this idempotency key already exists or is currently processing"
+    ),
+
+    INVALID_PAYMENT_METHOD(
+            "COMMERCE_INVALID_PAYMENT_METHOD",
+            HttpStatus.BAD_REQUEST,
+            "Invalid payment method specified"
     ),
 
     COMMERCE_PAYMENT_NOT_FOUND(
@@ -90,6 +154,78 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REFUND_AMOUNT_EXCEEDED",
             HttpStatus.BAD_REQUEST,
             "Total refund amount exceeds original payment amount"
+    ),
+
+    // Real Estate Buyer Operations
+    RE_OFFER_NOT_FOUND(
+            "COM_RE_OFFER_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property offer not found"
+    ),
+    RE_DEPOSIT_NOT_FOUND(
+            "COM_RE_DEPOSIT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate deposit record not found"
+    ),
+    RE_TRANSACTION_NOT_FOUND(
+            "COM_RE_TRANSACTION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction not found"
+    ),
+    RE_DOCUMENT_NOT_FOUND(
+            "COM_RE_DOCUMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate transaction document not found"
+    ),
+    RE_FORBIDDEN_ACCESS(
+            "COM_RE_FORBIDDEN_ACCESS",
+            HttpStatus.FORBIDDEN,
+            "You do not have permission to access this real estate resource"
+    ),
+    RE_PROPERTY_NOT_FOUND(
+            "COM_RE_PROPERTY_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate property not found"
+    ),
+    RE_FAVORITE_NOT_FOUND(
+            "COM_RE_FAVORITE_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Favorite property record not found"
+    ),
+    RE_FAVORITE_ALREADY_EXISTS(
+            "COM_RE_FAVORITE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Property is already in favorites list"
+    ),
+    RE_PROPERTY_NOT_AVAILABLE(
+            "COM_RE_PROPERTY_NOT_AVAILABLE",
+            HttpStatus.BAD_REQUEST,
+            "Property is not available for favorites"
+    ),
+    RE_APPOINTMENT_NOT_FOUND(
+            "COM_RE_APPOINTMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Real estate appointment not found"
+    ),
+    RE_APPOINTMENT_SLOT_UNAVAILABLE(
+            "COM_RE_APPOINTMENT_SLOT_UNAVAILABLE",
+            HttpStatus.CONFLICT,
+            "Selected viewing time slot is already booked"
+    ),
+    RE_APPOINTMENT_INVALID_STATE(
+            "COM_RE_APPOINTMENT_INVALID_STATE",
+            HttpStatus.BAD_REQUEST,
+            "Appointment cannot be modified in its current status"
+    ),
+    RE_APPOINTMENT_SLOTS_NOT_CONFIGURED(
+            "COM_RE_APPOINTMENT_SLOTS_NOT_CONFIGURED",
+            HttpStatus.BAD_REQUEST,
+            "Viewing time slots are not configured for this property"
+    ),
+    RE_SELF_BOOKING_NOT_ALLOWED(
+            "COM_RE_SELF_BOOKING_NOT_ALLOWED",
+            HttpStatus.BAD_REQUEST,
+            "Cannot book a viewing appointment for your own property"
     );
 
     private final String code;

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,5 +124,43 @@ class CartDomainTest {
         assertThat(cart.getItems().get(0).getCartItemId()).isEqualTo(item2.getCartItemId());
         assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(50000));
         assertThat(cart.getCartCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("markConverted transitions ACTIVE cart to CONVERTED and updates updatedAt")
+    void markConverted_activeCart_transitionsToConverted() {
+        Cart cart = Cart.createNewActive(UUID.randomUUID());
+        Instant before = cart.getUpdatedAt();
+
+        cart.markConverted();
+
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.CONVERTED);
+        assertThat(cart.getUpdatedAt()).isAfterOrEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("markConverted on already CONVERTED cart is idempotent")
+    void markConverted_alreadyConverted_isIdempotent() {
+        Cart cart = Cart.createNewActive(UUID.randomUUID());
+        cart.markConverted();
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.CONVERTED);
+
+        // Calling again should not throw
+        cart.markConverted();
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.CONVERTED);
+    }
+
+    @Test
+    @DisplayName("markConverted from invalid status throws IllegalStateException")
+    void markConverted_invalidStatus_throwsIllegalStateException() {
+        Cart cart = new Cart(
+                UUID.randomUUID(), UUID.randomUUID(), null, CartStatus.EXPIRED, "VND",
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, null, Instant.now(), Instant.now(), null
+        );
+
+        assertThatThrownBy(cart::markConverted)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Cannot convert cart in status: EXPIRED");
     }
 }

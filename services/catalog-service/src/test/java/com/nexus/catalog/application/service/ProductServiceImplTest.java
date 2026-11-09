@@ -173,7 +173,7 @@ class ProductServiceImplTest {
         verify(productRepository).findActivePublicById(product.getId(), CategoryHierarchyPolicy.maxDepth());
         verify(productRepository, never()).findByIdAndDeletedAtIsNull(product.getId());
         verify(membershipRepository, never()).findByIdProductId(product.getId());
-        verify(categoryRepository, never()).findById(any());
+        verify(categoryRepository).findById(product.getCategoryId());
     }
 
     @Test

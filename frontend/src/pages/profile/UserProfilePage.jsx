@@ -1,21 +1,114 @@
 import { useState, useEffect } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
+import SellerHeader from '../../components/layout/SellerHeader';
+import SellerFooter from '../../components/layout/SellerFooter';
+import { isSellerWorkspace } from '../../utils/auth';
 import { ProfileHeroCard } from '../../components/profile/ProfileHeroCard';
 import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonalInfoTab';
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
+import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
+import { TransactionCard } from '../../components/orders/history/TransactionCard';
+import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+  Badge,
+} from '../../components/ui';
 import {
   getUserProfile,
   updateUserProfile,
   changePassword,
+  addAddress as apiAddAddress,
+  updateAddress as apiUpdateAddress,
+  deleteAddress as apiDeleteAddress,
+  setDefaultAddress as apiSetDefaultAddress,
+  persistAddressesToLocalProfile,
 } from '../../api/user';
 
+function mapOrderToProfileTransaction(order) {
+  if (!order) return null;
+  const id = order.id || order.orderId;
+  const status = (order.status || 'PAID').toUpperCase();
+  const isDelivered = status === 'DELIVERED' || status === 'COMPLETED';
+  const firstItem = (order.items && order.items[0]) || {};
+  const totalAmount = Number(order.financials?.totalDisbursed || order.totalAmount || 0);
+
+  return {
+    id: String(id),
+    lotNumber: order.orderNumber || `#${id}`,
+    auctionName: 'Đơn hàng Nexus',
+    placedDate: order.placedAt || 'Vừa xong',
+    timeRemaining: null,
+    category: isDelivered ? 'past_order' : 'active_order',
+    statusType: isDelivered ? 'delivered' : 'in_transit',
+    statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
+    escrowStatus: '100% Escrow Secured',
+    image:
+      firstItem.imageUrl ||
+      firstItem.productImageUrl ||
+      firstItem.image ||
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
+    typeLabel: order.source === 'AUCTION' || order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua ngay',
+    subCategory: firstItem.category || 'Vận chuyển qua Giao Hàng Nhanh (GHN)',
+    title: firstItem.title || firstItem.productName || `Đơn hàng #${order.orderNumber || id}`,
+    sellerInfo: order.sellerReview?.sellerName || 'Nexus Verified Merchant',
+    trackingNumber: order.carrier?.trackingCode || order.trackingNumber || 'Chưa tạo vận đơn',
+    carrier: 'Giao Hàng Nhanh (GHN)',
+    eta: order.estimatedArrival || 'Dự kiến 2-3 ngày làm việc',
+    priceLabel: 'Tổng thanh toán',
+    price: totalAmount,
+    priceNote: `Bao gồm phí GHN: ${new Intl.NumberFormat('vi-VN').format(
+      order.financials?.shippingFee || order.shippingFee || 0
+    )} đ`,
+    actions: [
+      {
+        id: 'track',
+        label: 'Theo dõi đơn hàng',
+        icon: 'local_shipping',
+        primary: true,
+        href: `/orders/${id}`,
+      },
+    ],
+  };
+}
+
 export const UserProfilePage = () => {
+  const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam) return tabParam;
+    }
+    return 'personal';
+  }); // personal | security | reputation | addresses | orders
+  const [buyerOrders, setBuyerOrders] = useState([]);
+  const [orderSearchTerm, setOrderSearchTerm] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('30_days');
+  const [orderSortFilter, setOrderSortFilter] = useState('recent');
+
+  useEffect(() => {
+    let active = true;
+    fetchOrders()
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setBuyerOrders(list.map(mapOrderToProfileTransaction).filter(Boolean));
+      })
+      .catch(() => {
+        // ignore in unit tests or offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     async function loadData() {
@@ -29,7 +122,8 @@ export const UserProfilePage = () => {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
               const updated = {
                 ...saved,
-                name: res.data.fullName || saved.name,
+                name: res.data.alias || res.data.fullName || saved.name,
+                alias: res.data.alias || saved.alias,
                 avatar: res.data.avatar || saved.avatar,
                 email: res.data.email || saved.email,
               };
@@ -58,7 +152,8 @@ export const UserProfilePage = () => {
         const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
         const updated = {
           ...saved,
-          name: profile.fullName || saved.name,
+          name: profile.alias || profile.fullName || saved.name,
+          alias: profile.alias || saved.alias,
           avatar: newAvatarUrl,
           email: profile.email || saved.email,
         };
@@ -74,6 +169,27 @@ export const UserProfilePage = () => {
     const res = await updateUserProfile(formData);
     if (res.success && res.data) {
       setProfile((prev) => ({ ...prev, ...res.data }));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+          const updated = {
+            ...saved,
+            name: res.data.alias || res.data.fullName || saved.name,
+            alias: res.data.alias || saved.alias,
+            displayName: res.data.alias || saved.alias,
+            fullName: res.data.fullName || saved.fullName,
+            email: res.data.email || saved.email,
+            avatar: res.data.avatar || saved.avatar,
+          };
+          window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+          if (window.sessionStorage) {
+            window.sessionStorage.setItem('nexus_user', JSON.stringify(updated));
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+        } catch {
+          // ignore
+        }
+      }
     }
   };
 
@@ -81,7 +197,6 @@ export const UserProfilePage = () => {
     return changePassword(passwords);
   };
 
-  // Local state operations for UI demonstration (Backend has no session/address table)
   const handleRevokeSession = async (sessionId) => {
     setProfile((prev) => ({
       ...prev,
@@ -90,47 +205,111 @@ export const UserProfilePage = () => {
     return { success: true, message: 'Session revoked successfully' };
   };
 
+  const isUuid = (id) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
   const handleAddAddress = async (newAddr) => {
-    const item = { id: `addr-${Date.now()}`, ...newAddr, isDefault: newAddr.isDefault || false };
+    const apiRes = await apiAddAddress(newAddr);
+    const savedItem = {
+      ...newAddr,
+      ...apiRes,
+      id: apiRes?.id || newAddr.id,
+      fullAddress: newAddr.fullAddress || apiRes?.fullAddress,
+      isDefault: Boolean(apiRes?.isDefault ?? newAddr.isDefault),
+    };
+
     setProfile((prev) => {
-      const addresses = [...(prev.addresses || [])];
-      if (item.isDefault) {
-        addresses.forEach((a) => (a.isDefault = false));
-      }
-      addresses.push(item);
-      return { ...prev, addresses };
+      const existing = prev?.addresses || [];
+      const makeDefault = savedItem.isDefault || existing.length === 0;
+      savedItem.isDefault = makeDefault;
+      const addresses = makeDefault
+        ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
+        : [...existing, savedItem];
+      persistAddressesToLocalProfile(addresses);
+      return {
+        ...prev,
+        addresses,
+      };
     });
-    return { success: true, data: item };
+    return { success: true, data: savedItem };
+  };
+
+  const handleUpdateAddress = async (addressId, updatedAddr) => {
+    let apiRes;
+    if (isUuid(addressId)) {
+      apiRes = await apiUpdateAddress(addressId, updatedAddr);
+    } else {
+      apiRes = await apiAddAddress(updatedAddr);
+    }
+
+    const savedItem = {
+      ...updatedAddr,
+      ...apiRes,
+      id: apiRes?.id || addressId,
+      fullAddress: updatedAddr.fullAddress || apiRes?.fullAddress,
+      isDefault: Boolean(apiRes?.isDefault ?? updatedAddr.isDefault),
+    };
+
+    setProfile((prev) => {
+      const addresses =
+        prev?.addresses?.map((a) => {
+          if (a.id === addressId) return savedItem;
+          return savedItem.isDefault ? { ...a, isDefault: false } : a;
+        }) || [];
+      persistAddressesToLocalProfile(addresses);
+      return {
+        ...prev,
+        addresses,
+      };
+    });
+    return { success: true, data: savedItem };
   };
 
   const handleDeleteAddress = async (addressId) => {
-    setProfile((prev) => ({
-      ...prev,
-      addresses: prev.addresses?.filter((a) => a.id !== addressId) || [],
-    }));
+    if (isUuid(addressId)) {
+      await apiDeleteAddress(addressId);
+    }
+    setProfile((prev) => {
+      const addresses = prev?.addresses?.filter((a) => a.id !== addressId) || [];
+      const defaultItem = addresses.find((a) => a.isDefault) || addresses[0] || null;
+      persistAddressesToLocalProfile(addresses, defaultItem?.fullAddress || null);
+      return {
+        ...prev,
+        addresses,
+      };
+    });
     return { success: true, message: 'Address removed successfully' };
   };
 
   const handleSetDefaultAddress = async (addressId) => {
-    setProfile((prev) => ({
-      ...prev,
-      addresses:
-        prev.addresses?.map((a) => ({
+    if (isUuid(addressId)) {
+      await apiSetDefaultAddress(addressId);
+    }
+    setProfile((prev) => {
+      const addresses =
+        prev?.addresses?.map((a) => ({
           ...a,
           isDefault: a.id === addressId,
-        })) || [],
-    }));
+        })) || [];
+      persistAddressesToLocalProfile(addresses);
+      return {
+        ...prev,
+        addresses,
+      };
+    });
     return { success: true, message: 'Default address updated' };
   };
 
+
   if (isLoading || !profile) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-        <CatalogHeader user={null} cartCount={0} />
+      <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
+        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} cartCount={0} />}
         <main className="flex-1 flex items-center justify-center p-12">
           <div className="flex flex-col items-center space-y-3">
-            <div className="w-8 h-8 border-2 border-slate-200 border-t-primary rounded-full animate-spin"></div>
-            <p className="text-sm text-slate-600 font-normal">
+            <div className="w-8 h-8 border-2 border-line border-t-primary rounded-full animate-spin"></div>
+            <p className="text-sm text-secondary font-normal">
               Loading profile information...
             </p>
           </div>
@@ -141,144 +320,233 @@ export const UserProfilePage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased selection:bg-primary/10 selection:text-primary">
+    <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* 1. Global Navigation Header */}
-      <CatalogHeader
-        user={{
-          name: profile.fullName,
-          avatar: profile.avatar,
-        }}
-        cartCount={3}
-      />
-
-      {/* 2. Breadcrumbs & Sub-nav */}
-      <div className="w-full max-w-[1360px] mx-auto px-5 md:px-10 pt-5 pb-1">
-        <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-xs text-slate-500">
-          <a href="/products" className="hover:text-slate-900 transition-colors duration-150">
-            Home
-          </a>
-          <span className="material-symbols-outlined text-[13px] text-slate-400">
-            chevron_right
-          </span>
-          <span className="text-slate-500 font-normal">Account</span>
-          <span className="material-symbols-outlined text-[13px] text-slate-400">
-            chevron_right
-          </span>
-          <span aria-current="page" className="text-slate-900 font-medium">
-            Profile & Reputation
-          </span>
-        </nav>
-      </div>
-
-      {/* 3. Main Content Canvas */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
-        {/* User Identity & Consensus Trust Hero Card */}
-        <ProfileHeroCard
-          profile={profile}
-          onAvatarUpdate={handleUpdateAvatar}
+      {isSellerMode ? (
+        <SellerHeader activeTab="" />
+      ) : (
+        <CatalogHeader
+          user={{
+            ...profile,
+            name: profile.alias || profile.fullName,
+            alias: profile.alias,
+            displayName: profile.alias,
+            fullName: profile.fullName,
+            email: profile.email,
+            avatar: profile.avatar,
+            role: profile.role,
+          }}
+          cartCount={3}
         />
+      )}
 
-        {/* Tabbed Management Navigation */}
-        <div className="mb-10">
-          <div className="flex items-center border-b border-slate-200 mb-6 overflow-x-auto space-x-6 sm:space-x-8 scrollbar-none">
-            {/* Tab 1: Personal Information */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('personal')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'personal'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">badge</span>
-              <span>Personal Information</span>
-            </button>
+      {/* Subtle Warm Editorial Header Glow */}
+      <div className="relative flex-1">
+        <div className="absolute inset-x-0 top-0 h-56 bg-gradient-to-b from-surface-container-low/80 via-background/60 to-transparent pointer-events-none" />
 
-            {/* Tab 2: Security & Active Sessions */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('security')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'security'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">lock</span>
-              <span>Security & Sessions</span>
-            </button>
+        {/* 2. Breadcrumbs & Sub-nav */}
+        <div className="relative z-10 w-full max-w-[1360px] mx-auto px-5 md:px-10 pt-5 pb-1">
+          <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-xs text-secondary">
+            <a href="/products" className="hover:text-primary transition-colors duration-150">
+              Home
+            </a>
+            <span className="material-symbols-outlined text-[13px] text-outline/70">
+              chevron_right
+            </span>
+            <span className="text-secondary font-normal">Account</span>
+            <span className="material-symbols-outlined text-[13px] text-outline/70">
+              chevron_right
+            </span>
+            <span aria-current="page" className="text-on-surface font-semibold">
+              Profile & Reputation
+            </span>
+          </nav>
+        </div>
 
-            {/* Tab 3: Reputation History & Penalties */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('reputation')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'reputation'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">shield</span>
-              <span>Reputation History</span>
-              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
-                Score: {profile.reputation?.trustScore || 98}
-              </span>
-            </button>
+        {/* 3. Main Content Canvas */}
+        <main className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
+          {/* User Identity & Consensus Trust Hero Card */}
+          <ProfileHeroCard
+            profile={profile}
+            onAvatarUpdate={handleUpdateAvatar}
+          />
 
-            {/* Tab 4: Saved Shipping Addresses */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('addresses')}
-              className={`flex items-center gap-2 py-3 px-1 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 cursor-pointer border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 rounded-t ${
-                activeTab === 'addresses'
-                  ? 'border-primary text-primary font-medium'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">local_shipping</span>
-              <span>Saved Addresses</span>
-              <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 border border-slate-200 text-slate-600 tabular-nums">
-                {profile.addresses?.length || 3}
-              </span>
-            </button>
-          </div>
+          {/* Merchant Registration Callout (for Buyers) */}
+          {profile?.role !== 'SELLER' && profile?.role !== 'ADMIN' && (
+            <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FFF8F5] to-amber-50/50 border border-[#E46E2E]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">store</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    Bắt đầu kinh doanh trên Sàn Đấu Giá & Thương Mại NEXUS
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua Escrow.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/seller/register"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (window.nexusNavigate) window.nexusNavigate('/seller/register');
+                  else window.location.assign('/seller/register');
+                }}
+                className="shrink-0 px-4 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Đăng ký mở shop ngay</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+              </a>
+            </div>
+          )}
 
-          {/* Active Tab Content */}
-          <div>
-            {activeTab === 'personal' && (
+          {/* Shadcn Tabbed Management Navigation */}
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-12">
+            <TabsList className="w-full sm:w-auto justify-start shadow-2xs">
+              <TabsTrigger value="personal">
+                <span className="material-symbols-outlined text-[18px]">badge</span>
+                <span>Personal Information</span>
+              </TabsTrigger>
+
+              <TabsTrigger value="security">
+                <span className="material-symbols-outlined text-[18px]">lock</span>
+                <span>Security & Sessions</span>
+              </TabsTrigger>
+
+              <TabsTrigger value="reputation">
+                <span className="material-symbols-outlined text-[18px]">shield</span>
+                <span>Reputation History</span>
+                <Badge variant="success" className="text-[10px] px-2 py-0 tabular-nums">
+                  Score: {profile.reputation?.trustScore || 98}
+                </Badge>
+              </TabsTrigger>
+
+              <TabsTrigger value="addresses">
+                <span className="material-symbols-outlined text-[18px]">local_shipping</span>
+                <span>Saved Addresses</span>
+                <Badge
+                  variant={activeTab === 'addresses' ? 'warm' : 'outline'}
+                  className="text-[10px] px-2 py-0 tabular-nums"
+                >
+                  {profile.addresses?.length ?? 0}
+                </Badge>
+              </TabsTrigger>
+
+              <TabsTrigger value="orders">
+                <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                <span>Đơn hàng của tôi</span>
+                <Badge
+                  variant={activeTab === 'orders' ? 'warm' : 'outline'}
+                  className="text-[10px] px-2 py-0 tabular-nums"
+                >
+                  {buyerOrders.length}
+                </Badge>
+              </TabsTrigger>
+
+            </TabsList>
+
+            <TabsContent value="personal">
               <ProfilePersonalInfoTab
                 profile={profile}
                 onSave={handleSavePersonalInfo}
               />
-            )}
+            </TabsContent>
 
-            {activeTab === 'security' && (
+            <TabsContent value="security">
               <ProfileSecurityTab
                 profile={profile}
                 onRevokeSession={handleRevokeSession}
                 onChangePassword={handleChangePassword}
               />
-            )}
+            </TabsContent>
 
-            {activeTab === 'reputation' && (
+            <TabsContent value="reputation">
               <ProfileReputationTab profile={profile} />
-            )}
+            </TabsContent>
 
-            {activeTab === 'addresses' && (
+            <TabsContent value="addresses">
               <ProfileAddressesTab
                 profile={profile}
                 onAddAddress={handleAddAddress}
+                onUpdateAddress={handleUpdateAddress}
                 onDeleteAddress={handleDeleteAddress}
                 onSetDefaultAddress={handleSetDefaultAddress}
               />
-            )}
-          </div>
-        </div>
-      </main>
+            </TabsContent>
+
+            <TabsContent value="orders">
+              <div className="space-y-6 pt-2">
+                <OrdersFilterToolbar
+                  searchTerm={orderSearchTerm}
+                  onSearchChange={setOrderSearchTerm}
+                  statusFilter={orderStatusFilter}
+                  onStatusChange={setOrderStatusFilter}
+                  timeframeFilter={orderTimeframeFilter}
+                  onTimeframeChange={setOrderTimeframeFilter}
+                  sortFilter={orderSortFilter}
+                  onSortChange={setOrderSortFilter}
+                  onResetFilters={() => {
+                    setOrderSearchTerm('');
+                    setOrderStatusFilter('all');
+                    setOrderTimeframeFilter('30_days');
+                    setOrderSortFilter('recent');
+                  }}
+                />
+
+                <div className="space-y-5">
+                  {buyerOrders
+                    .filter((t) => {
+                      if (orderStatusFilter !== 'all' && t.statusType !== orderStatusFilter) return false;
+                      if (orderSearchTerm.trim()) {
+                        const q = orderSearchTerm.toLowerCase();
+                        return (
+                          t.title?.toLowerCase().includes(q) ||
+                          t.id?.toLowerCase().includes(q) ||
+                          t.lotNumber?.toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => (orderSortFilter === 'highest_value' ? b.price - a.price : 0))
+                    .map((tx) => (
+                      <TransactionCard
+                        key={tx.id}
+                        transaction={tx}
+                        onAction={(actionId, targetTx) => {
+                          if (actionId === 'track') {
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(`/orders/${targetTx.id}`);
+                            } else {
+                              window.location.assign(`/orders/${targetTx.id}`);
+                            }
+                          }
+                        }}
+                      />
+                    ))}
+
+                  {buyerOrders.length === 0 && (
+                    <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
+                      <span className="material-symbols-outlined text-4xl text-secondary">
+                        inventory_2
+                      </span>
+                      <h3 className="text-base font-bold text-on-surface">Chưa có đơn hàng nào</h3>
+                      <p className="text-xs text-secondary">
+                        Các đơn hàng bạn đã đặt hoặc thắng đấu giá sẽ hiển thị tại đây.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </TabsContent>
+
+          </Tabs>
+        </main>
+      </div>
 
       {/* 4. Global Footer */}
-      <CatalogFooter />
+      {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
     </div>
   );
 };

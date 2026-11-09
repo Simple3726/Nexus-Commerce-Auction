@@ -165,4 +165,36 @@ export const mockUserProfile = {
       deliveryNotes: "Direct bonded transfer to freeport depository. Dual-signatory release authorized.",
     },
   ],
+
+  // Saved Bank Accounts / Payment Methods (Escrow Refund & Seller Payout)
+  paymentMethods: [
+    {
+      id: "pm-01",
+      paymentType: "BANK_ACCOUNT",
+      label: "Tài khoản chính (Hoàn cọc & Giải ngân)",
+      bankCode: "VCB",
+      bankName: "Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam",
+      accountNumber: "1029384756",
+      maskedAccountNumber: "•••• •••• 4756",
+      accountHolderName: "ALEXANDER VANCE",
+      branchName: "Chi nhánh Sở Giao Dịch - Hà Nội",
+      vietQrUrl: "https://img.vietqr.io/image/VCB-1029384756-compact2.png?accountName=ALEXANDER%20VANCE",
+      isDefault: true,
+      isVerified: true,
+    },
+    {
+      id: "pm-02",
+      paymentType: "BANK_ACCOUNT",
+      label: "Tài khoản giao dịch phụ",
+      bankCode: "TCB",
+      bankName: "Techcombank - Ngân hàng TMCP Kỹ thương Việt Nam",
+      accountNumber: "19038475612018",
+      maskedAccountNumber: "•••• •••• 2018",
+      accountHolderName: "ALEXANDER VANCE",
+      branchName: "Chi nhánh Sài Gòn - TP. Hồ Chí Minh",
+      vietQrUrl: "https://img.vietqr.io/image/TCB-19038475612018-compact2.png?accountName=ALEXANDER%20VANCE",
+      isDefault: false,
+      isVerified: true,
+    },
+  ],
 };

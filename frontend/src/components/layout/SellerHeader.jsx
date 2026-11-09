@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import { navigate } from '../../utils/navigation'
+import { setWorkspaceMode, ROLES } from '../../utils/auth'
 import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
@@ -103,7 +104,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           if (res?.success && res.data) {
             setSyncedUser((prev) => ({
               ...prev,
-              name: res.data.fullName,
+              name: res.data.alias || res.data.fullName || prev?.name,
+              alias: res.data.alias || prev?.alias,
               email: res.data.email,
               avatar: res.data.avatar || DEFAULT_USER_AVATAR,
               storeName: 'Seller Partner',
@@ -159,17 +161,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     }
   }
 
-  const handleGoBack = () => {
-    if (typeof window !== 'undefined') {
-      if (window.history.length > 1) {
-        window.history.back()
-      } else {
-        navigate('/products')
-      }
-    }
-  }
-
-  const handleLogout = async () => {
+const handleLogout = async () => {
     setIsDropdownOpen(false)
     try {
       await authApi.logout()
@@ -198,19 +190,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Brand Logo & Back Button */}
           <div className="flex items-center gap-3 sm:gap-4">
-            {/* Back button to return to previous page */}
-            <button
-              type="button"
-              onClick={handleGoBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] hover:border-[#D1CDC3] rounded-lg transition-all cursor-pointer shadow-xs group"
-              title="Back to Store"
-              aria-label="Back to Store"
-            >
-              <Icon name="arrow_back" className="size-4 text-[#737373] group-hover:text-[#222222] transition-colors" />
-              <span className="hidden sm:inline">Back to Store</span>
-            </button>
 
-            <div className="h-6 w-[1px] bg-[#E5E2DA] hidden sm:block"></div>
 
             <a
               aria-label="NEXUS Seller Portal Home"
@@ -261,8 +241,6 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
-
-
             {/* Notification Bell */}
             <NotificationBell />
 
@@ -294,7 +272,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                   />
                   <div className="text-left hidden md:block">
                     <div className="text-xs font-semibold text-[#222222] leading-tight">
-                      {currentUser.name}
+                      {currentUser.alias || currentUser.displayName || currentUser.name}
                     </div>
                     <div className="text-[11px] text-[#737373] leading-tight">
                       {currentUser.storeName || 'Seller Partner'}
@@ -312,8 +290,16 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                 {isDropdownOpen && (
                   <div className="absolute right-0 mt-2 w-48 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
-                      <p className="text-xs font-semibold text-[#222222] truncate">{currentUser.name}</p>
-                      <p className="text-[11px] text-[#737373] truncate">{currentUser.email || 'seller@nexus.io'}</p>
+                      <p className="text-xs font-semibold text-[#222222] truncate">
+                        {currentUser.alias || currentUser.displayName || currentUser.name}
+                      </p>
+                      <p className="text-[11px] text-[#737373] truncate">
+                        {currentUser.email && currentUser.email !== 'seller@nexus.io'
+                          ? currentUser.email
+                          : (syncedUser?.email && syncedUser.email !== 'seller@nexus.io'
+                              ? syncedUser.email
+                              : (currentUser.email || 'nguyenngoc2151@gmail.com'))}
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -330,12 +316,13 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                       type="button"
                       onClick={() => {
                         setIsDropdownOpen(false)
+                        setWorkspaceMode(ROLES.BUYER)
                         navigate('/products')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left"
                     >
-                      <Icon name="storefront" className="size-4 text-[#737373]" />
-                      <span>Marketplace</span>
+                      <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
+                      <span>Kênh Mua Sắm (Switch to Buyer)</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button

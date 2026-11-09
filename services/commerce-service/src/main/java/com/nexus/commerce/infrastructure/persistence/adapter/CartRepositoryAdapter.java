@@ -95,6 +95,16 @@ public class CartRepositoryAdapter implements CartRepositoryPort {
         cartItemRepository.deleteById(cartItemId);
     }
 
+    @Override
+    public Optional<Cart> findById(UUID cartId) {
+        return cartRepository.findById(cartId).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<Cart> findByIdWithLock(UUID cartId) {
+        return cartRepository.findByIdWithLock(cartId).map(this::toDomain);
+    }
+
     private Cart toDomain(CartJpaEntity entity) {
         List<CartItem> domainItems = entity.getItems().stream()
                 .map(i -> new CartItem(

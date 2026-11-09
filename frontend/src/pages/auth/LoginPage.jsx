@@ -1,3 +1,4 @@
+import { setWorkspaceMode } from '../../utils/auth'
 import { useState, useEffect } from 'react'
 import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
@@ -5,6 +6,7 @@ import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies, clearAuthCookies } from '../../api/auth'
+import { getUserProfile } from '../../api/user'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -90,6 +92,9 @@ function LoginPage() {
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
 
+      // Immediately sync full profile name & avatar from user-service
+      getUserProfile().catch(() => {})
+
       // Notify global auth listeners
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
 
@@ -97,11 +102,12 @@ function LoginPage() {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
+      // Hướng 1: Mặc định vào Marketplace mua sắm (/products), chuyển đổi qua Header mượt mà
       let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {
-        targetPath = '/seller/dashboard'
+        targetPath = '/products'
       }
 
       if (redirectUrl) {
@@ -116,6 +122,17 @@ function LoginPage() {
         }
       }
 
+      // Sync workspace mode based on destination
+      if (userRole === 'SELLER') {
+        if (targetPath.startsWith('/seller')) {
+          setWorkspaceMode('SELLER')
+        } else {
+          setWorkspaceMode('BUYER')
+        }
+      } else {
+        setWorkspaceMode(userRole === 'ADMIN' ? 'ADMIN' : 'BUYER')
+      }
+
       setTimeout(() => {
         if (window.nexusNavigate) {
           window.nexusNavigate(targetPath)
@@ -124,14 +141,16 @@ function LoginPage() {
         }
       }, 250)
     } catch (err) {
-      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
+      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401 || err.status === 400) {
         setErrorMessage('Invalid email/phone or password. Please try again.')
       } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
         setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
-      } else if (err.code === 'USR_ACCOUNT_INACTIVE') {
+      } else if (err.code === 'USR_ACCOUNT_INACTIVE' || err.status === 403) {
         setErrorMessage('Your account has been deactivated. Please contact support.')
+      } else if (err.status === 0 || err.code === 'NETWORK_ERROR' || err.status >= 500) {
+        setErrorMessage('Unable to connect to the authentication server. Please try again in a moment.')
       } else {
-        setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+        setErrorMessage(err.message || 'Invalid email/phone or password. Please try again.')
       }
     } finally {
       setIsSubmitting(false)

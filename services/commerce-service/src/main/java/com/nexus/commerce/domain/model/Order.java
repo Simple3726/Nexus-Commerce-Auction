@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -30,8 +32,15 @@ public class Order {
     private BigDecimal taxAmount;
     private BigDecimal discountAmount;
     private BigDecimal shippingFee;
+    private BigDecimal carrierCost;
     private BigDecimal totalAmount;
     private String shippingAddress;
+    private String shippingQuoteId;
+    private String carrierCode;
+    private String carrierServiceCode;
+    private String trackingNumber;
+    private boolean statusLockedByAdmin;
+    private Instant estimatedDeliveryAt;
     private Instant paymentDeadlineAt;
     private Instant paidAt;
     private Instant cancelledAt;
@@ -41,7 +50,18 @@ public class Order {
     private Instant createdAt;
     private Instant updatedAt;
 
+    @Builder.Default
+    private List<OrderItem> items = new ArrayList<>();
+
     public boolean isPayable() {
         return status == OrderStatus.PENDING_PAYMENT;
+    }
+
+    public void addItem(OrderItem item) {
+        if (this.items == null) {
+            this.items = new ArrayList<>();
+        }
+        item.setOrderId(this.orderId);
+        this.items.add(item);
     }
 }

@@ -1,0 +1,210 @@
+package com.nexus.user.application.service;
+
+import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.gateway.vnpay.VnPayCryptoUtils;
+import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
+import com.nexus.user.infrastructure.persistence.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class WalletServiceTest {
+
+    @Mock
+    private WalletJpaRepository walletRepository;
+
+    @Mock
+    private WalletTopupPaymentJpaRepository topupPaymentRepository;
+
+    @Mock
+    private WalletTransactionJpaRepository transactionRepository;
+
+    @Mock
+    private PayoutRequestJpaRepository payoutRequestRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private VnPayProperties vnPayProperties;
+
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private DomainEventPublisher eventPublisher;
+
+    @InjectMocks
+    private WalletServiceImpl walletService;
+
+    private UUID userId;
+    private UUID walletId;
+    private WalletJpaEntity sampleWallet;
+
+    @BeforeEach
+    void setUp() {
+        userId = UUID.randomUUID();
+        walletId = UUID.randomUUID();
+
+        sampleWallet = WalletJpaEntity.builder()
+                .id(walletId)
+                .userId(userId)
+                .type("BUYER")
+                .currency("VND")
+                .balance(new BigDecimal("100000.00"))
+                .holdBalance(BigDecimal.ZERO)
+                .status("ACTIVE")
+                .build();
+    }
+
+    @Test
+    @DisplayName("Initiate top-up: creates pending payment record and generates valid VNPay payment URL")
+    void initiateTopUp_success() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(vnPayProperties.getVersion()).thenReturn("2.1.0");
+        when(vnPayProperties.getCommand()).thenReturn("pay");
+        when(vnPayProperties.getTmnCode()).thenReturn("BJH2AY8O");
+        when(vnPayProperties.getCurrCode()).thenReturn("VND");
+        when(vnPayProperties.getWalletReturnUrl()).thenReturn("http://localhost:8081/api/v1/wallets/top-up/vnpay-return");
+        when(vnPayProperties.getHashSecret()).thenReturn("SECRET_KEY");
+        when(vnPayProperties.getPayUrl()).thenReturn("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
+
+        TopUpRequest request = new TopUpRequest(new BigDecimal("50000.00"), "BUYER", "NCB");
+
+        TopUpInitiateResponse response = walletService.initiateTopUp(userId, request, "127.0.0.1");
+
+        assertThat(response).isNotNull();
+        assertThat(response.paymentUrl()).contains("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
+        assertThat(response.paymentUrl()).contains("vnp_SecureHash=");
+        assertThat(response.txnRef()).startsWith("TOPUP_");
+        assertThat(response.amount()).isEqualByComparingTo("50000.00");
+
+        verify(topupPaymentRepository).save(any(WalletTopupPaymentJpaEntity.class));
+    }
+
+    @Test
+    @DisplayName("Process VNPay IPN: valid signature and success code credits wallet balance and saves transaction")
+    void processVnpayIpn_success() {
+        String hashSecret = "SECRET_KEY";
+        when(vnPayProperties.getHashSecret()).thenReturn(hashSecret);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(true);
+
+        String txnRef = "TOPUP_123456";
+        WalletTopupPaymentJpaEntity payment = WalletTopupPaymentJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .walletId(walletId)
+                .userId(userId)
+                .txnRef(txnRef)
+                .amount(new BigDecimal("50000.00"))
+                .provider("VNPAY")
+                .status("PENDING")
+                .build();
+        when(topupPaymentRepository.findByTxnRef(txnRef)).thenReturn(Optional.of(payment));
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(sampleWallet));
+
+        Map<String, String> params = new HashMap<>();
+        params.put("vnp_TxnRef", txnRef);
+        params.put("vnp_Amount", "5000000"); // 50000.00 * 100
+        params.put("vnp_ResponseCode", "00");
+        params.put("vnp_TransactionNo", "14000123");
+        params.put("vnp_BankCode", "NCB");
+
+        String hashData = VnPayCryptoUtils.buildHashData(params);
+        String secureHash = VnPayCryptoUtils.hmacSha512(hashSecret, hashData);
+        params.put("vnp_SecureHash", secureHash);
+
+        VnPayIpnResponse ipnResponse = walletService.processVnpayIpn(params);
+
+        assertThat(ipnResponse.getRspCode()).isEqualTo("00");
+        assertThat(sampleWallet.getBalance()).isEqualByComparingTo("150000.00"); // 100k + 50k
+        assertThat(payment.getStatus()).isEqualTo("COMPLETED");
+
+        verify(walletRepository).save(sampleWallet);
+        verify(transactionRepository).save(any(WalletTransactionJpaEntity.class));
+        verify(eventPublisher).publish(eq("WALLET"), eq(walletId.toString()), eq("user.wallet_topup_completed.v1"), any());
+    }
+
+    @Test
+    @DisplayName("Request withdrawal: throws insufficient balance if requested amount exceeds available funds")
+    void requestWithdrawal_insufficientBalance_throwsException() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+
+        WithdrawRequest request = new WithdrawRequest(
+                "BUYER",
+                new BigDecimal("200000.00"), // balance is only 100,000
+                "VCB",
+                "123456789",
+                "NGUYEN VAN A"
+        );
+
+        assertThatThrownBy(() -> walletService.requestWithdrawal(userId, request))
+                .isInstanceOf(BusinessException.class)
+                .matches(e -> ((BusinessException) e).getErrorCode() == UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+
+        verify(payoutRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Request withdrawal: places hold on requested funds and creates pending payout request")
+    void requestWithdrawal_success_placesHold() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+
+        PayoutRequestJpaEntity savedPayout = PayoutRequestJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .walletId(walletId)
+                .userId(userId)
+                .walletType("BUYER")
+                .amount(new BigDecimal("60000.00"))
+                .fee(BigDecimal.ZERO)
+                .netAmount(new BigDecimal("60000.00"))
+                .bankCode("VCB")
+                .bankAccountNumber("123456789")
+                .bankAccountHolder("NGUYEN VAN A")
+                .status("PENDING")
+                .build();
+        when(payoutRequestRepository.save(any(PayoutRequestJpaEntity.class))).thenReturn(savedPayout);
+
+        WithdrawRequest request = new WithdrawRequest(
+                "BUYER",
+                new BigDecimal("60000.00"),
+                "VCB",
+                "123456789",
+                "NGUYEN VAN A"
+        );
+
+        PayoutResponse response = walletService.requestWithdrawal(userId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.status()).isEqualTo("PENDING");
+        assertThat(sampleWallet.getHoldBalance()).isEqualByComparingTo("60000.00");
+
+        verify(walletRepository).save(sampleWallet);
+        verify(payoutRequestRepository).save(any(PayoutRequestJpaEntity.class));
+    }
+}
+
