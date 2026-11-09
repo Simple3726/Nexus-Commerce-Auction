@@ -1,10 +1,15 @@
 package com.nexus.auction.application.port.out;
 
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.auction.domain.model.VisibilityType;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface AuctionRepository {
 
@@ -33,5 +38,17 @@ public interface AuctionRepository {
     }
 
     default void replaceAllowedBidders(UUID auctionId, Collection<UUID> userIds) {
+    }
+
+    default Page<Auction> findBySellerWithFilters(UUID sellerId, AuctionStatus status, String keyword, Pageable pageable) {
+        return Page.empty();
+    }
+
+    default Page<Auction> findByAdminWithFilters(AuctionStatus status, UUID sellerId, VisibilityType visibility, String keyword, Pageable pageable) {
+        return Page.empty();
+    }
+
+    default List<Object[]> getSellerStatsGroupedByStatus(UUID sellerId) {
+        return List.of();
     }
 }

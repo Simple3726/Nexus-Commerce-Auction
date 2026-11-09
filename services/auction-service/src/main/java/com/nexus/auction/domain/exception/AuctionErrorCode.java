@@ -18,7 +18,10 @@ public enum AuctionErrorCode implements ErrorCode {
     CANNOT_CANCEL_AUCTION_WITH_BIDS("AUC_012", HttpStatus.CONFLICT, "Seller không thể hủy phiên đấu giá khi đã có người đặt giá"),
     CANNOT_FORCE_CANCEL_COMPLETED_AUCTION("AUC_013", HttpStatus.CONFLICT, "Không thể buộc hủy phiên đấu giá đã hoàn tất thanh toán (COMPLETED)"),
     INVALID_AUCTION_STATE_TRANSITION("AUC_014", HttpStatus.CONFLICT, "Chuyển trạng thái phiên đấu giá không hợp lệ"),
-    INVALID_IDEMPOTENCY_KEY("AUC_015", HttpStatus.BAD_REQUEST, "Idempotency-Key không được để trống");
+    INVALID_IDEMPOTENCY_KEY("AUC_015", HttpStatus.BAD_REQUEST, "Idempotency-Key không được để trống"),
+    FORBIDDEN_SELLER_OWNERSHIP("AUC_016", HttpStatus.FORBIDDEN, "Bạn không phải chủ sở hữu của sản phẩm hoặc phiên đấu giá này"),
+    PRODUCT_NOT_ELIGIBLE_FOR_AUCTION("AUC_017", HttpStatus.UNPROCESSABLE_ENTITY, "Sản phẩm/SKU không ở trạng thái ACTIVE hoặc Seller chưa đủ điều kiện mở phiên"),
+    INVENTORY_RESERVATION_FAILED("AUC_018", HttpStatus.UNPROCESSABLE_ENTITY, "Không thể khóa tồn kho cho SKU này");
 
     private final String code;
     private final HttpStatus status;

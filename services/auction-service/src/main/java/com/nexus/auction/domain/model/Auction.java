@@ -489,7 +489,7 @@ public class Auction {
      */
     public void cancelBySeller(UUID actorSellerId, String reason, Instant now) {
         if (!Objects.equals(this.sellerId, actorSellerId)) {
-            throw new BusinessException(AuctionErrorCode.SELLER_CANNOT_BID, "Không phải chủ sở hữu phiên đấu giá");
+            throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP, "Không phải chủ sở hữu phiên đấu giá");
         }
         cancel(actorSellerId, reason, false, now);
     }
