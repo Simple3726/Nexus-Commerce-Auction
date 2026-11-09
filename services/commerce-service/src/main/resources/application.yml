@@ -17,7 +17,7 @@ spring:
           jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
 
   datasource:
-    url: ${COMMERCE_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc}}
+    url: ${COMMERCE_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=commerce_svc&prepareThreshold=0}}
     username: ${COMMERCE_DB_USER:${DB_USER:${DB_USERNAME:commerce_app}}}
     password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
     hikari:
@@ -26,6 +26,8 @@ spring:
       idle-timeout: ${DB_IDLE_TIMEOUT:60000}
       max-lifetime: ${DB_MAX_LIFETIME:600000}
       connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
+      data-source-properties:
+        prepareThreshold: 0
 
   jpa:
     hibernate:
@@ -66,6 +68,9 @@ vnpay:
   curr-code: "VND"
 
 nexus:
+  real-estate:
+    appointment:
+      min-lead-time-minutes: ${RE_APPOINTMENT_MIN_LEAD_TIME_MINUTES:120}
   catalog-service:
     base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
     connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:3000}

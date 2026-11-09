@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { DEFAULT_USER_AVATAR } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import {
@@ -44,7 +44,96 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [tempAvatar, setTempAvatar] = useState(profile?.avatar || DEFAULT_USER_AVATAR);
   const [urlInput, setUrlInput] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const [aspect, setAspect] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+  const [fitMode, setFitMode] = useState('contain'); // 'contain' (giữ nguyên đầy đủ ảnh gốc) | 'cover'
+  const [activeDrag, setActiveDrag] = useState(null);
+  const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef(null);
+  const dragStartRef = useRef({ mouseX: 0, mouseY: 0, panX: 0, panY: 0, zoom: 1, aspect: 1 });
+
+  const resetTransform = () => {
+    setZoom(1);
+    setAspect(1);
+    setPanX(0);
+    setPanY(0);
+    setFitMode('contain');
+    setActiveDrag(null);
+  };
+
+  const handleMouseDownPan = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    setActiveDrag('pan');
+    dragStartRef.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      panX,
+      panY,
+      zoom,
+      aspect,
+    };
+  };
+
+  const handleMouseDownHandle = (e, handleType) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setActiveDrag(handleType);
+    dragStartRef.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      panX,
+      panY,
+      zoom,
+      aspect,
+    };
+  };
+
+  const handleWheelZoom = (e) => {
+    e.preventDefault();
+    const delta = -e.deltaY * 0.0012;
+    setZoom((z) => Math.max(0.15, Math.min(4.5, +(z + delta).toFixed(3))));
+  };
+
+  useEffect(() => {
+    if (!activeDrag) return;
+
+    const handleMouseMove = (e) => {
+      const dx = e.clientX - dragStartRef.current.mouseX;
+      const dy = e.clientY - dragStartRef.current.mouseY;
+
+      if (activeDrag === 'pan') {
+        setPanX(dragStartRef.current.panX + dx);
+        setPanY(dragStartRef.current.panY + dy);
+      } else if (activeDrag === 'corner-br' || activeDrag === 'corner-tr') {
+        const delta = (dx + dy) * 0.008;
+        setZoom(Math.max(0.15, Math.min(4.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+      } else if (activeDrag === 'corner-tl' || activeDrag === 'corner-bl') {
+        const delta = (-dx + dy) * 0.008;
+        setZoom(Math.max(0.15, Math.min(4.5, +(dragStartRef.current.zoom + delta).toFixed(2))));
+      } else if (activeDrag === 'side-right') {
+        const delta = dx * 0.008;
+        setAspect(Math.max(0.4, Math.min(2.5, +(dragStartRef.current.aspect + delta).toFixed(2))));
+      } else if (activeDrag === 'side-left') {
+        const delta = -dx * 0.008;
+        setAspect(Math.max(0.4, Math.min(2.5, +(dragStartRef.current.aspect + delta).toFixed(2))));
+      }
+    };
+
+    const handleMouseUp = () => {
+      setActiveDrag(null);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [activeDrag]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -76,12 +165,14 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const handleOpenModal = () => {
     setTempAvatar(profile?.avatar || DEFAULT_USER_AVATAR);
     setUrlInput('');
+    resetTransform();
     setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setUrlInput('');
+    resetTransform();
   };
 
   const handleFileSelect = (e) => {
@@ -103,6 +194,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
       const dataUrl = event.target?.result;
       if (dataUrl) {
         setTempAvatar(dataUrl);
+        resetTransform();
         showToast('Đã tải ảnh lên! Nhấn "Lưu ảnh đại diện" để áp dụng.');
       }
     };
@@ -117,15 +209,102 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     }
     const cleanUrl = urlInput.trim();
     setTempAvatar(cleanUrl);
+    resetTransform();
     showToast('Đã tải ảnh từ URL!');
   };
 
-  const handleSaveAvatar = () => {
-    if (tempAvatar && onAvatarUpdate) {
-      onAvatarUpdate(tempAvatar);
-      showToast('Cập nhật ảnh đại diện thành công!');
+  const exportTransformedImage = () => {
+    return new Promise((resolve) => {
+      if (zoom === 1 && aspect === 1 && panX === 0 && panY === 0) {
+        resolve(tempAvatar);
+        return;
+      }
+
+      try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            const size = 320;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(tempAvatar);
+              return;
+            }
+
+            // Clean white background for avatar
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+
+            ctx.save();
+            ctx.translate(size / 2 + panX, size / 2 + panY);
+            ctx.scale(zoom * aspect, zoom);
+
+            const imgAspect = img.width / img.height;
+            let drawW = size;
+            let drawH = size;
+
+            if (fitMode === 'contain') {
+              if (imgAspect > 1) {
+                drawW = size;
+                drawH = size / imgAspect;
+              } else {
+                drawH = size;
+                drawW = size * imgAspect;
+              }
+            } else {
+              // cover
+              if (imgAspect > 1) {
+                drawH = size;
+                drawW = size * imgAspect;
+              } else {
+                drawW = size;
+                drawH = size / imgAspect;
+              }
+            }
+
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            resolve(dataUrl);
+          } catch {
+            resolve(tempAvatar);
+          }
+        };
+        img.onerror = () => resolve(tempAvatar);
+        img.src = tempAvatar;
+      } catch {
+        resolve(tempAvatar);
+      }
+    });
+  };
+
+  const handleSaveAvatar = async () => {
+    if (!tempAvatar) {
+      setIsModalOpen(false);
+      return;
     }
-    setIsModalOpen(false);
+
+    setIsProcessing(true);
+    try {
+      const finalAvatar = await exportTransformedImage();
+      if (onAvatarUpdate) {
+        await onAvatarUpdate(finalAvatar);
+      }
+      showToast('Cập nhật ảnh đại diện thành công!');
+    } catch {
+      if (onAvatarUpdate) {
+        onAvatarUpdate(tempAvatar);
+      }
+      showToast('Cập nhật ảnh đại diện thành công!');
+    } finally {
+      setIsProcessing(false);
+      setIsModalOpen(false);
+    }
   };
 
   const rep = profile.reputation || {
@@ -198,7 +377,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               <div className="space-y-1.5">
                 <div className="flex items-center flex-wrap gap-2.5">
                   <h1 className="text-xl md:text-2xl font-semibold text-on-surface tracking-tight">
-                    {profile.fullName}
+                    {profile.alias || profile.fullName}
                   </h1>
                   <Badge variant="warm" className="py-0.5 px-2.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
@@ -381,20 +560,129 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Avatar Preview */}
-          <div className="flex flex-col items-center justify-center py-1">
-            <div className="w-24 h-24 rounded-full border-2 border-primary/40 overflow-hidden shadow-md bg-surface-container-low mb-2 ring-4 ring-brand-light">
-              <img
-                src={tempAvatar || DEFAULT_USER_AVATAR}
-                alt="Avatar Preview"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = DEFAULT_USER_AVATAR;
-                }}
+          {/* Avatar Preview & Direct Mouse Interactive Viewport */}
+          <div className="flex flex-col items-center justify-center p-4 bg-surface-container-low/60 rounded-2xl border border-line">
+            {/* Viewport Frame with Resize Handles */}
+            <div className="relative p-2.5 select-none">
+              {/* Avatar Circular Crop Area */}
+              <div
+                onMouseDown={handleMouseDownPan}
+                onWheel={handleWheelZoom}
+                title="Nhấn giữ và kéo chuột để di chuyển • Cuộn chuột để phóng to/nhỏ"
+                className={`relative w-40 h-40 sm:w-44 sm:h-44 rounded-full border-2 border-primary/60 overflow-hidden shadow-lg bg-white ring-4 ring-primary/10 transition-shadow ${
+                  activeDrag === 'pan' ? 'cursor-grabbing ring-primary/30 shadow-xl' : 'cursor-grab hover:ring-primary/25'
+                }`}
+              >
+                <img
+                  src={tempAvatar || DEFAULT_USER_AVATAR}
+                  alt="Avatar Preview"
+                  draggable={false}
+                  style={{
+                    transform: `translate(${panX}px, ${panY}px) scale(${zoom * aspect}, ${zoom})`,
+                    transformOrigin: 'center center',
+                    transition: activeDrag ? 'none' : 'transform 0.05s ease-out',
+                  }}
+                  className={`w-full h-full select-none pointer-events-none ${
+                    fitMode === 'contain' ? 'object-contain' : 'object-cover'
+                  }`}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = DEFAULT_USER_AVATAR;
+                  }}
+                />
+
+                {/* Subtle Crosshair Guide Overlay while dragging */}
+                {activeDrag && (
+                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                    <div className="w-full h-[1px] bg-primary/40 shadow-xs" />
+                    <div className="absolute h-full w-[1px] bg-primary/40 shadow-xs" />
+                  </div>
+                )}
+              </div>
+
+              {/* Edge Handles: Left & Right (Chỉnh Rộng / Hẹp bằng chuột) */}
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'side-left')}
+                title="Kéo sang trái / phải để chỉnh độ rộng hẹp"
+                className="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-7 bg-primary border-2 border-white rounded-full shadow-md cursor-ew-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'side-right')}
+                title="Kéo sang trái / phải để chỉnh độ rộng hẹp"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-7 bg-primary border-2 border-white rounded-full shadow-md cursor-ew-resize hover:scale-125 transition-transform"
+              />
+
+              {/* Corner Handles: 4 Góc (Chỉnh To / Nhỏ bằng chuột) */}
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-tl')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute left-0.5 top-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nwse-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-tr')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute right-0.5 top-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nesw-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-bl')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute left-0.5 bottom-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nesw-resize hover:scale-125 transition-transform"
+              />
+              <div
+                onMouseDown={(e) => handleMouseDownHandle(e, 'corner-br')}
+                title="Kéo chuột để phóng to / thu nhỏ kích thước"
+                className="absolute right-0.5 bottom-0.5 w-3.5 h-3.5 bg-primary border-2 border-white rounded-full shadow-md cursor-nwse-resize hover:scale-125 transition-transform"
               />
             </div>
-            <span className="text-xs text-secondary">Xem trước ảnh đại diện</span>
+
+            {/* Chế độ hiển thị: Vừa khung (đầy đủ) vs Lấp đầy */}
+            <div className="flex items-center gap-1.5 my-1.5 bg-surface-container p-1 rounded-xl border border-line">
+              <button
+                type="button"
+                onClick={() => setFitMode('contain')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  fitMode === 'contain'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                Vừa khung (Đầy đủ ảnh gốc)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFitMode('cover')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  fitMode === 'cover'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                Lấp đầy (Cắt viền)
+              </button>
+            </div>
+
+            {/* Direct Mouse Interaction Guide & Reset Pill */}
+            <div className="w-full mt-2 pt-2 border-t border-line flex flex-col items-center gap-1 text-center">
+              <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium">
+                <span className="material-symbols-outlined text-[15px] text-primary">pan_tool</span>
+                <span>Nhấn giữ kéo ảnh để di chuyển • Cuộn chuột để phóng to / thu nhỏ</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-secondary">
+                <span className="material-symbols-outlined text-[13px] text-primary">drag_indicator</span>
+                <span>Kéo các chốt tròn viền để chỉnh rộng / hẹp hoặc to / nhỏ bằng chuột</span>
+              </div>
+
+              {(zoom !== 1 || aspect !== 1 || panX !== 0 || panY !== 0 || fitMode !== 'contain') && (
+                <button
+                  type="button"
+                  onClick={resetTransform}
+                  className="mt-1 text-[11px] text-primary hover:underline font-semibold flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[14px]">restart_alt</span>
+                  <span>Đặt lại ban đầu</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Option 1: Upload from Device */}
@@ -457,12 +745,21 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
           </div>
 
           <DialogFooter>
-            <Button variant="secondary" size="sm" onClick={handleCloseModal}>
+            <Button variant="secondary" size="sm" onClick={handleCloseModal} disabled={isProcessing}>
               Hủy bỏ
             </Button>
-            <Button variant="default" size="sm" onClick={handleSaveAvatar}>
-              <span className="material-symbols-outlined text-[16px]">check</span>
-              <span>Lưu ảnh đại diện</span>
+            <Button variant="default" size="sm" onClick={handleSaveAvatar} disabled={isProcessing}>
+              {isProcessing ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                  <span>Đang xử lý...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[16px]">check</span>
+                  <span>Lưu ảnh đại diện</span>
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

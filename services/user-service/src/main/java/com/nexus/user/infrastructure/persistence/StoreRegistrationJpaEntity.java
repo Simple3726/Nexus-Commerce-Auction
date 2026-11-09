@@ -1,0 +1,87 @@
+package com.nexus.user.infrastructure.persistence;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * JPA Entity biểu diễn đơn đăng ký mở gian hàng (Store Registration / Merchant KYC).
+ */
+@Entity
+@Table(name = "store_registrations")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StoreRegistrationJpaEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(name = "id", nullable = false, updatable = false)
+    private UUID id;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "store_name", nullable = false, length = 120)
+    private String storeName;
+
+    @Column(name = "phone", nullable = false, length = 20)
+    private String phone;
+
+    @Column(name = "email", nullable = false, length = 200)
+    private String email;
+
+    @Column(name = "business_type", nullable = false, length = 30)
+    private String businessType; // INDIVIDUAL, HOUSEHOLD, ENTERPRISE
+
+    @Column(name = "identification_number", nullable = false, length = 50)
+    private String identificationNumber;
+
+    @Column(name = "pickup_address", nullable = false, length = 255)
+    private String pickupAddress;
+
+    @Column(name = "city", nullable = false, length = 100)
+    private String city;
+
+    @Column(name = "ward", length = 100)
+    private String ward;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "status", nullable = false, length = 30)
+    private String status; // PENDING_REVIEW, APPROVED, REJECTED
+
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
+    private String rejectionReason;
+
+    @Column(name = "reviewed_by")
+    private UUID reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+        updatedAt = Instant.now();
+        if (status == null) status = "PENDING_REVIEW";
+        if (businessType == null) businessType = "INDIVIDUAL";
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}
+

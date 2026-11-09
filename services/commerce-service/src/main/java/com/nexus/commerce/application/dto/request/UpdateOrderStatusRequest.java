@@ -5,6 +5,10 @@ import jakarta.validation.constraints.NotBlank;
 public record UpdateOrderStatusRequest(
         @NotBlank(message = "Status is required")
         String status,
-        String note
-) {}
-
+        String note,
+        Boolean resumeCarrierSync
+) {
+    public UpdateOrderStatusRequest(String status, String note) {
+        this(status, note, false);
+    }
+}

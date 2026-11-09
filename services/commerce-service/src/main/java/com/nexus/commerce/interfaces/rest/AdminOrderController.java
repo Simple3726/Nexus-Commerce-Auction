@@ -61,7 +61,7 @@ public class AdminOrderController {
     ) {
         UUID adminId = resolveAdminId(auth, headerUserId);
         OrderResponse order = orderApplicationService.updateAdminOrderStatus(
-                adminId, orderId, request.status(), request.note()
+                adminId, orderId, request.status(), request.note(), request.resumeCarrierSync()
         );
         return ApiResponse.ok("Order status updated by admin successfully", order, traceId());
     }

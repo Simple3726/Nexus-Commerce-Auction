@@ -1,4 +1,17 @@
+import { useState, useEffect } from 'react';
 import Icon from '../../common/Icon';
+import {
+  createSellerShipment,
+  getSellerShipment,
+  syncSellerShipment,
+  getSellerShipmentLabel,
+  cancelSellerShipment,
+} from '../../../api/shipping';
+import {
+  updateSellerOrderStatus,
+  ORDER_STATUS_LABELS_VI,
+  GHN_STATUS_LABELS_VI,
+} from '../../../api/orders';
 
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
@@ -11,9 +24,151 @@ export function OrderDetailDrawer({
   onClose,
   onConfirmOrder,
   onPrintLabel,
-  onMarkShipped,
+  onStatusChanged,
 }) {
+  const [remoteShipment, setRemoteShipment] = useState(null);
+  const [loadingShipment, setLoadingShipment] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [copiedTracking, setCopiedTracking] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !order?.id) return;
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (active) setLoadingShipment(true);
+    });
+    getSellerShipment(order.id)
+      .then((res) => {
+        if (!active) return;
+        const data = res?.data || res;
+        if (data && (data.trackingNumber || data.shipmentId)) {
+          setRemoteShipment(data);
+        }
+      })
+      .catch(() => {
+        // Order might not have a shipment created yet on fulfillment service
+      })
+      .finally(() => {
+        if (active) setLoadingShipment(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, order?.id]);
+
   if (!isOpen || !order) return null;
+
+  const trackingNumber =
+    remoteShipment?.trackingNumber ||
+    (order.fulfillment?.trackingNumber && !order.fulfillment.trackingNumber.startsWith('GHN-8942') && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' ? order.fulfillment.trackingNumber : null) ||
+    (remoteShipment ? remoteShipment.trackingNumber : null);
+
+  const rawShipmentStatus = remoteShipment?.status || order.status;
+  const shipmentStatusVi = GHN_STATUS_LABELS_VI[rawShipmentStatus] || ORDER_STATUS_LABELS_VI[rawShipmentStatus] || rawShipmentStatus;
+  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING' || rawShipmentStatus === 'ready_to_pick';
+
+  const handleCreateShipment = async () => {
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await createSellerShipment(order.id);
+      const data = res?.data || res;
+      setRemoteShipment(data);
+      setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
+      onStatusChanged?.();
+    } catch (err) {
+      setActionError(err?.message || 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSyncShipment = async () => {
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await syncSellerShipment(order.id);
+      const data = res?.data || res;
+      setRemoteShipment(data);
+      const ghnLabel = GHN_STATUS_LABELS_VI[data?.status] || data?.status || 'Mới nhất';
+      setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
+      onStatusChanged?.();
+    } catch (err) {
+      setActionError(err?.message || 'Không thể đồng bộ từ GHN.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handlePrintA5 = async () => {
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const res = await getSellerShipmentLabel(order.id, 'A5');
+      const data = res?.data || res;
+      if (data?.url) {
+        window.open(data.url, '_blank');
+      } else {
+        onPrintLabel?.(order);
+      }
+    } catch {
+      onPrintLabel?.(order);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancelShipment = async () => {
+    if (!window.confirm('Bạn có chắc muốn hủy vận đơn GHN cho đơn hàng này?')) return;
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await cancelSellerShipment(order.id);
+      const data = res?.data || res;
+      setRemoteShipment(data);
+      setActionSuccess('Vận đơn GHN đã được hủy.');
+      onStatusChanged?.();
+    } catch (err) {
+      setActionError(err?.message || 'Không thể hủy vận đơn GHN.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    const reason = window.prompt('Vui lòng nhập lý do hủy đơn hàng:');
+    if (!reason || !reason.trim()) return;
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      await updateSellerOrderStatus(order.id, 'CANCELLED', reason.trim());
+      setActionSuccess('Đã hủy đơn hàng thành công.');
+      onStatusChanged?.();
+      setTimeout(() => onClose?.(), 1000);
+    } catch (err) {
+      setActionError(err?.message || 'Không thể hủy đơn hàng.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCopyTracking = (code) => {
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(code);
+    }
+    setCopiedTracking(true);
+    setTimeout(() => setCopiedTracking(false), 2000);
+  };
+
+  const orderStatusLabel = ORDER_STATUS_LABELS_VI[order.status] || order.statusLabel || order.status;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -39,11 +194,11 @@ export function OrderDetailDrawer({
                       : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                   }`}
                 >
-                  {order.typeLabel}
+                  {order.typeLabel || (order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua trực tiếp')}
                 </span>
               </div>
               <p className="text-xs text-[#737373] mt-0.5">
-                Ordered at: {order.displayTime}
+                Đặt lúc: {order.displayTime}
               </p>
             </div>
 
@@ -61,33 +216,41 @@ export function OrderDetailDrawer({
             {/* Status Alert Banner */}
             <div
               className={`p-3.5 rounded-lg border flex items-start gap-2.5 ${
-                order.status === 'PENDING'
+                order.status === 'PAID' || order.status === 'PENDING'
                   ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : order.status === 'READY_TO_SHIP'
+                  : order.status === 'CONFIRMED' || order.status === 'READY_TO_SHIP'
                   ? 'bg-blue-50 border-blue-200 text-blue-900'
-                  : order.status === 'IN_TRANSIT'
-                  ? 'bg-neutral-100 border-neutral-300 text-neutral-800'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : order.status === 'PROCESSING'
+                  ? 'bg-purple-50 border-purple-200 text-purple-900'
+                  : order.status === 'SHIPPED' || order.status === 'IN_TRANSIT'
+                  ? 'bg-orange-50 border-orange-200 text-orange-900'
+                  : order.status === 'DELIVERED'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}
             >
               <Icon
                 name={
-                  order.status === 'PENDING'
+                  order.status === 'PAID' || order.status === 'PENDING'
                     ? 'schedule'
-                    : order.status === 'READY_TO_SHIP'
+                    : order.status === 'CONFIRMED' || order.status === 'READY_TO_SHIP'
                     ? 'inventory_2'
-                    : order.status === 'IN_TRANSIT'
+                    : order.status === 'PROCESSING'
+                    ? 'hourglass_top'
+                    : order.status === 'SHIPPED' || order.status === 'IN_TRANSIT'
                     ? 'local_shipping'
-                    : 'check_circle'
+                    : order.status === 'DELIVERED'
+                    ? 'check_circle'
+                    : 'cancel'
                 }
                 className="size-4 shrink-0 mt-0.5"
               />
               <div className="space-y-0.5">
-                <div className="font-semibold text-xs">Status: {order.statusLabel}</div>
-                <div className="text-[11px] opacity-90">{order.fulfillment.slaDeadline}</div>
-                {order.fulfillment.notes && (
+                <div className="font-semibold text-xs">Trạng thái: {orderStatusLabel}</div>
+                <div className="text-[11px] opacity-90">{order.fulfillment?.slaDeadline || 'Vận chuyển tiêu chuẩn GHN'}</div>
+                {order.fulfillment?.notes && (
                   <div className="text-[11px] opacity-80 pt-0.5">
-                    Notes: {order.fulfillment.notes}
+                    Ghi chú: {order.fulfillment.notes}
                   </div>
                 )}
               </div>
@@ -96,16 +259,16 @@ export function OrderDetailDrawer({
             {/* Customer Information Card */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Customer Information
+                Thông tin khách hàng
               </span>
 
               <div className="space-y-1">
                 <div className="font-semibold text-sm text-[#1A1A1A]">{order.buyer.name}</div>
                 <div className="text-[#555555]">
-                  Phone: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
+                  Số điện thoại: <strong className="text-[#1A1A1A] font-mono">{order.buyer.phone}</strong>
                 </div>
                 <div className="text-[#737373]">
-                  Shipping Address: <span className="text-[#333333]">{order.buyer.address}</span>
+                  Địa chỉ giao nhận: <span className="text-[#333333]">{order.buyer.address}</span>
                 </div>
               </div>
             </div>
@@ -113,14 +276,14 @@ export function OrderDetailDrawer({
             {/* Products List */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2.5">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Order Items ({order.items.length})
+                Sản phẩm đặt mua ({order.items.length})
               </span>
 
               <div className="divide-y divide-[#EBE8DF]">
                 {order.items.map((item, idx) => (
                   <div key={idx} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-3">
                     <img
-                      src={item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                      src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                       alt={item.title}
                       className="w-14 h-14 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
                       onError={(e) => {
@@ -133,12 +296,12 @@ export function OrderDetailDrawer({
                     <div className="flex-1 space-y-0.5">
                       <h5 className="font-medium text-xs text-[#1A1A1A]">{item.title}</h5>
                       <div className="text-[11px] text-[#737373]">SKU: {item.sku}</div>
-                      <div className="text-[11px] text-[#666666]">{item.variant}</div>
+                      <div className="text-[11px] text-[#666666]">{item.variant || item.condition || 'Chính hãng'}</div>
                       <div className="flex items-center justify-between pt-1">
                         <span className="font-mono text-[#E46E2E] font-medium">
                           {formatVND(item.unitPrice)}
                         </span>
-                        <span className="text-[#737373]">Quantity: ×{item.quantity}</span>
+                        <span className="text-[#737373]">Số lượng: ×{item.quantity}</span>
                       </div>
                     </div>
                   </div>
@@ -146,57 +309,225 @@ export function OrderDetailDrawer({
               </div>
             </div>
 
-            {/* Logistics & Carrier */}
-            <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
-              <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Shipping & Logistics
-              </span>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="bg-[#FAF9F5] p-2.5 rounded border border-[#EBE8DF]">
-                  <span className="text-[11px] text-[#737373] block">Carrier:</span>
-                  <span className="font-medium text-[#1A1A1A] mt-0.5 block">
-                    {order.fulfillment.carrier}
-                  </span>
+            {/* Action Feedback Notifications */}
+            {actionSuccess && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <Icon name="check_circle" className="size-4 text-emerald-600 shrink-0" />
+                  <span>{actionSuccess}</span>
                 </div>
-                <div className="bg-[#FAF9F5] p-2.5 rounded border border-[#EBE8DF]">
-                  <span className="text-[11px] text-[#737373] block">Tracking Number:</span>
-                  <span className="font-mono font-bold text-[#E46E2E] mt-0.5 block">
-                    {order.fulfillment.trackingNumber}
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => setActionSuccess('')}
+                  className="text-emerald-700 hover:text-emerald-900 cursor-pointer ml-2"
+                >
+                  <Icon name="close" className="size-3.5" />
+                </button>
+              </div>
+            )}
+            {actionError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <Icon name="error" className="size-4 text-rose-600 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionError('')}
+                  className="text-rose-700 hover:text-rose-900 cursor-pointer ml-2"
+                >
+                  <Icon name="close" className="size-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Logistics & GHN Shipment Management Card */}
+            <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
+                  Vận chuyển &amp; Vận đơn GHN
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-orange-50 text-[#E46E2E] border border-orange-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
+                  GHN Sandbox Express
+                </span>
+              </div>
+
+              {/* Warehouse Origin Badge */}
+              <div className="bg-[#FAF9F5] p-2.5 rounded border border-[#EBE8DF] text-[11px] text-[#666666] flex items-center gap-2">
+                <Icon name="warehouse" className="size-4 text-[#737373] shrink-0" />
+                <div>
+                  <span className="font-medium text-[#1A1A1A]">Kho gửi hàng duy nhất: </span>
+                  <span>72 Lê Thánh Tôn, Phường Sài Gòn, TP. Hồ Chí Minh</span>
                 </div>
               </div>
+
+              {loadingShipment ? (
+                <div className="py-4 text-center text-[#737373] text-xs">
+                  <span className="inline-block animate-spin mr-1.5">⏳</span>
+                  Đang tải thông tin vận đơn GHN...
+                </div>
+              ) : trackingNumber ? (
+                <div className="space-y-3">
+                  {/* Waybill Code and Status */}
+                  <div className="bg-orange-50/50 p-3 rounded-lg border border-orange-200/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] uppercase font-semibold text-[#737373] block">
+                          Mã vận đơn GHN
+                        </span>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="font-mono font-bold text-base text-[#E46E2E] tracking-wider">
+                            {trackingNumber}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyTracking(trackingNumber)}
+                            className="inline-flex items-center gap-1 text-[11px] text-[#666666] hover:text-[#E46E2E] transition-colors cursor-pointer"
+                            title="Sao chép mã vận đơn"
+                          >
+                            <Icon name="content_copy" className="size-3.5" />
+                            <span>{copiedTracking ? 'Đã sao chép!' : 'Chép'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-semibold text-[#737373] block">
+                          Trạng thái vận chuyển
+                        </span>
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-white border border-[#DDD8CE] text-[#1A1A1A]">
+                          {shipmentStatusVi}
+                        </span>
+                      </div>
+                    </div>
+
+                    {remoteShipment?.estimatedDeliveryAt && (
+                      <div className="text-[11px] text-[#666666] pt-1 border-t border-orange-200/60 flex items-center gap-1.5">
+                        <Icon name="schedule" className="size-3.5 text-[#E46E2E]" />
+                        <span>
+                          Dự kiến giao:{' '}
+                          <strong className="text-[#1A1A1A]">
+                            {new Date(remoteShipment.estimatedDeliveryAt).toLocaleDateString('vi-VN', {
+                              weekday: 'short',
+                              year: 'numeric',
+                              month: '2-digit',
+                              day: '2-digit',
+                            })}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Shipment Actions Grid */}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handlePrintA5}
+                      disabled={actionLoading}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Icon name="print" className="size-4" />
+                      <span>In phiếu gửi A5 (GHN)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSyncShipment}
+                      disabled={actionLoading}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF9F5] text-[#333333] border border-[#DDD8CE] rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Icon name="sync" className={`size-4 text-[#666666] ${actionLoading ? 'animate-spin' : ''}`} />
+                      <span>Đồng bộ GHN</span>
+                    </button>
+
+                    {isCancellable && (
+                      <button
+                        type="button"
+                        onClick={handleCancelShipment}
+                        disabled={actionLoading}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Icon name="cancel" className="size-3.5" />
+                        <span>Hủy vận đơn GHN</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Scanned Tracking Events (if any) */}
+                  {Array.isArray(remoteShipment?.events) && remoteShipment.events.length > 0 && (
+                    <div className="pt-2 border-t border-[#EBE8DF] space-y-1.5">
+                      <span className="text-[10px] font-semibold text-[#737373] uppercase tracking-wider block">
+                        Nhật ký quét bưu cục ({remoteShipment.events.length})
+                      </span>
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {remoteShipment.events.map((evt, idx) => (
+                          <div key={idx} className="p-2 bg-[#FAF9F5] rounded border border-[#EBE8DF] text-[11px] flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E] mt-1 shrink-0" />
+                            <div className="flex-1">
+                              <div className="font-medium text-[#1A1A1A]">{evt.description || evt.externalStatus}</div>
+                              {evt.location && <div className="text-[10px] text-[#737373]">{evt.location}</div>}
+                            </div>
+                            <span className="text-[10px] text-[#888888] tabular-nums shrink-0">
+                              {evt.occurredAt ? new Date(evt.occurredAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
+                  <p className="text-[#666666] text-xs">
+                    Đơn hàng chưa có mã vận đơn giao nhận GHN.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCreateShipment}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                  >
+                    <Icon name="local_shipping" className="size-4" />
+                    <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
+                  </button>
+                  <p className="text-[10px] text-[#888888]">
+                    Hệ thống sẽ gọi API GHN Sandbox và cấp mã vận đơn từ kho trung tâm.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Financial Summary */}
             <div className="bg-white border border-[#E5E2DA] rounded-lg p-3.5 space-y-2">
               <span className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider block">
-                Payment Details
+                Chi tiết thanh toán
               </span>
 
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#666666]">
-                  <span>Item Subtotal:</span>
-                  <span className="font-mono">{formatVND(order.financials.subtotal)}</span>
+                  <span>Tiền hàng:</span>
+                  <span className="font-mono">{formatVND(order.financials?.subtotal || order.financials?.escrowTotal)}</span>
                 </div>
                 <div className="flex justify-between text-[#666666]">
-                  <span>Shipping Fee:</span>
-                  <span className="font-mono">{formatVND(order.financials.shippingFee)}</span>
+                  <span>Phí vận chuyển GHN:</span>
+                  <span className="font-mono">{formatVND(order.financials?.shippingFee || 0)}</span>
                 </div>
                 <div className="flex justify-between text-rose-600">
-                  <span>Platform Service Fee (4%):</span>
-                  <span className="font-mono">- {formatVND(order.financials.platformFee)}</span>
+                  <span>Phí nền tảng Nexus (5%):</span>
+                  <span className="font-mono">- {formatVND(order.financials?.platformFee || Math.round((order.financials?.escrowTotal || 0) * 0.05))}</span>
                 </div>
-                {order.financials.discount > 0 && (
+                {order.financials?.discount > 0 && (
                   <div className="flex justify-between text-emerald-600">
-                    <span>Seller Voucher Discount:</span>
+                    <span>Giảm giá voucher:</span>
                     <span className="font-mono">- {formatVND(order.financials.discount)}</span>
                   </div>
                 )}
                 <div className="border-t border-[#E5E2DA] pt-2 flex justify-between font-bold text-[#1A1A1A] text-sm">
-                  <span>Net Seller Payout:</span>
+                  <span>Thực nhận người bán:</span>
                   <span className="font-mono text-emerald-700">
-                    {formatVND(order.financials.netSellerPayout)}
+                    {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
                   </span>
                 </div>
               </div>
@@ -205,33 +536,38 @@ export function OrderDetailDrawer({
 
           {/* Drawer Actions Footer */}
           <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onPrintLabel(order)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
-            >
-              <Icon name="print" className="size-4 text-[#666666]" />
-              <span>Print Shipping Label</span>
-            </button>
+            {trackingNumber ? (
+              <button
+                type="button"
+                onClick={handlePrintA5}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
+              >
+                <Icon name="print" className="size-4 text-[#666666]" />
+                <span>In tem A5</span>
+              </button>
+            ) : (
+              <div></div>
+            )}
 
             <div className="flex items-center gap-2">
-              {order.status === 'PENDING' && (
+              {(order.status === 'PAID' || order.status === 'PENDING') && (
                 <button
                   type="button"
                   onClick={() => onConfirmOrder(order)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs"
                 >
-                  Confirm Order
+                  Xác nhận đơn
                 </button>
               )}
 
-              {order.status === 'READY_TO_SHIP' && (
+              {['PAID', 'CONFIRMED', 'PENDING', 'READY_TO_SHIP'].includes(order.status) && !trackingNumber && (
                 <button
                   type="button"
-                  onClick={() => onMarkShipped(order)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                  onClick={handleCancelOrder}
+                  disabled={actionLoading}
+                  className="px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Hand Over to Courier
+                  Hủy đơn
                 </button>
               )}
 
@@ -240,7 +576,7 @@ export function OrderDetailDrawer({
                 onClick={onClose}
                 className="px-3 py-1.5 text-xs font-medium text-[#666666] hover:text-[#1A1A1A] transition-colors cursor-pointer"
               >
-                Close
+                Đóng
               </button>
             </div>
           </div>

@@ -1,12 +1,13 @@
 import { isSellerWorkspace } from '../../utils/auth';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../data/vouchers';
 import {
   getCartItems,
-  saveCartItems,
+  loadCartFromServer,
   updateCartQuantity,
   removeCartItem,
   removeCartItems,
@@ -18,8 +19,9 @@ import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
   const isSeller = isSellerWorkspace();
-  // Cart Items State initialized from persistent storage
+  // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
+  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -34,47 +36,20 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
-  // Sync local cart with commerce-service (/api/v1/cart) when authenticated
+  // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
   useEffect(() => {
     let active = true;
     if (!getAccessToken()) return () => { active = false; };
 
-    const local = getCartItems();
-    syncLocalCartToBackend(local)
-      .then((serverCart) => {
-        if (!active || !serverCart || !Array.isArray(serverCart.items) || serverCart.items.length === 0) {
-          return;
-        }
-        const currentLocal = getCartItems();
-        if (currentLocal.length === 0) return;
-
-        const serverByProductId = new Map(
-          serverCart.items.map((si) => [String(si.productId).toLowerCase(), si])
-        );
-
-        let changed = false;
-        const merged = currentLocal.map((item) => {
-          const match = serverByProductId.get(String(item.id || '').toLowerCase());
-          if (!match) return item;
-          const nextPrice = Number(match.price) > 0 ? Number(match.price) : item.price;
-          if (item.serverCartItemId !== match.cartItemId || item.price !== nextPrice) {
-            changed = true;
-            return {
-              ...item,
-              serverCartItemId: match.cartItemId,
-              price: nextPrice,
-            };
-          }
-          return item;
-        });
-
-        if (changed) {
-          saveCartItems(merged);
-          setItems(merged);
-        }
+    loadCartFromServer()
+      .then((serverItems) => {
+        if (active) setItems(serverItems);
       })
       .catch(() => {
-        // Ignore network/offline errors and keep local cart functional
+        // Keep the locally cached cart if the backend cannot be reached
+      })
+      .finally(() => {
+        if (active) setIsLoadingCart(false);
       });
 
     return () => {
@@ -87,7 +62,25 @@ export const ShoppingCartPage = () => {
     if (typeof window === 'undefined') return null;
     try {
       const saved = sessionStorage.getItem('nexus_applied_voucher');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.code?.toUpperCase() === 'MYSHOP30') {
+        const healed = {
+          ...parsed,
+          percent: 30,
+          rate: 0.3,
+          maxDiscount: 80000,
+          minOrder: 200000,
+          type: 'percentage',
+        };
+        try {
+          sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(healed));
+        } catch {
+          // ignore
+        }
+        return healed;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -101,11 +94,25 @@ export const ShoppingCartPage = () => {
   // Discount Calculation
   const discountAmount = useMemo(() => {
     if (!appliedVoucher) return 0;
-    if (appliedVoucher.type === 'percentage') {
-      const raw = subtotal * (appliedVoucher.rate || 0);
-      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
+    const fullVoucher = findVoucherByCode(appliedVoucher.code);
+    const merged = {
+      ...appliedVoucher,
+      ...(fullVoucher || {}),
+      maxDiscount: fullVoucher?.maxDiscount ?? appliedVoucher.maxDiscount ?? null,
+      minOrder: fullVoucher?.minOrder ?? appliedVoucher.minOrder ?? 0,
+      type: fullVoucher?.type || appliedVoucher.type || 'fixed',
+      rate: (fullVoucher?.percent ? fullVoucher.percent / 100 : fullVoucher?.rate) || appliedVoucher.rate || 0,
+      percent: fullVoucher?.percent ?? appliedVoucher.percent,
+    };
+    if (appliedVoucher.code?.toUpperCase() === 'MYSHOP30') {
+      merged.percent = 30;
+      merged.rate = 0.3;
+      merged.maxDiscount = 80000;
+      merged.minOrder = 200000;
+      merged.type = 'percentage';
     }
-    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
+    const calculated = calculateVoucherDiscount(merged, subtotal);
+    return Math.min(calculated, subtotal);
   }, [appliedVoucher, subtotal]);
 
   // Total Payment Calculation
@@ -113,20 +120,50 @@ export const ShoppingCartPage = () => {
     return Math.max(0, subtotal - discountAmount);
   }, [subtotal, discountAmount]);
 
+  // Debounced synchronization to backend when quantity is incremented/decremented rapidly
+  const syncDebounceTimerRef = useRef(null);
+
+  const debouncedSyncCart = useCallback((cartSnapshot) => {
+    if (!getAccessToken()) return;
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+    }
+    syncDebounceTimerRef.current = setTimeout(() => {
+      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (syncDebounceTimerRef.current) {
+        clearTimeout(syncDebounceTimerRef.current);
+      }
+    };
+  }, []);
+
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
     const updated = updateCartQuantity(itemId, newQty);
     setItems(updated);
+    debouncedSyncCart(updated);
   };
 
   const handleRemoveItem = (itemId) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItem(itemId);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveSelected = (itemIds) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleClearCart = async () => {
@@ -142,8 +179,12 @@ export const ShoppingCartPage = () => {
       ok = window.confirm('Are you sure you want to clear your reserved items?');
     }
     if (ok) {
+      if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
       const updated = clearCart();
       setItems(updated);
+      if (getAccessToken()) {
+        syncLocalCartToBackend(updated).catch(() => {});
+      }
     }
   };
 
@@ -216,7 +257,18 @@ export const ShoppingCartPage = () => {
             </div>
           </div>
         )}
-        {items.length === 0 ? (
+
+        {isLoadingCart && items.length === 0 ? (
+          /* Loading state while the database cart is fetched */
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
+          >
+            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
+            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
+          </div>
+        ) : items.length === 0 ? (
           /* Empty Cart State */
           <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
             <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">

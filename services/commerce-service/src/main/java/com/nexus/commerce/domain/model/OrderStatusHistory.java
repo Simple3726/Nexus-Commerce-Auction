@@ -19,6 +19,7 @@ public class OrderStatusHistory {
     private String oldStatus;
     private String newStatus;
     private UUID changedBy;
+    private String actorRole;
     private Instant changedAt;
     private String note;
 }

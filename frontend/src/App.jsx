@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
-import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode } from './utils/auth'
+import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -44,12 +44,16 @@ const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPag
 const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
 const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
 const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
+const StoreRegisterPage = lazy(() => import('./pages/seller/StoreRegisterPage'))
 
 // Admin Portal (Lazy loaded)
 const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
+const AdminStoreApprovalsPage = lazy(() => import('./pages/admin/AdminStoreApprovalsPage'))
 const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
 const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
 const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
+const AdminTransactionPage = lazy(() => import('./pages/admin/Transaction'))
+const AdminCommercePage = lazy(() => import('./pages/admin/Commerce'))
 const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
 const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
 const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
@@ -87,10 +91,10 @@ function App() {
     const currentFull = window.location.pathname + window.location.search + window.location.hash
     if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setRoutePath(targetPath)
-      setCurrentUser(getAuthUser())
-      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
+    setRoutePath(targetPath)
+    setCurrentUser(getAuthUser())
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
   useEffect(() => {
@@ -128,6 +132,20 @@ function App() {
       return <LoginPage />
     }
 
+    // Store Registration for Buyer / Onboarding: always accessible to logged-in buyers and guests
+    if (
+      routePath === '/seller/register' ||
+      routePath === '/register-store' ||
+      routePath === '/seller/store-register' ||
+      routePath === '/seller-register'
+    ) {
+      if (!currentUser) {
+        window.history.replaceState({}, '', `/login?redirect=${encodeURIComponent(routePath)}`)
+        return <LoginPage />
+      }
+      return <StoreRegisterPage />
+    }
+
     const access = checkRouteAccess(routePath, currentUser)
 
     // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
@@ -155,8 +173,17 @@ function App() {
       )
     }
 
+    // 4. Admin accounts are confined to the Admin Portal (no Buyer pages)
+    if (!access.allowed && access.reason === 'ADMIN_PORTAL_ONLY' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
+
     const currentPath =
-      !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
+      !access.allowed &&
+      (access.reason === 'ALREADY_AUTHENTICATED' || access.reason === 'ADMIN_PORTAL_ONLY') &&
+      access.redirectTo
         ? access.redirectTo
         : routePath
 
@@ -178,6 +205,21 @@ function App() {
   }
 
   if (
+    currentPath === '/admin/transactions' ||
+    currentPath === '/admin/transaction' ||
+    currentPath === '/admin/escrow'
+  ) {
+    return <AdminTransactionPage />
+  }
+
+  if (
+    currentPath === '/admin/commerce' ||
+    currentPath === '/admin/commerce-hub'
+  ) {
+    return <AdminCommercePage />
+  }
+
+  if (
     currentPath === '/admin/orders' ||
     currentPath === '/admin/order-management'
   ) {
@@ -190,6 +232,13 @@ function App() {
     currentPath === '/admin'
   ) {
     return <AdminUserManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/store-approvals' ||
+    currentPath === '/admin/store-registrations'
+  ) {
+    return <AdminStoreApprovalsPage />
   }
 
   if (
@@ -294,27 +343,41 @@ function App() {
     return <CustomerSupportCreatePage />
   }
 
-  // Enforce strict Seller <-> Buyer workspace lock:
-  // Users only switch between Seller and Buyer via the button right under the Avatar dropdown.
+  // Seamless Seller <-> Buyer workspace synchronization:
+  // When a SELLER accesses seller hub routes, activate SELLER mode.
+  // When a SELLER accesses marketplace/buyer routes, activate BUYER mode.
   if (currentUser?.role === ROLES.SELLER) {
+    const isSellerPath =
+      (currentPath.startsWith('/seller') &&
+        currentPath !== '/seller/register' &&
+        currentPath !== '/seller/store-register' &&
+        currentPath !== '/register-store' &&
+        currentPath !== '/seller-register') ||
+      currentPath === '/dashboard'
+
+    const isBuyerPath =
+      currentPath === '/' ||
+      currentPath === '/home' ||
+      currentPath === '/products' ||
+      currentPath === '/marketplace'
+
     const activeMode = getWorkspaceMode(currentUser)
-    if (
-      activeMode === ROLES.SELLER &&
-      (currentPath === '/' ||
-        currentPath === '/home' ||
-        currentPath === '/products' ||
-        currentPath === '/marketplace')
-    ) {
-      window.history.replaceState({}, '', '/seller/products')
-      return <SellerProductsPage />
+
+    if (isSellerPath && activeMode !== ROLES.SELLER) {
+      setWorkspaceMode(ROLES.SELLER)
+    } else if (isBuyerPath && activeMode !== ROLES.BUYER) {
+      setWorkspaceMode(ROLES.BUYER)
     }
-    if (
-      activeMode === ROLES.BUYER &&
-      (currentPath.startsWith('/seller') || currentPath === '/dashboard')
-    ) {
-      window.history.replaceState({}, '', '/products')
-      return <ProductListPage />
-    }
+  }
+
+  // Store Registration for Buyer
+  if (
+    currentPath === '/seller/register' ||
+    currentPath === '/register-store' ||
+    currentPath === '/seller/store-register' ||
+    currentPath === '/seller-register'
+  ) {
+    return <StoreRegisterPage />
   }
 
   if (
@@ -454,8 +517,7 @@ function App() {
   if (
     currentPath === '/checkout' ||
     currentPath === '/commerce/checkout' ||
-    currentPath === '/payment/qr' ||
-    currentPath === '/payment/otp'
+    currentPath === '/payment/qr'
   ) {
     return <CheckoutPage />
   }

@@ -6,6 +6,7 @@ import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies, clearAuthCookies } from '../../api/auth'
+import { getUserProfile } from '../../api/user'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -88,9 +89,11 @@ function LoginPage() {
           storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
         }
         window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
-        setWorkspaceMode(userRole === 'SELLER' ? 'SELLER' : 'BUYER')
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
+
+      // Immediately sync full profile name & avatar from user-service
+      getUserProfile().catch(() => {})
 
       // Notify global auth listeners
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
@@ -99,11 +102,12 @@ function LoginPage() {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
+      // Hướng 1: Mặc định vào Marketplace mua sắm (/products), chuyển đổi qua Header mượt mà
       let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {
-        targetPath = '/seller/dashboard'
+        targetPath = '/products'
       }
 
       if (redirectUrl) {
@@ -112,10 +116,21 @@ function LoginPage() {
         if (
           (decoded.startsWith('/admin') && userRole === 'ADMIN') ||
           (decoded.startsWith('/seller') && userRole === 'SELLER') ||
-          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller') && userRole === 'BUYER')
+          (!decoded.startsWith('/admin') && !decoded.startsWith('/seller'))
         ) {
           targetPath = decoded
         }
+      }
+
+      // Sync workspace mode based on destination
+      if (userRole === 'SELLER') {
+        if (targetPath.startsWith('/seller')) {
+          setWorkspaceMode('SELLER')
+        } else {
+          setWorkspaceMode('BUYER')
+        }
+      } else {
+        setWorkspaceMode(userRole === 'ADMIN' ? 'ADMIN' : 'BUYER')
       }
 
       setTimeout(() => {

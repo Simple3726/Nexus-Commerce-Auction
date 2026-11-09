@@ -9,7 +9,9 @@ import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonal
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
 import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
 import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
-import { ProfilePaymentMethodsTab } from '../../components/profile/ProfilePaymentMethodsTab';
+import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
+import { TransactionCard } from '../../components/orders/history/TransactionCard';
+import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
 import {
   Tabs,
   TabsList,
@@ -26,18 +28,87 @@ import {
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
   persistAddressesToLocalProfile,
-  getPaymentMethods as apiGetPaymentMethods,
-  addPaymentMethod as apiAddPaymentMethod,
-  updatePaymentMethod as apiUpdatePaymentMethod,
-  deletePaymentMethod as apiDeletePaymentMethod,
-  setDefaultPaymentMethod as apiSetDefaultPaymentMethod,
 } from '../../api/user';
+
+function mapOrderToProfileTransaction(order) {
+  if (!order) return null;
+  const id = order.id || order.orderId;
+  const status = (order.status || 'PAID').toUpperCase();
+  const isDelivered = status === 'DELIVERED' || status === 'COMPLETED';
+  const firstItem = (order.items && order.items[0]) || {};
+  const totalAmount = Number(order.financials?.totalDisbursed || order.totalAmount || 0);
+
+  return {
+    id: String(id),
+    lotNumber: order.orderNumber || `#${id}`,
+    auctionName: 'Đơn hàng Nexus',
+    placedDate: order.placedAt || 'Vừa xong',
+    timeRemaining: null,
+    category: isDelivered ? 'past_order' : 'active_order',
+    statusType: isDelivered ? 'delivered' : 'in_transit',
+    statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
+    escrowStatus: '100% Escrow Secured',
+    image:
+      firstItem.imageUrl ||
+      firstItem.productImageUrl ||
+      firstItem.image ||
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
+    typeLabel: order.source === 'AUCTION' || order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua ngay',
+    subCategory: firstItem.category || 'Vận chuyển qua Giao Hàng Nhanh (GHN)',
+    title: firstItem.title || firstItem.productName || `Đơn hàng #${order.orderNumber || id}`,
+    sellerInfo: order.sellerReview?.sellerName || 'Nexus Verified Merchant',
+    trackingNumber: order.carrier?.trackingCode || order.trackingNumber || 'Chưa tạo vận đơn',
+    carrier: 'Giao Hàng Nhanh (GHN)',
+    eta: order.estimatedArrival || 'Dự kiến 2-3 ngày làm việc',
+    priceLabel: 'Tổng thanh toán',
+    price: totalAmount,
+    priceNote: `Bao gồm phí GHN: ${new Intl.NumberFormat('vi-VN').format(
+      order.financials?.shippingFee || order.shippingFee || 0
+    )} đ`,
+    actions: [
+      {
+        id: 'track',
+        label: 'Theo dõi đơn hàng',
+        icon: 'local_shipping',
+        primary: true,
+        href: `/orders/${id}`,
+      },
+    ],
+  };
+}
 
 export const UserProfilePage = () => {
   const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('personal'); // personal | security | reputation | addresses | payments
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam) return tabParam;
+    }
+    return 'personal';
+  }); // personal | security | reputation | addresses | orders
+  const [buyerOrders, setBuyerOrders] = useState([]);
+  const [orderSearchTerm, setOrderSearchTerm] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('30_days');
+  const [orderSortFilter, setOrderSortFilter] = useState('recent');
+
+  useEffect(() => {
+    let active = true;
+    fetchOrders()
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setBuyerOrders(list.map(mapOrderToProfileTransaction).filter(Boolean));
+      })
+      .catch(() => {
+        // ignore in unit tests or offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     async function loadData() {
@@ -45,25 +116,14 @@ export const UserProfilePage = () => {
       try {
         const res = await getUserProfile();
         if (res.success && res.data) {
-          let realPaymentMethods = res.data.paymentMethods;
-          try {
-            const pmList = await apiGetPaymentMethods();
-            if (Array.isArray(pmList)) {
-              realPaymentMethods = pmList;
-            }
-          } catch {
-            // Keep existing fallback
-          }
-          setProfile({
-            ...res.data,
-            paymentMethods: realPaymentMethods,
-          });
+          setProfile(res.data);
           if (typeof window !== 'undefined' && window.localStorage) {
             try {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
               const updated = {
                 ...saved,
-                name: res.data.fullName || saved.name,
+                name: res.data.alias || res.data.fullName || saved.name,
+                alias: res.data.alias || saved.alias,
                 avatar: res.data.avatar || saved.avatar,
                 email: res.data.email || saved.email,
               };
@@ -92,7 +152,8 @@ export const UserProfilePage = () => {
         const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
         const updated = {
           ...saved,
-          name: profile.fullName || saved.name,
+          name: profile.alias || profile.fullName || saved.name,
+          alias: profile.alias || saved.alias,
           avatar: newAvatarUrl,
           email: profile.email || saved.email,
         };
@@ -108,6 +169,27 @@ export const UserProfilePage = () => {
     const res = await updateUserProfile(formData);
     if (res.success && res.data) {
       setProfile((prev) => ({ ...prev, ...res.data }));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+          const updated = {
+            ...saved,
+            name: res.data.alias || res.data.fullName || saved.name,
+            alias: res.data.alias || saved.alias,
+            displayName: res.data.alias || saved.alias,
+            fullName: res.data.fullName || saved.fullName,
+            email: res.data.email || saved.email,
+            avatar: res.data.avatar || saved.avatar,
+          };
+          window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+          if (window.sessionStorage) {
+            window.sessionStorage.setItem('nexus_user', JSON.stringify(updated));
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+        } catch {
+          // ignore
+        }
+      }
     }
   };
 
@@ -144,12 +226,10 @@ export const UserProfilePage = () => {
       const addresses = makeDefault
         ? [...existing.map((a) => ({ ...a, isDefault: false })), savedItem]
         : [...existing, savedItem];
-      const primaryFull = makeDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -177,12 +257,10 @@ export const UserProfilePage = () => {
           if (a.id === addressId) return savedItem;
           return savedItem.isDefault ? { ...a, isDefault: false } : a;
         }) || [];
-      const primaryFull = savedItem.isDefault ? savedItem.fullAddress : null;
-      persistAddressesToLocalProfile(addresses, primaryFull);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(primaryFull ? { residences: primaryFull, address: primaryFull } : {}),
       };
     });
     return { success: true, data: savedItem };
@@ -214,114 +292,15 @@ export const UserProfilePage = () => {
           ...a,
           isDefault: a.id === addressId,
         })) || [];
-      const target = addresses.find((a) => a.id === addressId);
-      persistAddressesToLocalProfile(addresses, target?.fullAddress || null);
+      persistAddressesToLocalProfile(addresses);
       return {
         ...prev,
         addresses,
-        ...(target?.fullAddress
-          ? { residences: target.fullAddress, address: target.fullAddress }
-          : {}),
       };
     });
     return { success: true, message: 'Default address updated' };
   };
 
-  const handleAddPaymentMethod = async (newPayment) => {
-    const cleanAcct = String(newPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      id: newPayment.id || `pm-${Date.now()}`,
-      ...newPayment,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        newPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(newPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(newPayment.accountHolderName || '')}`,
-      isDefault: Boolean(newPayment.isDefault),
-      isVerified: true,
-    };
-    if (typeof apiAddPaymentMethod === 'function') {
-      const apiRes = await apiAddPaymentMethod(newPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    }
-    setProfile((prev) => {
-      const paymentMethods = [...(prev.paymentMethods || [])];
-      if (savedItem.isDefault || paymentMethods.length === 0) {
-        savedItem.isDefault = true;
-        paymentMethods.forEach((p) => (p.isDefault = false));
-      }
-      paymentMethods.push(savedItem);
-      return { ...prev, paymentMethods };
-    });
-    return { success: true, data: savedItem };
-  };
-
-  const handleUpdatePaymentMethod = async (paymentId, updatedPayment) => {
-    const cleanAcct = String(updatedPayment.accountNumber || '').trim().replace(/[\s-]/g, '');
-    let savedItem = {
-      ...updatedPayment,
-      id: paymentId,
-      accountNumber: cleanAcct,
-      maskedAccountNumber: cleanAcct.length > 4 ? `•••• •••• ${cleanAcct.slice(-4)}` : cleanAcct,
-      vietQrUrl:
-        updatedPayment.vietQrUrl ||
-        `https://img.vietqr.io/image/${encodeURIComponent(updatedPayment.bankCode || 'VCB')}-${encodeURIComponent(cleanAcct)}-compact2.png?accountName=${encodeURIComponent(updatedPayment.accountHolderName || '')}`,
-    };
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (isMockId && typeof apiAddPaymentMethod === 'function') {
-      const apiRes = await apiAddPaymentMethod(updatedPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    } else if (typeof apiUpdatePaymentMethod === 'function') {
-      const apiRes = await apiUpdatePaymentMethod(paymentId, updatedPayment);
-      if (apiRes && apiRes.id) {
-        savedItem = { ...savedItem, ...apiRes };
-      }
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => {
-          if (p.id === paymentId) return { ...p, ...savedItem };
-          return savedItem.isDefault ? { ...p, isDefault: false } : p;
-        }) || [],
-    }));
-    return { success: true, data: savedItem };
-  };
-
-  const handleDeletePaymentMethod = async (paymentId) => {
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (!isMockId && typeof apiDeletePaymentMethod === 'function') {
-      await apiDeletePaymentMethod(paymentId);
-    }
-    setProfile((prev) => {
-      const remaining = prev.paymentMethods?.filter((p) => p.id !== paymentId) || [];
-      if (remaining.length > 0 && !remaining.some((p) => p.isDefault)) {
-        remaining[0] = { ...remaining[0], isDefault: true };
-      }
-      return { ...prev, paymentMethods: remaining };
-    });
-    return { success: true, message: 'Payment method removed successfully' };
-  };
-
-  const handleSetDefaultPaymentMethod = async (paymentId) => {
-    const isMockId = !paymentId || String(paymentId).startsWith('pm-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId);
-    if (!isMockId && typeof apiSetDefaultPaymentMethod === 'function') {
-      await apiSetDefaultPaymentMethod(paymentId);
-    }
-    setProfile((prev) => ({
-      ...prev,
-      paymentMethods:
-        prev.paymentMethods?.map((p) => ({
-          ...p,
-          isDefault: p.id === paymentId,
-        })) || [],
-    }));
-    return { success: true, message: 'Default payment method updated' };
-  };
 
   if (isLoading || !profile) {
     return (
@@ -348,8 +327,14 @@ export const UserProfilePage = () => {
       ) : (
         <CatalogHeader
           user={{
-            name: profile.fullName,
+            ...profile,
+            name: profile.alias || profile.fullName,
+            alias: profile.alias,
+            displayName: profile.alias,
+            fullName: profile.fullName,
+            email: profile.email,
             avatar: profile.avatar,
+            role: profile.role,
           }}
           cartCount={3}
         />
@@ -386,6 +371,37 @@ export const UserProfilePage = () => {
             onAvatarUpdate={handleUpdateAvatar}
           />
 
+          {/* Merchant Registration Callout (for Buyers) */}
+          {profile?.role !== 'SELLER' && profile?.role !== 'ADMIN' && (
+            <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FFF8F5] to-amber-50/50 border border-[#E46E2E]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">store</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    Bắt đầu kinh doanh trên Sàn Đấu Giá & Thương Mại NEXUS
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua Escrow.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/seller/register"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (window.nexusNavigate) window.nexusNavigate('/seller/register');
+                  else window.location.assign('/seller/register');
+                }}
+                className="shrink-0 px-4 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Đăng ký mở shop ngay</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+              </a>
+            </div>
+          )}
+
           {/* Shadcn Tabbed Management Navigation */}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-12">
             <TabsList className="w-full sm:w-auto justify-start shadow-2xs">
@@ -418,16 +434,17 @@ export const UserProfilePage = () => {
                 </Badge>
               </TabsTrigger>
 
-              <TabsTrigger value="payments">
-                <span className="material-symbols-outlined text-[18px]">account_balance</span>
-                <span>Payment Methods</span>
+              <TabsTrigger value="orders">
+                <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                <span>Đơn hàng của tôi</span>
                 <Badge
-                  variant={activeTab === 'payments' ? 'warm' : 'outline'}
+                  variant={activeTab === 'orders' ? 'warm' : 'outline'}
                   className="text-[10px] px-2 py-0 tabular-nums"
                 >
-                  {profile.paymentMethods?.length ?? 0}
+                  {buyerOrders.length}
                 </Badge>
               </TabsTrigger>
+
             </TabsList>
 
             <TabsContent value="personal">
@@ -459,15 +476,71 @@ export const UserProfilePage = () => {
               />
             </TabsContent>
 
-            <TabsContent value="payments">
-              <ProfilePaymentMethodsTab
-                profile={profile}
-                onAddPaymentMethod={handleAddPaymentMethod}
-                onUpdatePaymentMethod={handleUpdatePaymentMethod}
-                onDeletePaymentMethod={handleDeletePaymentMethod}
-                onSetDefaultPaymentMethod={handleSetDefaultPaymentMethod}
-              />
+            <TabsContent value="orders">
+              <div className="space-y-6 pt-2">
+                <OrdersFilterToolbar
+                  searchTerm={orderSearchTerm}
+                  onSearchChange={setOrderSearchTerm}
+                  statusFilter={orderStatusFilter}
+                  onStatusChange={setOrderStatusFilter}
+                  timeframeFilter={orderTimeframeFilter}
+                  onTimeframeChange={setOrderTimeframeFilter}
+                  sortFilter={orderSortFilter}
+                  onSortChange={setOrderSortFilter}
+                  onResetFilters={() => {
+                    setOrderSearchTerm('');
+                    setOrderStatusFilter('all');
+                    setOrderTimeframeFilter('30_days');
+                    setOrderSortFilter('recent');
+                  }}
+                />
+
+                <div className="space-y-5">
+                  {buyerOrders
+                    .filter((t) => {
+                      if (orderStatusFilter !== 'all' && t.statusType !== orderStatusFilter) return false;
+                      if (orderSearchTerm.trim()) {
+                        const q = orderSearchTerm.toLowerCase();
+                        return (
+                          t.title?.toLowerCase().includes(q) ||
+                          t.id?.toLowerCase().includes(q) ||
+                          t.lotNumber?.toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => (orderSortFilter === 'highest_value' ? b.price - a.price : 0))
+                    .map((tx) => (
+                      <TransactionCard
+                        key={tx.id}
+                        transaction={tx}
+                        onAction={(actionId, targetTx) => {
+                          if (actionId === 'track') {
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(`/orders/${targetTx.id}`);
+                            } else {
+                              window.location.assign(`/orders/${targetTx.id}`);
+                            }
+                          }
+                        }}
+                      />
+                    ))}
+
+                  {buyerOrders.length === 0 && (
+                    <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
+                      <span className="material-symbols-outlined text-4xl text-secondary">
+                        inventory_2
+                      </span>
+                      <h3 className="text-base font-bold text-on-surface">Chưa có đơn hàng nào</h3>
+                      <p className="text-xs text-secondary">
+                        Các đơn hàng bạn đã đặt hoặc thắng đấu giá sẽ hiển thị tại đây.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </TabsContent>
+
           </Tabs>
         </main>
       </div>

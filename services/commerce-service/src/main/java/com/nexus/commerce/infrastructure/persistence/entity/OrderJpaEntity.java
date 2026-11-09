@@ -84,6 +84,12 @@ public class OrderJpaEntity {
     @Column(name = "carrier_service_code", length = 50)
     private String carrierServiceCode;
 
+    @Column(name = "tracking_number", length = 100)
+    private String trackingNumber;
+
+    @Column(name = "status_locked_by_admin", nullable = false)
+    private boolean statusLockedByAdmin;
+
     @Column(name = "estimated_delivery_at")
     private Instant estimatedDeliveryAt;
 

@@ -132,7 +132,8 @@ input, button, select, textarea, optgroup {
   font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
 }
 
-.material-symbols-outlined {
+.material-symbols-outlined,
+.material-symbols-outlined * {
   font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
@@ -233,8 +234,9 @@ code, kbd, samp, pre, .font-mono {
 }
 
 /* Material Symbols Outlined font styling */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+.material-symbols-outlined,
+.material-symbols-outlined * {
+  font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 20px;

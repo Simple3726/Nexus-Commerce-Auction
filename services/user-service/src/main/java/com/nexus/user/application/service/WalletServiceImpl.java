@@ -1,0 +1,372 @@
+package com.nexus.user.application.service;
+
+import com.nexus.common.exception.BusinessException;
+import com.nexus.common.logging.TraceIdFilter;
+import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.event.WalletTopupCompleted;
+import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.gateway.vnpay.VnPayCryptoUtils;
+import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
+import com.nexus.user.infrastructure.persistence.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WalletServiceImpl implements WalletService {
+
+    private final WalletJpaRepository walletRepository;
+    private final WalletTopupPaymentJpaRepository topupPaymentRepository;
+    private final WalletTransactionJpaRepository transactionRepository;
+    private final PayoutRequestJpaRepository payoutRequestRepository;
+    private final UserRepository userRepository;
+    private final VnPayProperties vnPayProperties;
+    private final StringRedisTemplate redisTemplate;
+    private final DomainEventPublisher eventPublisher;
+
+    private static final DateTimeFormatter VNPAY_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+
+    @Override
+    @Transactional
+    public List<WalletResponse> getMyWallets(UUID userId) {
+        ensureBuyerWalletExists(userId);
+        return walletRepository.findAllByUserId(userId).stream()
+                .map(WalletResponse::fromEntity)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public WalletResponse getWalletByType(UUID userId, String walletType) {
+        String type = (walletType != null && !walletType.isBlank()) ? walletType.trim().toUpperCase() : "BUYER";
+        if ("BUYER".equalsIgnoreCase(type)) {
+            ensureBuyerWalletExists(userId);
+        }
+
+        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        return WalletResponse.fromEntity(wallet);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<WalletTransactionResponse> getWalletTransactions(UUID userId, String walletType, Pageable pageable) {
+        String type = (walletType != null && !walletType.isBlank()) ? walletType.trim().toUpperCase() : "BUYER";
+        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        return transactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId(), pageable)
+                .map(WalletTransactionResponse::fromEntity);
+    }
+
+    @Override
+    @Transactional
+    public TopUpInitiateResponse initiateTopUp(UUID userId, TopUpRequest request, String clientIp) {
+        log.info("Initiating top-up for userId: {}, amount: {}, walletType: {}", userId, request.amount(), request.walletType());
+
+        String type = (request.walletType() != null && !request.walletType().isBlank())
+                ? request.walletType().trim().toUpperCase()
+                : "BUYER";
+
+        if ("BUYER".equalsIgnoreCase(type)) {
+            ensureBuyerWalletExists(userId);
+        }
+
+        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Wallet is not active");
+        }
+
+        // Generate txnRef
+        String txnRef = "TOPUP_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8);
+
+        // Save Topup Payment record
+        WalletTopupPaymentJpaEntity payment = WalletTopupPaymentJpaEntity.builder()
+                .walletId(wallet.getId())
+                .userId(userId)
+                .txnRef(txnRef)
+                .amount(request.amount())
+                .provider("VNPAY")
+                .status("PENDING")
+                .build();
+        topupPaymentRepository.save(payment);
+
+        // Prepare VNPay query parameters
+        long vnpAmount = request.amount().multiply(BigDecimal.valueOf(100)).longValue();
+        Instant now = Instant.now();
+        String createDate = VNPAY_DATE_FORMAT.format(now);
+        String expireDate = VNPAY_DATE_FORMAT.format(now.plus(Duration.ofMinutes(15)));
+
+        Map<String, String> vnpParams = new HashMap<>();
+        vnpParams.put("vnp_Version", vnPayProperties.getVersion());
+        vnpParams.put("vnp_Command", vnPayProperties.getCommand());
+        vnpParams.put("vnp_TmnCode", vnPayProperties.getTmnCode());
+        vnpParams.put("vnp_Amount", String.valueOf(vnpAmount));
+        vnpParams.put("vnp_CurrCode", vnPayProperties.getCurrCode());
+        vnpParams.put("vnp_TxnRef", txnRef);
+        vnpParams.put("vnp_OrderInfo", "Nap tien vi " + type + " Nexus - " + txnRef);
+        vnpParams.put("vnp_OrderType", "other");
+        vnpParams.put("vnp_Locale", "vn");
+        vnpParams.put("vnp_ReturnUrl", vnPayProperties.getWalletReturnUrl());
+        vnpParams.put("vnp_IpAddr", (clientIp != null && !clientIp.isBlank()) ? clientIp : "127.0.0.1");
+        vnpParams.put("vnp_CreateDate", createDate);
+        vnpParams.put("vnp_ExpireDate", expireDate);
+
+        if (request.bankCode() != null && !request.bankCode().isBlank()) {
+            vnpParams.put("vnp_BankCode", request.bankCode().trim());
+        }
+
+        String hashData = VnPayCryptoUtils.buildHashData(vnpParams);
+        String secureHash = VnPayCryptoUtils.hmacSha512(vnPayProperties.getHashSecret(), hashData);
+        String queryUrl = VnPayCryptoUtils.buildQueryUrl(vnpParams);
+        String paymentUrl = vnPayProperties.getPayUrl() + "?" + queryUrl + "&vnp_SecureHash=" + secureHash;
+
+        log.info("Generated VNPay payment URL for txnRef: {}", txnRef);
+
+        return TopUpInitiateResponse.builder()
+                .paymentUrl(paymentUrl)
+                .txnRef(txnRef)
+                .amount(request.amount())
+                .walletType(type)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public VnPayIpnResponse processVnpayIpn(Map<String, String> queryParams) {
+        log.info("Processing VNPay IPN callback with params: {}", queryParams);
+
+        if (!VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
+            log.warn("VNPay IPN signature verification failed!");
+            return VnPayIpnResponse.invalidChecksum();
+        }
+
+        String txnRef = queryParams.get("vnp_TxnRef");
+        if (txnRef == null || txnRef.isBlank()) {
+            return VnPayIpnResponse.orderNotFound();
+        }
+
+        // Distributed Lock on Redis
+        String lockKey = "lock:wallet:topup:" + txnRef;
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(15));
+        if (Boolean.FALSE.equals(acquired)) {
+            log.warn("Top-up {} is currently being processed by another thread", txnRef);
+            return VnPayIpnResponse.orderAlreadyConfirmed();
+        }
+
+        try {
+            return executeTopUpConfirmation(txnRef, queryParams);
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
+    }
+
+    @Override
+    @Transactional
+    public WalletResponse verifyVnpayReturn(Map<String, String> queryParams) {
+        log.info("Verifying VNPay return URL for user return: {}", queryParams);
+
+        if (!VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Chữ ký số VNPay không hợp lệ");
+        }
+
+        String txnRef = queryParams.get("vnp_TxnRef");
+        if (txnRef == null || txnRef.isBlank()) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Thiếu mã giao dịch vnp_TxnRef");
+        }
+
+        String lockKey = "lock:wallet:topup:" + txnRef;
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(15));
+        if (Boolean.TRUE.equals(acquired)) {
+            try {
+                executeTopUpConfirmation(txnRef, queryParams);
+            } finally {
+                redisTemplate.delete(lockKey);
+            }
+        }
+
+        WalletTopupPaymentJpaEntity payment = topupPaymentRepository.findByTxnRef(txnRef)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Giao dịch không tồn tại"));
+
+        WalletJpaEntity wallet = walletRepository.findById(payment.getWalletId())
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        return WalletResponse.fromEntity(wallet);
+    }
+
+    private VnPayIpnResponse executeTopUpConfirmation(String txnRef, Map<String, String> queryParams) {
+        var paymentOpt = topupPaymentRepository.findByTxnRef(txnRef);
+        if (paymentOpt.isEmpty()) {
+            return VnPayIpnResponse.orderNotFound();
+        }
+
+        WalletTopupPaymentJpaEntity payment = paymentOpt.get();
+
+        if ("COMPLETED".equalsIgnoreCase(payment.getStatus())) {
+            log.info("Top-up payment {} is already completed. Skipping.", txnRef);
+            return VnPayIpnResponse.orderAlreadyConfirmed();
+        }
+
+        String responseCode = queryParams.get("vnp_ResponseCode");
+        String transactionNo = queryParams.get("vnp_TransactionNo");
+        String bankCode = queryParams.get("vnp_BankCode");
+
+        // Verify amount
+        String vnpAmountStr = queryParams.get("vnp_Amount");
+        if (vnpAmountStr != null) {
+            BigDecimal expectedAmount = payment.getAmount().multiply(BigDecimal.valueOf(100));
+            if (new BigDecimal(vnpAmountStr).compareTo(expectedAmount) != 0) {
+                log.warn("VNPay amount mismatch for txnRef {}: expected {}, received {}", txnRef, expectedAmount, vnpAmountStr);
+                return VnPayIpnResponse.invalidAmount();
+            }
+        }
+
+        if ("00".equals(responseCode)) {
+            // Success
+            payment.setStatus("COMPLETED");
+            payment.setVnpTransactionNo(transactionNo);
+            payment.setVnpResponseCode(responseCode);
+            payment.setPaidAt(Instant.now());
+            topupPaymentRepository.save(payment);
+
+            // Credit wallet
+            WalletJpaEntity wallet = walletRepository.findById(payment.getWalletId())
+                    .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+            BigDecimal balanceBefore = wallet.getBalance();
+            BigDecimal balanceAfter = balanceBefore.add(payment.getAmount());
+            wallet.setBalance(balanceAfter);
+            walletRepository.save(wallet);
+
+            // Record transaction
+            WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
+                    .walletId(wallet.getId())
+                    .referenceId(payment.getTxnRef())
+                    .referenceType("TOP_UP")
+                    .amount(payment.getAmount())
+                    .balanceBefore(balanceBefore)
+                    .balanceAfter(balanceAfter)
+                    .direction("CREDIT")
+                    .status("COMPLETED")
+                    .description("Nạp tiền ví thành công qua VNPay (Mã GD: " + transactionNo + ", Ngân hàng: " + bankCode + ")")
+                    .build();
+            transactionRepository.save(tx);
+
+            // Publish Outbox event
+            var event = new WalletTopupCompleted(
+                    UUID.randomUUID().toString(),
+                    "user.wallet_topup_completed.v1",
+                    Instant.now(),
+                    MDC.get(TraceIdFilter.MDC_KEY),
+                    payment.getId(),
+                    wallet.getId(),
+                    payment.getUserId(),
+                    wallet.getType(),
+                    payment.getAmount(),
+                    payment.getTxnRef(),
+                    transactionNo
+            );
+            eventPublisher.publish("WALLET", wallet.getId().toString(), "user.wallet_topup_completed.v1", event);
+            log.info("Top-up {} completed successfully. Credited {} VND to wallet {}", txnRef, payment.getAmount(), wallet.getId());
+
+            return VnPayIpnResponse.success();
+        } else {
+            payment.setStatus("FAILED");
+            payment.setVnpResponseCode(responseCode);
+            topupPaymentRepository.save(payment);
+            log.info("Top-up {} failed with VNPay responseCode: {}", txnRef, responseCode);
+            return VnPayIpnResponse.success();
+        }
+    }
+
+    @Override
+    @Transactional
+    public PayoutResponse requestWithdrawal(UUID userId, WithdrawRequest request) {
+        log.info("Processing withdrawal request for userId: {}, amount: {}, walletType: {}", userId, request.amount(), request.walletType());
+
+        String type = (request.walletType() != null && !request.walletType().isBlank())
+                ? request.walletType().trim().toUpperCase()
+                : "BUYER";
+
+        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Wallet is not active");
+        }
+
+        BigDecimal available = wallet.getBalance().subtract(wallet.getHoldBalance());
+        if (available.compareTo(request.amount()) < 0) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+        }
+
+        // Place hold on funds
+        wallet.setHoldBalance(wallet.getHoldBalance().add(request.amount()));
+        walletRepository.save(wallet);
+
+        PayoutRequestJpaEntity payout = PayoutRequestJpaEntity.builder()
+                .walletId(wallet.getId())
+                .userId(userId)
+                .walletType(type)
+                .amount(request.amount())
+                .fee(BigDecimal.ZERO)
+                .netAmount(request.amount())
+                .bankCode(request.bankCode().trim())
+                .bankAccountNumber(request.bankAccountNumber().trim())
+                .bankAccountHolder(request.bankAccountHolder().trim())
+                .status("PENDING")
+                .build();
+
+        PayoutRequestJpaEntity saved = payoutRequestRepository.save(payout);
+        log.info("Created payout request with ID: {}", saved.getId());
+
+        return PayoutResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PayoutResponse> getMyPayoutRequests(UUID userId, Pageable pageable) {
+        return payoutRequestRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                .map(PayoutResponse::fromEntity);
+    }
+
+    private void ensureBuyerWalletExists(UUID userId) {
+        try {
+            if (walletRepository.findByUserIdAndType(userId, "BUYER").isEmpty()) {
+                WalletJpaEntity buyerWallet = WalletJpaEntity.builder()
+                        .userId(userId)
+                        .type("BUYER")
+                        .currency("VND")
+                        .balance(BigDecimal.ZERO)
+                        .holdBalance(BigDecimal.ZERO)
+                        .status("ACTIVE")
+                        .build();
+                walletRepository.save(buyerWallet);
+                log.info("Auto-created BUYER wallet for userId: {}", userId);
+            }
+        } catch (Exception e) {
+            log.error("Failed to initialize BUYER wallet for userId {}: {}", userId, e.getMessage());
+        }
+    }
+}
+

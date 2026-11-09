@@ -2,7 +2,6 @@ package com.nexus.commerce.infrastructure.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -23,16 +22,28 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/v1/buyer/real-estate/favorites",
-                                "/api/v1/buyer/real-estate/favorites/**"
+                                "/api/v1/buyer/real-estate/favorites/**",
+                                "/api/v1/buyer/real-estate/appointments",
+                                "/api/v1/buyer/real-estate/appointments/**",
+                                "/api/v1/buyer/real-estate/properties/*/available-slots"
                         ).authenticated()
+                        .requestMatchers(
+                                "/api/v1/admin/promotions",
+                                "/api/v1/admin/promotions/**"
+                        ).hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/v1/seller/promotions",
+                                "/api/v1/seller/promotions/**"
+                        ).hasRole("SELLER")
                         .requestMatchers(
                                 "/actuator/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
+                                "/api/v1/internal/**",
+                                "/api/v1/promotions",
                                 "/api/v1/promotions/**",
                                 "/api/v1/admin/disputes/**",
-                                "/api/v1/admin/promotions/**",
                                 "/api/v1/admin/orders/**",
                                 "/api/v1/seller/orders/**",
                                 "/api/v1/buyer/real-estate/**",

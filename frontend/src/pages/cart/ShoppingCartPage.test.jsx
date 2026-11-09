@@ -152,4 +152,35 @@ describe('ShoppingCartPage Integration Tests', () => {
 
     delete window.nexusNavigate;
   });
+
+  it('applies voucher NEXUS20 and strictly caps discount at 100.000 đ for order of 4.500.000 đ', () => {
+    saveCartItems([
+      {
+        id: 'keychron-q1',
+        cartItemId: 'keychron-q1',
+        name: 'Bàn phím cơ Custom Keychron Q1 Pro Wireless',
+        price: 4500000,
+        quantity: 1,
+        isAuction: false,
+      },
+    ]);
+
+    render(<ShoppingCartPage />);
+
+    expect(screen.getAllByText('4.500.000 đ').length).toBeGreaterThanOrEqual(1);
+
+    const voucherInput = screen.getByPlaceholderText(/Promo code/i);
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+    fireEvent.change(voucherInput, { target: { value: 'NEXUS20' } });
+    fireEvent.click(applyBtn);
+
+    expect(screen.getByText('NEXUS20')).toBeInTheDocument();
+    // Must be capped at 100.000 đ, NOT 900.000 đ!
+    expect(screen.getByText('-100.000 đ')).toBeInTheDocument();
+    expect(screen.queryByText('-900.000 đ')).not.toBeInTheDocument();
+
+    // Total Payment must be 4.400.000 đ, NOT 3.600.000 đ!
+    expect(screen.getByText('4.400.000 đ')).toBeInTheDocument();
+    expect(screen.queryByText('3.600.000 đ')).not.toBeInTheDocument();
+  });
 });

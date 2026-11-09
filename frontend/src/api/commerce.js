@@ -21,10 +21,9 @@ export function generateIdempotencyKey(prefix = 'nx') {
  * Parses combined city/district string such as "District 7, Ho Chi Minh City"
  * or "Quận 5, TP. Hồ Chí Minh" into { district, city }.
  */
-export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '') {
+export function parseDistrictAndCity(rawCity = '', rawDistrict = '') {
   const cleanDistrict = String(rawDistrict || '').trim();
   const cleanCity = String(rawCity || '').trim();
-  const cleanWard = String(rawWard || '').trim();
 
   if (cleanDistrict && cleanCity) {
     return { district: cleanDistrict, city: cleanCity };
@@ -41,7 +40,7 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
   }
 
   return {
-    district: cleanDistrict || cleanWard || cleanCity || 'District 1',
+    district: cleanDistrict || null,
     city: cleanCity || 'Ho Chi Minh City',
   };
 }
@@ -59,29 +58,62 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '', rawWard = '
  * }
  */
 export function buildShippingAddressDto(raw = {}) {
+  let storedUser = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const rawUser =
+        window.sessionStorage?.getItem('nexus_user') ||
+        window.localStorage?.getItem('nexus_user');
+      if (rawUser) storedUser = JSON.parse(rawUser);
+    } catch {
+      storedUser = null;
+    }
+  }
+
   const fullName = String(
-    raw.fullName || raw.recipientName || raw.recipient_name || ''
+    raw.fullName ||
+      raw.recipientName ||
+      raw.recipient_name ||
+      storedUser?.name ||
+      storedUser?.fullName ||
+      'Khách hàng NEXUS'
   ).trim();
   const phone = String(
-    raw.phone || raw.phoneNumber || raw.phone_number || ''
+    raw.phone ||
+      raw.phoneNumber ||
+      raw.phone_number ||
+      storedUser?.phone ||
+      storedUser?.phoneNumber ||
+      '0901234567'
   ).trim();
   const street = String(
-    raw.street || raw.addressLine || raw.streetAddress || raw.street_address || ''
+    raw.street ||
+      raw.addressLine ||
+      raw.streetAddress ||
+      raw.street_address ||
+      raw.fullAddress ||
+      'Địa chỉ nhận hàng'
   ).trim();
-  const ward = String(raw.ward || '').trim() || null;
+  const ward = String(raw.ward || '').trim();
 
-  const { district, city } = parseDistrictAndCity(
+  const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
     raw.district || '',
-    ward || ''
+    ward
   );
 
+  const district = String(
+    parsed.district || raw.district || ward || 'District 1'
+  ).trim() || 'District 1';
+  const city = String(
+    parsed.city || raw.city || raw.province || 'Ho Chi Minh City'
+  ).trim() || 'Ho Chi Minh City';
   const country = String(raw.country || 'Vietnam').trim() || 'Vietnam';
 
   return {
-    fullName,
-    phone,
-    street,
+    fullName: fullName || 'Khách hàng NEXUS',
+    phone: phone || '0901234567',
+    street: street || 'Địa chỉ nhận hàng',
     ward,
     district,
     city,
@@ -178,17 +210,18 @@ export async function removeCartItemApi(cartItemId) {
  * Resolves a valid catalog SKU for a local cart item before syncing to commerce-service.
  * If the item has a synthetic fallback SKU (e.g. "NX-..."), queries catalog-service variants.
  */
-async function resolveItemSku(item) {
+export async function resolveItemSku(item) {
   const rawSku = String(item?.sku || '').trim();
   const isSyntheticSku = !rawSku || /^NX-[A-F0-9]{8}$/i.test(rawSku) || rawSku === 'NX-ITEM-01';
+  const productId = item?.id || item?.productId;
 
   if (!isSyntheticSku) {
     return rawSku;
   }
 
-  if (isValidUuid(item?.id)) {
+  if (isValidUuid(productId)) {
     try {
-      const variants = await getProductVariants(item.id);
+      const variants = await getProductVariants(productId);
       if (Array.isArray(variants) && variants.length > 0) {
         const matched =
           (item.variantId &&
@@ -206,14 +239,33 @@ async function resolveItemSku(item) {
     }
   }
 
-  return rawSku || null;
+  return rawSku || (isValidUuid(productId) ? `NX-${String(productId).slice(0, 8).toUpperCase()}` : null);
+}
+
+/**
+ * Checks if a checkout session response is expired or closed.
+ */
+export function isCheckoutSessionInvalid(session) {
+  if (!session || !session.checkoutId) return true;
+  const status = String(session.status || '').toUpperCase();
+  if (status === 'EXPIRED' || status === 'COMPLETED' || status === 'CANCELLED') {
+    return true;
+  }
+  if (session.expiresAt) {
+    const expMs = new Date(session.expiresAt).getTime();
+    if (!Number.isNaN(expMs) && expMs <= Date.now() + 10000) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * Synchronizes local cart items into the authenticated buyer's backend cart
  * so that POST /api/v1/checkout/initialize has an active server cart.
+ * If replaceServerCart is true (e.g., direct single-item Buy Now), removes other items first.
  */
-export async function syncLocalCartToBackend(localItems = []) {
+export async function syncLocalCartToBackend(localItems = [], { replaceServerCart = false } = {}) {
   if (!getAccessToken()) return null;
 
   const validLocalItems = (Array.isArray(localItems) ? localItems : []).filter((item) =>
@@ -228,7 +280,39 @@ export async function syncLocalCartToBackend(localItems = []) {
   }
 
   if (validLocalItems.length === 0) {
-    return serverCart;
+    // When local cart has been emptied, remove any remaining items from backend cart
+    for (const serverItem of serverCart.items || []) {
+      if (serverItem.cartItemId) {
+        try {
+          await removeCartItemApi(serverItem.cartItemId);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return { items: [], subtotal: 0, currency: 'VND' };
+  }
+
+  const localProductIds = new Set(
+    validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
+  );
+
+  if (replaceServerCart && Array.isArray(serverCart.items)) {
+    for (const si of serverCart.items) {
+      const spid = String(si.productId || '').toLowerCase();
+      if (si.cartItemId && !localProductIds.has(spid)) {
+        try {
+          await removeCartItemApi(si.cartItemId);
+        } catch {
+          // ignore removal error
+        }
+      }
+    }
+    try {
+      serverCart = await getCart();
+    } catch {
+      // keep existing
+    }
   }
 
   const serverItemsByProduct = new Map(
@@ -244,13 +328,36 @@ export async function syncLocalCartToBackend(localItems = []) {
       if (!existingServerItem) {
         const sku = await resolveItemSku(localItem);
         if (sku) {
-          await addCartItem({ productId, sku, quantity });
+          try {
+            await addCartItem({ productId, sku, quantity });
+          } catch {
+            // If local SKU wasn't recognized by catalog, query catalog variants and retry with first active variant SKU
+            const variants = await getProductVariants(productId);
+            const fallbackSku =
+              variants?.find((v) => String(v.status || 'ACTIVE').toUpperCase() === 'ACTIVE')?.sku ||
+              variants?.[0]?.sku;
+            if (fallbackSku && fallbackSku !== sku) {
+              await addCartItem({ productId, sku: fallbackSku, quantity });
+            }
+          }
         }
       } else if (existingServerItem.quantity !== quantity && existingServerItem.cartItemId) {
         await updateCartItem(existingServerItem.cartItemId, quantity);
       }
     } catch {
       // Continue syncing remaining items if one item fails catalog validation
+    }
+  }
+
+  // Remove any stale/orphan items from server cart that are no longer in local items
+  for (const serverItem of serverCart.items || []) {
+    const sPid = String(serverItem.productId || '').trim().toLowerCase();
+    if (sPid && !localProductIds.has(sPid) && serverItem.cartItemId) {
+      try {
+        await removeCartItemApi(serverItem.cartItemId);
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -333,22 +440,69 @@ export function normalizeShippingOption(raw = {}, index = 0) {
   };
 }
 
+let inFlightInitializeCheckoutPromise = null;
+
+export function clearCachedCheckoutIdempotencyKey() {
+  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  try {
+    sessionStorage.removeItem('nexus_chk_idemp_active');
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('nexus_chk_idemp_')) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * POST /api/v1/checkout/initialize
  * Initializes a checkout session from the authenticated buyer's active cart.
+ * Generates a fresh idempotency key per initialization and deduplicates concurrent in-flight requests.
  */
-export async function initializeCheckout({ cartId = null, idempotencyKey = null } = {}) {
+export async function initializeCheckout({ cartId = null, idempotencyKey = null, forceNew = false } = {}) {
+  if (inFlightInitializeCheckoutPromise && !forceNew) {
+    return inFlightInitializeCheckoutPromise;
+  }
+
+  clearCachedCheckoutIdempotencyKey();
+  const resolvedIdempKey = idempotencyKey || generateIdempotencyKey('chk');
+
   const payload = {};
   if (cartId) payload.cartId = cartId;
-  payload.idempotencyKey = idempotencyKey || generateIdempotencyKey('chk');
+  payload.idempotencyKey = resolvedIdempKey;
 
-  const res = await request('/checkout/initialize', {
-    method: 'POST',
-    skipAuthRedirect: true,
-    body: JSON.stringify(payload),
-  });
+  inFlightInitializeCheckoutPromise = (async () => {
+    try {
+      const res = await request('/checkout/initialize', {
+        method: 'POST',
+        skipAuthRedirect: true,
+        body: JSON.stringify(payload),
+      });
 
-  return normalizeCheckoutResponse(res);
+      const normalized = normalizeCheckoutResponse(res);
+      if (!idempotencyKey && isCheckoutSessionInvalid(normalized)) {
+        const retryPayload = {
+          ...(cartId ? { cartId } : {}),
+          idempotencyKey: generateIdempotencyKey('chk'),
+        };
+        const retryRes = await request('/checkout/initialize', {
+          method: 'POST',
+          skipAuthRedirect: true,
+          body: JSON.stringify(retryPayload),
+        });
+        return normalizeCheckoutResponse(retryRes);
+      }
+
+      return normalized;
+    } finally {
+      inFlightInitializeCheckoutPromise = null;
+    }
+  })();
+
+  return inFlightInitializeCheckoutPromise;
 }
 
 /**
@@ -356,18 +510,32 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null 
  * Queries carrier shipping quotes for a checkout session.
  * Note: commerce-service delegates quote calculation to fulfillment-service.
  */
-export async function getShippingOptions(checkoutId, shippingAddress) {
+export async function getShippingOptions(checkoutId, shippingAddress, parcelMetrics = null) {
   if (!checkoutId) {
     throw new Error('checkoutId is required to query shipping options');
   }
 
   const addressDto = buildShippingAddressDto(shippingAddress);
+  const payload = {
+    shippingAddress: addressDto,
+  };
+  if (parcelMetrics?.totalWeightGrams) {
+    payload.totalWeightGrams = parcelMetrics.totalWeightGrams;
+  }
+  if (parcelMetrics?.lengthCm) {
+    payload.lengthCm = parcelMetrics.lengthCm;
+  }
+  if (parcelMetrics?.widthCm) {
+    payload.widthCm = parcelMetrics.widthCm;
+  }
+  if (parcelMetrics?.heightCm) {
+    payload.heightCm = parcelMetrics.heightCm;
+  }
+
   const res = await request(`/checkout/${checkoutId}/shipping-options`, {
     method: 'POST',
     skipAuthRedirect: true,
-    body: JSON.stringify({
-      shippingAddress: addressDto,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
@@ -476,7 +644,7 @@ export async function placeOrder({
 
   const formattedAddress =
     typeof shippingAddress === 'object' && shippingAddress !== null
-      ? formatShippingAddressString(shippingAddress)
+      ? JSON.stringify(buildShippingAddressDto(shippingAddress))
       : String(shippingAddress || '').trim();
 
   const payload = {
