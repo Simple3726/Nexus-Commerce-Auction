@@ -49,6 +49,19 @@ logging:
   pattern:
     level: "%5p [%X{traceId:-}]"
 nexus:
+  internal:
+    token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}
+  services:
+    catalog:
+      url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    commerce:
+      url: ${COMMERCE_SERVICE_URL:http://localhost:8083}
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+    fulfillment:
+      url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+    user:
+      url: ${USER_SERVICE_URL:http://localhost:8081}
   worker:
     outbox-relay-ms: 1000
     settlement-ms: 2000
