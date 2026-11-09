@@ -6,9 +6,9 @@ export const AuctionSellerCard = ({ seller }) => {
   const [isSent, setIsSent] = useState(false);
 
   const quickPrompts = [
-    'Request additional timegrapher test data',
-    'Inquire about custom leather strap sizing',
-    'Clarify insured courier delivery protocol',
+    'Yêu cầu thêm dữ liệu đo kiểm máy chuyên sâu',
+    'Hỏi về kích thước dây đeo và phụ kiện đi kèm',
+    'Làm rõ quy trình vận chuyển bảo hiểm chuyên biệt',
   ];
 
   const handleSendInquiry = (e) => {
@@ -34,12 +34,12 @@ export const AuctionSellerCard = ({ seller }) => {
                   seller?.avatar ||
                   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80'
                 }
-                alt={seller?.name || 'Seller'}
+                alt={seller?.name || 'Nhà cung cấp'}
                 className="w-13 h-13 sm:w-14 sm:h-14 rounded-full object-cover border border-surface-container-high"
               />
               <span
                 className="absolute bottom-0 right-0 w-4 h-4 bg-emerald-600 border-2 border-white rounded-full flex items-center justify-center text-white text-[9px] font-bold"
-                title="Identity Verified"
+                title="Đã xác minh danh tính"
               >
                 ✓
               </span>
@@ -48,20 +48,20 @@ export const AuctionSellerCard = ({ seller }) => {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-base sm:text-lg font-bold text-on-surface">
-                  {seller?.name || 'Chronos Atelier Studio'}
+                  {seller?.name || 'Đối tác đấu giá NEXUS'}
                 </h3>
                 <span className="bg-surface-container-high text-on-surface text-[11px] font-semibold px-2 py-0.5 rounded border border-surface-container-highest">
-                  {seller?.badge || 'Verified Independent Watchmaker'}
+                  {seller?.badge || 'Nhà chế tác độc lập đã xác thực'}
                 </span>
               </div>
               <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm text-secondary mt-1 flex-wrap">
                 <span className="flex items-center gap-1 text-on-surface font-medium">
                   <span className="material-symbols-outlined text-[16px] text-amber-500 fill">star</span>
-                  <span className="font-bold">{seller?.rating || '4.95'}</span>
-                  <span className="text-secondary">({seller?.reviewCount || 142} reviews)</span>
+                  <span className="font-bold">{seller?.rating || '5.0'}</span>
+                  <span className="text-secondary">({seller?.reviewCount || 0} đánh giá)</span>
                 </span>
                 <span>•</span>
-                <span>{seller?.location || 'Geneva, Switzerland & Ho Chi Minh City'}</span>
+                <span>{seller?.location || 'TP. Hồ Chí Minh, Việt Nam'}</span>
               </div>
             </div>
           </div>
@@ -74,7 +74,7 @@ export const AuctionSellerCard = ({ seller }) => {
               className="self-start sm:self-center px-4 py-2 border border-surface-container-high hover:bg-surface-container-low text-on-surface rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 cursor-pointer group"
             >
               <span className="material-symbols-outlined text-[18px] text-brand group-hover:scale-110 transition-transform">chat</span>
-              <span>Inquire About This Lot</span>
+              <span>Hỏi chuyên gia về lô này</span>
             </button>
           </div>
         </div>
@@ -87,10 +87,10 @@ export const AuctionSellerCard = ({ seller }) => {
             </span>
             <div>
               <strong className="text-on-surface block font-semibold">
-                {seller?.completedAuctions || 86} Completed Auctions
+                {seller?.completedAuctions || 0} phiên đấu giá hoàn tất
               </strong>
               <span className="text-secondary text-xs">
-                Dispute rate: {seller?.disputeRate || '0.0%'} • 100% secure settlements
+                Tỷ lệ tranh chấp: {seller?.disputeRate || '0,0%'} • 100% tất toán an toàn
               </span>
             </div>
           </div>
@@ -101,10 +101,10 @@ export const AuctionSellerCard = ({ seller }) => {
             </span>
             <div>
               <strong className="text-on-surface block font-semibold">
-                Dispatch Time: Within {seller?.avgShippingHours || 24}h
+                Thời gian bàn giao: Trong vòng {seller?.avgShippingHours || 24} giờ
               </strong>
               <span className="text-secondary text-xs">
-                {seller?.shippingMethod || 'Insured express courier via GHN / GHTK Dedicated'}
+                {seller?.shippingMethod || 'Vận chuyển hỏa tốc có bảo hiểm qua đối tác chuyên biệt'}
               </span>
             </div>
           </div>
@@ -134,9 +134,9 @@ export const AuctionSellerCard = ({ seller }) => {
                 <span className="material-symbols-outlined text-[24px]">support_agent</span>
               </div>
               <div>
-                <h3 className="text-lg font-bold text-on-surface">Inquire with Watchmaker</h3>
+                <h3 className="text-lg font-bold text-on-surface">Trao đổi cùng chuyên gia phụ trách</h3>
                 <p className="text-xs text-secondary">
-                  Direct inquiry to {seller?.name || 'Chronos Atelier Studio'}
+                  Gửi câu hỏi trực tiếp tới {seller?.name || 'Đối tác đấu giá NEXUS'}
                 </p>
               </div>
             </div>
@@ -146,16 +146,16 @@ export const AuctionSellerCard = ({ seller }) => {
                 <div className="w-12 h-12 bg-emerald-100 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
                   <span className="material-symbols-outlined text-[28px]">check_circle</span>
                 </div>
-                <h4 className="text-base font-bold text-on-surface">Inquiry Dispatched</h4>
+                <h4 className="text-base font-bold text-on-surface">Đã gửi yêu cầu tư vấn</h4>
                 <p className="text-xs text-secondary max-w-xs mx-auto">
-                  The atelier specialist has received your inquiry for Lot #4092. You will receive an encrypted notification shortly.
+                  Chuyên gia phụ trách đã nhận được câu hỏi của bạn về lô đấu giá này. Bạn sẽ sớm nhận được phản hồi bảo mật qua trung tâm thông báo.
                 </p>
               </div>
             ) : (
               <form onSubmit={handleSendInquiry} className="space-y-4">
                 <div>
                   <label className="text-xs font-semibold text-secondary block mb-1.5">
-                    Quick Topic Suggestions:
+                    Gợi ý chủ đề nhanh:
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {quickPrompts.map((p, idx) => (
@@ -173,14 +173,14 @@ export const AuctionSellerCard = ({ seller }) => {
 
                 <div>
                   <label className="text-xs font-semibold text-secondary block mb-1">
-                    Your Question or Condition Request:
+                    Câu hỏi hoặc yêu cầu kiểm tra tình trạng của bạn:
                   </label>
                   <textarea
                     rows={4}
                     required
                     value={inquiryText}
                     onChange={(e) => setInquiryText(e.target.value)}
-                    placeholder="Enter your specific question regarding provenance, case condition, timegrapher test, or logistics..."
+                    placeholder="Nhập câu hỏi chi tiết về nguồn gốc xuất xứ, tình trạng vỏ, thông số đo kiểm hoặc quy trình giao nhận..."
                     className="w-full p-3 bg-surface-container-low border border-surface-container-high rounded-xl text-xs sm:text-sm text-on-surface placeholder:text-secondary/70 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand resize-none"
                   />
                 </div>
@@ -191,13 +191,13 @@ export const AuctionSellerCard = ({ seller }) => {
                     onClick={() => setShowInquiryModal(false)}
                     className="px-4 py-2 text-xs sm:text-sm text-secondary hover:text-on-surface transition-colors cursor-pointer"
                   >
-                    Cancel
+                    Hủy
                   </button>
                   <button
                     type="submit"
                     className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Send Inquiry</span>
+                    <span>Gửi câu hỏi</span>
                     <span className="material-symbols-outlined text-[16px]">send</span>
                   </button>
                 </div>

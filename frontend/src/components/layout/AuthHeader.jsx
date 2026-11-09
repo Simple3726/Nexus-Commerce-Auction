@@ -25,8 +25,8 @@ function AuthHeader() {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface cursor-pointer"
           >
             <Icon name="arrow_back" className="size-4" />
-            <span className="hidden sm:inline">Back to NEXUS Marketplace</span>
-            <span className="sm:hidden">Back</span>
+            <span className="hidden sm:inline">Quay lại Sàn giao dịch NEXUS</span>
+            <span className="sm:hidden">Quay lại</span>
           </a>
         </nav>
 

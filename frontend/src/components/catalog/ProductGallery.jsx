@@ -24,7 +24,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       seen.set(clean, deduped.length);
       deduped.push({
         url: clean,
-        alt: (typeof img === 'object' && img?.alt) || `${product?.name || 'Product'} Image ${i + 1}`,
+        alt: (typeof img === 'object' && img?.alt) || `${product?.name || 'Sản phẩm'} - Ảnh ${i + 1}`,
         isPrimary,
       });
     });
@@ -38,11 +38,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     rawImages.length > 0
       ? rawImages
       : defaultThumbnail
-      ? [{ url: defaultThumbnail, alt: product?.name || 'Product Image', isPrimary: true }]
+      ? [{ url: defaultThumbnail, alt: product?.name || 'Ảnh sản phẩm', isPrimary: true }]
       : [
           {
             url: 'https://placehold.co/600x600?text=Nexus+Product',
-            alt: 'Product Placeholder',
+            alt: 'Ảnh minh họa sản phẩm',
           },
         ];
 
@@ -69,7 +69,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       : defaultIdx;
   const currentHeroUrl =
     activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
-  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
+  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Ảnh sản phẩm';
 
   const handleThumbnailClick = (img, index) => {
     setInternalActiveIdx(index);

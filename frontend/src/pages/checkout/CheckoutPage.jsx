@@ -8,6 +8,7 @@ import { getCartItems, clearCart } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
+import { calculateParcelMetrics } from '../../api/shipping';
 import {
   syncLocalCartToBackend,
   initializeCheckout,
@@ -65,7 +66,7 @@ export const CheckoutPage = () => {
         return {
           id: ci.productId,
           cartItemId: ci.checkoutItemId || localMatch?.cartItemId || ci.productId,
-          name: ci.productName || localMatch?.name || 'Nexus Product',
+          name: ci.productName || localMatch?.name || 'Sản phẩm Nexus',
           variantDescription: ci.variantName || localMatch?.variantDescription || ci.skuCode,
           price: Number(ci.unitPrice ?? localMatch?.price ?? 0),
           quantity: Number(ci.quantity ?? localMatch?.quantity ?? 1),
@@ -80,6 +81,13 @@ export const CheckoutPage = () => {
     }
     return localItems;
   }, [checkoutSession, localItems]);
+
+  // Calculate parcel weight & dimensions for GHN shipping quotes
+  const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
+  const parcelMetricsRef = useRef(parcelMetrics);
+  useEffect(() => {
+    parcelMetricsRef.current = parcelMetrics;
+  }, [parcelMetrics]);
 
   // Stored order payload for the success step
   const [completedOrder, setCompletedOrder] = useState(null);
@@ -114,7 +122,7 @@ export const CheckoutPage = () => {
       try {
         let options;
         try {
-          options = await getShippingOptions(currentCheckoutId, addressInput);
+          options = await getShippingOptions(currentCheckoutId, addressInput, parcelMetricsRef.current);
         } catch (firstErr) {
           const isSessionError =
             firstErr?.status === 400 ||
@@ -129,7 +137,7 @@ export const CheckoutPage = () => {
             const recovered = await reinitializeActiveCheckout();
             if (recovered?.checkoutId && recovered.checkoutId !== currentCheckoutId) {
               currentCheckoutId = recovered.checkoutId;
-              options = await getShippingOptions(currentCheckoutId, addressInput);
+              options = await getShippingOptions(currentCheckoutId, addressInput, parcelMetricsRef.current);
             } else {
               throw firstErr;
             }
@@ -331,7 +339,7 @@ export const CheckoutPage = () => {
       // Ensure fresh quotes are queried for the current shipping address snapshot before confirmation
       let currentOptions = [];
       try {
-        currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+        currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
         if (Array.isArray(currentOptions) && currentOptions.length > 0) {
           setShippingOptions(currentOptions);
         }
@@ -341,7 +349,7 @@ export const CheckoutPage = () => {
           const recoveredSession = await reinitializeActiveCheckout();
           if (recoveredSession?.checkoutId) {
             activeSession = recoveredSession;
-            currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+            currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
             if (Array.isArray(currentOptions) && currentOptions.length > 0) {
               setShippingOptions(currentOptions);
             }
@@ -403,7 +411,7 @@ export const CheckoutPage = () => {
           if (recoveredSession?.checkoutId) {
             activeSession = recoveredSession;
           }
-          const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr);
+          const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
           if (Array.isArray(freshOpts) && freshOpts.length > 0) {
             setShippingOptions(freshOpts);
             candidateOpt = selectCandidateFromOptions(freshOpts);
@@ -493,9 +501,9 @@ export const CheckoutPage = () => {
               <span className="material-symbols-outlined text-[36px]">storefront</span>
             </div>
             <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-ink">Checkout Restricted for Seller Accounts</h2>
+              <h2 className="text-2xl font-bold text-ink">Tài khoản Người bán không thể thanh toán</h2>
               <p className="text-secondary text-sm max-w-md mx-auto leading-relaxed">
-                You are currently signed in as a Seller Partner. Purchases are exclusively reserved for Buyer accounts. To purchase items, please log in with a Buyer account or return to your Seller Console.
+                Bạn đang đăng nhập bằng tài khoản Đối tác Bán hàng. Tính năng mua sắm chỉ dành riêng cho tài khoản Người mua. Vui lòng đăng nhập bằng tài khoản Người mua hoặc quay lại Kênh người bán.
               </p>
             </div>
             <div className="flex items-center justify-center gap-4 pt-2">
@@ -504,13 +512,13 @@ export const CheckoutPage = () => {
                 className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm hover:bg-primary-hover transition-colors inline-flex items-center gap-2"
               >
                 <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                <span>Back to Seller Console</span>
+                <span>Quay lại Kênh người bán</span>
               </a>
               <a
                 href="/"
                 className="px-6 py-2.5 rounded-xl border border-line bg-surface hover:bg-neutral-50 text-ink font-semibold text-sm transition-colors"
               >
-                Explore Marketplace
+                Khám phá Sàn giao dịch
               </a>
             </div>
           </div>
@@ -570,6 +578,7 @@ export const CheckoutPage = () => {
                 onVoucherChange={handleVoucherChange}
                 isSubmittingOrder={isSubmittingOrder}
                 checkoutError={checkoutError}
+                parcelMetrics={parcelMetrics}
               />
             )}
 

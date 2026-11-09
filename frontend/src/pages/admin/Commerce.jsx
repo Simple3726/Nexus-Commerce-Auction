@@ -59,12 +59,12 @@ export default function Commerce() {
             <div className="flex items-center gap-2 text-xs text-[#737373] mb-1">
               <span>Quản Trị Sàn</span>
               <span>/</span>
-              <span className="text-[#222222] font-semibold">Trung Tâm Thương Mại (Commerce Hub)</span>
+              <span className="text-[#222222] font-semibold">Trung Tâm Thương Mại</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
               <span>Điều Hành Thương Mại &amp; Dòng Doanh Số</span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
-                Commerce Engine
+                Hệ Thống Thương Mại
               </span>
             </h1>
             <p className="text-xs text-[#737373] mt-0.5">
@@ -127,7 +127,7 @@ export default function Commerce() {
             <div className="text-2xl font-black text-purple-700">{formatVND(commerceData.platformTakeRate)}</div>
             <div className="mt-2 flex items-center gap-1 text-[11px] text-purple-600 font-medium">
               <Icon name="auto_graph" className="size-3.5" />
-              <span>5% Take-Rate chuẩn + Premium</span>
+              <span>5% hoa hồng chuẩn + phí dịch vụ</span>
             </div>
           </div>
 
@@ -238,7 +238,7 @@ export default function Commerce() {
                   Cơ Cấu Kênh Bán Hàng
                 </h3>
                 <span className="text-[10px] px-2 py-0.5 rounded bg-gray-100 font-semibold text-gray-700">
-                  GMV Share
+                  Tỷ Trọng GMV
                 </span>
               </div>
 
@@ -330,7 +330,7 @@ export default function Commerce() {
             </div>
             <button
               type="button"
-              onClick={() => showToast('Đang mở toàn bộ danh sách Sellers...')}
+              onClick={() => showToast('Đang mở toàn bộ danh sách gian hàng...')}
               className="text-xs font-semibold text-[#E46E2E] hover:underline cursor-pointer"
             >
               Xem tất cả

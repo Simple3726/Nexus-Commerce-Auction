@@ -6,7 +6,7 @@ import EntityAssociationSection from '../../components/admin/tickets/EntityAssoc
 import DescriptionSection from '../../components/admin/tickets/DescriptionSection'
 import AuditComplianceNotice from '../../components/admin/tickets/AuditComplianceNotice'
 import TicketSidebar from '../../components/admin/tickets/TicketSidebar'
-import { INITIAL_TICKET_STATE } from '../../data/mockAdminTickets'
+import { INITIAL_TICKET_STATE } from '../../constants/supportTickets'
 import { createAdminTicket } from '../../api/adminTickets'
 
 export default function AdminCreateTicketPage({

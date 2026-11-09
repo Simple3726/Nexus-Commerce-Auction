@@ -32,7 +32,7 @@ export function OrdersSummaryHero({ stats, onExportExcel, onBatchPrint, onRefres
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#333333] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
           >
             <Icon name="file_download" className="size-4 text-[#666666]" />
-            <span>Xuất Excel</span>
+            <span>Xuất bảng kê</span>
           </button>
 
           <button

@@ -141,13 +141,13 @@ export default function SellerPromotionDetailDrawer({
                   <span className="font-bold text-[#E46E2E]">{promotion.discountLabel}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-100">
-                  <span className="text-[#737373]">Đơn tối thiểu (Min Spend):</span>
+                  <span className="text-[#737373]">Đơn tối thiểu:</span>
                   <span className="font-semibold text-[#222222]">
                     {promotion.minSpend || formatVND(promotion.minOrderValue)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-[#737373]">Giảm tối đa (Max Cap):</span>
+                  <span className="text-[#737373]">Giảm tối đa:</span>
                   <span className="font-semibold text-[#222222]">
                     {promotion.maxCap || (promotion.maxDiscountAmount ? formatVND(promotion.maxDiscountAmount) : 'Không giới hạn')}
                   </span>

@@ -34,11 +34,11 @@ describe('SocialLoginButtons Component', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/facebook sdk is loading or blocked by your browser/i)
+        screen.getByText(/Trình kết nối Facebook đang tải hoặc bị trình duyệt chặn/i)
       ).toBeInTheDocument()
     })
     expect(onErrorMock).toHaveBeenCalledWith(
-      expect.stringContaining('Facebook SDK is loading or blocked')
+      expect.stringContaining('Trình kết nối Facebook đang tải hoặc bị trình duyệt chặn')
     )
   })
 
@@ -115,8 +115,8 @@ describe('SocialLoginButtons Component', () => {
     fireEvent.click(fbButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/facebook login was cancelled/i)).toBeInTheDocument()
+      expect(screen.getByText(/Đã hủy đăng nhập Facebook/i)).toBeInTheDocument()
     })
-    expect(onErrorMock).toHaveBeenCalledWith('Facebook login was cancelled.')
+    expect(onErrorMock).toHaveBeenCalledWith('Đã hủy đăng nhập Facebook.')
   })
 })

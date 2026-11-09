@@ -27,21 +27,21 @@ export default function EventLogTable({
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-            SUCCESS
+            THÀNH CÔNG
           </span>
         )
       case 'AUDIT':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
             <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
-            AUDIT
+            KIỂM TOÁN
           </span>
         )
       case 'WARN':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
-            WARN
+            CẢNH BÁO
           </span>
         )
       case 'INFO':
@@ -49,7 +49,7 @@ export default function EventLogTable({
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
             <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            INFO
+            THÔNG TIN
           </span>
         )
     }
@@ -65,23 +65,23 @@ export default function EventLogTable({
                 type="checkbox"
                 checked={isAllSelected}
                 onChange={onToggleSelectAll}
-                aria-label="Select all rows"
+                aria-label="Chọn tất cả dòng"
                 className="rounded cursor-pointer accent-[#E46E2E] h-4 w-4"
               />
             </th>
             <th className="px-4 py-3.5 whitespace-nowrap min-w-[190px]">
-              Timestamp (UTC)
+              Thời Gian (UTC)
             </th>
             <th className="px-4 py-3.5 whitespace-nowrap min-w-[210px]">
-              Action / Event ID
+              Hành Động / Mã Sự Kiện
             </th>
-            <th className="px-4 py-3.5 whitespace-nowrap w-28">Severity</th>
-            <th className="px-4 py-3.5 min-w-[340px]">Event Log Message</th>
+            <th className="px-4 py-3.5 whitespace-nowrap w-28">Mức Độ</th>
+            <th className="px-4 py-3.5 min-w-[340px]">Thông Điệp Nhật Ký Sự Kiện</th>
             <th className="px-4 py-3.5 whitespace-nowrap min-w-[180px]">
-              Operator / Source
+              Tác Nhân / Nguồn
             </th>
             <th className="w-24 px-4 py-3.5 text-right whitespace-nowrap">
-              Actions
+              Thao Tác
             </th>
           </tr>
         </thead>
@@ -93,9 +93,9 @@ export default function EventLogTable({
                   <span className="material-symbols-outlined text-[36px] text-gray-400">
                     dataset
                   </span>
-                  <p className="font-semibold text-[#1b1c1a]">No event logs found</p>
+                  <p className="font-semibold text-[#1b1c1a]">Chưa có nhật ký sự kiện nào</p>
                   <p className="text-xs text-[#5f5e5e]">
-                    Try adjusting your search criteria or resetting filters.
+                    Các sự kiện vận hành tự động từ hệ thống sẽ hiển thị tại đây khi phát sinh.
                   </p>
                 </div>
               </td>
@@ -110,18 +110,16 @@ export default function EventLogTable({
                     isSelected ? 'bg-[#FFF9F5]' : ''
                   }`}
                 >
-                  {/* Checkbox */}
                   <td className="px-4 py-3.5 text-center">
                     <input
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => onToggleSelectRow(log.id)}
-                      aria-label={`Select event row ${log.id}`}
+                      aria-label={`Chọn sự kiện ${log.id}`}
                       className="row-checkbox rounded accent-[#E46E2E] cursor-pointer h-4 w-4"
                     />
                   </td>
 
-                  {/* Timestamp */}
                   <td className="px-4 py-3.5 font-mono whitespace-nowrap text-[#434343]">
                     <div className="font-semibold text-[#222222]">
                       {log.timestamp}
@@ -131,7 +129,6 @@ export default function EventLogTable({
                     </div>
                   </td>
 
-                  {/* Action / Event ID */}
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-[#222222]">
@@ -145,7 +142,7 @@ export default function EventLogTable({
                       type="button"
                       onClick={() => handleCopyTrace(log.id)}
                       className="font-mono text-[10px] text-[#5f5e5e] hover:text-[#E46E2E] transition-colors cursor-pointer flex items-center gap-0.5 mt-0.5 text-left"
-                      title="Click to copy Trace ID"
+                      title="Nhấn để sao chép mã truy vết"
                     >
                       <span>{log.id}</span>
                       <span className="material-symbols-outlined text-[11px]">
@@ -154,17 +151,14 @@ export default function EventLogTable({
                     </button>
                   </td>
 
-                  {/* Severity */}
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     {renderSeverityBadge(log.severity)}
                   </td>
 
-                  {/* Event Log Message */}
                   <td className="px-4 py-3.5 text-[#434343] leading-relaxed">
                     {log.message}
                   </td>
 
-                  {/* Operator / Source */}
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <div className="text-[#222222] font-semibold">
                       {log.operator.id}
@@ -174,42 +168,38 @@ export default function EventLogTable({
                     </div>
                   </td>
 
-                  {/* Actions Right */}
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1 opacity-75 group-hover:opacity-100 transition-opacity">
-                      {/* View Payload JSON */}
                       <button
                         type="button"
                         onClick={() => onViewPayload(log)}
                         className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="View Payload JSON"
-                        aria-label="View Payload JSON"
+                        title="Xem dữ liệu JSON"
+                        aria-label="Xem dữ liệu JSON"
                       >
                         <span className="material-symbols-outlined text-[17px]">
                           data_object
                         </span>
                       </button>
 
-                      {/* Copy Event Trace ID */}
                       <button
                         type="button"
                         onClick={() => handleCopyTrace(log.id)}
                         className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="Copy Event Trace ID"
-                        aria-label="Copy Event Trace ID"
+                        title="Sao chép mã truy vết"
+                        aria-label="Sao chép mã truy vết"
                       >
                         <span className="material-symbols-outlined text-[17px]">
                           content_copy
                         </span>
                       </button>
 
-                      {/* Filter by Entity */}
                       <button
                         type="button"
                         onClick={() => onFilterEntity(log)}
                         className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="Filter By This Entity"
-                        aria-label="Filter By This Entity"
+                        title="Lọc theo tác nhân này"
+                        aria-label="Lọc theo tác nhân này"
                       >
                         <span className="material-symbols-outlined text-[17px]">
                           filter_alt

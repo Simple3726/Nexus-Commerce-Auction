@@ -10,17 +10,17 @@ export const PaymentEscrowSection = ({
           <span className="w-7 h-7 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center text-xs font-bold border border-[#E46E2E]/20">
             4
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-[#222222]">Settlement & Escrow Funding</h2>
+          <h2 className="text-base sm:text-lg font-bold text-[#222222]">Phương thức thanh toán & Ký quỹ</h2>
         </div>
         <p className="text-xs text-[#71717A] mt-1 leading-relaxed">
-          Select funding method. Funds remain locked in an escrow account under strict consignee custody protocols.
+          Chọn nguồn thanh toán. Khoản tiền được giữ an toàn trong tài khoản ký quỹ cho đến khi xác nhận bàn giao.
         </p>
       </div>
 
       {/* Payment Method Selector: Only 2 options (Cổng VNPAY & Tiền mặt COD) */}
       <div className="space-y-3">
         <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
-          Choose Funding Source
+          Chọn nguồn thanh toán
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* Option 1: VNPAY Gateway */}
@@ -50,15 +50,15 @@ export const PaymentEscrowSection = ({
                   )}
                 </span>
               </div>
-              <p className="text-xs text-[#71717A]">Thanh toán bảo mật qua VNPAY Gateway</p>
-              <p className="text-xs font-medium text-[#71717A] mt-1">40+ Ngân hàng Việt Nam & Thẻ quốc tế</p>
+              <p className="text-xs text-[#71717A]">Thanh toán bảo mật qua cổng VNPAY</p>
+              <p className="text-xs font-medium text-[#71717A] mt-1">Hơn 40 ngân hàng Việt Nam & Thẻ quốc tế</p>
             </div>
             <span className="inline-block mt-3 text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] px-2 py-0.5 rounded-full border border-[#E46E2E]/30">
-              VNPAY ESCROW SECURE
+              BẢO MẬT KÝ QUỸ VNPAY
             </span>
           </div>
 
-          {/* Option 2: Tiền mặt khi nhận hàng (Cash on Delivery - COD) */}
+          {/* Option 2: Tiền mặt khi nhận hàng (COD) */}
           <div
             onClick={() => onSelectMethod?.('cod')}
             className={`p-4 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
@@ -73,7 +73,7 @@ export const PaymentEscrowSection = ({
                   <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
                     payments
                   </span>
-                  Cash on Delivery (COD)
+                  Thanh toán khi nhận hàng (COD)
                 </span>
                 <span
                   className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
@@ -85,11 +85,11 @@ export const PaymentEscrowSection = ({
                   )}
                 </span>
               </div>
-              <p className="text-xs text-[#71717A]">Pay directly with cash upon delivery</p>
-              <p className="text-xs font-medium text-[#71717A] mt-1">Inspect item before paying</p>
+              <p className="text-xs text-[#71717A]">Thanh toán trực tiếp bằng tiền mặt khi nhận hàng</p>
+              <p className="text-xs font-medium text-[#71717A] mt-1">Đồng kiểm sản phẩm trước khi thanh toán</p>
             </div>
             <span className="inline-block mt-3 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-              PHYSICAL INSPECTION GUARANTEE
+              ĐẢM BẢO ĐỒNG KIỂM KHI NHẬN HÀNG
             </span>
           </div>
         </div>

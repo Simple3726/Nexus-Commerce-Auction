@@ -5,7 +5,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
   const [mode, setMode] = useState('ADD') // 'ADD' | 'REMOVE' | 'SET'
   const [quantity, setQuantity] = useState(10)
   const [threshold, setThreshold] = useState(() => product?.lowStockThreshold || 5)
-  const [reason, setReason] = useState('New Shipment Received')
+  const [reason, setReason] = useState('Nhập lô hàng mới từ nhà cung cấp')
   const [notes, setNotes] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -52,13 +52,14 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
               <Icon name="tune" className="size-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#1A1A1A]">Adjust Stock Level</h2>
-              <p className="text-xs text-[#666666]">Record stock change with audit reason</p>
+              <h2 className="text-base font-bold text-[#1A1A1A]">Điều chỉnh mức tồn kho</h2>
+              <p className="text-xs text-[#666666]">Ghi nhận thay đổi tồn kho kèm lý do kiểm kê</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng cửa sổ điều chỉnh"
             className="p-1.5 text-[#888888] hover:text-[#1A1A1A] hover:bg-[#EBE8DF] rounded-lg transition-colors cursor-pointer"
           >
             <Icon name="close" className="size-4" />
@@ -81,11 +82,11 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-xs text-[#1A1A1A] truncate">{product.name}</div>
               <div className="text-[11px] text-[#737373] mt-0.5 font-mono">
-                SKU: {product.sku || 'N/A'} • {product.category || 'General'}
+                SKU: {product.sku || 'Chưa có'} • {product.category || 'Chung'}
               </div>
               <div className="text-[11px] text-[#666666] mt-0.5">
-                Current Stock:{' '}
-                <span className="font-bold text-[#1A1A1A]">{currentStock} units</span>
+                Tồn kho hiện tại:{' '}
+                <span className="font-bold text-[#1A1A1A]">{currentStock} đơn vị</span>
               </div>
             </div>
           </div>
@@ -93,7 +94,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           {/* Adjustment Mode Selector */}
           <div>
             <label className="block text-xs font-semibold text-[#333333] mb-1.5">
-              Adjustment Type
+              Hình thức điều chỉnh
             </label>
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -105,7 +106,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
                     : 'bg-white border-[#DDD8CE] text-[#555555] hover:bg-[#FAF9F5]'
                 }`}
               >
-                + Add Units
+                + Nhập thêm
               </button>
               <button
                 type="button"
@@ -116,7 +117,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
                     : 'bg-white border-[#DDD8CE] text-[#555555] hover:bg-[#FAF9F5]'
                 }`}
               >
-                - Deduct Units
+                - Xuất giảm
               </button>
               <button
                 type="button"
@@ -127,7 +128,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
                     : 'bg-white border-[#DDD8CE] text-[#555555] hover:bg-[#FAF9F5]'
                 }`}
               >
-                = Set Exact Count
+                = Đặt số lượng cụ thể
               </button>
             </div>
           </div>
@@ -136,7 +137,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#333333] mb-1">
-                {mode === 'SET' ? 'New Total Units' : 'Quantity to Apply'}
+                {mode === 'SET' ? 'Tổng số lượng mới' : 'Số lượng áp dụng'}
               </label>
               <input
                 type="number"
@@ -150,7 +151,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
 
             <div>
               <label className="block text-xs font-semibold text-[#333333] mb-1">
-                Low Stock Threshold
+                Ngưỡng cảnh báo sắp hết
               </label>
               <input
                 type="number"
@@ -158,7 +159,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
-                title="Trigger warning when stock drops to or below this level"
+                title="Kích hoạt cảnh báo khi tồn kho giảm xuống mức này hoặc thấp hơn"
               />
             </div>
           </div>
@@ -166,32 +167,32 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           {/* Reason Dropdown */}
           <div>
             <label className="block text-xs font-semibold text-[#333333] mb-1">
-              Audit Reason
+              Lý do kiểm kê
             </label>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
             >
-              <option value="New Shipment Received">New Shipment Received (Supplier delivery)</option>
-              <option value="Damaged Goods Write-off">Damaged Goods Write-off</option>
-              <option value="Inventory Count Audit">Physical Warehouse Count Discrepancy</option>
-              <option value="Customer Return Restocked">Customer Return Restocked</option>
-              <option value="Promotional Sample / Demo">Promotional Sample / Demo Unit</option>
-              <option value="Other Manual Adjustment">Other Manual Adjustment</option>
+              <option value="Nhập lô hàng mới từ nhà cung cấp">Nhập lô hàng mới từ nhà cung cấp</option>
+              <option value="Xuất hủy hàng hư hỏng">Xuất hủy hàng hư hỏng</option>
+              <option value="Chênh lệch kiểm kê kho thực tế">Chênh lệch kiểm kê kho thực tế</option>
+              <option value="Nhập lại hàng khách hoàn trả">Nhập lại hàng khách hoàn trả</option>
+              <option value="Hàng mẫu trưng bày / Khuyến mãi">Hàng mẫu trưng bày / Khuyến mãi</option>
+              <option value="Điều chỉnh thủ công khác">Điều chỉnh thủ công khác</option>
             </select>
           </div>
 
           {/* Optional Notes */}
           <div>
             <label className="block text-xs font-semibold text-[#333333] mb-1">
-              Internal Warehouse Notes (Optional)
+              Ghi chú kho nội bộ (Tùy chọn)
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Batch #WH-2026-10A, verified by warehouse supervisor..."
+              placeholder="VD: Lô nhập #KHO-2026-10A, đã kiểm đếm bởi quản lý kho..."
               className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] placeholder-[#999999] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] resize-none"
             />
           </div>
@@ -199,10 +200,10 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           {/* Resulting Stock Preview Box */}
           <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl flex items-center justify-between text-xs">
             <span className="text-[#666666]">
-              Resulting Stock:{' '}
+              Tồn kho sau điều chỉnh:{' '}
               <span className="line-through text-[#888888]">{currentStock}</span> →{' '}
               <strong className="text-base font-bold text-[#1A1A1A]">
-                {calculatedStock} units
+                {calculatedStock} đơn vị
               </strong>
             </span>
             <span
@@ -214,7 +215,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
                   : 'bg-gray-100 text-gray-700'
               }`}
             >
-              {change > 0 ? `+${change}` : change} units
+              {change > 0 ? `+${change}` : change} đơn vị
             </span>
           </div>
 
@@ -226,7 +227,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
               disabled={isSubmitting}
               className="px-4 py-2 text-xs font-medium text-[#555555] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="submit"
@@ -234,7 +235,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
             >
               <Icon name="check" className="size-4" />
-              <span>{isSubmitting ? 'Saving...' : 'Confirm Stock Adjustment'}</span>
+              <span>{isSubmitting ? 'Đang lưu...' : 'Xác nhận điều chỉnh kho'}</span>
             </button>
           </div>
         </form>

@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   LayoutDashboard,
   Package,
@@ -15,85 +14,102 @@ import {
   MoreHorizontal,
   ArrowUpRight,
 } from "lucide-react";
+import { request } from "../../api/client";
+import { formatVND } from "../../utils/currency";
 import "./styles.css";
 
-const stats = [
-  {
-    title: "Total Revenue",
-    value: "$48,294",
-    change: "+12.8%",
-    icon: DollarSign,
-  },
-  {
-    title: "Total Orders",
-    value: "1,284",
-    change: "+8.2%",
-    icon: ShoppingCart,
-  },
-  {
-    title: "Active Customers",
-    value: "8,549",
-    change: "+4.6%",
-    icon: Users,
-  },
-  {
-    title: "Live Auctions",
-    value: "386",
-    change: "+9.8%",
-    icon: Gavel,
-  },
-];
-
-const orders = [
-  {
-    id: "ORD-10482",
-    customer: "Olivia Rhye",
-    product: "Sony WH-1000XM5",
-    amount: "$349.00",
-    status: "Completed",
-  },
-  {
-    id: "ORD-10481",
-    customer: "Phoenix Baker",
-    product: "Vintage Film Camera",
-    amount: "$285.00",
-    status: "Processing",
-  },
-  {
-    id: "ORD-10480",
-    customer: "Lana Steiner",
-    product: "Minimal Desk Lamp",
-    amount: "$89.00",
-    status: "Pending",
-  },
-  {
-    id: "ORD-10479",
-    customer: "Demi Wilkinson",
-    product: "Mechanical Keyboard",
-    amount: "$159.00",
-    status: "Completed",
-  },
-  {
-    id: "ORD-10478",
-    customer: "Candice Wu",
-    product: "Leather Weekender",
-    amount: "$220.00",
-    status: "Escrow held",
-  },
-];
-
 const navigation = [
-  { label: "Overview", icon: LayoutDashboard },
-  { label: "Products", icon: Package },
-  { label: "Orders", icon: ShoppingCart },
-  { label: "Auctions", icon: Gavel },
-  { label: "Users", icon: Users },
+  { id: "Overview", label: "Tổng quan", icon: LayoutDashboard },
+  { id: "Products", label: "Sản phẩm", icon: Package },
+  { id: "Orders", label: "Đơn hàng", icon: ShoppingCart },
+  { id: "Auctions", label: "Đấu giá", icon: Gavel },
+  { id: "Users", label: "Người dùng", icon: Users },
 ];
+
+const STATUS_LABELS = {
+  COMPLETED: "Hoàn tất",
+  PROCESSING: "Đang xử lý",
+  PENDING: "Chờ xử lý",
+  ESCROW_HELD: "Đang giữ ký quỹ",
+  CANCELLED: "Đã hủy",
+};
 
 export default function AdminDashboard() {
   const [activePage, setActivePage] = useState("Overview");
   const [search, setSearch] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [orders, setOrders] = useState([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    request("/admin/orders?limit=10")
+      .then((res) => {
+        if (!isMounted) return;
+        const rawList = Array.isArray(res) ? res : res?.items || res?.content || [];
+        const normalized = rawList.map((o) => {
+          const rawStatus = String(o.status || "PENDING").toUpperCase();
+          return {
+            id: o.orderCode || o.id || "ORD-0000",
+            customer: o.buyerName || o.buyer?.name || "Khách hàng",
+            product: o.productName || o.items?.[0]?.productName || "Đơn hàng NEXUS",
+            amountValue: Number(o.totalAmount ?? o.amount ?? 0),
+            amount: formatVND(Number(o.totalAmount ?? o.amount ?? 0)),
+            rawStatus,
+            status: STATUS_LABELS[rawStatus] || o.status || "Chờ xử lý",
+          };
+        });
+        setOrders(normalized);
+      })
+      .catch(() => {
+        if (isMounted) setOrders([]);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const summary = useMemo(() => {
+    const totalRevenue = orders.reduce((acc, o) => acc + (o.amountValue || 0), 0);
+    const completed = orders.filter((o) => o.rawStatus === "COMPLETED").length;
+    const processing = orders.filter((o) => o.rawStatus === "PROCESSING" || o.rawStatus === "ESCROW_HELD").length;
+    const pending = orders.filter((o) => o.rawStatus === "PENDING").length;
+    const cancelled = orders.filter((o) => o.rawStatus === "CANCELLED").length;
+    return {
+      totalRevenue,
+      totalOrders: orders.length,
+      completed,
+      processing,
+      pending,
+      cancelled,
+    };
+  }, [orders]);
+
+  const stats = [
+    {
+      title: "Tổng doanh thu",
+      value: formatVND(summary.totalRevenue),
+      change: "0%",
+      icon: DollarSign,
+    },
+    {
+      title: "Tổng đơn hàng",
+      value: summary.totalOrders.toLocaleString("vi-VN"),
+      change: "0%",
+      icon: ShoppingCart,
+    },
+    {
+      title: "Khách hàng hoạt động",
+      value: "0",
+      change: "0%",
+      icon: Users,
+    },
+    {
+      title: "Phiên đấu giá trực tiếp",
+      value: "0",
+      change: "0%",
+      icon: Gavel,
+    },
+  ];
 
   const filteredOrders = orders.filter((order) =>
     `${order.id} ${order.customer} ${order.product} ${order.status}`
@@ -101,12 +117,14 @@ export default function AdminDashboard() {
       .includes(search.toLowerCase())
   );
 
+  const activeNavItem = navigation.find((item) => item.id === activePage) || navigation[0];
+
   return (
     <div className="dashboard">
       {sidebarOpen && (
         <button
           className="mobile-overlay"
-          aria-label="Close sidebar"
+          aria-label="Đóng thanh bên"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -116,12 +134,12 @@ export default function AdminDashboard() {
           <div className="brand-logo">N</div>
           <div>
             <h2>NEXUS</h2>
-            <span>COMMERCE ADMIN</span>
+            <span>QUẢN TRỊ THƯƠNG MẠI</span>
           </div>
           <button
             className="close-sidebar"
             onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
+            aria-label="Đóng thanh bên"
           >
             <X size={19} />
           </button>
@@ -130,28 +148,27 @@ export default function AdminDashboard() {
         <div className="workspace">
           <div className="workspace-icon">N</div>
           <div>
-            <strong>Nexus Marketplace</strong>
-            <span>Enterprise plan</span>
+            <strong>Sàn NEXUS</strong>
+            <span>Gói Doanh nghiệp</span>
           </div>
         </div>
 
-        <p className="nav-heading">MAIN MENU</p>
+        <p className="nav-heading">DANH MỤC CHÍNH</p>
 
         <nav className="navigation">
-          {navigation.map(({ label, icon: Icon }) => (
+          {navigation.map(({ id, label, icon: Icon }) => (
             <button
-              key={label}
-              className={`nav-link ${activePage === label ? "active" : ""
-                }`}
+              key={id}
+              className={`nav-link ${activePage === id ? "active" : ""}`}
               onClick={() => {
-                setActivePage(label);
+                setActivePage(id);
                 setSidebarOpen(false);
               }}
             >
               <Icon size={19} />
               <span>{label}</span>
-              {label === "Orders" && (
-                <span className="nav-badge">8</span>
+              {id === "Orders" && summary.totalOrders > 0 && (
+                <span className="nav-badge">{summary.totalOrders}</span>
               )}
             </button>
           ))}
@@ -160,18 +177,18 @@ export default function AdminDashboard() {
         <div className="sidebar-bottom">
           <div className="security-card">
             <div className="security-icon">✓</div>
-            <strong>Your store is protected</strong>
-            <p>Security checks are up to date.</p>
-            <button onClick={() => setActivePage("Settings")}>
-              View security <ChevronRight size={15} />
+            <strong>Hệ thống được bảo vệ</strong>
+            <p>Các kiểm tra bảo mật đều đã cập nhật.</p>
+            <button onClick={() => setActivePage("Overview")}>
+              Xem bảo mật <ChevronRight size={15} />
             </button>
           </div>
 
           <div className="admin-profile">
-            <div className="avatar">MY</div>
+            <div className="avatar">QT</div>
             <div>
-              <strong>Admin User</strong>
-              <span>Super Admin</span>
+              <strong>Quản trị viên</strong>
+              <span>Quản trị tối cao</span>
             </div>
             <MoreHorizontal size={20} />
           </div>
@@ -184,16 +201,16 @@ export default function AdminDashboard() {
             <button
               className="menu-button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open menu"
+              aria-label="Mở trình đơn"
             >
               <Menu size={22} />
             </button>
             <div>
               <div className="breadcrumb">
-                Workspace <ChevronRight size={13} /> {activePage}
+                Không gian làm việc <ChevronRight size={13} /> {activeNavItem.label}
               </div>
-              <h1>{activePage}</h1>
-              <p>Manage your marketplace at a glance.</p>
+              <h1>{activeNavItem.label}</h1>
+              <p>Quản lý toàn diện hoạt động sàn giao dịch của bạn.</p>
             </div>
           </div>
 
@@ -203,14 +220,14 @@ export default function AdminDashboard() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search orders..."
+                placeholder="Tìm kiếm đơn hàng..."
               />
             </label>
-            <button className="notification-button" aria-label="Notifications">
+            <button className="notification-button" aria-label="Thông báo">
               <Bell size={19} />
               <span />
             </button>
-            <div className="topbar-avatar">MY</div>
+            <div className="topbar-avatar">QT</div>
           </div>
         </header>
 
@@ -219,14 +236,14 @@ export default function AdminDashboard() {
             <>
               <section className="welcome">
                 <div>
-                  <h2>Welcome back, Admin ✨</h2>
-                  <p>Here's what's happening with your store today.</p>
+                  <h2>Chào mừng trở lại, Quản trị viên ✨</h2>
+                  <p>Tổng hợp tình hình vận hành sàn giao dịch hôm nay.</p>
                 </div>
                 <button
                   className="primary-button"
                   onClick={() => setActivePage("Products")}
                 >
-                  + Add product
+                  + Thêm sản phẩm
                 </button>
               </section>
 
@@ -244,7 +261,7 @@ export default function AdminDashboard() {
                       <span className="positive">
                         <ArrowUpRight size={15} /> {change}
                       </span>
-                      <span>vs. last month</span>
+                      <span>so với tháng trước</span>
                     </div>
                   </article>
                 ))}
@@ -254,49 +271,46 @@ export default function AdminDashboard() {
                 <article className="panel revenue-panel">
                   <div className="panel-heading">
                     <div>
-                      <h3>Revenue overview</h3>
-                      <p>Weekly sales performance</p>
+                      <h3>Tổng quan doanh thu</h3>
+                      <p>Hiệu suất doanh số theo tuần</p>
                     </div>
                     <select defaultValue="week">
-                      <option value="week">This week</option>
-                      <option value="month">This month</option>
+                      <option value="week">Tuần này</option>
+                      <option value="month">Tháng này</option>
                     </select>
                   </div>
 
                   <div className="revenue-total">
-                    <strong>$42,890</strong>
-                    <span>+12.8%</span>
+                    <strong>{formatVND(summary.totalRevenue)}</strong>
+                    <span>0%</span>
                   </div>
 
                   <div className="chart">
-                    {[45, 68, 53, 82, 63, 94, 76].map(
-                      (height, index) => (
-                        <div className="chart-column" key={index}>
-                          <div
-                            className={`chart-bar ${index === 5 ? "highlight" : ""
-                              }`}
-                            style={{ height: `${height}%` }}
-                          />
-                          <span>
-                            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index]}
-                          </span>
-                        </div>
-                      )
-                    )}
+                    {[0, 0, 0, 0, 0, 0, 0].map((height, index) => (
+                      <div className="chart-column" key={index}>
+                        <div
+                          className={`chart-bar ${index === 5 ? "highlight" : ""}`}
+                          style={{ height: `${height}%` }}
+                        />
+                        <span>
+                          {["T2", "T3", "T4", "T5", "T6", "T7", "CN"][index]}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </article>
 
                 <article className="panel summary-panel">
                   <div className="panel-heading">
                     <div>
-                      <h3>Order summary</h3>
-                      <p>Monthly order breakdown</p>
+                      <h3>Tóm tắt đơn hàng</h3>
+                      <p>Phân bổ trạng thái đơn trong tháng</p>
                     </div>
                     <MoreHorizontal size={20} />
                   </div>
 
-                  <div className="summary-total">1,284</div>
-                  <p className="summary-caption">Total orders this month</p>
+                  <div className="summary-total">{summary.totalOrders.toLocaleString("vi-VN")}</div>
+                  <p className="summary-caption">Tổng đơn hàng trong tháng</p>
 
                   <div className="progress-track">
                     <div className="progress-completed" />
@@ -305,20 +319,20 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="legend-row">
-                    <span><i className="dot purple" /> Completed</span>
-                    <strong>745</strong>
+                    <span><i className="dot purple" /> Hoàn tất</span>
+                    <strong>{summary.completed}</strong>
                   </div>
                   <div className="legend-row">
-                    <span><i className="dot blue" /> Processing</span>
-                    <strong>308</strong>
+                    <span><i className="dot blue" /> Đang xử lý</span>
+                    <strong>{summary.processing}</strong>
                   </div>
                   <div className="legend-row">
-                    <span><i className="dot orange" /> Pending</span>
-                    <strong>154</strong>
+                    <span><i className="dot orange" /> Chờ xử lý</span>
+                    <strong>{summary.pending}</strong>
                   </div>
                   <div className="legend-row">
-                    <span><i className="dot gray" /> Cancelled</span>
-                    <strong>77</strong>
+                    <span><i className="dot gray" /> Đã hủy</span>
+                    <strong>{summary.cancelled}</strong>
                   </div>
                 </article>
               </section>
@@ -326,14 +340,14 @@ export default function AdminDashboard() {
               <section className="panel orders-panel">
                 <div className="panel-heading orders-heading">
                   <div>
-                    <h3>Recent orders</h3>
-                    <p>Latest transactions on your marketplace</p>
+                    <h3>Đơn hàng gần đây</h3>
+                    <p>Các giao dịch mới nhất trên sàn thương mại</p>
                   </div>
                   <button
                     className="secondary-button"
                     onClick={() => setActivePage("Orders")}
                   >
-                    View all orders <ChevronRight size={15} />
+                    Xem tất cả đơn hàng <ChevronRight size={15} />
                   </button>
                 </div>
 
@@ -341,11 +355,11 @@ export default function AdminDashboard() {
                   <table>
                     <thead>
                       <tr>
-                        <th>ORDER ID</th>
-                        <th>CUSTOMER</th>
-                        <th>PRODUCT</th>
-                        <th>AMOUNT</th>
-                        <th>STATUS</th>
+                        <th>MÃ ĐƠN HÀNG</th>
+                        <th>KHÁCH HÀNG</th>
+                        <th>SẢN PHẨM</th>
+                        <th>SỐ TIỀN</th>
+                        <th>TRẠNG THÁI</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -357,9 +371,9 @@ export default function AdminDashboard() {
                           <td className="amount">{order.amount}</td>
                           <td>
                             <span
-                              className={`status status-${order.status
+                              className={`status status-${order.rawStatus
                                 .toLowerCase()
-                                .replaceAll(" ", "-")}`}
+                                .replaceAll("_", "-")}`}
                             >
                               {order.status}
                             </span>
@@ -369,7 +383,7 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                   {filteredOrders.length === 0 && (
-                    <p className="empty-state">No matching orders found.</p>
+                    <p className="empty-state">Chưa có đơn hàng nào phù hợp.</p>
                   )}
                 </div>
               </section>
@@ -387,23 +401,22 @@ export default function AdminDashboard() {
                   <Users size={27} />
                 )}
               </div>
-              <h2>{activePage}</h2>
+              <h2>{activeNavItem.label}</h2>
               <p>
-                The {activePage.toLowerCase()} module is ready to be connected
-                to your NEXUS backend API.
+                Phân hệ {activeNavItem.label.toLowerCase()} đã sẵn sàng kết nối trực tiếp với hệ thống máy chủ NEXUS.
               </p>
               <button
                 className="primary-button"
                 onClick={() => setActivePage("Overview")}
               >
-                Back to overview
+                Quay lại tổng quan
               </button>
             </section>
           )}
 
           <footer className="footer">
             <span>© 2026 NEXUS Commerce</span>
-            <span><i /> All systems operational</span>
+            <span><i /> Toàn bộ hệ thống hoạt động ổn định</span>
           </footer>
         </div>
       </main>

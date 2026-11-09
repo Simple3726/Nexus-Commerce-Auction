@@ -24,75 +24,75 @@ import { cn } from '../ui/cn';
 const CARD_COLOR_THEMES = [
   {
     id: 'cyan-wave',
-    name: 'Aqua Cyan',
+    name: 'Xanh Đại Dương',
     gradient: 'from-[#00c6ff] via-[#0072ff] to-[#4e54c8]',
     pattern: 'waves',
     brand: 'mastercard',
     previewColor: '#00c6ff',
-    title: 'Aqua Ocean Wave',
+    title: 'Xanh Đại Dương Sóng Nước',
   },
   {
     id: 'neon-prism',
-    name: 'Neon Prism',
+    name: 'Lăng Kính Tím',
     gradient: 'from-[#2b5876] via-[#4e4376] to-[#b02a8f]',
     pattern: 'prism',
     brand: 'mastercard',
     previewColor: '#b02a8f',
-    title: 'Neon Prism Violet',
+    title: 'Lăng Kính Tím Ánh Sáng',
   },
   {
     id: 'magenta-flow',
-    name: 'Hot Magenta',
+    name: 'Hồng Ánh Tím',
     gradient: 'from-[#f857a6] via-[#ff5858] to-[#9b51e0]',
     pattern: 'flow',
     brand: 'visa',
     previewColor: '#f857a6',
-    title: 'Hot Magenta Pink',
+    title: 'Hồng Ánh Tím Chuyển Sắc',
   },
   {
     id: 'sunset-orange',
-    name: 'Sunset Tangerine',
+    name: 'Cam Hoàng Hôn',
     gradient: 'from-[#ff8008] via-[#ffc837] to-[#e46e2e]',
     pattern: 'waves',
     brand: 'visa',
     previewColor: '#ff8008',
-    title: 'Sunset Tangerine Orange',
+    title: 'Cam Hoàng Hôn Ấm Áp',
   },
   {
     id: 'royal-violet',
-    name: 'Royal Violet',
+    name: 'Tím Hoàng Gia',
     gradient: 'from-[#4776e6] via-[#8e54e9] to-[#6a11cb]',
     pattern: 'flow',
     brand: 'mastercard',
     previewColor: '#8e54e9',
-    title: 'Royal Indigo Violet',
+    title: 'Tím Hoàng Gia Sang Trọng',
   },
   {
     id: 'cyber-blue',
-    name: 'Times Titanium',
+    name: 'Xanh Titan',
     gradient: 'from-[#36d1dc] via-[#5b86e5] to-[#7f00ff]',
     pattern: 'prism',
     brand: 'mastercard',
     previewColor: '#5b86e5',
-    title: 'Times Titanium Cyan',
+    title: 'Xanh Titan Hiện Đại',
   },
   {
     id: 'luxury-onyx',
-    name: 'Midnight Onyx',
+    name: 'Đen Huyền Bí',
     gradient: 'from-[#232526] via-[#414345] to-[#141517]',
     pattern: 'mesh',
     brand: 'mastercard',
     previewColor: '#232526',
-    title: 'Midnight Obsidian Dark',
+    title: 'Đen Huyền Bí Quyền Lực',
   },
   {
     id: 'emerald-mint',
-    name: 'Emerald Mint',
+    name: 'Xanh Ngọc Lục Bảo',
     gradient: 'from-[#11998e] via-[#38ef7d] to-[#059669]',
     pattern: 'waves',
     brand: 'visa',
     previewColor: '#11998e',
-    title: 'Emerald Mint Green',
+    title: 'Xanh Ngọc Lục Bảo Tinh Tế',
   },
 ];
 
@@ -221,7 +221,7 @@ function BankCreditCardView({
               Mặc định
             </span>
           ) : (
-            <span className="material-symbols-outlined text-white/80 text-[18px]" title="Contactless payment">
+            <span className="material-symbols-outlined text-white/80 text-[18px]" title="Thanh toán không tiếp xúc">
               contactless
             </span>
           )}
@@ -553,11 +553,11 @@ export const ProfilePaymentMethodsTab = ({
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-primary text-[22px]">account_balance</span>
               <CardTitle>
-                Tài khoản nhận hoàn cọc & giải ngân (Escrow Payout / VietQR)
+                Tài khoản nhận hoàn cọc &amp; giải ngân (Ký quỹ / VietQR)
               </CardTitle>
             </div>
             <CardDescription className="mt-1">
-              Click vào thẻ ngân hàng để xem đầy đủ chi tiết, chỉnh sửa thông tin hoặc tạo mã VietQR.
+              Nhấp vào thẻ ngân hàng để xem đầy đủ chi tiết, chỉnh sửa thông tin hoặc tạo mã VietQR.
             </CardDescription>
           </div>
 
@@ -585,9 +585,9 @@ export const ProfilePaymentMethodsTab = ({
           verified_user
         </span>
         <div className="text-xs text-on-surface-variant space-y-0.5">
-          <p className="font-semibold text-on-surface">Quy chuẩn bảo mật thanh toán NEXUS Escrow</p>
+          <p className="font-semibold text-on-surface">Quy chuẩn bảo mật thanh toán ký quỹ NEXUS</p>
           <p className="leading-relaxed">
-            Họ tên chủ tài khoản thụ hưởng phải trùng khớp với hồ sơ KYC để hệ thống tự động hoàn tiền cọc và tất toán phiên đấu giá 24/7 qua NAPAS 247.
+            Họ tên chủ tài khoản thụ hưởng phải trùng khớp với hồ sơ xác minh danh tính để hệ thống tự động hoàn tiền cọc và tất toán phiên đấu giá 24/7 qua NAPAS 247.
           </p>
         </div>
       </div>
@@ -1105,7 +1105,7 @@ export const ProfilePaymentMethodsTab = ({
                     <>
                       <img
                         src={liveVietQrPreviewUrl}
-                        alt="VietQR Live Preview"
+                        alt="Xem trước mã VietQR"
                         className="w-20 h-auto rounded-xl border border-line bg-surface-container-lowest p-1 shadow-2xs shrink-0"
                       />
                       <div className="min-w-0 flex-1 text-xs space-y-0.5">

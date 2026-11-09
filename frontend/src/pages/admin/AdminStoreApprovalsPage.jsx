@@ -204,17 +204,17 @@ export default function AdminStoreApprovalsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-neutral-500 mb-1">
-              <span>Admin Console</span>
+              <span>Cổng Quản Trị</span>
               <span>/</span>
-              <span>Users & Access</span>
+              <span>Người dùng &amp; Phân quyền</span>
               <span>/</span>
               <span className="text-[#E46E2E] font-semibold">Phê duyệt Gian hàng</span>
             </div>
             <h1 className="text-2xl font-extrabold text-neutral-900 tracking-tight">
-              Quản lý Xét duyệt Mở Gian Hàng (Store Approvals)
+              Quản lý Xét duyệt Mở Gian Hàng
             </h1>
             <p className="text-xs text-neutral-500 mt-1">
-              Thẩm định hồ sơ Merchant KYC từ Người mua (Buyer) muốn kinh doanh trên sàn NEXUS.
+              Thẩm định hồ sơ định danh (KYC) từ Người mua muốn đăng ký kinh doanh trên sàn NEXUS.
             </p>
           </div>
           <Button
@@ -240,7 +240,7 @@ export default function AdminStoreApprovalsPage() {
                 </span>
               </div>
               <div className="text-2xl font-black text-amber-600">{counts.pendingCount}</div>
-              <p className="text-[11px] text-neutral-400 mt-1">Cần Admin thẩm định để mở quyền Seller</p>
+              <p className="text-[11px] text-neutral-400 mt-1">Cần quản trị viên thẩm định mở quyền Người bán</p>
             </CardContent>
           </Card>
 
@@ -253,7 +253,7 @@ export default function AdminStoreApprovalsPage() {
                 </span>
               </div>
               <div className="text-2xl font-black text-emerald-600">{counts.approvedCount}</div>
-              <p className="text-[11px] text-neutral-400 mt-1">Đã kích hoạt gian hàng và Seller Hub</p>
+              <p className="text-[11px] text-neutral-400 mt-1">Đã kích hoạt gian hàng và Kênh Người Bán</p>
             </CardContent>
           </Card>
 
@@ -385,7 +385,7 @@ export default function AdminStoreApprovalsPage() {
                         </div>
                         <div className="text-neutral-500 text-[11px] flex items-center gap-1 mt-0.5">
                           <span className="material-symbols-outlined text-[13px] text-neutral-400">mail</span>
-                          <span>{item.applicantEmail || item.applicant_email || item.email || 'N/A'}</span>
+                          <span>{item.applicantEmail || item.applicant_email || item.email || 'Chưa cập nhật'}</span>
                         </div>
                       </td>
 
@@ -415,7 +415,7 @@ export default function AdminStoreApprovalsPage() {
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <div className="text-neutral-800 font-medium">{item.city || 'N/A'}</div>
+                        <div className="text-neutral-800 font-medium">{item.city || 'Chưa cập nhật'}</div>
                         {item.ward && <div className="text-neutral-400 text-[11px]">{item.ward}</div>}
                       </td>
 
@@ -447,7 +447,7 @@ export default function AdminStoreApprovalsPage() {
                               hour: '2-digit',
                               minute: '2-digit',
                             })
-                          : 'N/A'}
+                          : 'Chưa cập nhật'}
                       </td>
 
                       <td className="px-5 py-3.5 text-right">
@@ -512,7 +512,7 @@ export default function AdminStoreApprovalsPage() {
             <div className="p-6 border-b border-neutral-100 flex items-center justify-between bg-[#FAF9F5]">
               <div>
                 <Badge variant="warm" className="mb-1 text-[10px] font-bold uppercase tracking-wider">
-                  Merchant KYC Dossier
+                  Hồ sơ Thẩm định Gian hàng (KYC)
                 </Badge>
                 <h3 className="text-lg font-bold text-neutral-900">{selectedDetail.storeName}</h3>
               </div>

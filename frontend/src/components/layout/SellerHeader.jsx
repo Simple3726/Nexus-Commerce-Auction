@@ -8,13 +8,13 @@ import { getAccessToken } from '../../api/client'
 import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAVIGATION_TABS = [
-  { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
-  { id: 'products', label: 'Products', iconType: 'products' },
-  { id: 'inventory', label: 'Inventory', iconType: 'inventory' },
-  { id: 'categories', label: 'Categories', iconType: 'categories' },
-  { id: 'orders', label: 'Orders', iconType: 'orders' },
-  { id: 'auctions', label: 'Auctions', iconType: 'auctions' },
-  { id: 'promotions', label: 'Vouchers', iconType: 'promotions' },
+  { id: 'dashboard', label: 'Tổng quan', iconType: 'dashboard' },
+  { id: 'products', label: 'Sản phẩm', iconType: 'products' },
+  { id: 'inventory', label: 'Kho hàng', iconType: 'inventory' },
+  { id: 'categories', label: 'Danh mục', iconType: 'categories' },
+  { id: 'orders', label: 'Đơn hàng', iconType: 'orders' },
+  { id: 'auctions', label: 'Đấu giá', iconType: 'auctions' },
+  { id: 'promotions', label: 'Khuyến mãi', iconType: 'promotions' },
 ]
 
 function getTabIconName(iconType) {
@@ -81,7 +81,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           name: detail.name || prev?.name,
           avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
           email: detail.email || prev?.email,
-          storeName: prev?.storeName || 'Seller Partner',
+          storeName: prev?.storeName || 'Đối tác bán hàng',
         }))
       } else {
         setSyncedUser(getStoredAuthUser())
@@ -108,7 +108,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               alias: res.data.alias || prev?.alias,
               email: res.data.email,
               avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-              storeName: 'Seller Partner',
+              storeName: 'Đối tác bán hàng',
             }))
           }
         })
@@ -156,7 +156,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
       navigate(targetRoute)
     } else {
       const tabLabel = tabId.charAt(0).toUpperCase() + tabId.slice(1)
-      setToastNotice(`${tabLabel} module is coming soon in the next update!`)
+      setToastNotice(`Tính năng ${tabLabel} sẽ sớm ra mắt trong bản cập nhật tiếp theo!`)
       setTimeout(() => setToastNotice(null), 3000)
     }
   }
@@ -193,7 +193,7 @@ const handleLogout = async () => {
 
 
             <a
-              aria-label="NEXUS Seller Portal Home"
+              aria-label="Trang chủ Kênh Người Bán NEXUS"
               className="flex items-center gap-2 group cursor-pointer focus:outline-none"
               href="/seller"
               onClick={(e) => {
@@ -208,11 +208,11 @@ const handleLogout = async () => {
                 <span className="text-lg font-bold tracking-tight text-[#222222] flex items-center leading-none">
                   NEXUS
                   <span className="ml-1.5 px-1.5 py-0.5 text-[10px] uppercase font-semibold bg-[#E46E2E] text-white rounded">
-                    Seller
+                    Người bán
                   </span>
                 </span>
                 <span className="text-[10px] text-[#737373] font-medium uppercase tracking-wider mt-0.5">
-                  Partner Console
+                  Trung tâm Đối tác
                 </span>
               </div>
             </a>
@@ -226,7 +226,7 @@ const handleLogout = async () => {
               </div>
               <input
                 className="w-full pl-9 pr-12 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder-[#737373] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
-                placeholder="Search products, orders, auctions..."
+                placeholder="Tìm sản phẩm, đơn hàng, phiên đấu giá..."
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -247,7 +247,7 @@ const handleLogout = async () => {
             {/* Chat / Messages */}
             <button
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
-              title="Support & Messages"
+              title="Hỗ trợ & Tin nhắn"
               type="button"
             >
               <Icon name="chat" className="size-5" />
@@ -263,7 +263,7 @@ const handleLogout = async () => {
                   className="flex items-center gap-3 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
                   type="button"
                   onClick={() => setIsDropdownOpen((prev) => !prev)}
-                  title="Seller Account"
+                  title="Tài khoản người bán"
                 >
                   <img
                     src={currentUser.avatar || DEFAULT_USER_AVATAR}
@@ -275,7 +275,7 @@ const handleLogout = async () => {
                       {currentUser.alias || currentUser.displayName || currentUser.name}
                     </div>
                     <div className="text-[11px] text-[#737373] leading-tight">
-                      {currentUser.storeName || 'Seller Partner'}
+                      {currentUser.storeName || 'Đối tác bán hàng'}
                     </div>
                   </div>
                   <Icon
@@ -288,7 +288,7 @@ const handleLogout = async () => {
 
                 {/* Dropdown Menu */}
                 {isDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
                       <p className="text-xs font-semibold text-[#222222] truncate">
                         {currentUser.alias || currentUser.displayName || currentUser.name}
@@ -298,7 +298,7 @@ const handleLogout = async () => {
                           ? currentUser.email
                           : (syncedUser?.email && syncedUser.email !== 'seller@nexus.io'
                               ? syncedUser.email
-                              : (currentUser.email || 'nguyenngoc2151@gmail.com'))}
+                              : (currentUser.email || ''))}
                       </p>
                     </div>
                     <button
@@ -310,7 +310,7 @@ const handleLogout = async () => {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
-                      <span>My Profile</span>
+                      <span>Hồ sơ của tôi</span>
                     </button>
                     <button
                       type="button"
@@ -322,7 +322,7 @@ const handleLogout = async () => {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left"
                     >
                       <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
-                      <span>Kênh Mua Sắm (Switch to Buyer)</span>
+                      <span>Chuyển sang Kênh Mua Sắm</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
@@ -331,7 +331,7 @@ const handleLogout = async () => {
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                     >
                       <Icon name="logout" className="size-4 text-rose-500" />
-                      <span>Sign Out</span>
+                      <span>Đăng xuất</span>
                     </button>
                   </div>
                 )}
@@ -343,7 +343,7 @@ const handleLogout = async () => {
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-lg shadow-sm transition-all cursor-pointer"
               >
                 <Icon name="login" className="size-4" />
-                <span>Sign In</span>
+                <span>Đăng nhập</span>
               </button>
             )}
           </div>
@@ -353,7 +353,7 @@ const handleLogout = async () => {
         <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none w-full">
           <nav
             ref={navRef}
-            aria-label="Seller Portal Navigation"
+            aria-label="Điều hướng Kênh Người Bán"
             className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0 w-max max-w-full"
           >
             {/* Sliding Glider Element with GPU-accelerated translate */}

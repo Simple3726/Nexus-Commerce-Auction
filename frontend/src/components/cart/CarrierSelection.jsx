@@ -4,20 +4,20 @@ export const CarrierSelection = ({
   carriers = [
     {
       id: 'ghtk-priority',
-      name: 'GHTK Express Priority Air',
-      badge: 'RECOMMENDED FOR VALUABLES',
-      deliveryTime: '24 – 48 Hours Guaranteed',
+      name: 'GHTK Hỏa Tốc Ưu Tiên',
+      badge: 'KHUYÊN DÙNG CHO HÀNG GIÁ TRỊ CAO',
+      deliveryTime: 'Đảm bảo 24 – 48 giờ',
       price: 25000,
-      description: 'Armored air transit, live GPS telemetry, consignee PIN verification upon physical transfer.',
+      description: 'Vận chuyển đường hàng không chuyên biệt, định vị GPS trực tiếp, xác thực mã PIN khi bàn giao.',
       icon: 'flight_takeoff',
     },
     {
       id: 'ghn-standard',
-      name: 'GHN Secured Standard Freight',
+      name: 'GHN Tiêu Chuẩn An Toàn',
       badge: null,
-      deliveryTime: '3 – 5 Business Days',
+      deliveryTime: '3 – 5 ngày làm việc',
       price: 15000,
-      description: 'Climate-controlled ground courier, tamper-evident sealed packaging, standard tracking.',
+      description: 'Vận chuyển đường bộ tiêu chuẩn, niêm phong chống giả mạo và theo dõi hành trình chi tiết.',
       icon: 'local_shipping',
     },
   ],
@@ -32,10 +32,10 @@ export const CarrierSelection = ({
           <span className="w-7 h-7 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center text-xs font-bold border border-[#E46E2E]/20">
             3
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-[#222222]">Delivery & Armored Transport</h2>
+          <h2 className="text-base sm:text-lg font-bold text-[#222222]">Phương thức vận chuyển & Bảo hiểm</h2>
         </div>
         <p className="text-xs text-[#71717A] mt-1 leading-relaxed">
-          Select carrier logistics tier. All shipments include full Lloyd's transit insurance and tamper-evident custody seals.
+          Chọn gói dịch vụ vận chuyển. Mọi kiện hàng đều được bảo hiểm toàn phần và dán tem niêm phong bảo mật.
         </p>
       </div>
 
@@ -90,7 +90,7 @@ export const CarrierSelection = ({
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold text-[#71717A] bg-[#FAF9F5] px-2 py-0.5 rounded-full border border-[#E5E5E0]">
-                    STANDARD SECURE
+                    BẢO MẬT TIÊU CHUẨN
                   </span>
                 )}
                 <span className="text-sm font-bold text-[#222222] tabular-nums">

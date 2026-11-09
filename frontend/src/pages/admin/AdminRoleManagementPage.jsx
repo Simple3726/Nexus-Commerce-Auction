@@ -65,28 +65,28 @@ export default function AdminRoleManagementPage() {
       totalRoles: roles.length,
       totalPrivileges: roles.reduce((sum, r) => sum + (r.permissions?.length || 0), 0),
       superuserTier: {
-        count: `${roles.filter((r) => r.code?.includes('ADMIN') || r.scope === 'system').length} Roles`,
+        count: `${roles.filter((r) => r.code?.includes('ADMIN') || r.scope === 'system').length} vai trò`,
         badge: 'Toàn Quyền',
-        description: 'Superuser & Quản trị Sàn',
+        description: 'Quản trị tối cao & Quản trị Sàn',
         icon: 'verified_user',
         iconColor: 'text-purple-600',
       },
       commercialRoles: {
-        count: `${roles.filter((r) => r.scope === 'commercial' || r.code?.includes('SELLER')).length} Roles`,
+        count: `${roles.filter((r) => r.scope === 'commercial' || r.code?.includes('SELLER')).length} vai trò`,
         badge: 'Thương Mại',
         description: 'Người Bán & Người Mua',
         icon: 'storefront',
         iconColor: 'text-blue-600',
       },
       operationsRoles: {
-        count: `${roles.filter((r) => r.scope === 'operations').length} Roles`,
+        count: `${roles.filter((r) => r.scope === 'operations').length} vai trò`,
         badge: 'Vận Hành & CSKH',
         description: 'Kiểm toán & Trọng tài khiếu nại',
         icon: 'support_agent',
         iconColor: 'text-amber-600',
       },
       systemRoles: {
-        count: `${roles.filter((r) => r.scope === 'service' || (!r.isSystem && r.scope !== 'commercial')).length} Roles`,
+        count: `${roles.filter((r) => r.scope === 'service' || (!r.isSystem && r.scope !== 'commercial')).length} vai trò`,
         badge: 'Tùy Chỉnh',
         description: 'Vai trò phân quyền mở rộng',
         icon: 'api',
@@ -322,12 +322,12 @@ export default function AdminRoleManagementPage() {
                 <span>/</span>
                 <span className="text-[#737373]">Phân Quyền</span>
                 <span>/</span>
-                <span className="text-[#222222] font-semibold">Vai Trò (Roles)</span>
+                <span className="text-[#222222] font-semibold">Vai Trò Hệ Thống</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
                 <span>Quản Lý Vai Trò &amp; Phân Quyền (RBAC)</span>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
-                  Access Control
+                  Kiểm Soát Truy Cập
                 </span>
               </h1>
               <p className="text-xs text-[#737373] mt-0.5">
@@ -353,7 +353,7 @@ export default function AdminRoleManagementPage() {
                         Vai Trò Kích Hoạt
                       </span>
                       <span className="text-xs font-bold text-[#222222]">
-                        {roles.length} Roles
+                        {roles.length} vai trò
                       </span>
                     </div>
                   </div>
@@ -366,7 +366,7 @@ export default function AdminRoleManagementPage() {
                         Tổng Đặc Quyền
                       </span>
                       <span className="text-xs font-bold text-[#222222]">
-                        {metrics.totalPrivileges} Permissions
+                        {metrics.totalPrivileges} đặc quyền
                       </span>
                     </div>
                   </div>
@@ -397,7 +397,7 @@ export default function AdminRoleManagementPage() {
                 <Card className="p-4 flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between text-[#737373]">
                     <span className="text-xs font-semibold uppercase tracking-wider">
-                      Cấp Superuser
+                      Cấp Quản Trị Tối Cao
                     </span>
                     <span className={`material-symbols-outlined text-[18px] ${metrics.superuserTier.iconColor}`}>
                       {metrics.superuserTier.icon}
@@ -495,7 +495,7 @@ export default function AdminRoleManagementPage() {
             <div className="flex items-center gap-3">
               <span className="material-symbols-outlined text-amber-600 text-[22px]">warning</span>
               <div>
-                <p className="text-xs font-bold text-amber-900">Thông Báo Kết Nối User Service</p>
+                <p className="text-xs font-bold text-amber-900">Thông Báo Kết Nối Dịch Vụ Người Dùng</p>
                 <p className="text-xs text-amber-700">{loadError}</p>
               </div>
             </div>
@@ -543,14 +543,14 @@ export default function AdminRoleManagementPage() {
                   setScopeFilter(e.target.value)
                   setCurrentPage(1)
                 }}
-                aria-label="Filter by scope"
+                aria-label="Lọc theo phạm vi"
                 className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
               >
-                <option value="all">Tất Cả Phạm Vi (Scope)</option>
-                <option value="system">Hệ Thống Cốt Lõi (Core)</option>
+                <option value="all">Tất Cả Phạm Vi</option>
+                <option value="system">Hệ Thống Cốt Lõi</option>
                 <option value="commercial">Thương Mại &amp; Mua Bán</option>
                 <option value="operations">Vận Hành &amp; Trọng Tài</option>
-                <option value="service">Dịch Vụ &amp; APIs</option>
+                <option value="service">Dịch Vụ &amp; Tích Hợp</option>
               </select>
 
               {/* Status Filter */}
@@ -560,12 +560,12 @@ export default function AdminRoleManagementPage() {
                   setStatusFilter(e.target.value)
                   setCurrentPage(1)
                 }}
-                aria-label="Filter by type"
+                aria-label="Lọc theo loại vai trò"
                 className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
               >
                 <option value="all">Tất Cả Loại Vai Trò</option>
-                <option value="system">Hệ Thống Bảo Vệ (Protected)</option>
-                <option value="custom">Vai Trò Tùy Chỉnh (Custom)</option>
+                <option value="system">Hệ Thống Bảo Vệ</option>
+                <option value="custom">Vai Trò Tùy Chỉnh</option>
               </select>
             </div>
           </div>
@@ -592,7 +592,7 @@ export default function AdminRoleManagementPage() {
               onClick={handleExportMatrix}
               className="h-9 px-3 rounded-xl border border-[#E5E2DA] bg-white hover:bg-[#F4F1EA] text-[#737373] hover:text-[#222222] transition-colors cursor-pointer flex items-center justify-center"
               title="Xuất Ma Trận Quyền RBAC (CSV)"
-              aria-label="Export CSV"
+              aria-label="Xuất CSV"
             >
               <span className="material-symbols-outlined text-[18px]">download</span>
             </button>

@@ -146,7 +146,7 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
 
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Mã Voucher (Code) *
+            Mã voucher *
           </label>
           <div className="flex gap-2">
             <input
@@ -188,8 +188,8 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
               }}
               className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
             >
-              <option value="PERCENTAGE">Giảm theo phần trăm (% OFF)</option>
-              <option value="FIXED_AMOUNT">Giảm số tiền cố định (VNĐ Flat OFF)</option>
+              <option value="PERCENTAGE">Giảm theo phần trăm (%)</option>
+              <option value="FIXED_AMOUNT">Giảm số tiền cố định (VNĐ)</option>
             </select>
           </div>
 
@@ -242,7 +242,7 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Đơn tối thiểu (Min Spend VNĐ)
+              Đơn tối thiểu (VNĐ)
             </label>
             <input
               type="text"
@@ -263,7 +263,7 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
           {discountType === 'PERCENTAGE' ? (
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Giảm tối đa (Max Cap VNĐ)
+                Giảm tối đa (VNĐ)
               </label>
               <input
                 type="text"

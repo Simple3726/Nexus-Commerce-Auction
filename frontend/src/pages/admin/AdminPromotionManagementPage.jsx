@@ -39,27 +39,27 @@ export default function AdminPromotionManagementPage() {
     const totalRedeemed = promotions.reduce((acc, p) => acc + (Number(p.used) || 0), 0)
     return {
       quickChips: {
-        activeCampaigns: `${active} Running`,
-        budgetAllocated: '$0.00',
+        activeCampaigns: `${active} đang chạy`,
+        budgetAllocated: '0 ₫',
         redemptionRate: '0%',
       },
       overview: {
         totalActiveCampaigns: {
-          count: `${active} Campaigns`,
-          subtext: `${promotions.length} Total Campaigns Recorded`,
+          count: `${active} chiến dịch`,
+          subtext: `Tổng ${promotions.length} chiến dịch trên hệ thống`,
         },
         totalDiscountsClaimed: {
-          amount: '$0.00',
-          subtext: `${totalRedeemed.toLocaleString()} Vouchers Redeemed`,
+          amount: '0 ₫',
+          subtext: `${totalRedeemed.toLocaleString('vi-VN')} lượt sử dụng mã`,
           growthPct: '+0.0%',
         },
         gmvMarginImpact: {
           impact: '0.0%',
-          subtext: 'Target cap: ≤ 4.5% GMV impact • Healthy',
+          subtext: 'Ngưỡng an toàn: ≤ 4.5% GMV • Ổn định',
         },
         antiFraudAbuse: {
-          count: '0 Exploits',
-          subtext: 'No abuse detected • System nominal',
+          count: '0 vi phạm',
+          subtext: 'Không phát hiện trục lợi • An toàn',
         },
       },
     }
@@ -198,7 +198,7 @@ export default function AdminPromotionManagementPage() {
               timeColor: isNowPaused
                 ? 'text-emerald-700 font-medium'
                 : 'text-amber-700 font-medium',
-              timeStatus: isNowPaused ? 'Active campaign' : 'Paused by Admin',
+              timeStatus: isNowPaused ? 'Đang hoạt động' : 'Tạm dừng bởi Quản trị viên',
             }
           : p
       )
@@ -341,22 +341,22 @@ export default function AdminPromotionManagementPage() {
                 }}
                 className="hover:text-[#222222] transition-colors cursor-pointer"
               >
-                Admin Portal
+                Cổng Quản Trị
               </a>
               <span className="material-symbols-outlined text-[15px] text-[#7e7576]">
                 chevron_right
               </span>
-              <span className="text-[#434343]">Marketing &amp; Growth</span>
+              <span className="text-[#434343]">Tiếp Thị &amp; Tăng Trưởng</span>
               <span className="material-symbols-outlined text-[15px] text-[#7e7576]">
                 chevron_right
               </span>
-              <span className="font-semibold text-[#222222]">Promotion &amp; Voucher Management</span>
+              <span className="font-semibold text-[#222222]">Quản Lý Khuyến Mãi &amp; Voucher</span>
             </nav>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h1 className="text-[26px] font-bold tracking-tight text-[#222222]">
-                  Promotion &amp; Voucher Engine
+                  Quản Lý Khuyến Mãi &amp; Mã Giảm Giá
                 </h1>
                 <p className="text-sm text-[#434343] mt-1">
                   Quản lý chiến dịch khuyến mãi toàn sàn, voucher miễn giảm vận chuyển và giảm giá theo danh mục sản phẩm
@@ -384,7 +384,7 @@ export default function AdminPromotionManagementPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-sm font-semibold text-[#434343] uppercase tracking-wider">
-                    Total Active Campaigns
+                    Chiến Dịch Đang Hoạt Động
                   </span>
                   <div className="text-[26px] font-bold text-[#222222] mt-1">
                     {metrics.overview.totalActiveCampaigns.count}
@@ -407,7 +407,7 @@ export default function AdminPromotionManagementPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-sm font-semibold text-[#434343] uppercase tracking-wider">
-                    Total Discounts Claimed
+                    Tổng Giá Trị Ưu Đãi Đã Dùng
                   </span>
                   <div className="text-[26px] font-bold text-[#222222] mt-1">
                     {metrics.overview.totalDiscountsClaimed.amount}
@@ -430,7 +430,7 @@ export default function AdminPromotionManagementPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-sm font-semibold text-[#434343] uppercase tracking-wider">
-                    GMV Margin Impact
+                    Tác Động Biên Doanh Số (GMV)
                   </span>
                   <div className="text-[26px] font-bold text-[#222222] mt-1">
                     {metrics.overview.gmvMarginImpact.impact}
@@ -453,7 +453,7 @@ export default function AdminPromotionManagementPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-sm font-semibold text-[#434343] uppercase tracking-wider">
-                    Anti-Fraud &amp; Abuse
+                    Chống Gian Lận &amp; Trục Lợi
                   </span>
                   <div className="text-[26px] font-bold text-[#222222] mt-1">
                     {metrics.overview.antiFraudAbuse.count}
@@ -501,10 +501,10 @@ export default function AdminPromotionManagementPage() {
                   onChange={(e) => setScopeFilter(e.target.value)}
                   className="appearance-none h-9 pl-3 pr-8 text-sm font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
-                  <option value="all">Phạm vi: Tất cả (All Scopes)</option>
-                  <option value="shipping">Vận chuyển (Shipping)</option>
-                  <option value="category">Theo Danh mục (Category)</option>
-                  <option value="global">Toàn sàn (Sitewide)</option>
+                  <option value="all">Phạm vi: Tất cả</option>
+                  <option value="shipping">Vận chuyển</option>
+                  <option value="category">Theo danh mục</option>
+                  <option value="global">Toàn sàn</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
@@ -519,9 +519,9 @@ export default function AdminPromotionManagementPage() {
                   className="appearance-none h-9 pl-3 pr-8 text-sm font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
                   <option value="all">Trạng thái: Tất cả</option>
-                  <option value="active">Đang hoạt động (ACTIVE)</option>
-                  <option value="paused">Đã tạm dừng (PAUSED)</option>
-                  <option value="expired">Đã hết hạn (EXPIRED)</option>
+                  <option value="active">Đang hoạt động</option>
+                  <option value="paused">Đã tạm dừng</option>
+                  <option value="expired">Đã hết hạn</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
@@ -536,9 +536,9 @@ export default function AdminPromotionManagementPage() {
                   className="appearance-none h-9 pl-3 pr-8 text-sm font-semibold text-[#434343] bg-white border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] cursor-pointer"
                 >
                   <option value="all">Kiểu giảm: Tất cả</option>
-                  <option value="shipping">Miễn phí ship (Free Shipping)</option>
-                  <option value="percent">Giảm theo % (% OFF)</option>
-                  <option value="fixed">Giảm số tiền cố định ($ Flat)</option>
+                  <option value="shipping">Miễn phí vận chuyển</option>
+                  <option value="percent">Giảm theo phần trăm (%)</option>
+                  <option value="fixed">Giảm số tiền cố định (VNĐ)</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more

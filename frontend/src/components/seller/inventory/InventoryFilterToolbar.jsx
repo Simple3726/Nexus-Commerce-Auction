@@ -17,10 +17,10 @@ export function InventoryFilterToolbar({
   onOpenBatchRestock,
 }) {
   const tabs = [
-    { id: 'ALL', label: 'All Items', count: stats.total },
-    { id: 'IN_STOCK', label: 'In Stock', count: stats.inStock, color: 'text-emerald-700' },
-    { id: 'LOW_STOCK', label: 'Low Stock Alerts', count: stats.lowStock, color: 'text-amber-700' },
-    { id: 'OUT_OF_STOCK', label: 'Out of Stock', count: stats.outOfStock, color: 'text-rose-700' },
+    { id: 'ALL', label: 'Tất cả mặt hàng', count: stats.total },
+    { id: 'IN_STOCK', label: 'Còn hàng', count: stats.inStock, color: 'text-emerald-700' },
+    { id: 'LOW_STOCK', label: 'Cảnh báo sắp hết', count: stats.lowStock, color: 'text-amber-700' },
+    { id: 'OUT_OF_STOCK', label: 'Hết hàng', count: stats.outOfStock, color: 'text-rose-700' },
   ]
 
   return (
@@ -69,7 +69,7 @@ export function InventoryFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by product name, SKU, or category..."
+            placeholder="Tìm theo tên sản phẩm, mã SKU hoặc danh mục..."
             className="w-full pl-9 pr-8 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] placeholder-[#888888] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -77,7 +77,7 @@ export function InventoryFilterToolbar({
               type="button"
               onClick={() => onSearchChange('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#888888] hover:text-[#333333] cursor-pointer"
-              title="Clear search"
+              title="Xóa từ khóa tìm kiếm"
             >
               <Icon name="close" className="size-3.5" />
             </button>
@@ -93,7 +93,7 @@ export function InventoryFilterToolbar({
               onChange={(e) => onCategoryChange(e.target.value)}
               className="appearance-none pl-3 pr-8 py-2 text-xs bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg text-[#333333] font-medium focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-colors cursor-pointer"
             >
-              <option value="All Categories">All Categories</option>
+              <option value="ALL_CATEGORIES">Tất cả danh mục</option>
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -113,11 +113,11 @@ export function InventoryFilterToolbar({
               onChange={(e) => onSortChange(e.target.value)}
               className="appearance-none pl-3 pr-8 py-2 text-xs bg-[#FAF9F5] hover:bg-white border border-[#DDD8CE] rounded-lg text-[#333333] font-medium focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-colors cursor-pointer"
             >
-              <option value="LOWEST_STOCK">Sort: Lowest Stock (Urgent)</option>
-              <option value="HIGHEST_STOCK">Sort: Highest Stock</option>
-              <option value="HIGHEST_VALUE">Sort: Inventory Value (High to Low)</option>
-              <option value="NAME_ASC">Sort: Product Name (A-Z)</option>
-              <option value="SKU_ASC">Sort: SKU Code</option>
+              <option value="LOWEST_STOCK">Sắp xếp: Tồn kho thấp nhất (Ưu tiên)</option>
+              <option value="HIGHEST_STOCK">Sắp xếp: Tồn kho cao nhất</option>
+              <option value="HIGHEST_VALUE">Sắp xếp: Giá trị tồn kho (Cao đến thấp)</option>
+              <option value="NAME_ASC">Sắp xếp: Tên sản phẩm (A-Z)</option>
+              <option value="SKU_ASC">Sắp xếp: Mã SKU</option>
             </select>
             <Icon
               name="sort"
@@ -135,14 +135,14 @@ export function InventoryFilterToolbar({
               {selectedCount}
             </span>
             <span className="text-xs font-semibold text-[#1A1A1A]">
-              {selectedCount} SKU{selectedCount > 1 ? 's' : ''} selected
+              Đã chọn {selectedCount} mã SKU
             </span>
             <button
               type="button"
               onClick={onClearSelection}
               className="text-xs text-[#737373] hover:text-[#1A1A1A] underline cursor-pointer ml-1"
             >
-              Deselect all
+              Bỏ chọn tất cả
             </button>
           </div>
 
@@ -153,7 +153,7 @@ export function InventoryFilterToolbar({
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#444444] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
             >
               <Icon name="add" className="size-3.5 text-[#E46E2E]" />
-              <span>+10 to each</span>
+              <span>+10 mỗi mã</span>
             </button>
 
             <button
@@ -162,7 +162,7 @@ export function InventoryFilterToolbar({
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#444444] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer"
             >
               <Icon name="add" className="size-3.5 text-[#E46E2E]" />
-              <span>+50 to each</span>
+              <span>+50 mỗi mã</span>
             </button>
 
             <button
@@ -171,7 +171,7 @@ export function InventoryFilterToolbar({
               className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-xs"
             >
               <Icon name="edit" className="size-3.5 text-white" />
-              <span>Configure Batch Adjustment</span>
+              <span>Tùy chỉnh điều chỉnh hàng loạt</span>
             </button>
           </div>
         </div>

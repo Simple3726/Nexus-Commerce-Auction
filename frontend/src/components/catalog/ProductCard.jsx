@@ -50,30 +50,26 @@ export const ProductCard = ({ product }) => {
     category?.name?.toLowerCase().includes('tuyển dụng') ||
     Boolean(product?.job_details);
 
-  const formatCategoryName = (name) => {
-    if (!name) return 'Curated Lot';
-    const lower = name.toLowerCase();
-    if (lower.includes('tai nghe')) {
-      return 'Planar Magnetic Headphones';
-    }
-    return name;
+  const formatCategoryName = (catName) => {
+    if (!catName) return 'Sản phẩm tuyển chọn';
+    return catName;
   };
 
   const categoryDisplayName = isRealEstate
-    ? 'Real Estate & Properties'
+    ? 'Bất động sản & Nhà đất'
     : isJob
-    ? 'Jobs & Recruitment'
+    ? 'Việc làm & Tuyển dụng'
     : formatCategoryName(category?.name);
 
   const formatCardPrice = (price) => {
-    if (!price) return '0 đ';
+    if (!price) return '0 VNĐ';
     if (isRealEstate && price >= 1000000000) {
-      return `${(price / 1000000000).toLocaleString('en-US', { maximumFractionDigits: 1 })}B VND`;
+      return `${(price / 1000000000).toLocaleString('en-US', { maximumFractionDigits: 1 })} tỷ VNĐ`;
     }
     if (isJob) {
-      return `${(price / 1000000).toLocaleString('en-US', { maximumFractionDigits: 0 })}M VND/mo`;
+      return `${(price / 1000000).toLocaleString('en-US', { maximumFractionDigits: 0 })} triệu/tháng`;
     }
-    return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VND' : currency}`;
+    return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VNĐ' : currency}`;
   };
 
   const cardThumbnail =
@@ -93,9 +89,9 @@ export const ProductCard = ({ product }) => {
   const formatCondition = (cond) => {
     if (!cond) return null;
     const upper = cond.toUpperCase();
-    if (upper === 'NEW' || upper === 'MINT') return 'Brand New';
-    if (upper === 'LIKE_NEW') return 'Like New';
-    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Pre-Owned';
+    if (upper === 'NEW' || upper === 'MINT') return 'Mới 100%';
+    if (upper === 'LIKE_NEW') return 'Như mới';
+    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Đã qua sử dụng';
     return cond.replace('_', ' ');
   };
 
@@ -125,21 +121,21 @@ export const ProductCard = ({ product }) => {
             {isRealEstate ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Real Estate
+                Bất động sản
               </span>
             ) : isJob ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">work</span>
-                Hiring
+                Tuyển dụng
               </span>
             ) : is_auction_enabled ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                Live Auction
+                Đấu giá trực tiếp
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Buy Now
+                Mua ngay
               </span>
             )}
 
@@ -154,7 +150,7 @@ export const ProductCard = ({ product }) => {
           <button
             type="button"
             className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
-            title="Add to Wishlist"
+            title="Thêm vào yêu thích"
           >
             <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
           </button>
@@ -179,12 +175,12 @@ export const ProductCard = ({ product }) => {
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
               <span className="font-bold text-on-surface tabular-nums">{rating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'applicants' : 'reviews'})
+                ({review_count || 0} {isJob ? 'ứng viên' : 'đánh giá'})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Verified Authentic</span>
+              <span className="text-[0.75rem]">Xác thực chính hãng</span>
             </div>
           )}
         </div>
@@ -199,12 +195,12 @@ export const ProductCard = ({ product }) => {
         >
           <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
             {isRealEstate
-              ? 'PRICE'
+              ? 'GIÁ BÁN'
               : isJob
-              ? 'SALARY'
+              ? 'MỨC LƯƠNG'
               : is_auction_enabled
-              ? 'CURRENT BID'
-              : 'BUY NOW PRICE'}
+              ? 'GIÁ HIỆN TẠI'
+              : 'GIÁ MUA NGAY'}
           </span>
           <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
             {formatCardPrice(display_price)}
@@ -237,12 +233,12 @@ export const ProductCard = ({ product }) => {
             </span>
             <span>
               {isSeller
-                ? 'View Details'
+                ? 'Xem chi tiết'
                 : isRealEstate
-                ? 'View Property'
+                ? 'Xem bất động sản'
                 : isJob
-                ? 'Apply Now'
-                : 'Place Bid'}
+                ? 'Ứng tuyển ngay'
+                : 'Đặt giá ngay'}
             </span>
           </button>
         )}

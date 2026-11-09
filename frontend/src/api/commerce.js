@@ -412,13 +412,31 @@ export function normalizeCheckoutResponse(raw = {}) {
 export function normalizeShippingOption(raw = {}, index = 0) {
   const quoteId = raw.quoteId || raw.quote_id || `quote-${index}`;
   const carrierCode = raw.carrierCode || raw.carrier_code || 'GHN';
-  const carrierName = raw.carrierName || raw.carrier_name || carrierCode;
+  const carrierName =
+    raw.carrierName ||
+    raw.carrier_name ||
+    (carrierCode === 'GHN' ? 'Giao Hàng Nhanh (GHN Express)' : carrierCode);
   const serviceTypeCode = raw.serviceTypeCode || raw.service_type_code || 'STANDARD';
-  const serviceTypeName = raw.serviceTypeName || raw.service_type_name || 'Standard Delivery';
+  const serviceTypeName =
+    raw.serviceTypeName ||
+    raw.service_type_name ||
+    (String(serviceTypeCode) === '5' ? 'Giao hàng nặng GHN' : 'Giao hàng tiêu chuẩn GHN');
   const customerShippingFee = Number(raw.customerShippingFee ?? raw.customer_shipping_fee ?? raw.price ?? 0);
   const estimatedDeliveryDays = raw.estimatedDeliveryDays ?? raw.estimated_delivery_days ?? null;
   const estimatedDeliveryAt = raw.estimatedDeliveryAt || raw.estimated_delivery_at || null;
   const isDefault = Boolean(raw.isDefault ?? raw.is_default ?? index === 0);
+
+  let etaLabel = '';
+  if (estimatedDeliveryAt) {
+    try {
+      const d = new Date(estimatedDeliveryAt);
+      if (!Number.isNaN(d.getTime())) {
+        etaLabel = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      }
+    } catch {
+      etaLabel = '';
+    }
+  }
 
   return {
     id: `${carrierCode}_${serviceTypeCode}`.toLowerCase(),
@@ -433,10 +451,14 @@ export function normalizeShippingOption(raw = {}, index = 0) {
     isDefault,
     // UI display fields compatible with CheckoutStepForm
     name: `${carrierName} - ${serviceTypeName}`,
-    estimate: estimatedDeliveryDays ? `${estimatedDeliveryDays} Business Days` : '2–4 Business Days',
+    estimate: etaLabel
+      ? `Dự kiến giao ${etaLabel}`
+      : estimatedDeliveryDays
+        ? `${estimatedDeliveryDays} ngày làm việc`
+        : '2–4 ngày làm việc',
     price: customerShippingFee,
     carrier: carrierName,
-    description: `Insured ${carrierName} (${serviceTypeCode}) transit with escrow protection.`,
+    description: `Vận chuyển bảo hiểm chính hãng qua ${carrierName} (Mã dịch vụ: ${serviceTypeCode}) kết hợp bảo chứng ký quỹ NEXUS Escrow.`,
   };
 }
 

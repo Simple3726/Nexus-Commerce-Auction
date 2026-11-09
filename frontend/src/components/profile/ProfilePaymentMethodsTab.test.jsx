@@ -82,8 +82,8 @@ describe('ProfilePaymentMethodsTab', () => {
       target: { name: 'accountHolderName', value: 'LE VAN B' },
     });
 
-    // Select the "Aqua Cyan" theme swatch
-    const cyanSwatch = screen.getByLabelText('Aqua Cyan');
+    // Select the "Xanh Đại Dương" theme swatch
+    const cyanSwatch = screen.getByLabelText('Xanh Đại Dương');
     fireEvent.click(cyanSwatch);
 
     fireEvent.click(screen.getByText('Lưu tài khoản ngân hàng'));
@@ -119,8 +119,8 @@ describe('ProfilePaymentMethodsTab', () => {
 
     expect(screen.getByText('Đổi màu sắc thẻ:')).toBeInTheDocument();
 
-    // Click "Hot Magenta" swatch
-    const magentaBtn = screen.getByRole('button', { name: 'Hot Magenta' });
+    // Click "Hồng Ánh Tím" swatch
+    const magentaBtn = screen.getByRole('button', { name: 'Hồng Ánh Tím' });
     fireEvent.click(magentaBtn);
 
     await waitFor(() => {

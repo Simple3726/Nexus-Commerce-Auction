@@ -10,37 +10,35 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
       role="dialog"
     >
       <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        {/* Header */}
         <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px] text-[#222222]">
               inventory_2
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              Product Dossier &amp; Moderation
+              Hồ Sơ Sản Phẩm &amp; Kiểm Duyệt
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng hộp thoại"
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
 
-        {/* Content */}
         <div className="p-6 space-y-5">
-          {/* Main Visual & Info */}
           <div className="flex flex-col sm:flex-row gap-4 items-start">
             <div className="w-full sm:w-36 h-36 rounded-xl bg-[#efeeea] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
               <img
                 src={product.image}
                 alt={product.title}
                 onError={(e) => {
-                  const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                  const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80'
                   if (e.target.src !== placeholder) {
-                    e.target.src = placeholder;
+                    e.target.src = placeholder
                   }
                 }}
                 className="w-full h-full object-cover"
@@ -88,7 +86,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               </h3>
 
               <p className="text-xs text-[#434343] mt-1 line-clamp-2">
-                {product.description}
+                {product.description || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
               </p>
 
               <div className="mt-3 flex items-baseline gap-2">
@@ -107,16 +105,15 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
             </div>
           </div>
 
-          {/* Details Grid */}
           <div className="grid grid-cols-2 gap-3 text-xs bg-[#FAF9F5] p-3.5 rounded-xl border border-[#E5E5E0]">
             <div>
-              <span className="text-[#434343] block text-[11px]">Category</span>
+              <span className="text-[#434343] block text-[11px]">Danh mục</span>
               <span className="font-medium text-[#222222] mt-0.5 block">
                 {product.category}
               </span>
             </div>
             <div>
-              <span className="text-[#434343] block text-[11px]">Seller Profile</span>
+              <span className="text-[#434343] block text-[11px]">Hồ sơ gian hàng</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="font-medium text-[#222222]">
                   {product.seller?.name}
@@ -127,35 +124,33 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               </div>
             </div>
             <div>
-              <span className="text-[#434343] block text-[11px]">Seller Handle</span>
+              <span className="text-[#434343] block text-[11px]">Định danh gian hàng</span>
               <span className="font-mono text-[#434343] mt-0.5 block">
                 {product.seller?.handle}
               </span>
             </div>
             <div>
-              <span className="text-[#434343] block text-[11px]">Inventory / Units</span>
+              <span className="text-[#434343] block text-[11px]">Tồn kho / Đơn vị</span>
               <span className="font-medium text-[#222222] mt-0.5 block">
-                {product.stock} {isAuction ? 'Lot Unit' : 'Units in Stock'}
+                {product.stock} {isAuction ? 'lô đấu giá' : 'đơn vị trong kho'}
               </span>
             </div>
           </div>
 
-          {/* Governance / Escrow safeguard notice */}
           <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
             <span className="material-symbols-outlined text-[18px] text-amber-700 shrink-0 mt-0.5">
               shield
             </span>
             <div className="leading-relaxed">
-              <span className="font-semibold block">Escrow Safeguard Active</span>
-              All buyer transactions for this listing pass through the 48-hour inspection hold before funds disburse to {product.seller?.name}.
+              <span className="font-semibold block">Đang kích hoạt bảo vệ ký quỹ</span>
+              Mọi giao dịch thanh toán cho sản phẩm này đều được tạm giữ kiểm tra 48 giờ trước khi giải ngân cho {product.seller?.name}.
             </div>
           </div>
         </div>
 
-        {/* Footer */}
         <div className="px-6 py-3.5 border-t border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-between">
           <span className="text-[11px] text-[#434343] font-mono">
-            Catalog ID: {product.id}
+            Mã danh mục: {product.id}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -163,7 +158,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               onClick={onClose}
               className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
             >
-              Close
+              Đóng
             </button>
             {onDelete && (
               <button
@@ -175,7 +170,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">delete</span>
-                Delete
+                Xóa
               </button>
             )}
             <button
@@ -187,7 +182,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#222222] hover:bg-[#000000] text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">edit</span>
-              Edit Product
+              Chỉnh Sửa Sản Phẩm
             </button>
           </div>
         </div>

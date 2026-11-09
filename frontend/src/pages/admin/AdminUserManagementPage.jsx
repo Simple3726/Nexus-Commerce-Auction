@@ -9,7 +9,6 @@ import CreateUserModal from '../../components/admin/users/CreateUserModal'
 import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
 import { request } from '../../api/client'
 import { updateAdminUser } from '../../api/user'
-import { MOCK_ADMIN_USERS } from '../../data/mockAdminUsers'
 
 function normalizeAdminUser(u) {
   const roleLower = (u.role || 'buyer').toLowerCase()
@@ -53,20 +52,14 @@ export default function AdminUserManagementPage() {
       const saved = localStorage.getItem('nexus_admin_users')
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length >= MOCK_ADMIN_USERS.length) {
-          const realOnly = parsed.filter((u) => !u.id || !String(u.id).startsWith('usr_'))
-          if (realOnly.length >= MOCK_ADMIN_USERS.length) return realOnly
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(normalizeAdminUser)
         }
       }
     } catch {
       // ignore
     }
-    try {
-      localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-    } catch {
-      // ignore
-    }
-    return MOCK_ADMIN_USERS
+    return []
   })
 
   // Live calculation of user metrics
@@ -131,7 +124,7 @@ export default function AdminUserManagementPage() {
           res?.data?.items ||
           res?.items ||
           (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
-        if (isMounted && Array.isArray(items) && items.length >= MOCK_ADMIN_USERS.length) {
+        if (isMounted && Array.isArray(items)) {
           const normalized = items.map(normalizeAdminUser)
           setUsers(normalized)
           try {
@@ -139,24 +132,9 @@ export default function AdminUserManagementPage() {
           } catch {
             // ignore
           }
-        } else if (isMounted) {
-          setUsers(MOCK_ADMIN_USERS)
-          try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-          } catch {
-            // ignore
-          }
         }
       } catch (err) {
-        console.warn('Could not load users from backend, using Supabase mock data:', err?.message || err)
-        if (isMounted) {
-          setUsers(MOCK_ADMIN_USERS)
-          try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(MOCK_ADMIN_USERS))
-          } catch {
-            // ignore
-          }
-        }
+        console.warn('Could not load users from backend:', err?.message || err)
       }
     }
 

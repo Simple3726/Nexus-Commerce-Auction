@@ -19,7 +19,7 @@ export function Select({
   onValueChange,
   onBlur,
   options = [],
-  placeholder = 'Select an option...',
+  placeholder = 'Chọn một tùy chọn...',
   searchPlaceholder = 'Tìm kiếm nhanh...',
   emptyMessage = 'Không tìm thấy kết quả phù hợp',
   searchable,

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatVND } from '../../../utils/currency'
 
 export default function CreateAuctionModal({
   isOpen,
@@ -9,16 +10,16 @@ export default function CreateAuctionModal({
 }) {
   const [formData, setFormData] = useState({
     title: '',
-    sku: 'HOR-ATH-009',
-    category: 'Vintage Horology',
+    sku: '',
+    category: 'Đồng hồ sưu tầm',
     startPrice: '',
     reservePrice: '',
     durationHours: '48',
-    sellerName: 'Geneva Vintage Vault',
-    sellerId: '#USR-10492',
-    sellerBadge: 'VIP',
+    sellerName: '',
+    sellerId: '',
+    sellerBadge: 'Đã xác minh',
     image:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuD58PDbNgMiNbXCmPh_pEU7SGc3npvFDy-agDkPtA1XTenNgIYW9yveax5Zh_3e8UjS33jBhw5GPlY6oY6txRy4rULHwOGDpHKhjOvfdKAyJWM6UuouIsz0m8RNLcq6ZLp-kIj6kfZ1SLK3nbSKpah9BSXLGxAgK-giJqE9o1KuNaB8pywnMk99H-TTV_TUJKDSB08We88EhTkxm-J_pGBmvNtFXEUkiW3tIJIp500IgnZCwAlKn5Z8',
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80',
   })
 
   if (!isOpen) return null
@@ -33,29 +34,29 @@ export default function CreateAuctionModal({
     const newAuction = {
       id: `auc-${Date.now()}`,
       code: `#AUC-${Math.floor(1000 + Math.random() * 9000)}`,
-      sku: formData.sku,
+      sku: formData.sku || `SKU-${Date.now().toString().slice(-5)}`,
       title: formData.title,
       image: formData.image,
       category: formData.category,
       seller: {
-        name: formData.sellerName,
-        id: formData.sellerId,
+        name: formData.sellerName || 'Gian hàng trên sàn',
+        id: formData.sellerId || '#USR-0000',
         badge: formData.sellerBadge,
-        score: '99.5%',
+        score: '100%',
       },
       currentBid: startNum,
-      currentBidFormatted: `$${startNum.toFixed(2)}`,
+      currentBidFormatted: formatVND(startNum),
       bidCount: 0,
-      startPriceFormatted: `$${startNum.toFixed(2)}`,
+      startPriceFormatted: formatVND(startNum),
       reserveStatus:
-        reserveNum > 0 ? `Reserve: $${reserveNum.toFixed(2)}` : 'No Reserve',
+        reserveNum > 0 ? `Giá sàn: ${formatVND(reserveNum)}` : 'Không đặt giá sàn',
       reserveMet: false,
-      timeStatus: `Ends in ${formData.durationHours}h`,
+      timeStatus: `Kết thúc sau ${formData.durationHours} giờ`,
       timeIcon: 'timer',
       timeIconColor: 'text-amber-600',
-      dateRange: 'Starts Today • Ends in 2 Days',
+      dateRange: 'Bắt đầu hôm nay',
       status: 'LIVE',
-      statusLabel: 'LIVE',
+      statusLabel: 'ĐANG DIỄN RA',
       bidHistory: [],
     }
 
@@ -77,12 +78,13 @@ export default function CreateAuctionModal({
               gavel
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              Create Admin Auction Lot
+              Tạo Lô Đấu Giá Mới
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng hộp thoại"
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
@@ -92,12 +94,12 @@ export default function CreateAuctionModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Auction Lot Title *
+              Tên lô đấu giá *
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Vintage Chronograph Watch 1968"
+              placeholder="VD: Đồng hồ cơ Chronograph cổ điển năm 1968"
               value={formData.title}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, title: e.target.value }))
@@ -109,10 +111,11 @@ export default function CreateAuctionModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                SKU Identifier
+                Mã định danh SKU
               </label>
               <input
                 type="text"
+                placeholder="VD: SKU-10025"
                 value={formData.sku}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, sku: e.target.value }))
@@ -123,7 +126,7 @@ export default function CreateAuctionModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Category
+                Danh mục
               </label>
               <select
                 value={formData.category}
@@ -132,11 +135,11 @@ export default function CreateAuctionModal({
                 }
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option>Vintage Horology</option>
-                <option>Classic Rangefinders &amp; Optics</option>
-                <option>Artisan Keyboards &amp; Computing</option>
-                <option>Rare Footwear &amp; Apparel</option>
-                <option>First Editions &amp; Manuscripts</option>
+                <option>Đồng hồ sưu tầm</option>
+                <option>Máy ảnh &amp; Ống kính cổ điển</option>
+                <option>Bàn phím cơ &amp; Thiết bị tính toán</option>
+                <option>Thời trang &amp; Phụ kiện giới hạn</option>
+                <option>Ấn phẩm &amp; Sưu tầm quý hiếm</option>
               </select>
             </div>
           </div>
@@ -144,13 +147,13 @@ export default function CreateAuctionModal({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Starting Bid ($) *
+                Giá khởi điểm (VNĐ) *
               </label>
               <input
                 type="number"
-                step="0.01"
+                step="1000"
                 required
-                placeholder="1000.00"
+                placeholder="5000000"
                 value={formData.startPrice}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, startPrice: e.target.value }))
@@ -161,12 +164,12 @@ export default function CreateAuctionModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Reserve Price ($)
+                Giá sàn bảo lưu (VNĐ)
               </label>
               <input
                 type="number"
-                step="0.01"
-                placeholder="2500.00"
+                step="1000"
+                placeholder="12000000"
                 value={formData.reservePrice}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -180,7 +183,7 @@ export default function CreateAuctionModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Duration (Hours)
+                Thời lượng phiên
               </label>
               <select
                 value={formData.durationHours}
@@ -192,10 +195,10 @@ export default function CreateAuctionModal({
                 }
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option value="24">24 Hours</option>
-                <option value="48">48 Hours</option>
-                <option value="72">72 Hours</option>
-                <option value="168">7 Days</option>
+                <option value="24">24 giờ</option>
+                <option value="48">48 giờ</option>
+                <option value="72">72 giờ</option>
+                <option value="168">7 ngày</option>
               </select>
             </div>
           </div>
@@ -203,10 +206,11 @@ export default function CreateAuctionModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Seller / Consignor
+                Tên người bán / Ký gửi
               </label>
               <input
                 type="text"
+                placeholder="Nhập tên gian hàng ký gửi"
                 value={formData.sellerName}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -220,10 +224,11 @@ export default function CreateAuctionModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Consignor ID
+                Mã người ký gửi
               </label>
               <input
                 type="text"
+                placeholder="VD: #USR-1001"
                 value={formData.sellerId}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -241,7 +246,7 @@ export default function CreateAuctionModal({
               timelapse
             </span>
             <span>
-              Anti-sniping protection automatically applies (2-minute rollover).
+              Tự động kích hoạt cơ chế chống săn phút chót (gia hạn thêm 2 phút khi có lượt trả giá sát giờ đóng phiên).
             </span>
           </div>
 
@@ -251,7 +256,7 @@ export default function CreateAuctionModal({
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="submit"
@@ -259,7 +264,7 @@ export default function CreateAuctionModal({
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">{isSubmitting ? 'sync' : 'add_circle'}</span>
-              {isSubmitting ? 'Publishing...' : 'Publish Live Lot'}
+              {isSubmitting ? 'Đang phát hành...' : 'Phát Hành Phiên Đấu Giá'}
             </button>
           </div>
         </form>

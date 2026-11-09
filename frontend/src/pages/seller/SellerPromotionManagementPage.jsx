@@ -132,7 +132,7 @@ export default function SellerPromotionManagementPage() {
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
               <span>Quản Lý Voucher Gian Hàng</span>
               <span className="text-base font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-[#CE5E20] border border-orange-200">
-                Store Vouchers
+                Voucher gian hàng
               </span>
             </h1>
             <p className="text-sm text-[#737373] mt-0.5">

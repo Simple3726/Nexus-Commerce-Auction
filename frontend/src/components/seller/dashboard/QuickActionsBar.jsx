@@ -1,10 +1,10 @@
 import Icon from '../../common/Icon'
 
 const QUICK_ACTIONS = [
-  { id: 'add-product', label: '+ Add Product', primary: true },
-  { id: 'inventory', label: 'Manage Products', primary: false },
-  { id: 'orders', label: 'Process Orders', primary: false },
-  { id: 'auction', label: 'Create Auction', primary: false },
+  { id: 'add-product', label: 'Thêm sản phẩm', primary: true },
+  { id: 'inventory', label: 'Quản lý sản phẩm', primary: false },
+  { id: 'orders', label: 'Xử lý đơn hàng', primary: false },
+  { id: 'auction', label: 'Tạo đấu giá', primary: false },
 ]
 
 function getActionIcon(actionId) {
@@ -22,10 +22,6 @@ function getActionIcon(actionId) {
   }
 }
 
-function getCleanLabel(label) {
-  return label.replace(/^(\+|[^\w\s])+\s*/, '')
-}
-
 function QuickActionsBar({ onAction }) {
   return (
     <section
@@ -34,7 +30,7 @@ function QuickActionsBar({ onAction }) {
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <span className="text-xs font-bold uppercase tracking-wider text-[#737373]">
-          Seller Quick Actions
+          Thao tác nhanh dành cho Người bán
         </span>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
           {QUICK_ACTIONS.map((act) => (
@@ -49,7 +45,7 @@ function QuickActionsBar({ onAction }) {
               }`}
             >
               <Icon name={getActionIcon(act.id)} className="size-4" />
-              <span>{getCleanLabel(act.label)}</span>
+              <span>{act.label}</span>
             </button>
           ))}
         </div>

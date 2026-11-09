@@ -11,7 +11,7 @@ export default function AdminFooter() {
             href="#compliance-ledger"
             onClick={(e) => e.preventDefault()}
           >
-            Compliance Ledger
+            Sổ cái tuân thủ
           </a>
           <span className="text-[#dec0b4]">•</span>
           <a
@@ -19,7 +19,7 @@ export default function AdminFooter() {
             href="#api-docs"
             onClick={(e) => e.preventDefault()}
           >
-            API Documentation
+            Tài liệu API
           </a>
           <span className="text-[#dec0b4]">•</span>
           <a
@@ -27,11 +27,11 @@ export default function AdminFooter() {
             href="#status-portal"
             onClick={(e) => e.preventDefault()}
           >
-            Status Portal
+            Trạng thái hệ thống
           </a>
         </div>
         <div className="text-center md:text-right text-[#434343]">
-          © 2025 NEXUS Platform Inc. All rights reserved.
+          © 2025 Nền tảng NEXUS. Bảo lưu mọi quyền.
         </div>
       </div>
     </footer>

@@ -83,7 +83,7 @@ export function OrdersFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm theo mã đơn (#ORD-...), tên khách, mã vận đơn, sản phẩm..."
+            placeholder="Tìm theo mã đơn (#NX-...), tên khách, mã vận đơn, sản phẩm..."
             className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-white border border-[#DDD8CE] rounded-lg text-[#222222] placeholder-[#888888] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -122,7 +122,7 @@ export function OrdersFilterToolbar({
               className="text-xs font-semibold text-[#222222] bg-transparent focus:outline-none cursor-pointer"
             >
               <option value="ALL">Tất cả ĐVVC</option>
-              <option value="GHN">GHN Express</option>
+              <option value="GHN">Giao Hàng Nhanh (GHN)</option>
             </select>
           </div>
 

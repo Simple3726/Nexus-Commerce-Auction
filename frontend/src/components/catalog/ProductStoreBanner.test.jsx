@@ -39,10 +39,14 @@ describe('ProductStoreBanner Component', () => {
   });
 
   it('resolves seller name from matched mock user by seller_id', () => {
+    window.localStorage.setItem(
+      'nexus_admin_users',
+      JSON.stringify([{ id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f', name: 'Seller Auto' }])
+    );
     const product = {
       id: 'prod-003',
       name: 'Vintage Watch',
-      seller_id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f', // Seller Auto in MOCK_ADMIN_USERS
+      seller_id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f',
     };
 
     const resolved = resolveSellerInfo(product);

@@ -24,21 +24,21 @@ export default function PromotionTable({
         return (
           <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-            <span>ACTIVE</span>
+            <span>Đang chạy</span>
           </Badge>
         )
       case 'SCHEDULED':
         return (
           <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-sky-50 text-sky-700 border-sky-200">
             <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
-            <span>SCHEDULED</span>
+            <span>Đã lên lịch</span>
           </Badge>
         )
       case 'PAUSED':
         return (
           <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-amber-50 text-amber-700 border-amber-200">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
-            <span>PAUSED</span>
+            <span>Tạm dừng</span>
           </Badge>
         )
       case 'EXPIRED':
@@ -46,7 +46,7 @@ export default function PromotionTable({
         return (
           <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-medium bg-neutral-100 text-neutral-600 border-neutral-200">
             <span className="w-1.5 h-1.5 rounded-full bg-neutral-400"></span>
-            <span>EXPIRED</span>
+            <span>Hết hạn</span>
           </Badge>
         )
     }
@@ -58,13 +58,13 @@ export default function PromotionTable({
       return (
         <Badge variant="outline" className="gap-1 px-2.5 py-0.5 text-xs font-semibold bg-cyan-50 text-cyan-800 border-cyan-200">
           <span className="material-symbols-outlined text-[15px] text-cyan-600">local_shipping</span>
-          <span>Vận chuyển (Shipping)</span>
+          <span>Vận chuyển</span>
         </Badge>
       )
     }
     if (scope === 'CATEGORY' || (promo.scopeBadge || '').toLowerCase().includes('cat')) {
       const catCount = promo.categoryTargets?.categoryNames?.length || 1
-      const catName = promo.categoryTargets?.categoryNames?.[0] || 'Category Specific'
+      const catName = promo.categoryTargets?.categoryNames?.[0] || 'Theo danh mục'
       return (
         <Badge
           variant="outline"
@@ -79,7 +79,7 @@ export default function PromotionTable({
     return (
       <Badge variant="outline" className="gap-1 px-2.5 py-0.5 text-xs font-medium bg-neutral-100 text-[#434343] border border-[#E5E5E0]">
         <span className="material-symbols-outlined text-[15px] text-gray-500">public</span>
-        <span>Toàn sàn (Sitewide)</span>
+        <span>Toàn sàn</span>
       </Badge>
     )
   }
@@ -103,17 +103,17 @@ export default function PromotionTable({
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all promotions"
+                  aria-label="Chọn tất cả chiến dịch khuyến mãi"
                   className="rounded border-[#E5E5E0] text-[#222222] focus:ring-0 cursor-pointer accent-[#E46E2E]"
                 />
               </th>
-              <th className="py-3 px-3.5 min-w-[280px]">Campaign &amp; Promo Code</th>
-              <th className="py-3 px-3.5 min-w-[150px]">Loại / Scope</th>
-              <th className="py-3 px-3.5 min-w-[160px]">Discount Value</th>
-              <th className="py-3 px-3.5 min-w-[200px]">Usage Limit &amp; Velocity</th>
-              <th className="py-3 px-3.5 min-w-[170px]">Validity Period</th>
-              <th className="py-3 px-3.5 min-w-[110px]">Status</th>
-              <th className="py-3 pl-3.5 pr-4 text-right min-w-[130px]">Actions</th>
+              <th className="py-3 px-3.5 min-w-[280px]">Chiến dịch &amp; Mã khuyến mãi</th>
+              <th className="py-3 px-3.5 min-w-[150px]">Phạm vi</th>
+              <th className="py-3 px-3.5 min-w-[160px]">Mức ưu đãi</th>
+              <th className="py-3 px-3.5 min-w-[200px]">Hạn mức &amp; Tiến độ</th>
+              <th className="py-3 px-3.5 min-w-[170px]">Thời hạn hiệu lực</th>
+              <th className="py-3 px-3.5 min-w-[110px]">Trạng thái</th>
+              <th className="py-3 pl-3.5 pr-4 text-right min-w-[130px]">Thao tác</th>
             </tr>
           </thead>
 
@@ -125,7 +125,7 @@ export default function PromotionTable({
                     <span className="material-symbols-outlined text-[36px] text-gray-400">
                       confirmation_number
                     </span>
-                    <p className="text-base font-medium">No promotional campaigns match your filter.</p>
+                    <p className="text-base font-medium">Không có chiến dịch khuyến mãi nào phù hợp với bộ lọc.</p>
                   </div>
                 </td>
               </tr>
@@ -147,7 +147,7 @@ export default function PromotionTable({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelectOne(promo.id)}
-                        aria-label={`Select ${promo.code}`}
+                        aria-label={`Chọn ${promo.code}`}
                         className="rounded border-[#E5E5E0] text-[#222222] focus:ring-0 cursor-pointer accent-[#E46E2E]"
                       />
                     </td>
@@ -171,7 +171,7 @@ export default function PromotionTable({
                             type="button"
                             onClick={() => onCopyPromoCode(promo.code)}
                             className="text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                            title="Copy code"
+                            title="Sao chép mã"
                           >
                             <span className="material-symbols-outlined text-[15px]">
                               content_copy
@@ -219,7 +219,7 @@ export default function PromotionTable({
                           ></div>
                         </div>
                         <span className="text-xs text-[#434343] truncate">
-                          {promo.usageRule || '1 per account • Device fingerprinted'}
+                          {promo.usageRule || '1 lần/tài khoản • Xác thực thiết bị'}
                         </span>
                       </div>
                     </td>
@@ -234,7 +234,7 @@ export default function PromotionTable({
                           <span className="truncate">{promo.dateRange}</span>
                         </div>
                         <span className={`text-xs ${promo.timeColor || 'text-emerald-700 font-medium'}`}>
-                          {promo.timeStatus || 'Active campaign'}
+                          {promo.timeStatus || 'Đang hoạt động'}
                         </span>
                       </div>
                     </td>
@@ -250,7 +250,7 @@ export default function PromotionTable({
                           type="button"
                           onClick={() => onViewDetails(promo)}
                           className="p-1.5 rounded text-[#434343] hover:text-[#222222] hover:bg-neutral-100 transition-colors cursor-pointer"
-                          title="View Campaign Details"
+                          title="Xem chi tiết chiến dịch"
                         >
                           <span className="material-symbols-outlined text-[18px]">visibility</span>
                         </button>
@@ -260,7 +260,7 @@ export default function PromotionTable({
                           type="button"
                           onClick={() => onEditPromotion(promo)}
                           className="p-1.5 rounded text-[#434343] hover:text-[#222222] hover:bg-neutral-100 transition-colors cursor-pointer"
-                          title="Edit Campaign"
+                          title="Chỉnh sửa chiến dịch"
                         >
                           <span className="material-symbols-outlined text-[18px]">edit</span>
                         </button>
@@ -271,7 +271,7 @@ export default function PromotionTable({
                             type="button"
                             onClick={() => onTogglePause(promo)}
                             className="p-1.5 rounded text-[#434343] hover:text-[#222222] hover:bg-neutral-100 transition-colors cursor-pointer"
-                            title={isPaused ? 'Resume Promotion' : 'Pause Promotion'}
+                            title={isPaused ? 'Tiếp tục chạy khuyến mãi' : 'Tạm dừng khuyến mãi'}
                           >
                             <span className="material-symbols-outlined text-[18px]">
                               {isPaused ? 'play_circle' : 'pause_circle'}
@@ -284,7 +284,7 @@ export default function PromotionTable({
                           type="button"
                           onClick={() => onDeactivatePromotion(promo)}
                           className="p-1.5 rounded text-[#434343] hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
-                          title={isExpired ? 'Archive Promotion' : 'Deactivate Campaign'}
+                          title={isExpired ? 'Lưu trữ khuyến mãi' : 'Ngưng kích hoạt chiến dịch'}
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             {isExpired ? 'archive' : 'delete'}

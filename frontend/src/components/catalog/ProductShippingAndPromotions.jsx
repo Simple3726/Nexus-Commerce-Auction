@@ -1,181 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser } from '../../api/user';
-
-// Vietnam Administrative Regions Data for Address Selector
-const VIETNAM_LOCATIONS = {
-  'TP. Hồ Chí Minh': {
-    'Quận 5': [
-      'Phường 2',
-      'Phường 1',
-      'Phường 3',
-      'Phường 4',
-      'Phường 5',
-      'Phường 6',
-      'Phường 7',
-      'Phường 8',
-      'Phường 9',
-      'Phường 10',
-    ],
-    'Quận 1': [
-      'Phường Bến Nghé',
-      'Phường Bến Thành',
-      'Phường Đa Kao',
-      'Phường Tân Định',
-      'Phường Nguyễn Thái Bình',
-      'Phường Cầu Ông Lãnh',
-    ],
-    'Quận 7': [
-      'Phường Tân Phong',
-      'Phường Tân Phú',
-      'Phường Tân Kiểng',
-      'Phường Tân Quy',
-      'Phường Phú Thuận',
-    ],
-    'Bình Thạnh': [
-      'Phường 25',
-      'Phường 26',
-      'Phường 19',
-      'Phường 21',
-      'Phường 22',
-    ],
-    'Thủ Đức': [
-      'Phường Thảo Điền',
-      'Phường An Phú',
-      'Phường Linh Trung',
-      'Phường Hiệp Bình Chánh',
-    ],
-  },
-  'Hà Nội': {
-    'Hoàn Kiếm': [
-      'Phường Hàng Bạc',
-      'Phường Hàng Trống',
-      'Phường Tràng Tiền',
-      'Phường Lý Thái Tổ',
-      'Phường Cửa Đông',
-      'Phường Đồng Xuân',
-    ],
-    'Cầu Giấy': [
-      'Phường Dịch Vọng',
-      'Phường Dịch Vọng Hậu',
-      'Phường Yên Hòa',
-      'Phường Trung Hòa',
-      'Phường Mai Dịch',
-      'Phường Nghĩa Đô',
-    ],
-    'Ba Đình': [
-      'Phường Điện Biên',
-      'Phường Kim Mã',
-      'Phường Đội Cấn',
-      'Phường Liễu Giai',
-      'Phường Giảng Võ',
-    ],
-    'Đống Đa': ['Phường Láng Hạ', 'Phường Ô Chợ Dừa', 'Phường Văn Miếu', 'Phường Cát Linh'],
-    'Tây Hồ': ['Phường Quảng An', 'Phường Yên Phụ', 'Phường Bưởi', 'Phường Xuân La'],
-  },
-  'Đà Nẵng': {
-    'Hải Châu': [
-      'Phường Hải Châu I',
-      'Phường Hải Châu II',
-      'Phường Thạch Thang',
-      'Phường Thuận Phước',
-      'Phường Hòa Thuận Đông',
-      'Phường Hòa Thuận Tây',
-      'Phường Nam Dương',
-      'Phường Phước Ninh',
-    ],
-    'Thanh Khê': [
-      'Phường Vĩnh Trung',
-      'Phường Tân Chính',
-      'Phường Thạc Gián',
-      'Phường Chính Gián',
-      'Phường Tam Thuận',
-      'Phường Xuân Hà',
-    ],
-    'Sơn Trà': [
-      'Phường An Hải Bắc',
-      'Phường An Hải Tây',
-      'Phường An Hải Đông',
-      'Phường Phước Mỹ',
-      'Phường Thọ Quang',
-      'Phường Nại Hiên Đông',
-    ],
-    'Ngũ Hành Sơn': ['Phường Khuê Mỹ', 'Phường Mỹ An', 'Phường Hòa Quý', 'Phường Hòa Hải'],
-  },
-};
-
-// Vouchers list matching Tiki layout adapted to Nexus style
-const PRODUCT_VOUCHERS = [
-  {
-    id: 'v-30k',
-    code: 'NOV2026NEW06',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'New Customer',
-    title: '30K OFF',
-    subtitle: 'For orders from 699K',
-    expiry: '31/12/26',
-    discountAmount: 30000,
-    minOrder: 699000,
-    conditions: [
-      '30K off for orders from 699.000 đ.',
-      'Applicable to all eligible products and categories on Nexus.',
-      'Only applicable to new customers.',
-      'Limit 1 use per customer.',
-    ],
-  },
-  {
-    id: 'v-25k',
-    code: 'SAIGIO25K',
-    brand: 'SAIGIO',
-    brandBadge: 'SAIGIO',
-    tag: 'Brand',
-    title: '25K OFF',
-    subtitle: 'For orders from 800K',
-    expiry: '31/12/26',
-    discountAmount: 25000,
-    minOrder: 800000,
-    conditions: [
-      '25K off for orders from 800.000 đ.',
-      'Applicable to all authentic products from Saigio store on Nexus.',
-      'Valid until 31/12/2026.',
-      'Each account can save and use once.',
-    ],
-  },
-  {
-    id: 'v-4pct',
-    code: 'NEXUS4PCT',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'New Customer',
-    title: '4% OFF up to 25K',
-    subtitle: 'For orders from 599K',
-    expiry: '31/12/26',
-    discountAmount: 25000,
-    minOrder: 599000,
-    conditions: [
-      '4% off up to 25.000 đ for orders from 599.000 đ.',
-      'Applicable to Nexus member accounts placed via app or web.',
-      'Valid until 31/12/2026.',
-    ],
-  },
-  {
-    id: 'v-6pct',
-    code: 'NEXUS6PCT',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'New Customer',
-    title: '6% OFF up to 20K',
-    subtitle: 'For orders from 399K',
-    expiry: '31/12/26',
-    discountAmount: 20000,
-    minOrder: 399000,
-    conditions: [
-      '6% off up to 20.000 đ for orders from 399.000 đ.',
-      'Only applicable to orders processed via Escrow or VNPAY.',
-      'Valid until 31/12/2026.',
-    ],
-  },
-];
+import {
+  FALLBACK_GHN_PROVINCES,
+  FALLBACK_GHN_WARDS,
+  getShippingProvinces,
+  getShippingWards,
+  CENTRAL_WAREHOUSE,
+} from '../../api/shipping';
+import { getAllActiveVouchers } from '../../utils/vouchers';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -185,20 +17,20 @@ function getEstimatedDelivery() {
   date.setDate(date.getDate() + 3);
 
   const daysOfWeek = [
-    'Sunday',
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
+    'Chủ Nhật',
+    'Thứ Hai',
+    'Thứ Ba',
+    'Thứ Tư',
+    'Thứ Năm',
+    'Thứ Sáu',
+    'Thứ Bảy',
   ];
   const dayName = daysOfWeek[date.getDay()];
   const dd = String(date.getDate()).padStart(2, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
 
   return {
-    dayLabel: `Delivery on ${dayName}`,
+    dayLabel: `Giao vào ${dayName}`,
     dateLabel: `${dd}/${mm}`,
   };
 }
@@ -463,36 +295,73 @@ export const ShippingAddressDropdown = ({
 }) => {
   const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
 
-  const [province, setProvince] = useState('TP. Hồ Chí Minh');
-  const [district, setDistrict] = useState('Quận 5');
-  const [ward, setWard] = useState('Phường 2');
+  const [provincesList, setProvincesList] = useState(FALLBACK_GHN_PROVINCES);
+  const [province, setProvince] = useState('Hồ Chí Minh');
+  const [wardsList, setWardsList] = useState(() => FALLBACK_GHN_WARDS[201] || []);
+  const [ward, setWard] = useState('Phường Sài Gòn');
+
+  useEffect(() => {
+    let active = true;
+    getShippingProvinces()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length > 0) {
+          setProvincesList(list);
+        }
+      })
+      .catch(() => {});
+
+    getShippingWards(201)
+      .then((wards) => {
+        if (active && Array.isArray(wards) && wards.length > 0) {
+          setWardsList(wards);
+          setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleProvinceChange = (newProv) => {
     setProvince(newProv);
-    const availableDistricts = Object.keys(VIETNAM_LOCATIONS[newProv] || {});
-    const firstDistrict = availableDistricts[0] || '';
-    setDistrict(firstDistrict);
-    const availableWards = VIETNAM_LOCATIONS[newProv]?.[firstDistrict] || [];
-    setWard(availableWards[0] || '');
-  };
+    const matchedProv =
+      provincesList.find((p) => p.name === newProv) || FALLBACK_GHN_PROVINCES[0];
+    const provId = matchedProv?.id || 201;
+    const syncFallback = FALLBACK_GHN_WARDS[provId] || [
+      { id: `${provId}01`, name: 'Phường Trung Tâm' },
+    ];
+    setWardsList(syncFallback);
+    setWard(syncFallback[0]?.name || '');
 
-  const handleDistrictChange = (newDist) => {
-    setDistrict(newDist);
-    const availableWards = VIETNAM_LOCATIONS[province]?.[newDist] || [];
-    setWard(availableWards[0] || '');
+    getShippingWards(provId)
+      .then((wards) => {
+        if (Array.isArray(wards) && wards.length > 0) {
+          setWardsList(wards);
+          setWard(wards[0]?.name || '');
+        }
+      })
+      .catch(() => {});
   };
 
   const handleConfirm = () => {
     if (addressChoice === 'saved') {
       onSelectAddress(userDbAddress?.fullAddress || currentAddress);
     } else {
-      const formatted = `${ward}, ${district}, ${province}`;
+      const formatted = [ward, province].filter(Boolean).join(', ');
       onSelectAddress(formatted);
     }
   };
 
-  const availableDistricts = Object.keys(VIETNAM_LOCATIONS[province] || {});
-  const availableWards = VIETNAM_LOCATIONS[province]?.[district] || [];
+  const availableProvinces = useMemo(
+    () => provincesList.map((p) => p.name),
+    [provincesList]
+  );
+  const availableWards = useMemo(
+    () => wardsList.map((w) => w.name),
+    [wardsList]
+  );
 
   return (
     <div
@@ -570,15 +439,8 @@ export const ShippingAddressDropdown = ({
                   <CustomSelectDropdown
                     label="Province / City"
                     value={province}
-                    options={Object.keys(VIETNAM_LOCATIONS)}
+                    options={availableProvinces}
                     onChange={handleProvinceChange}
-                  />
-
-                  <CustomSelectDropdown
-                    label="District"
-                    value={district}
-                    options={availableDistricts}
-                    onChange={handleDistrictChange}
                   />
 
                   <CustomSelectDropdown
@@ -725,6 +587,52 @@ export const ProductShippingAndPromotions = () => {
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
 
   // Saved Vouchers State
+  const availableVouchers = useMemo(() => {
+    const active = getAllActiveVouchers();
+    if (active.length > 0) return active;
+    return [
+      {
+        id: 'v-30k',
+        code: 'NOV2026NEW06',
+        brand: 'NEXUS',
+        brandBadge: 'NEXUS',
+        tag: 'Khách hàng mới',
+        title: '30K OFF',
+        subtitle: 'Cho đơn từ 699K',
+        expiry: '31/12/26',
+        discountAmount: 30000,
+        amount: 30000,
+        minOrder: 699000,
+        type: 'fixed',
+        description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
+        conditions: [
+          'Giảm 30K cho đơn hàng từ 699.000 đ.',
+          'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
+          'Mỗi tài khoản được sử dụng mã một lần.',
+        ],
+      },
+      {
+        id: 'v-25k',
+        code: 'SAIGIO25K',
+        brand: 'SAIGIO',
+        brandBadge: 'SAIGIO',
+        tag: 'Gian hàng',
+        title: '25K OFF',
+        subtitle: 'Cho đơn từ 800K',
+        expiry: '31/12/26',
+        discountAmount: 25000,
+        amount: 25000,
+        minOrder: 800000,
+        type: 'fixed',
+        description: 'Giảm 25.000 đ cho đơn từ 800K',
+        conditions: [
+          'Giảm 25K cho đơn hàng từ 800.000 đ.',
+          'Áp dụng cho sản phẩm gian hàng Saigio.',
+        ],
+      },
+    ];
+  }, []);
+
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
     try {
       const saved = sessionStorage.getItem('nexus_saved_vouchers');
@@ -921,6 +829,12 @@ export const ProductShippingAndPromotions = () => {
               <span className="text-emerald-600 font-bold">Free</span>{' '}
               <span className="line-through text-neutral-400 text-[11px] ml-1">32.700₫</span>
             </div>
+            <div className="text-[11px] text-secondary pt-0.5 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">warehouse</span>
+              <span>
+                Kho xuất phát: <strong className="text-ink">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.address}, {CENTRAL_WAREHOUSE.ward})
+              </span>
+            </div>
           </div>
         </div>
 
@@ -1021,7 +935,7 @@ export const ProductShippingAndPromotions = () => {
 
             {/* Modal Scrollable Body */}
             <div className="overflow-y-auto p-4 sm:p-5 space-y-3.5 divide-y divide-transparent">
-              {PRODUCT_VOUCHERS.map((voucher) => {
+              {availableVouchers.map((voucher) => {
                 const isSaved = savedVoucherIds.includes(voucher.id);
                 return (
                   <div

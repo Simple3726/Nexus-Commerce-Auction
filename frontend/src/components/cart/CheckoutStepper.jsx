@@ -1,8 +1,8 @@
 export const CheckoutStepper = ({ currentStep = 2 }) => {
   const steps = [
-    { number: 1, label: 'Cart Review' },
-    { number: 2, label: 'Shipping Details' },
-    { number: 3, label: 'Payment & Escrow' },
+    { number: 1, label: 'Kiểm tra giỏ hàng' },
+    { number: 2, label: 'Thông tin giao hàng' },
+    { number: 3, label: 'Thanh toán & Ký quỹ' },
   ];
 
   return (

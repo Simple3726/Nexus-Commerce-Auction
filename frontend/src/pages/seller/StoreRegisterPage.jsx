@@ -41,8 +41,8 @@ export const StoreRegisterPage = () => {
   // Form Fields
   const [form, setForm] = useState({
     storeName: '',
-    phone: currentUser?.phone || '0916671227',
-    email: currentUser?.email || 'nguyenngoc2151@gmail.com',
+    phone: currentUser?.phone || '',
+    email: currentUser?.email || '',
     businessType: 'INDIVIDUAL', // INDIVIDUAL, HOUSEHOLD, ENTERPRISE
     identificationNumber: '',
     pickupAddress: '',
@@ -304,19 +304,19 @@ export const StoreRegisterPage = () => {
               Chúc mừng! Gian hàng đã được kích hoạt
             </h1>
             <p className="text-sm text-neutral-600 max-w-lg mx-auto mb-8 leading-relaxed">
-              Hồ sơ đăng ký gian hàng <strong className="text-[#222222] font-semibold">{appStatus.storeName || 'NEXUS Merchant'}</strong> đã được phê duyệt thành công. Tài khoản của bạn đã được nâng cấp quyền Người bán (SELLER).
+              Hồ sơ đăng ký gian hàng <strong className="text-[#222222] font-semibold">{appStatus.storeName || 'Đối tác NEXUS'}</strong> đã được phê duyệt thành công. Tài khoản của bạn đã được nâng cấp quyền Người bán.
             </p>
 
             <Card className="bg-neutral-50 rounded-2xl p-4 sm:p-6 border border-neutral-100 text-left mb-8 space-y-2 text-xs text-neutral-600">
               <div className="flex justify-between py-1 border-b border-neutral-200/60">
                 <span className="text-neutral-500 font-medium">Tên gian hàng</span>
-                <span className="font-bold text-[#222222]">{appStatus.storeName || 'NEXUS Store'}</span>
+                <span className="font-bold text-[#222222]">{appStatus.storeName || 'Gian hàng NEXUS'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-neutral-200/60">
                 <span className="text-neutral-500 font-medium">Trạng thái</span>
                 <span className="font-bold text-emerald-600 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                  Đang hoạt động (Active)
+                  Đang hoạt động
                 </span>
               </div>
               <div className="flex justify-between py-1">
@@ -333,7 +333,7 @@ export const StoreRegisterPage = () => {
               className="w-full sm:w-auto px-8 py-3.5 text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all mx-auto"
             >
               <span className="material-symbols-outlined text-[20px]">storefront</span>
-              <span>Truy cập Kênh Người Bán (Seller Hub)</span>
+              <span>Truy cập Kênh Người Bán</span>
             </Button>
           </Card>
         ) : appStatus.status === 'PENDING_REVIEW' ? (
@@ -351,7 +351,7 @@ export const StoreRegisterPage = () => {
               </Badge>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] mb-3">
-              Hồ sơ đang chờ Admin phê duyệt
+              Hồ sơ đang chờ Quản trị viên phê duyệt
             </h1>
             <p className="text-sm text-neutral-600 max-w-lg mx-auto mb-8 leading-relaxed">
               Ban quản trị NEXUS đã tiếp nhận thông tin đăng ký gian hàng{' '}
@@ -419,7 +419,7 @@ export const StoreRegisterPage = () => {
               <div className="mb-3">
                 <Badge variant="warm" className="px-3 py-1 text-xs font-bold gap-1.5">
                   <span className="material-symbols-outlined text-[15px]">store</span>
-                  <span>NEXUS Seller Verification & KYC</span>
+                  <span>Xác thực & Định danh Nhà bán hàng NEXUS</span>
                 </Badge>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
@@ -444,7 +444,7 @@ export const StoreRegisterPage = () => {
                     Lý do từ chối: <span className="font-bold underline">{appStatus.rejectionReason || 'Thông tin giấy tờ hoặc địa chỉ chưa đạt chuẩn yêu cầu kiểm duyệt.'}</span>
                   </p>
                   <p className="text-rose-700 mt-1">
-                    Bạn có thể cập nhật lại các thông tin chưa chính xác dưới đây và gửi lại để Admin xét duyệt lại.
+                    Bạn có thể cập nhật lại các thông tin chưa chính xác dưới đây và gửi lại để Quản trị viên xét duyệt lại.
                   </p>
                 </div>
               </div>
@@ -557,7 +557,7 @@ export const StoreRegisterPage = () => {
                   <div className="space-y-4">
                     <div>
                       <Label htmlFor="storeName" className="text-xs font-bold text-neutral-700 mb-1.5 block">
-                        Tên gian hàng / Store Name <span className="text-[#E46E2E]">*</span>
+                        Tên gian hàng <span className="text-[#E46E2E]">*</span>
                       </Label>
                       <Input
                         id="storeName"
@@ -565,7 +565,7 @@ export const StoreRegisterPage = () => {
                         required
                         value={form.storeName}
                         onChange={(e) => setForm({ ...form, storeName: e.target.value })}
-                        placeholder="VD: NEXUS High-End Audio, Vintage Watch Vault..."
+                        placeholder="VD: Âm thanh Cao cấp NEXUS, Đồng hồ Cổ điển Sài Gòn..."
                         className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                       <p className="text-[11px] text-neutral-400 mt-1">
@@ -576,7 +576,7 @@ export const StoreRegisterPage = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <Label htmlFor="phone" className="text-xs font-bold text-neutral-700 mb-1.5 block">
-                          Hotline liên hệ gian hàng <span className="text-[#E46E2E]">*</span>
+                          Số điện thoại liên hệ gian hàng <span className="text-[#E46E2E]">*</span>
                         </Label>
                         <Input
                           id="phone"
@@ -584,7 +584,7 @@ export const StoreRegisterPage = () => {
                           required
                           value={form.phone}
                           onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                          placeholder="VD: 0916671227"
+                          placeholder="VD: 0901234567"
                           className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                         />
                       </div>
@@ -599,7 +599,7 @@ export const StoreRegisterPage = () => {
                           required
                           value={form.email}
                           onChange={(e) => setForm({ ...form, email: e.target.value })}
-                          placeholder="VD: store@nexus.io"
+                          placeholder="VD: lienhe@cuahang.vn"
                           className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                         />
                       </div>
@@ -607,7 +607,7 @@ export const StoreRegisterPage = () => {
 
                     <div>
                       <Label htmlFor="description" className="text-xs font-bold text-neutral-700 mb-1.5 block">
-                        Mô tả tóm tắt gian hàng (Bio / Giới thiệu)
+                        Mô tả tóm tắt gian hàng (Giới thiệu)
                       </Label>
                       <Textarea
                         id="description"
@@ -699,7 +699,7 @@ export const StoreRegisterPage = () => {
                         local_shipping
                       </span>
                       <p>
-                        Địa chỉ này sẽ được lưu mặc định vào danh bạ vận chuyển của tài khoản Seller để đồng bộ biểu phí với Fulfillment Service.
+                        Địa chỉ này sẽ được lưu mặc định vào sổ địa chỉ vận chuyển của tài khoản Người bán để đồng bộ biểu phí giao nhận.
                       </p>
                     </Card>
                   </div>
@@ -711,10 +711,10 @@ export const StoreRegisterPage = () => {
                 <div className="space-y-6">
                   <div className="border-b border-neutral-100 pb-4">
                     <h2 className="text-base sm:text-lg font-bold text-[#222222]">
-                      Bước 3: Định danh Merchant KYC & Cam kết Người bán
+                      Bước 3: Định danh pháp lý & Cam kết Người bán
                     </h2>
                     <p className="text-xs text-neutral-500 mt-1">
-                      NEXUS bảo chứng nguồn gốc hàng hóa và quyền lợi người mua qua cơ chế Escrow ký quỹ.
+                      NEXUS bảo chứng nguồn gốc hàng hóa và quyền lợi người mua qua cơ chế bảo vệ ký quỹ.
                     </p>
                   </div>
 
@@ -727,8 +727,8 @@ export const StoreRegisterPage = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {[
                           { id: 'INDIVIDUAL', title: 'Cá nhân tự do', desc: 'Người sưu tầm, cá nhân bán lại hàng đã qua sử dụng' },
-                          { id: 'HOUSEHOLD', title: 'Hộ kinh doanh', desc: 'Cửa hàng bán lẻ truyền thống, shop thời trang/phụ kiện' },
-                          { id: 'ENTERPRISE', title: 'Doanh nghiệp / Brand', desc: 'Công ty phân phối, thương hiệu chính hãng có VAT' },
+                          { id: 'HOUSEHOLD', title: 'Hộ kinh doanh', desc: 'Cửa hàng bán lẻ truyền thống, cửa hàng thời trang/phụ kiện' },
+                          { id: 'ENTERPRISE', title: 'Doanh nghiệp / Thương hiệu', desc: 'Công ty phân phối, thương hiệu chính hãng có hóa đơn VAT' },
                         ].map((t) => (
                           <Card
                             key={t.id}
@@ -771,7 +771,7 @@ export const StoreRegisterPage = () => {
                         className="w-full h-11 px-4 text-xs sm:text-sm rounded-xl border-neutral-200"
                       />
                       <p className="text-[11px] text-neutral-400 mt-1">
-                        Thông tin được bảo mật và chỉ dùng để Admin đối chiếu tài khoản thanh toán nhận tiền bán hàng.
+                        Thông tin được bảo mật và chỉ dùng để Quản trị viên đối chiếu tài khoản thanh toán nhận tiền bán hàng.
                       </p>
                     </div>
 
@@ -788,7 +788,7 @@ export const StoreRegisterPage = () => {
                         <div className="text-xs text-neutral-600 leading-relaxed">
                           Tôi cam kết toàn bộ thông tin kê khai là chính xác, hàng hóa đăng bán là hàng thật 100% và tuân thủ{' '}
                           <a href="/terms" target="_blank" className="text-[#E46E2E] font-semibold hover:underline">
-                            Quy chế kiểm duyệt sàn & Chính sách Escrow ký quỹ NEXUS
+                            Quy chế kiểm duyệt sàn & Chính sách bảo vệ ký quỹ NEXUS
                           </a>.
                         </div>
                       </label>
