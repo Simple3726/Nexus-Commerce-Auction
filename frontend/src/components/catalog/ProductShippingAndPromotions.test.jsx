@@ -45,34 +45,34 @@ describe('ProductShippingAndPromotions', () => {
   it('renders shipping information with user db default address and freeship details', async () => {
     render(<ProductShippingAndPromotions />);
 
-    expect(screen.getByText('Shipping Information')).toBeInTheDocument();
-    expect(screen.getByText(/Ship to/i)).toBeInTheDocument();
+    expect(screen.getByText('Thông tin vận chuyển')).toBeInTheDocument();
+    expect(screen.getByText(/Giao đến/i)).toBeInTheDocument();
 
     // Loaded from user db / khanh profile
     expect(
       screen.getByText(/123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh/i)
     ).toBeInTheDocument();
 
-    expect(screen.getByText('Change')).toBeInTheDocument();
-    expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getByText('Thay đổi')).toBeInTheDocument();
+    expect(screen.getByText('Miễn phí')).toBeInTheDocument();
     expect(screen.getByText(/Kho Trung Tâm Nexus/i)).toBeInTheDocument();
     expect(screen.getByText('FREESHIP XTRA')).toBeInTheDocument();
 
     // Other Offers Card
-    expect(screen.getByText('Special Offers')).toBeInTheDocument();
-    expect(screen.getByText('10 Vouchers Available')).toBeInTheDocument();
-    expect(screen.getByText('30K OFF')).toBeInTheDocument();
+    expect(screen.getByText('Ưu đãi đặc biệt')).toBeInTheDocument();
+    expect(screen.getByText('10 mã giảm giá có sẵn')).toBeInTheDocument();
+    expect(screen.getByText('GIẢM 30K')).toBeInTheDocument();
   });
 
   it('opens shipping modal without login button, shows db address, and selects custom region using redesigned dropdowns', async () => {
     render(<ProductShippingAndPromotions />);
 
-    const changeBtn = screen.getByText('Change');
+    const changeBtn = screen.getByText('Thay đổi');
     fireEvent.click(changeBtn);
 
     // Modal is opened
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Shipping Address')).toBeInTheDocument();
+    expect(screen.getByText('Địa chỉ nhận hàng')).toBeInTheDocument();
 
     // Verify login button and "HOẶC" divider are removed
     expect(
@@ -84,15 +84,15 @@ describe('ProductShippingAndPromotions', () => {
     expect(
       screen.getAllByText(/123 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh/i).length
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Default delivery address/i)).toBeInTheDocument();
+    expect(screen.getByText(/Địa chỉ giao hàng mặc định/i)).toBeInTheDocument();
 
     // Select custom location option (2-level GHN administrative model: Province / City + Ward)
-    const customRadio = screen.getByLabelText(/Select another delivery area/i);
+    const customRadio = screen.getByLabelText(/Chọn khu vực giao hàng khác/i);
     fireEvent.click(customRadio);
 
-    expect(screen.getByText('Province / City')).toBeInTheDocument();
-    expect(screen.queryByText('District')).not.toBeInTheDocument();
-    expect(screen.getByText('Ward')).toBeInTheDocument();
+    expect(screen.getByText('Tỉnh / Thành phố')).toBeInTheDocument();
+    expect(screen.queryByText('Quận / Huyện')).not.toBeInTheDocument();
+    expect(screen.getByText('Phường / Xã')).toBeInTheDocument();
 
     // Open Tỉnh/Thành phố custom dropdown (defaults to GHN 'Hồ Chí Minh')
     const provinceBtn = screen.getByRole('button', { name: /Hồ Chí Minh/i });
@@ -103,35 +103,35 @@ describe('ProductShippingAndPromotions', () => {
     fireEvent.click(hanoiOption);
 
     // Confirm CTA
-    const confirmBtn = screen.getByRole('button', { name: /DELIVER TO THIS ADDRESS/i });
+    const confirmBtn = screen.getByRole('button', { name: /GIAO ĐẾN ĐỊA CHỈ NÀY/i });
     fireEvent.click(confirmBtn);
 
     // Modal closes and shipping address updates with 2-level GHN Ward + Province
-    expect(screen.queryByText('Shipping Address')).not.toBeInTheDocument();
+    expect(screen.queryByText('Địa chỉ nhận hàng')).not.toBeInTheDocument();
     expect(screen.getByText(/Phường Kim Liên, Hà Nội/i)).toBeInTheDocument();
   });
 
   it('opens voucher list modal, saves voucher, and opens voucher conditions details', () => {
     render(<ProductShippingAndPromotions />);
 
-    const offersCard = screen.getByText('Special Offers');
+    const offersCard = screen.getByText('Ưu đãi đặc biệt');
     fireEvent.click(offersCard);
 
-    expect(screen.getByText('Discount Vouchers')).toBeInTheDocument();
+    expect(screen.getByText('Mã giảm giá & Khuyến mãi')).toBeInTheDocument();
 
-    const saveButtons = screen.getAllByRole('button', { name: 'Save' });
+    const saveButtons = screen.getAllByRole('button', { name: 'Lưu mã' });
     fireEvent.click(saveButtons[0]);
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đã lưu' })).toBeInTheDocument();
 
-    const infoButtons = screen.getAllByTitle('View conditions');
+    const infoButtons = screen.getAllByTitle('Xem điều kiện áp dụng');
     fireEvent.click(infoButtons[0]);
 
-    expect(screen.getByText('Terms & Conditions')).toBeInTheDocument();
+    expect(screen.getByText('Điều kiện & Điều khoản')).toBeInTheDocument();
     expect(screen.getAllByText('NOV2026NEW06').length).toBeGreaterThanOrEqual(1);
 
-    const understoodBtn = screen.getByRole('button', { name: /Got it/i });
+    const understoodBtn = screen.getByRole('button', { name: /Đã hiểu/i });
     fireEvent.click(understoodBtn);
-    expect(screen.queryByText('Terms & Conditions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Điều kiện & Điều khoản')).not.toBeInTheDocument();
   });
 
   it('opens Freeship Xtra promotion details popover and ensures additional services card is removed', () => {
@@ -142,19 +142,19 @@ describe('ProductShippingAndPromotions', () => {
     expect(screen.queryByText(/Ưu đãi đến 600k với thẻ NexusCard/i)).not.toBeInTheDocument();
 
     // Click Freeship info button
-    const freeshipInfoBtn = screen.getByTitle('View shipping promotion details');
+    const freeshipInfoBtn = screen.getByTitle('Xem chi tiết ưu đãi vận chuyển');
     fireEvent.click(freeshipInfoBtn);
 
     // Freeship promotion popover/modal appears
-    expect(screen.getByText('Shipping Promotions')).toBeInTheDocument();
-    expect(screen.getByText('Standard Products')).toBeInTheDocument();
-    expect(screen.getByText(/100% OFF up to 10k for orders from 45k/i)).toBeInTheDocument();
-    expect(screen.getByText(/100% OFF up to 70k for orders from 200k/i)).toBeInTheDocument();
+    expect(screen.getByText('Khuyến mãi vận chuyển')).toBeInTheDocument();
+    expect(screen.getByText('Sản phẩm thông thường')).toBeInTheDocument();
+    expect(screen.getByText(/Giảm 100% tối đa 10k cho đơn từ 45k/i)).toBeInTheDocument();
+    expect(screen.getByText(/Giảm 100% tối đa 70k cho đơn từ 200k/i)).toBeInTheDocument();
 
     // Close on clicking Đã hiểu
-    const closeBtn = screen.getByRole('button', { name: /Got it/i });
+    const closeBtn = screen.getByRole('button', { name: /Đã hiểu/i });
     fireEvent.click(closeBtn);
-    expect(screen.queryByText('Shipping Promotions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Khuyến mãi vận chuyển')).not.toBeInTheDocument();
   });
 
   it('flips dropdown upwards when space below is insufficient (dropup placement)', () => {
@@ -170,7 +170,7 @@ describe('ProductShippingAndPromotions', () => {
 
     render(
       <CustomSelectDropdown
-        label="Province / City"
+        label="Tỉnh / Thành phố"
         value="Đà Nẵng"
         options={['Đà Nẵng', 'Hà Nội', 'TP. Hồ Chí Minh']}
         onChange={() => {}}

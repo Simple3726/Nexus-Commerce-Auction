@@ -29,7 +29,7 @@ const isColorGroup = (groupName = '') => {
   );
 };
 
-// Helper to normalize and translate attribute group names for display (màu sắc -> Color, kích cỡ -> Size)
+// Helper to normalize and translate attribute group names for display (màu sắc -> Màu sắc, kích cỡ -> Kích cỡ)
 const formatAttributeLabel = (name = '') => {
   if (!name) return '';
   const lower = name.toLowerCase().trim();
@@ -40,7 +40,7 @@ const formatAttributeLabel = (name = '') => {
     lower === 'color' ||
     lower === 'colour'
   ) {
-    return 'Color';
+    return 'Màu sắc';
   }
   if (
     lower === 'kích cỡ' ||
@@ -48,7 +48,7 @@ const formatAttributeLabel = (name = '') => {
     lower === 'kich co' ||
     lower === 'size'
   ) {
-    return 'Size';
+    return 'Kích cỡ';
   }
   return name;
 };
@@ -717,7 +717,7 @@ export const ProductConfigPanel = ({
           <span className="text-neutral-300">|</span>
 
           <span className="text-xs sm:text-sm text-secondary font-medium">
-            {soldCount} sold
+            Đã bán {soldCount}
           </span>
 
           {product?.badge && (
@@ -736,11 +736,11 @@ export const ProductConfigPanel = ({
         <div className="flex items-baseline justify-between flex-wrap gap-2">
           <div className="flex items-baseline gap-3">
             <span className="text-3xl font-extrabold text-red-600 tracking-tight tabular-nums">
-              {price.toLocaleString('en-US')} {currency}
+              {price.toLocaleString('vi-VN')} {currency}
             </span>
             {originalPrice > price && (
               <span className="text-sm text-secondary line-through tabular-nums">
-                {originalPrice.toLocaleString('en-US')} {currency} MSRP
+                {originalPrice.toLocaleString('vi-VN')} {currency} Giá niêm yết
               </span>
             )}
           </div>
@@ -755,7 +755,7 @@ export const ProductConfigPanel = ({
                 className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-l border-red-300 rounded-full"
               />
               <span>
-                Save {discountAmount.toLocaleString('en-US')} {currency} ({discountPercent}%)
+                Tiết kiệm {discountAmount.toLocaleString('vi-VN')} {currency} ({discountPercent}%)
               </span>
             </div>
           )}
@@ -766,7 +766,7 @@ export const ProductConfigPanel = ({
           <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
             <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">location_on</span>
             <span>
-              Location: <strong className="text-ink font-medium">{productAddress}</strong>
+              Địa điểm: <strong className="text-ink font-medium">{productAddress}</strong>
             </span>
           </div>
         )}
@@ -777,7 +777,7 @@ export const ProductConfigPanel = ({
         <div className="bg-white border border-line rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-              SKU Code
+              Mã SKU
             </span>
             <span className="text-xs sm:text-sm font-bold text-ink font-mono truncate block mt-0.5">
               {selectedVariant?.sku || product?.sku || 'N/A'}
@@ -785,31 +785,31 @@ export const ProductConfigPanel = ({
           </div>
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-              Condition
+              Tình trạng
             </span>
             <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
-              {product?.condition === 'NEW' || !product?.condition ? 'Brand New' : product.condition}
+              {product?.condition === 'NEW' || !product?.condition ? 'Mới 100%' : product.condition}
             </span>
           </div>
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-              Variants
+              Phân loại
             </span>
             <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
-              {variants.length > 0 ? `${variants.length} options` : 'Standard'}
+              {variants.length > 0 ? `${variants.length} phân loại` : 'Tiêu chuẩn'}
             </span>
           </div>
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-              Inventory
+              Kho hàng
             </span>
             {inventory.loading ? (
-              <span className="text-xs font-semibold text-secondary block mt-0.5">Checking...</span>
+              <span className="text-xs font-semibold text-secondary block mt-0.5">Đang kiểm tra...</span>
             ) : isOutOfStock ? (
-              <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Out of Stock</span>
+              <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Hết hàng</span>
             ) : (
               <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-                {displayStock !== null ? `${displayStock} units available` : 'In Stock'}
+                {displayStock !== null ? `${displayStock} sản phẩm có sẵn` : 'Còn hàng'}
               </span>
             )}
           </div>
@@ -911,7 +911,7 @@ export const ProductConfigPanel = ({
         {hasVariants && attributeGroups.length === 0 && (
           <div className="space-y-2.5">
             <div className="text-xs text-secondary mb-2">
-              Variants / Options:{' '}
+              Phân loại / Tùy chọn:{' '}
               <strong className="text-ink font-semibold">
                 {selectedVariant?.variantName || selectedVariant?.variant_name || selectedVariant?.sku}
               </strong>
@@ -1028,7 +1028,7 @@ export const ProductConfigPanel = ({
         {!isSeller && (
           <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
             <span className="text-xs sm:text-sm font-medium text-secondary shrink-0">
-              Quantity
+              Số lượng
             </span>
 
             <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs shrink-0">
@@ -1037,7 +1037,7 @@ export const ProductConfigPanel = ({
                 disabled={clampedQuantity <= 1 || isOutOfStock}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
-                aria-label="Decrease quantity"
+                aria-label="Giảm số lượng"
               >
                 <span className="material-symbols-outlined text-[16px]">remove</span>
               </button>
@@ -1049,7 +1049,7 @@ export const ProductConfigPanel = ({
                 disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
                 onClick={() => setQuantity((q) => q + 1)}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
-                aria-label="Increase quantity"
+                aria-label="Tăng số lượng"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
               </button>
@@ -1059,24 +1059,24 @@ export const ProductConfigPanel = ({
             {inventory.loading ? (
               <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-1.5 rounded-xl border border-line">
                 <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
-                <span>Checking inventory...</span>
+                <span>Đang kiểm tra tồn kho...</span>
               </div>
             ) : isOutOfStock ? (
               <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-rose-600">
                 <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
-                <span>Out of Stock</span>
+                <span>Hết hàng</span>
               </div>
             ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
               <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-red-600">
                 <span className="material-symbols-outlined text-[16px] text-red-600">local_fire_department</span>
                 <span>
-                  Only {displayStock} left in stock
+                  Chỉ còn {displayStock} sản phẩm trong kho
                 </span>
               </div>
             ) : (
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                <span>In Stock</span>
+                <span>Còn hàng</span>
               </div>
             )}
           </div>
@@ -1093,14 +1093,14 @@ export const ProductConfigPanel = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
-                      Seller View Mode
+                      Chế độ Người bán
                     </span>
                     <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
-                      View Only
+                      Chỉ xem
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A] mt-1 leading-relaxed">
-                    You are viewing this product in Seller Partner mode. Purchasing is disabled for sellers.
+                    Bạn đang xem sản phẩm này ở chế độ Đối tác Người bán. Tính năng mua hàng bị vô hiệu hóa đối với người bán.
                   </p>
                 </div>
               </div>
@@ -1113,7 +1113,7 @@ export const ProductConfigPanel = ({
                     className="flex-1 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
                   >
                     <span className="material-symbols-outlined text-[18px]">edit_note</span>
-                    <span>Edit Product</span>
+                    <span>Chỉnh sửa sản phẩm</span>
                   </button>
                 ) : (
                   <button
@@ -1122,7 +1122,7 @@ export const ProductConfigPanel = ({
                     className="flex-1 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
                   >
                     <span className="material-symbols-outlined text-[18px]">dashboard</span>
-                    <span>Seller Console</span>
+                    <span>Kênh Người bán</span>
                   </button>
                 )}
 
@@ -1132,7 +1132,7 @@ export const ProductConfigPanel = ({
                   className="h-11 px-4 rounded-xl border border-[#E5E5E0] bg-white hover:bg-neutral-50 text-[#222222] text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                  <span>Back to Products</span>
+                  <span>Quay lại Sản phẩm</span>
                 </button>
               </div>
             </div>
@@ -1144,7 +1144,7 @@ export const ProductConfigPanel = ({
                 className="w-full py-3.5 px-4 rounded-xl bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
-                <span>Out of Stock</span>
+                <span>Hết hàng</span>
               </button>
 
               <button
@@ -1153,7 +1153,7 @@ export const ProductConfigPanel = ({
                 className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-4 rounded-xl cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Temporarily Out of Stock</span>
+                <span>Tạm thời hết hàng</span>
               </button>
             </div>
           ) : (
@@ -1166,7 +1166,7 @@ export const ProductConfigPanel = ({
                 <span className="material-symbols-outlined text-[18px] sm:text-[20px] fill shrink-0">
                   shopping_bag
                 </span>
-                <span className="whitespace-nowrap">Add to Cart</span>
+                <span className="whitespace-nowrap">Thêm vào giỏ hàng</span>
               </button>
 
               <button
@@ -1174,7 +1174,7 @@ export const ProductConfigPanel = ({
                 onClick={handleBuyNow}
                 className="w-full py-3.5 px-2 sm:px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 whitespace-nowrap"
               >
-                <span>Buy now</span>
+                <span>Mua ngay</span>
               </button>
             </div>
           )}

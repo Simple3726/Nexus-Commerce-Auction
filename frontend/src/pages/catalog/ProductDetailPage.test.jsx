@@ -173,7 +173,7 @@ describe('ProductDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đen Nhám' }))
 
     // Price updates to 8,500,000 đ
-    expect(screen.getAllByText(/8,500,000/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/8[.,]500[.,]000/i).length).toBeGreaterThanOrEqual(1)
 
     // Hero image switches to black variant
     const heroImages = screen.getAllByRole('img', { name: /Sony WH-1000XM5 Studio View/i })
@@ -196,12 +196,13 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText("Kiehl's")).toBeInTheDocument()
     expect(screen.queryByText('LazMall')).not.toBeInTheDocument()
     expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Chat with Kiehl's/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Visit Kiehl's/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Trò chuyện với Kiehl/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i })).toBeInTheDocument()
 
-    // Followed by Specifications tab (Image 2)
+    // Followed by Specifications tab (Image 2) and Related Products section
     expect(screen.getAllByText(/Thông số kỹ thuật|Specifications/i).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/Thông số kỹ thuật: Nến Thơm Organic Tinh Dầu Bưởi|Nến Thơm Organic Tinh Dầu Bưởi Specifications/i)).toBeInTheDocument()
+    expect(screen.getByText('Sản phẩm liên quan')).toBeInTheDocument()
   })
   it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', () => {
     window.localStorage.setItem(
@@ -240,13 +241,13 @@ describe('ProductDetailPage', () => {
 
     // Renders Seller Console Header & Seller Product Detail layout
     expect(screen.getByText(/Trung tâm Đối tác|Partner Console/i)).toBeInTheDocument()
-    expect(screen.getByText('Seller View Mode')).toBeInTheDocument()
-    expect(screen.getByText('Product Variants & Pricing Matrix')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Edit Product/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Back to Products/i })).toBeInTheDocument()
+    expect(screen.getByText(/Chế độ xem Người bán|Seller View Mode/i)).toBeInTheDocument()
+    expect(screen.getByText(/Bảng phân loại & Giá sản phẩm|Product Variants & Pricing Matrix/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Chỉnh sửa sản phẩm|Edit Product/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Quay lại danh sách sản phẩm|Back to Products/i })).toBeInTheDocument()
 
     // Does NOT render Buyer shipping or Buyer store banner
-    expect(screen.queryByText('Shipping Information')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Thông tin vận chuyển')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng|Add to Cart/i })).not.toBeInTheDocument()
   })
 })
