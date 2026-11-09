@@ -75,8 +75,8 @@ describe('ProductStoreBanner Component', () => {
     expect(screen.queryByText(/Tham Gia/i)).not.toBeInTheDocument();
 
     // Action Buttons in Light Blue
-    const chatBtn = screen.getByRole('button', { name: /Chat with Kiehl's/i });
-    const storeBtn = screen.getByRole('button', { name: /Visit Kiehl's store/i });
+    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i });
     expect(chatBtn).toBeInTheDocument();
     expect(storeBtn).toBeInTheDocument();
 
@@ -87,10 +87,10 @@ describe('ProductStoreBanner Component', () => {
     expect(storeBtn.className).toContain('text-[#0284c7]');
 
     // Highly legible 2x2 metrics grid
-    expect(screen.getByText('Ratings')).toBeInTheDocument();
-    expect(screen.getByText('Products')).toBeInTheDocument();
-    expect(screen.getByText('Response Rate')).toBeInTheDocument();
-    expect(screen.getByText('Response Time')).toBeInTheDocument();
+    expect(screen.getByText('Đánh giá')).toBeInTheDocument();
+    expect(screen.getByText('Sản phẩm')).toBeInTheDocument();
+    expect(screen.getByText('Tỉ lệ phản hồi')).toBeInTheDocument();
+    expect(screen.getByText('Thời gian phản hồi')).toBeInTheDocument();
   });
 
   it('triggers chat toast feedback when clicking Chat button', () => {
@@ -101,10 +101,10 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const chatBtn = screen.getByRole('button', { name: /Chat with Kiehl's/i });
+    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl's/i });
     fireEvent.click(chatBtn);
 
-    expect(screen.getByText(/Connecting to chat with Kiehl's/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đang kết nối trò chuyện với Kiehl's/i)).toBeInTheDocument();
   });
 
   it('triggers navigation when clicking Đến Gian Hàng button', () => {
@@ -117,7 +117,7 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const storeBtn = screen.getByRole('button', { name: /Visit Organic Studio's store/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Organic Studio/i });
     fireEvent.click(storeBtn);
 
     expect(pushStateSpy).toHaveBeenCalledWith(

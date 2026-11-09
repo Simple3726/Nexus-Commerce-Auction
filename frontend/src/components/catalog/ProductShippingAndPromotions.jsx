@@ -153,7 +153,7 @@ export const CustomSelectDropdown = ({
   label,
   value,
   options = [],
-  placeholder = 'Please select',
+  placeholder = 'Vui lòng chọn',
   onChange,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -377,12 +377,12 @@ export const ShippingAddressDropdown = ({
     >
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-line">
-        <h3 className="text-sm sm:text-base font-bold text-ink">Shipping Address</h3>
+        <h3 className="text-sm sm:text-base font-bold text-ink">Địa chỉ nhận hàng</h3>
         <button
           type="button"
           onClick={onClose}
           className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label="Đóng"
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -391,8 +391,7 @@ export const ShippingAddressDropdown = ({
       {/* Content */}
       <div className="space-y-3 text-xs sm:text-sm">
         <p className="text-secondary text-xs leading-relaxed">
-          Please select your delivery address for accurate delivery time and shipping estimates.
-
+          Vui lòng chọn địa chỉ nhận hàng để có thời gian giao hàng và cước phí chính xác nhất.
         </p>
 
         {/* Radio Options */}
@@ -412,7 +411,7 @@ export const ShippingAddressDropdown = ({
               </span>
               <span className="text-[#E46E2E] text-[11px] font-semibold flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Default delivery address {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
+                Địa chỉ giao hàng mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
               </span>
             </div>
           </label>
@@ -428,7 +427,7 @@ export const ShippingAddressDropdown = ({
             />
             <div className="text-xs w-full">
               <span className="font-bold text-ink block text-[13px] mb-1">
-                Select another delivery area
+                Chọn khu vực giao hàng khác
               </span>
 
               {addressChoice === 'custom' && (
@@ -437,14 +436,14 @@ export const ShippingAddressDropdown = ({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <CustomSelectDropdown
-                    label="Province / City"
+                    label="Tỉnh / Thành phố"
                     value={province}
                     options={availableProvinces}
                     onChange={handleProvinceChange}
                   />
 
                   <CustomSelectDropdown
-                    label="Ward"
+                    label="Phường / Xã"
                     value={ward}
                     options={availableWards}
                     onChange={(newWard) => setWard(newWard)}
@@ -463,7 +462,7 @@ export const ShippingAddressDropdown = ({
           onClick={handleConfirm}
           className="w-full py-3 px-5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
         >
-          DELIVER TO THIS ADDRESS
+          GIAO ĐẾN ĐỊA CHỈ NÀY
         </button>
       </div>
     </div>
@@ -497,12 +496,12 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
 
       {/* Header */}
       <div className="flex items-center justify-between pb-2 border-b border-line">
-        <h3 className="text-sm sm:text-base font-bold text-ink">Shipping Promotions</h3>
+        <h3 className="text-sm sm:text-base font-bold text-ink">Khuyến mãi vận chuyển</h3>
         <button
           type="button"
           onClick={onClose}
           className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label="Đóng"
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -513,14 +512,14 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
         {/* Section 1: Sản phẩm thông thường */}
         <div className="space-y-1">
           <h4 className="font-bold text-ink text-xs sm:text-sm">
-            Standard Products
+            Sản phẩm thông thường
           </h4>
           <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
             <li className="pl-1">
-              <span>100% OFF up to 10k for orders from 45k</span>
+              <span>Giảm 100% tối đa 10k cho đơn từ 45k</span>
             </li>
             <li className="pl-1">
-              <span>100% OFF up to 25k for orders from 100k</span>
+              <span>Giảm 100% tối đa 25k cho đơn từ 100k</span>
             </li>
           </ul>
         </div>
@@ -528,20 +527,20 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
         {/* Section 2: Sản phẩm có nhãn FREESHIP XTRA */}
         <div className="space-y-1 pt-2 border-t border-line/60">
           <div className="font-bold text-ink text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
-            <span>Products with badge</span>
+            <span>Sản phẩm có nhãn</span>
             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
               FREESHIP XTRA
             </span>
           </div>
           <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
             <li className="pl-1">
-              <span>100% OFF up to 15k for orders from 45k</span>
+              <span>Giảm 100% tối đa 15k cho đơn từ 45k</span>
             </li>
             <li className="pl-1">
-              <span>100% OFF up to 30k for orders from 100k</span>
+              <span>Giảm 100% tối đa 30k cho đơn từ 100k</span>
             </li>
             <li className="pl-1">
-              <span>100% OFF up to 70k for orders from 200k</span>
+              <span>Giảm 100% tối đa 70k cho đơn từ 200k</span>
             </li>
           </ul>
         </div>
@@ -554,7 +553,7 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
           onClick={onClose}
           className="w-full py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all shadow-sm hover:shadow cursor-pointer"
         >
-          Got it
+          Đã hiểu
         </button>
       </div>
     </div>
@@ -597,7 +596,7 @@ export const ProductShippingAndPromotions = () => {
         brand: 'NEXUS',
         brandBadge: 'NEXUS',
         tag: 'Khách hàng mới',
-        title: '30K OFF',
+        title: 'GIẢM 30K',
         subtitle: 'Cho đơn từ 699K',
         expiry: '31/12/26',
         discountAmount: 30000,
@@ -617,7 +616,7 @@ export const ProductShippingAndPromotions = () => {
         brand: 'SAIGIO',
         brandBadge: 'SAIGIO',
         tag: 'Gian hàng',
-        title: '25K OFF',
+        title: 'GIẢM 25K',
         subtitle: 'Cho đơn từ 800K',
         expiry: '31/12/26',
         discountAmount: 25000,
@@ -776,10 +775,10 @@ export const ProductShippingAndPromotions = () => {
       <div className="bg-white border border-line rounded-xl p-4 sm:p-5 shadow-xs space-y-3 relative">
         {/* Header with Title and Address Row */}
         <div>
-          <h4 className="text-sm font-bold text-ink">Shipping Information</h4>
+          <h4 className="text-sm font-bold text-ink">Thông tin vận chuyển</h4>
           <div className="flex items-center justify-between gap-2 mt-1.5 text-xs relative">
             <span className="text-secondary line-clamp-1">
-              Ship to <strong className="text-ink font-semibold">{shippingAddress}</strong>
+              Giao đến <strong className="text-ink font-semibold">{shippingAddress}</strong>
             </span>
 
             {/* Address Dropdown Anchor */}
@@ -790,7 +789,7 @@ export const ProductShippingAndPromotions = () => {
                 className="text-[#E46E2E] hover:text-[#ce5e20] font-bold text-xs hover:underline cursor-pointer shrink-0 transition-colors"
                 aria-expanded={isAddressDropdownOpen}
               >
-                {isAddressDropdownOpen ? 'Close' : 'Change'}
+                {isAddressDropdownOpen ? 'Đóng' : 'Thay đổi'}
               </button>
 
               {/* DROPDOWN: ĐỊA CHỈ GIAO HÀNG (No Backdrop, Flips Upwards If Space Below Constrained) */}
@@ -826,7 +825,7 @@ export const ProductShippingAndPromotions = () => {
             <div className="font-bold text-ink">{deliveryEst.dayLabel}</div>
             <div className="text-secondary">
               {deliveryEst.dateLabel}:{' '}
-              <span className="text-emerald-600 font-bold">Free</span>{' '}
+              <span className="text-emerald-600 font-bold">Miễn phí</span>{' '}
               <span className="line-through text-neutral-400 text-[11px] ml-1">32.700₫</span>
             </div>
             <div className="text-[11px] text-secondary pt-0.5 flex items-center gap-1">
@@ -846,7 +845,7 @@ export const ProductShippingAndPromotions = () => {
             FREESHIP XTRA
           </span>
           <span className="text-xs text-ink font-medium">
-            Free shipping 15k on orders from 45k, 30k on orders from 100k
+            Miễn phí vận chuyển 15k cho đơn từ 45k, 30k cho đơn từ 100k
           </span>
 
           {/* Freeship Dropdown Anchor */}
@@ -859,8 +858,8 @@ export const ProductShippingAndPromotions = () => {
                   ? 'text-[#E46E2E] bg-[#FFF8F5]'
                   : 'text-neutral-400 hover:text-[#E46E2E]'
               }`}
-              title="View shipping promotion details"
-              aria-label="View shipping promotion details"
+              title="Xem chi tiết ưu đãi vận chuyển"
+              aria-label="Xem chi tiết ưu đãi vận chuyển"
               aria-expanded={isFreeshipDropdownOpen}
             >
               <span className="material-symbols-outlined text-[16px]">info</span>
@@ -882,18 +881,18 @@ export const ProductShippingAndPromotions = () => {
         onClick={() => setIsVoucherModalOpen(true)}
         className="bg-white border border-line hover:border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 shadow-xs space-y-2 cursor-pointer transition-all group"
       >
-        <h4 className="text-sm font-bold text-ink">Special Offers</h4>
+        <h4 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h4>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs text-secondary font-medium">
-            10 Vouchers Available
+            10 mã giảm giá có sẵn
           </span>
 
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              30K OFF
+              GIẢM 30K
             </span>
             <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              25K OFF
+              GIẢM 25K
             </span>
             <span className="material-symbols-outlined text-[18px] text-secondary group-hover:text-[#E46E2E] transition-colors">
               chevron_right
@@ -919,7 +918,7 @@ export const ProductShippingAndPromotions = () => {
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 sm:p-5 border-b border-line">
-              <h3 className="text-base sm:text-lg font-bold text-ink">Discount Vouchers</h3>
+              <h3 className="text-base sm:text-lg font-bold text-ink">Mã giảm giá & Khuyến mãi</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -927,7 +926,7 @@ export const ProductShippingAndPromotions = () => {
                   setSelectedVoucherForTerms(null);
                 }}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-ink hover:bg-neutral-100 transition-colors cursor-pointer"
-                aria-label="Close"
+                aria-label="Đóng"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
@@ -950,7 +949,7 @@ export const ProductShippingAndPromotions = () => {
                       <span className="text-xs font-black tracking-wider uppercase">
                         {voucher.brand}
                       </span>
-                      <span className="text-[9px] text-white/80 font-medium">OFFICIAL</span>
+                      <span className="text-[9px] text-white/80 font-medium">CHÍNH HÃNG</span>
 
                       {/* Ticket notches on the divider */}
                       <span
@@ -986,7 +985,7 @@ export const ProductShippingAndPromotions = () => {
                           type="button"
                           onClick={() => setSelectedVoucherForTerms(voucher)}
                           className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer shrink-0"
-                          title="View conditions"
+                          title="Xem điều kiện áp dụng"
                         >
                           <span className="material-symbols-outlined text-[17px]">info</span>
                         </button>
@@ -1010,7 +1009,7 @@ export const ProductShippingAndPromotions = () => {
                       {/* Expiry & CTA */}
                       <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-100">
                         <span className="text-[11px] text-neutral-400 font-mono">
-                          EXP: {voucher.expiry}
+                          HSD: {voucher.expiry}
                         </span>
 
                         <button
@@ -1022,7 +1021,7 @@ export const ProductShippingAndPromotions = () => {
                               : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95'
                           }`}
                         >
-                          {isSaved ? 'Saved' : 'Save'}
+                          {isSaved ? 'Đã lưu' : 'Lưu mã'}
                         </button>
                       </div>
                     </div>
@@ -1049,14 +1048,14 @@ export const ProductShippingAndPromotions = () => {
             {/* Header with Code and Copy */}
             <div className="p-4 sm:p-5 border-b border-line space-y-3 bg-neutral-50/50">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-secondary font-medium">Voucher Code</span>
+                <span className="text-xs text-secondary font-medium">Mã giảm giá</span>
                 <div className="flex items-center gap-1.5 font-mono font-bold text-sm text-ink bg-white px-2.5 py-1 rounded-md border border-line shadow-2xs">
                   <span>{selectedVoucherForTerms.code}</span>
                   <button
                     type="button"
                     onClick={() => handleCopyCode(selectedVoucherForTerms.code)}
                     className="text-[#E46E2E] hover:text-[#ce5e20] transition-colors p-0.5 cursor-pointer"
-                    title="Copy code"
+                    title="Sao chép mã"
                   >
                     <span className="material-symbols-outlined text-[16px]">
                       {copiedCode === selectedVoucherForTerms.code ? 'check' : 'content_copy'}
@@ -1066,14 +1065,14 @@ export const ProductShippingAndPromotions = () => {
               </div>
 
               <div className="flex items-center justify-between text-xs text-secondary">
-                <span>Valid until</span>
+                <span>Hạn sử dụng</span>
                 <span className="font-semibold text-ink">{selectedVoucherForTerms.expiry}</span>
               </div>
             </div>
 
             {/* Conditions List */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
-              <h5 className="font-bold text-ink text-sm">Terms & Conditions</h5>
+              <h5 className="font-bold text-ink text-sm">Điều kiện & Điều khoản</h5>
               <ul className="space-y-2 text-secondary leading-relaxed list-disc list-inside">
                 {selectedVoucherForTerms.conditions.map((item, idx) => (
                   <li key={idx} className="pl-1">
@@ -1090,7 +1089,7 @@ export const ProductShippingAndPromotions = () => {
                 onClick={() => setSelectedVoucherForTerms(null)}
                 className="w-full py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
               >
-                Got it
+                Đã hiểu
               </button>
             </div>
           </div>

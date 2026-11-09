@@ -68,8 +68,8 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       />
     );
 
-    // Attribute group names should be displayed (Màu sắc normalized to Color)
-    expect(screen.getByText(/Color/i)).toBeInTheDocument();
+    // Attribute group names should be displayed (Màu sắc)
+    expect(screen.getByText(/Màu sắc/i)).toBeInTheDocument();
     expect(screen.getByText(/Dung lượng/i)).toBeInTheDocument();
 
     // Attribute option buttons should be rendered
@@ -79,7 +79,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     expect(screen.getByRole('button', { name: '512GB' })).toBeInTheDocument();
 
     // Initial variant price (31,000,000 đ)
-    expect(screen.getAllByText(/31,000,000/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/31[.,]000[.,]000/i).length).toBeGreaterThanOrEqual(1);
 
     // Inventory query was called with initial variant
     await waitFor(() => {
@@ -107,7 +107,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     fireEvent.click(screen.getByRole('button', { name: '512GB' }));
 
     // Price should now reflect second variant: 36,000,000 đ
-    expect(screen.getAllByText(/36,000,000/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/36[.,]000[.,]000/i).length).toBeGreaterThanOrEqual(1);
 
     // Inventory queried for second variant
     await waitFor(() => {
@@ -130,15 +130,15 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Out of Stock/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Hết hàng/i).length).toBeGreaterThan(0);
     });
 
     // Add to cart button should be disabled
-    const [outOfStockBtn] = screen.getAllByRole('button', { name: /Out of Stock/i });
+    const [outOfStockBtn] = screen.getAllByRole('button', { name: /Hết hàng/i });
     expect(outOfStockBtn).toBeDisabled();
 
     // Buy now button should be disabled
-    const tempUnavailableBtn = screen.getByRole('button', { name: /Temporarily Out of Stock/i });
+    const tempUnavailableBtn = screen.getByRole('button', { name: /Tạm thời hết hàng/i });
     expect(tempUnavailableBtn).toBeDisabled();
   });
 
@@ -148,10 +148,10 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Only 8 left in stock/i)).toBeInTheDocument();
+      expect(screen.getByText(/Chỉ còn 8 sản phẩm/i)).toBeInTheDocument();
     });
 
-    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm vào giỏ hàng/i });
     fireEvent.click(addBtn);
 
     expect(addToCartSpy).toHaveBeenCalledWith(
@@ -167,8 +167,8 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       })
     );
 
-    // Button remains "Add to Cart" and no Added to Cart banner/animation is displayed
-    expect(screen.getByRole('button', { name: /Add to Cart/i })).toBeInTheDocument();
+    // Button remains "Thêm vào giỏ hàng"
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).toBeInTheDocument();
     expect(screen.queryByText('Added to Cart!')).not.toBeInTheDocument();
     expect(screen.queryByText(/item\(s\) added to your cart/i)).not.toBeInTheDocument();
   });
@@ -184,7 +184,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     const { rerender } = render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     await waitFor(() => {
-      const stockBadge = screen.getByText('Only 5 left in stock');
+      const stockBadge = screen.getByText('Chỉ còn 5 sản phẩm trong kho');
       expect(stockBadge).toBeInTheDocument();
       // Verifies red text and no border/background container
       expect(stockBadge.closest('div').className).toContain('text-red-600');
@@ -193,14 +193,14 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     });
 
     // Verifies "Số lượng" label in front of quantity counter
-    expect(screen.getByText('Quantity')).toBeInTheDocument();
+    expect(screen.getByText('Số lượng')).toBeInTheDocument();
 
-    const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay/i });
     expect(buyNowBtn).toBeInTheDocument();
     expect(buyNowBtn.className).toContain('bg-[#E46E2E]');
     expect(buyNowBtn.className).toContain('text-white');
 
-    const addBtn = screen.getByRole('button', { name: /Add to Cart/i });
+    const addBtn = screen.getByRole('button', { name: /Thêm vào giỏ hàng/i });
     expect(addBtn.className).toContain('bg-white');
     expect(addBtn.className).toContain('border-[#E46E2E]');
     expect(addBtn.className).toContain('text-[#E46E2E]');
@@ -215,8 +215,8 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     rerender(<ProductConfigPanel product={{ ...mockProductWithVariants, id: 'prod-variants-02' }} />);
 
     await waitFor(() => {
-      expect(screen.queryByText(/Only 25 left in stock/i)).not.toBeInTheDocument();
-      expect(screen.getByText('In Stock')).toBeInTheDocument();
+      expect(screen.queryByText(/Chỉ còn 25 sản phẩm/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Còn hàng')).toBeInTheDocument();
     });
   });
 
@@ -232,8 +232,8 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={singleProduct} />);
 
     // Mock color & size buttons should NOT be in the document
-    expect(screen.queryByText('Color')).not.toBeInTheDocument();
-    expect(screen.queryByText('Size')).not.toBeInTheDocument();
+    expect(screen.queryByText('Màu sắc')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kích cỡ')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đen' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'M' })).not.toBeInTheDocument();
 
@@ -245,7 +245,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     expect(screen.getByText('location_on')).toBeInTheDocument();
   });
 
-  it('renders Color and Size labels for products with real apparel variants', async () => {
+  it('renders Màu sắc and Kích cỡ labels for products with real apparel variants', async () => {
     const apparelProductWithRealVariants = {
       id: 'prod-apparel-01',
       name: 'Quần Suông Ống Rộng Premium',
@@ -280,9 +280,9 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     render(<ProductConfigPanel product={apparelProductWithRealVariants} />);
 
-    // Labels should be normalized to Color and Size
-    expect(screen.getByText('Color')).toBeInTheDocument();
-    expect(screen.getByText('Size')).toBeInTheDocument();
+    // Labels should be normalized to Màu sắc and Kích cỡ
+    expect(screen.getByText('Màu sắc')).toBeInTheDocument();
+    expect(screen.getByText('Kích cỡ')).toBeInTheDocument();
 
     // Real options should be rendered
     expect(screen.getByRole('button', { name: 'Đen' })).toBeInTheDocument();
@@ -307,7 +307,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     expect(screen.getByText('4.5')).toBeInTheDocument();
     expect(screen.getByText('(11)')).toBeInTheDocument();
-    expect(screen.getByText(/28 sold/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đã bán 28/i)).toBeInTheDocument();
   });
   it('renders dedicated seller view mode when authenticated user has SELLER role', () => {
     localStorage.setItem('nexus_user', JSON.stringify({ id: 'seller-01', role: 'SELLER' }));
@@ -315,17 +315,17 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     render(<ProductConfigPanel product={mockProductWithVariants} />);
 
     // Assert seller preview banner and actions
-    expect(screen.getByText('Seller View Mode')).toBeInTheDocument();
-    expect(screen.getByText('View Only')).toBeInTheDocument();
+    expect(screen.getByText('Chế độ Người bán')).toBeInTheDocument();
+    expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
     expect(
-      screen.getByText(/You are viewing this product in Seller Partner mode. Purchasing is disabled for sellers./i)
+      screen.getByText(/Bạn đang xem sản phẩm này ở chế độ Đối tác Người bán. Tính năng mua hàng bị vô hiệu hóa đối với người bán./i)
     ).toBeInTheDocument();
-    expect(screen.getByText('Back to Products')).toBeInTheDocument();
+    expect(screen.getByText('Quay lại Sản phẩm')).toBeInTheDocument();
 
     // Assert buyer purchase buttons are NOT present
-    expect(screen.queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Buy now/i })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Increase quantity/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tăng số lượng/i)).not.toBeInTheDocument();
   });
 
   it('automatically adds single product to cart and navigates to /checkout when clicking Buy now', async () => {
@@ -343,7 +343,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     render(<ProductConfigPanel product={singleProduct} />);
 
-    const buyNowBtn = screen.getByRole('button', { name: /Buy now/i });
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay/i });
     fireEvent.click(buyNowBtn);
 
     await waitFor(() => {

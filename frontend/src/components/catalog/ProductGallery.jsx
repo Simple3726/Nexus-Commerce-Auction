@@ -161,11 +161,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
           <span className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-semibold text-ink shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            In Stock
+            Còn hàng
           </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
             <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
-            100% Insured Transit
+            Bảo hiểm vận chuyển 100%
           </span>
         </div>
 
@@ -180,7 +180,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
               isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
             }`}
-            title="Save to Watchlist"
+            title="Lưu vào danh sách theo dõi"
           >
             <span className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill' : ''}`}>
               favorite
@@ -196,7 +196,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                 ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
                 : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
             }`}
-            title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
+            title={isZoomed ? 'Thu nhỏ / Chế độ thường' : 'Phóng to (+)'}
           >
             <span className="material-symbols-outlined text-[18px]">
               {isZoomed ? 'zoom_out' : 'zoom_in'}
@@ -214,7 +214,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleZoomOut}
               className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
-              title="Zoom Out (-)"
+              title="Thu nhỏ (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
@@ -228,7 +228,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
               className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
-              title="Zoom In (+)"
+              title="Phóng to (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
@@ -239,7 +239,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleResetZoom}
               className="w-7 h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
-              title="Reset Zoom"
+              title="Đặt lại mức thu phóng"
             >
               <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
@@ -273,9 +273,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={handleScrollPrev}
-            aria-label="Previous images"
+            aria-label="Ảnh trước"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Previous image"
+            title="Ảnh trước"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
           </button>
@@ -320,29 +320,14 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={handleScrollNext}
-            aria-label="Next images"
+            aria-label="Ảnh tiếp theo"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Next image"
+            title="Ảnh tiếp theo"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
           </button>
         </div>
       )}
-      {/* Marketplace Guarantee & Quality Assurance Footer Bar */}
-      <div className="bg-white border border-line rounded-xl px-3.5 py-3 shadow-2xs grid grid-cols-3 gap-2 text-center">
-        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary">
-          <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">verified</span>
-          <span className="font-medium text-ink truncate">100% Authentic</span>
-        </div>
-        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary border-x border-line/70 px-2">
-          <span className="material-symbols-outlined text-[16px] text-emerald-600">shield_lock</span>
-          <span className="font-medium text-ink truncate">Escrow Protected</span>
-        </div>
-        <div className="flex items-center justify-center gap-1.5 text-xs text-secondary">
-          <span className="material-symbols-outlined text-[16px] text-amber-600">workspace_premium</span>
-          <span className="font-medium text-ink truncate">Quality Inspected</span>
-        </div>
-      </div>
     </div>
   );
 };

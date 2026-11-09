@@ -83,7 +83,7 @@ export const ProductStoreBanner = ({ product }) => {
   const seller = liveSeller || baseSeller;
 
   const handleChatClick = () => {
-    setChatToast(`Connecting to chat with ${seller.name}...`);
+    setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
     setTimeout(() => {
       setChatToast(null);
     }, 3000);
@@ -106,7 +106,7 @@ export const ProductStoreBanner = ({ product }) => {
 
   return (
     <section
-      aria-label="Seller store information"
+      aria-label="Thông tin gian hàng người bán"
       className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs relative"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
@@ -116,7 +116,7 @@ export const ProductStoreBanner = ({ product }) => {
           <div
             onClick={handleVisitStore}
             className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-line/70 bg-neutral-900 text-white font-bold flex items-center justify-center text-sm shadow-2xs overflow-hidden shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0.5 bg-white"
-            title={`Visit store ${seller.name}`}
+            title={`Xem gian hàng ${seller.name}`}
           >
             {seller.avatar ? (
               <img
@@ -153,7 +153,7 @@ export const ProductStoreBanner = ({ product }) => {
           <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
             {/* Metric 1 */}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Ratings</span>
+              <span className="text-secondary whitespace-nowrap">Đánh giá</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.reviewCountFormatted}
               </span>
@@ -161,7 +161,7 @@ export const ProductStoreBanner = ({ product }) => {
 
             {/* Metric 2 */}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Response Rate</span>
+              <span className="text-secondary whitespace-nowrap">Tỉ lệ phản hồi</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.responseRate}
               </span>
@@ -169,7 +169,7 @@ export const ProductStoreBanner = ({ product }) => {
 
             {/* Metric 3 */}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Products</span>
+              <span className="text-secondary whitespace-nowrap">Sản phẩm</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.productsCount}
               </span>
@@ -177,7 +177,7 @@ export const ProductStoreBanner = ({ product }) => {
 
             {/* Metric 4 */}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Response Time</span>
+              <span className="text-secondary whitespace-nowrap">Thời gian phản hồi</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
                 {seller.responseTime}
               </span>
@@ -192,10 +192,10 @@ export const ProductStoreBanner = ({ product }) => {
             type="button"
             onClick={handleChatClick}
             className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-[#38bdf8] text-[#0284c7] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-            aria-label={`Chat with ${seller.name}`}
+            aria-label={`Trò chuyện với ${seller.name}`}
           >
             <span className="material-symbols-outlined text-[18px] text-[#0284c7]">chat</span>
-            <span>Chat</span>
+            <span>Chat ngay</span>
           </button>
 
           {/* Đến Gian Hàng Button */}
@@ -203,10 +203,10 @@ export const ProductStoreBanner = ({ product }) => {
             type="button"
             onClick={handleVisitStore}
             className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase border border-[#38bdf8] text-[#0284c7] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
-            aria-label={`Visit ${seller.name.replace(/['’]s$/i, '')}'s store`}
+            aria-label={`Xem gian hàng của ${seller.name.replace(/['’]s$/i, '')}`}
           >
             <span className="material-symbols-outlined text-[18px] text-[#0284c7]">storefront</span>
-            <span>VISIT STORE</span>
+            <span>XEM SHOP</span>
           </button>
         </div>
       </div>
