@@ -8,26 +8,46 @@ import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
 import { AuctionSpecsAndProvenance } from '../../components/auction/AuctionSpecsAndProvenance';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { getAuctionDetail, placeBid } from '../../api/auction';
-import { mockAuctionDetail } from '../../data/mockAuctionDetail';
 import { formatVND } from '../../utils/currency';
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
-  const [auction, setAuction] = useState(mockAuctionDetail);
+  const [auction, setAuction] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
 
-  // Fetch auction details if auctionId is provided
+  const handleNavigate = (path) => {
+    if (window.nexusNavigate) {
+      window.nexusNavigate(path);
+    } else {
+      window.location.href = path;
+    }
+  };
+
+  // Fetch auction details
   useEffect(() => {
     let isMounted = true;
     const fetchDetail = async () => {
+      setIsLoading(true);
       try {
         const res = await getAuctionDetail(auctionId);
-        if (isMounted && res.success) {
-          setAuction(res.data);
+        if (isMounted) {
+          if (res?.success && res?.data) {
+            setAuction(res.data);
+          } else {
+            setAuction(null);
+          }
         }
       } catch (err) {
-        console.error('Failed to load auction detail:', err);
+        console.error('Không thể tải chi tiết phiên đấu giá:', err);
+        if (isMounted) {
+          setAuction(null);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     };
 
@@ -39,33 +59,33 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
   // Handle Placing a new Bid
   const handlePlaceBid = async (amount) => {
+    if (!auction) return;
     setIsPlacingBid(true);
     setBidError(null);
     setSuccessFeedback(null);
 
     try {
       const res = await placeBid({
-        auctionId: auction?.id,
+        auctionId: auction.id,
         amount,
       });
 
       if (res.success) {
-        // Optimistically update auction state with user's new winning bid
         setAuction((prev) => {
+          if (!prev) return prev;
           const newBid = {
             id: `bid-user-${Date.now()}`,
-            bidderName: 'You (Leading Bidder)',
-            bidderLocation: 'Vietnam',
+            bidderName: 'Bạn (Đang dẫn đầu)',
+            bidderLocation: 'Việt Nam',
             amount: amount,
-            timestamp: 'Just now',
+            timestamp: 'Vừa xong',
             isWinning: true,
-            badge: 'Winning',
+            badge: 'Dẫn đầu',
           };
 
-          // Mark previous bids as outbid
           const updatedBids = [
             newBid,
-            ...(prev.bids || []).map((b) => ({ ...b, isWinning: false, badge: 'Outbid' })),
+            ...(prev.bids || []).map((b) => ({ ...b, isWinning: false, badge: 'Bị vượt giá' })),
           ];
 
           return {
@@ -75,15 +95,60 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           };
         });
 
-        setSuccessFeedback(`Bid placed successfully for ${formatVND(amount)}! You are currently the highest bidder.`);
+        setSuccessFeedback(`Đặt giá thành công ở mức ${formatVND(amount)}! Bạn hiện là người trả giá cao nhất.`);
         setTimeout(() => setSuccessFeedback(null), 5000);
       }
     } catch (err) {
-      setBidError(err.message || 'Failed to place bid. Please try again.');
+      setBidError(err.message || 'Không thể đặt giá thầu. Vui lòng thử lại.');
     } finally {
       setIsPlacingBid(false);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
+        <CatalogHeader cartCount={2} />
+        <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex flex-col items-center justify-center text-center gap-4">
+          <div className="w-12 h-12 rounded-full border-3 border-brand border-t-transparent animate-spin" />
+          <p className="text-sm font-semibold text-secondary">Đang tải thông tin phòng đấu giá...</p>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
+
+  if (!auction) {
+    return (
+      <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
+        <CatalogHeader cartCount={2} />
+        <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex items-center justify-center">
+          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl p-8 sm:p-12 max-w-md w-full text-center space-y-4 shadow-2xs">
+            <div className="w-16 h-16 rounded-full bg-surface-container flex items-center justify-center text-secondary mx-auto">
+              <span className="material-symbols-outlined text-[32px]">gavel</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-on-surface">
+              Không tìm thấy phiên đấu giá
+            </h1>
+            <p className="text-xs sm:text-sm text-secondary leading-relaxed">
+              Phiên đấu giá không tồn tại hoặc đã kết thúc
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => handleNavigate('/auctions')}
+                className="px-6 py-3 bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-bold rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                <span>Quay lại danh sách đấu giá</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -97,21 +162,21 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-6 flex-grow">
         {/* Breadcrumb Navigation */}
         <nav
-          aria-label="Breadcrumb"
+          aria-label="Điều hướng phân cấp"
           className="flex items-center space-x-2 text-xs sm:text-sm text-secondary mb-4 flex-wrap"
         >
           <a href="/" className="hover:text-on-surface transition-colors">
-            Home
+            Trang chủ
           </a>
           <span className="text-secondary/50">/</span>
           <a href="/auctions" className="hover:text-on-surface transition-colors">
-            Live Auctions
+            Đấu giá trực tuyến
           </a>
           <span className="text-secondary/50">/</span>
-          <span className="text-secondary">{auction?.category || 'Haute Horology & Timepieces'}</span>
+          <span className="text-secondary">{auction.category || 'Vật phẩm sưu tầm'}</span>
           <span className="text-secondary/50">/</span>
           <span className="text-on-surface font-semibold truncate max-w-xs md:max-w-none">
-            {auction?.title || 'Aether Chrono-01 Tourbillon'}
+            {auction.title}
           </span>
         </nav>
 
@@ -120,38 +185,40 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           <div className="space-y-1.5 max-w-3xl">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="px-2.5 py-0.5 rounded bg-surface-container-high font-mono text-xs font-bold text-on-surface">
-                {auction?.lotCode || 'LOT #4092'}
+                {auction.lotCode || 'LÔ ĐẤU GIÁ'}
               </span>
               <span className="text-xs uppercase tracking-wider font-semibold text-secondary">
-                {auction?.category || 'Haute Horology & Timepieces'}
+                {auction.category || 'Vật phẩm sưu tầm'}
               </span>
               <span className="text-secondary/50 hidden sm:inline">•</span>
               <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                <span>WOSTEP Inspected • Mint 100%</span>
+                <span>Đã kiểm định chuyên sâu • Nguyên bản 100%</span>
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-on-surface tracking-tight">
-              {auction?.title || 'Aether Chrono-01 Flying Tourbillon (Prototype No. 1)'}
+              {auction.title}
             </h1>
 
-            <p className="text-sm sm:text-base text-secondary">
-              {auction?.subtitle || 'Single-Piece Prototype • Grade 5 Titanium • 60-Second Flying Tourbillon'}
-            </p>
+            {auction.subtitle && (
+              <p className="text-sm sm:text-base text-secondary">
+                {auction.subtitle}
+              </p>
+            )}
           </div>
 
           <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-3.5 sm:p-4 text-left md:text-right shrink-0 shadow-2xs self-start md:self-auto">
             <span className="text-xs font-medium text-secondary block">
-              Auction Estimate
+              Ước tính giá trị
             </span>
             <div className="text-base sm:text-lg font-bold text-on-surface tabular-nums">
-              {formatVND(auction?.estimateMin || 30000000)} – {formatVND(auction?.estimateMax || 45000000)}
+              {formatVND(auction.estimateMin || auction.startingPrice || 0)} – {formatVND(auction.estimateMax || auction.currentHighestBid || 0)}
             </div>
             <span className="text-[11px] text-secondary/80 block mt-0.5">
-              Starting Bid:{' '}
+              Giá khởi điểm:{' '}
               <strong className="text-on-surface font-semibold">
-                {formatVND(auction?.startingPrice || 25000000)}
+                {formatVND(auction.startingPrice || 0)}
               </strong>
             </span>
           </div>
@@ -161,16 +228,16 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT COLUMN: Asset Overview, Gallery, Certificate & Specs (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
-            <AuctionMediaViewer images={auction?.images} />
+            <AuctionMediaViewer images={auction.images} />
 
-            <AuctionCertificateCard certificate={auction?.certificate} />
+            <AuctionCertificateCard certificate={auction.certificate} />
 
-            <AuctionSellerCard seller={auction?.seller} />
+            <AuctionSellerCard seller={auction.seller} />
 
             <AuctionSpecsAndProvenance
-              description={auction?.description}
-              specifications={auction?.specifications}
-              provenance={auction?.provenance}
+              description={auction.description}
+              specifications={auction.specifications}
+              provenance={auction.provenance}
             />
           </div>
 
@@ -187,22 +254,22 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         </div>
 
         {/* 4. Upcoming Lots in This Auction Session */}
-        {auction?.upcomingLots && auction.upcomingLots.length > 0 && (
+        {auction.upcomingLots && auction.upcomingLots.length > 0 && (
           <section className="mt-14 pt-8 border-t border-surface-container-high">
             <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
               <div>
                 <h3 className="text-lg sm:text-xl font-bold text-on-surface">
-                  Upcoming Lots in This Session
+                  Các lô sắp đấu giá trong phiên này
                 </h3>
                 <p className="text-xs sm:text-sm text-secondary mt-0.5">
-                  Curated lots scheduled for bidding immediately following the conclusion of this lot
+                  Các vật phẩm tuyển chọn sẽ lên sàn ngay sau khi lô đấu giá này khép lại
                 </p>
               </div>
               <a
                 href="/products"
                 className="text-xs sm:text-sm font-semibold text-brand hover:text-brand-dark flex items-center gap-1"
               >
-                <span>View Full Catalog</span>
+                <span>Xem toàn bộ danh mục</span>
                 <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </a>
             </div>
@@ -235,7 +302,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                       {lot.title}
                     </h4>
                     <div className="flex justify-between items-baseline pt-2 border-t border-surface-container-high">
-                      <span className="text-[11px] text-secondary">Starting Bid:</span>
+                      <span className="text-[11px] text-secondary">Giá khởi điểm:</span>
                       <span className="text-sm font-bold text-on-surface font-sans">
                         {formatVND(lot.currentBid)}
                       </span>
@@ -250,7 +317,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         {/* 5. Escrow Trust Standards Module */}
         <section className="mt-12 bg-surface-container-low/60 border border-surface-container-high rounded-2xl p-6 sm:p-8">
           <h3 className="text-base sm:text-lg font-bold text-on-surface mb-4 text-center sm:text-left">
-            NEXUS Escrow Custody &amp; Bidding Standards
+            Tiêu chuẩn ký quỹ bảo chứng &amp; Đấu giá NEXUS
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="flex items-start gap-3.5">
@@ -258,9 +325,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 1
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">Transparent Live Bidding</h4>
+                <h4 className="text-sm font-semibold text-on-surface">Đấu giá trực tuyến minh bạch</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  All floor bids are synchronized in real time. Dynamic anti-sniping protection automatically extends the clock on last-second bids.
+                  Mọi lượt đặt giá trên sàn đều được đồng bộ thời gian thực. Cơ chế chống giật thầu phút chót tự động gia hạn đồng hồ khi có lượt trả giá sát giờ.
                 </p>
               </div>
             </div>
@@ -270,9 +337,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 2
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">Escrow Custody Protection</h4>
+                <h4 className="text-sm font-semibold text-on-surface">Bảo vệ ký quỹ độc lập</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  Winning bid amounts are held in neutral escrow vaulting and never settled directly to sellers before authenticated receipt.
+                  Khoản tiền trúng thầu được phong tỏa an toàn trong tài khoản ký quỹ trung gian và chỉ giải ngân cho người bán sau khi người mua xác nhận vật phẩm.
                 </p>
               </div>
             </div>
@@ -282,9 +349,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 3
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">48-Hour Inspection &amp; Release</h4>
+                <h4 className="text-sm font-semibold text-on-surface">48 giờ đồng kiểm &amp; Giải ngân</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  Every collector is granted 48 hours upon physical receipt to verify authenticity and mechanical operation before settlement release.
+                  Mỗi nhà sưu tầm có trọn 48 giờ kể từ khi nhận hàng thực tế để kiểm tra tính xác thực và tình trạng vận hành trước khi hoàn tất thanh toán.
                 </p>
               </div>
             </div>

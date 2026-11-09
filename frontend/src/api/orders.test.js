@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as clientModule from './client'
 import {
+  ORDER_STATUS_TABS,
+  canBuyerCancelOrder,
+  normalizeStatusHistoryItem,
   normalizeOrderDetail,
   fetchOrders,
   cancelOrder,
@@ -15,17 +18,71 @@ describe('orders API client', () => {
     vi.restoreAllMocks()
   })
 
-  it('normalizes raw order data', () => {
+  it('normalizes raw order data with GHN fulfillment, channel type, and audit history', () => {
     const raw = {
       orderId: 'uuid-123',
       orderNumber: 'ORD-2026-001',
+      source: 'AUCTION',
       status: 'CONFIRMED',
       totalAmount: 150000,
+      carrierCode: 'GHN',
+      carrierServiceCode: '2',
+      statusLockedByAdmin: false,
+      statusHistory: [
+        {
+          historyId: 'h-1',
+          oldStatus: 'PAID',
+          newStatus: 'CONFIRMED',
+          actorRole: 'SELLER',
+          changedAt: '2026-11-07T10:00:00Z',
+          note: 'Đã kiểm tra tồn kho',
+        },
+      ],
     }
     const normalized = normalizeOrderDetail(raw)
     expect(normalized.id).toBe('uuid-123')
     expect(normalized.orderNumber).toBe('ORD-2026-001')
     expect(normalized.status).toBe('CONFIRMED')
+    expect(normalized.orderType).toBe('AUCTION_WIN')
+    expect(normalized.orderTypeLabel).toBe('Đấu giá thắng')
+    expect(normalized.trackingNumber).toBeNull()
+    expect(normalized.carrier.provider).toBe('GHN Express')
+    expect(normalized.carrier.trackingCode).toBeNull()
+    expect(normalized.canCancel).toBe(true)
+    expect(normalized.statusHistory).toHaveLength(1)
+    expect(normalized.statusHistory[0].fromStatusLabel).toContain('Đã thanh toán')
+    expect(normalized.statusHistory[0].toStatusLabel).toContain('Đã xác nhận')
+    expect(normalized.statusHistory[0].actorRoleLabel).toBe('Người bán')
+  })
+
+  it('exposes all 8 fulfillment statuses in ORDER_STATUS_TABS and enforces canBuyerCancelOrder policy', () => {
+    const tabIds = ORDER_STATUS_TABS.map((t) => t.id)
+    expect(tabIds).toEqual([
+      'ALL',
+      'PENDING_PAYMENT',
+      'PAID',
+      'CONFIRMED',
+      'PROCESSING',
+      'SHIPPED',
+      'DELIVERED',
+      'CANCELLED',
+      'REFUNDED',
+    ])
+    expect(canBuyerCancelOrder('CONFIRMED', false)).toBe(true)
+    expect(canBuyerCancelOrder('PROCESSING', false)).toBe(true)
+    expect(canBuyerCancelOrder('CONFIRMED', true)).toBe(false)
+    expect(canBuyerCancelOrder('SHIPPED', false)).toBe(false)
+    expect(canBuyerCancelOrder('DELIVERED', false)).toBe(false)
+
+    const hist = normalizeStatusHistoryItem({
+      oldStatus: 'SHIPPED',
+      newStatus: 'REFUNDED',
+      actorRole: 'ADMIN',
+      changedAt: '2026-11-07T12:00:00Z',
+      note: 'Hòa giải khiếu nại',
+    })
+    expect(hist.actorRoleLabel).toBe('Trọng tài Admin')
+    expect(hist.createdAt).toBe('2026-11-07T12:00:00Z')
   })
 
   it('fetchOrders calls /orders with query params', async () => {

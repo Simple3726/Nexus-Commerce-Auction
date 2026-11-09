@@ -197,7 +197,7 @@ const InteractiveAddressMapPickerComponent = ({
   }, []);
 
   const performReverseGeocode = useCallback(
-    async (lat, lng, sourceLabel = 'Map', { recenter = false } = {}) => {
+    async (lat, lng, sourceLabel = 'bản đồ', { recenter = false } = {}) => {
       const cleanLat = Number(Number(lat).toFixed(7));
       const cleanLng = Number(Number(lng).toFixed(7));
 
@@ -997,7 +997,7 @@ const InteractiveAddressMapPickerComponent = ({
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
             className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
             title="Phóng to (hoặc lăn chuột)"
-            aria-label="Zoom in"
+            aria-label="Phóng to"
           >
             +
           </button>
@@ -1006,7 +1006,7 @@ const InteractiveAddressMapPickerComponent = ({
             onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
             className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
             title="Thu nhỏ (hoặc lăn chuột)"
-            aria-label="Zoom out"
+            aria-label="Thu nhỏ"
           >
             −
           </button>
@@ -1015,7 +1015,7 @@ const InteractiveAddressMapPickerComponent = ({
             onClick={() => setMapCenter({ ...markerPos })}
             className="w-7 h-7 flex items-center justify-center text-primary hover:bg-brand-light cursor-pointer"
             title="Đưa tâm bản đồ về ghim đỏ"
-            aria-label="Center on marker"
+            aria-label="Đưa tâm bản đồ về ghim đỏ"
           >
             <span className="material-symbols-outlined text-[15px]">center_focus_strong</span>
           </button>
@@ -1024,10 +1024,10 @@ const InteractiveAddressMapPickerComponent = ({
         {/* Map Helper Overlay */}
         <div className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none">
           <span className="px-2.5 py-0.5 rounded-lg bg-ink/75 text-white text-[10px] font-normal">
-            Kéo để di chuyển • Lăn chuột để thu phóng • Click để đặt ghim
+            Kéo để di chuyển • Lăn chuột để thu phóng • Nhấp để đặt ghim
           </span>
           <span className="px-2 py-0.5 rounded-lg bg-surface-container-lowest/90 text-on-surface text-[10px] border border-line font-semibold">
-            {mapLayer === 'satellite' ? 'Vệ tinh Hybrid VN' : 'Bản đồ VN HD'}
+            {mapLayer === 'satellite' ? 'Vệ tinh thực tế VN' : 'Bản đồ đường phố VN'}
           </span>
         </div>
       </div>

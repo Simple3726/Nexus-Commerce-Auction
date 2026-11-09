@@ -98,7 +98,7 @@ export default function SellerPromotionMetrics({ promotions = [] }) {
         </div>
         <div className="mt-2 flex items-center gap-1.5 text-[13px] text-purple-700 font-medium">
           <Icon name="insights" className="size-3.5" />
-          <span>ROI ước tính: 4.8x ngân sách</span>
+          <span>Hiệu quả ước tính: gấp 4.8 lần ngân sách</span>
         </div>
       </div>
     </div>

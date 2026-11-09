@@ -21,7 +21,7 @@ function SignUpPage() {
               name="arrow_back"
               className="size-[18px] transition-transform group-hover:-translate-x-0.5"
             />
-            <span>Back to Store</span>
+            <span>Quay lại Cửa hàng</span>
           </a>
 
           <a
@@ -37,13 +37,13 @@ function SignUpPage() {
             </span>
             <span className="size-1.5 rounded-full bg-[#E46E2E]" />
             <span className="rounded bg-[#E5E2DA]/70 px-2 py-0.5 text-xs font-semibold tracking-wider text-[#222222] uppercase">
-              AUCTIONS
+              ĐẤU GIÁ
             </span>
           </a>
 
           <div className="flex w-24 items-center justify-end gap-1.5 text-xs text-[#434343]">
             <Icon name="lock" className="size-[18px]" />
-            <span className="hidden font-medium sm:inline">Secure</span>
+            <span className="hidden font-medium sm:inline">Bảo mật</span>
           </div>
         </div>
       </header>
@@ -60,7 +60,7 @@ function SignUpPage() {
           <div className="mt-6 flex items-center justify-center gap-2 text-[#434343]">
             <Icon name="encrypted" className="size-[18px]" />
             <span className="text-xs font-medium tracking-wide">
-              Protected by NEXUS Escrow &amp; 256-bit SSL Security Protocol
+              Được bảo vệ bởi Ký quỹ NEXUS &amp; Giao thức bảo mật SSL 256-bit
             </span>
           </div>
         </div>
@@ -70,17 +70,17 @@ function SignUpPage() {
       <footer className="w-full border-t border-[#E5E2DA] bg-[#FAF9F5] py-6">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 sm:flex-row lg:px-12">
           <p className="text-xs text-[#434343]">
-            © {new Date().getFullYear()} NEXUS Live Auctions Inc. All rights reserved.
+            © {new Date().getFullYear()} NEXUS Đấu Giá Trực Tuyến. Bảo lưu mọi quyền.
           </p>
           <nav className="flex items-center gap-6 text-xs font-medium">
             <a href="/terms" className="text-[#434343] transition-colors hover:text-[#222222]">
-              Terms of Service
+              Điều khoản dịch vụ
             </a>
             <a href="/privacy" className="text-[#434343] transition-colors hover:text-[#222222]">
-              Privacy Policy
+              Chính sách bảo mật
             </a>
             <a href="/help" className="text-[#434343] transition-colors hover:text-[#222222]">
-              Help Center
+              Trung tâm trợ giúp
             </a>
           </nav>
         </div>

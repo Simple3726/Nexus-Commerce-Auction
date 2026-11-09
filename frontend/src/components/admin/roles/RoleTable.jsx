@@ -94,7 +94,7 @@ export default function RoleTable({
                 Vai Trò &amp; Phân Cấp
               </th>
               <th scope="col" className="py-3 px-4">
-                Mã Định Danh (Code)
+                Mã Định Danh
               </th>
               <th scope="col" className="py-3 px-4 max-w-xs">
                 Mô Tả Vai Trò

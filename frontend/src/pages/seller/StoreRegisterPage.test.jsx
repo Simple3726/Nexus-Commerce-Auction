@@ -42,7 +42,7 @@ describe('StoreRegisterPage Component', () => {
 
     expect(await screen.findByText('Đăng ký mở Cửa hàng trên NEXUS')).toBeInTheDocument();
     expect(screen.getByText('Bước 1: Khởi tạo thương hiệu & Thông tin liên hệ')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/NEXUS High-End Audio/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Âm thanh Cao cấp NEXUS/i)).toBeInTheDocument();
     expect(screen.getByText('Tiếp tục')).toBeInTheDocument();
   });
 
@@ -68,8 +68,14 @@ describe('StoreRegisterPage Component', () => {
 
     render(<StoreRegisterPage />);
 
-    const storeInput = await screen.findByPlaceholderText(/NEXUS High-End Audio/i);
-    fireEvent.change(storeInput, { target: { value: 'Vintage Audio Vault' } });
+    const storeInput = await screen.findByPlaceholderText(/Âm thanh Cao cấp NEXUS/i);
+    fireEvent.change(storeInput, { target: { value: 'Âm thanh Cổ điển Sài Gòn' } });
+
+    const phoneInput = screen.getByPlaceholderText(/0901234567/i);
+    fireEvent.change(phoneInput, { target: { value: '0901234567' } });
+
+    const emailInput = screen.getByPlaceholderText(/lienhe@cuahang\.vn/i);
+    fireEvent.change(emailInput, { target: { value: 'lienhe@cuahang.vn' } });
 
     const nextBtn = screen.getByText('Tiếp tục');
     fireEvent.click(nextBtn);
@@ -82,8 +88,8 @@ describe('StoreRegisterPage Component', () => {
     storeApi.getStoreRegistrationStatus.mockResolvedValueOnce({
       hasSubmitted: true,
       status: 'PENDING_REVIEW',
-      storeName: 'NEXUS Timepieces',
-      phone: '0916671227',
+      storeName: 'Đồng hồ NEXUS',
+      phone: '0901234567',
       pickupAddress: '215 Đường 138',
       city: 'Thành phố Hồ Chí Minh',
       submittedAt: new Date().toISOString(),
@@ -91,8 +97,8 @@ describe('StoreRegisterPage Component', () => {
 
     render(<StoreRegisterPage />);
 
-    expect(await screen.findByText('Hồ sơ đang chờ Admin phê duyệt')).toBeInTheDocument();
-    expect(screen.getAllByText('NEXUS Timepieces').length).toBeGreaterThan(0);
+    expect(await screen.findByText('Hồ sơ đang chờ Quản trị viên phê duyệt')).toBeInTheDocument();
+    expect(screen.getAllByText('Đồng hồ NEXUS').length).toBeGreaterThan(0);
     expect(screen.getByText(/Quay về Trang chủ mua sắm/i)).toBeInTheDocument();
   });
 
@@ -100,7 +106,7 @@ describe('StoreRegisterPage Component', () => {
     storeApi.getStoreRegistrationStatus.mockResolvedValueOnce({
       hasSubmitted: true,
       status: 'REJECTED',
-      storeName: 'Fake Shop',
+      storeName: 'Cửa hàng Thử nghiệm',
       rejectionReason: 'Số CCCD bị mờ, vui lòng chụp lại rõ nét',
     });
 
@@ -108,14 +114,14 @@ describe('StoreRegisterPage Component', () => {
 
     expect(await screen.findByText('Hồ sơ đăng ký trước đó chưa được thông qua')).toBeInTheDocument();
     expect(screen.getByText(/Số CCCD bị mờ, vui lòng chụp lại rõ nét/i)).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Fake Shop')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Cửa hàng Thử nghiệm')).toBeInTheDocument();
   });
 
   it('displays approved screen when store application has been approved', async () => {
     storeApi.getStoreRegistrationStatus.mockResolvedValueOnce({
       hasSubmitted: true,
       status: 'APPROVED',
-      storeName: 'Official Watch Boutique',
+      storeName: 'Đồng hồ Chính hãng Sài Gòn',
     });
 
     render(<StoreRegisterPage />);

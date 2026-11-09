@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrderDetailPage } from './OrderDetailPage';
 import * as ordersApi from '../../api/orders';
+import * as shippingApi from '../../api/shipping';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
   CatalogHeader: () => <header data-testid="catalog-header">Header</header>,
@@ -91,6 +92,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     vi.restoreAllMocks();
     window.nexusNavigate = vi.fn();
     vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValue(mockOrderDetail);
+    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValue(null);
   });
 
   it('renders order detail with shipment tracking telemetry and milestones', async () => {
@@ -99,7 +101,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     await waitFor(() => {
       expect(screen.getByText(/Đơn hàng #ORD-2026-999/i)).toBeInTheDocument();
       expect(screen.getAllByText('Giao Hàng Nhanh Express').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('GHN-VN-888999')).toBeInTheDocument();
+      expect(screen.getAllByText('GHN-VN-888999').length).toBeGreaterThanOrEqual(1);
     });
 
     expect(screen.getByText('Đang trên đường giao hàng')).toBeInTheDocument();
@@ -147,5 +149,55 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
 
     expect(screen.getByText('Yêu cầu hoàn tiền / Đổi trả sản phẩm')).toBeInTheDocument();
     expect(screen.getByText(/Chính sách đổi trả trong 7 ngày/i)).toBeInTheDocument();
+  });
+
+  it('renders Admin arbitration banner, audit trail history, and allows pre-shipment cancellation when unlocked', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'CONFIRMED',
+      statusLabel: 'Đã xác nhận',
+      canCancel: true,
+      statusLockedByAdmin: true,
+      statusHistory: [
+        {
+          id: 'hist-1',
+          fromStatusLabel: 'Đã thanh toán',
+          toStatusLabel: 'Đã xác nhận',
+          actorRole: 'ADMIN',
+          actorRoleLabel: 'Trọng tài Admin',
+          note: 'Đã xác minh thanh toán hợp lệ cho người mua',
+          changedAt: '2026-11-07T09:30:00Z',
+        },
+      ],
+    });
+    const cancelSpy = vi.spyOn(ordersApi, 'cancelOrder').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'CANCELLED',
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Đơn hàng đang được bảo chứng bởi Trọng tài Admin NEXUS/i)
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Đã xác minh thanh toán hợp lệ cho người mua/i).length
+      ).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText('Lịch sử xử lý đơn hàng')).toBeInTheDocument();
+    });
+
+    const cancelBtn = screen.getByRole('button', { name: /Hủy đơn hàng/i });
+    fireEvent.click(cancelBtn);
+
+    const confirmCancelBtn = screen.getByRole('button', { name: /Xác nhận hủy đơn/i });
+    fireEvent.click(confirmCancelBtn);
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(
+        'ord-uuid-999',
+        'Tôi muốn thay đổi thông tin nhận hàng'
+      );
+    });
   });
 });

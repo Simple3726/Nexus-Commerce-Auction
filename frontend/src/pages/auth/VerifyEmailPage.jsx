@@ -16,7 +16,7 @@ function VerifyEmailPage() {
     return (
       params.get('email') ||
       sessionStorage.getItem('pending_verification_email') ||
-      'alex.collector@nexus-marketplace.com'
+      'tai-khoan@nexus.vn'
     )
   }
 
@@ -29,7 +29,7 @@ function VerifyEmailPage() {
   const handleVerify = ({ code }) => {
     if (Date.now() >= otpExpiresAt) {
       setSuccessMessage(null)
-      setErrorMessage('This verification code has expired. Please request a new code.')
+      setErrorMessage('Mã xác thực này đã hết hạn. Vui lòng yêu cầu gửi mã mới.')
       return
     }
 
@@ -43,7 +43,7 @@ function VerifyEmailPage() {
 
     setTimeout(() => {
       setIsSubmitting(false)
-      setSuccessMessage('Code entered! Redirecting to set new password...')
+      setSuccessMessage('Đã nhận mã xác thực! Đang chuyển đến bước đặt mật khẩu mới...')
       setTimeout(() => {
         const nextUrl = `/reset-password?email=${encodeURIComponent(currentEmail)}&code=${encodeURIComponent(code)}`
         if (window.nexusNavigate) {
@@ -60,10 +60,10 @@ function VerifyEmailPage() {
     try {
       await authApi.forgotPassword({ email: currentEmail })
       setOtpExpiresAt(markOtpSent())
-      setSuccessMessage(`A new 6-digit verification code has been dispatched to ${currentEmail}.`)
+      setSuccessMessage(`Mã xác thực 6 chữ số mới đã được gửi tới ${currentEmail}.`)
       setTimeout(() => setSuccessMessage(null), 4000)
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to resend verification code. Please try again.')
+      setErrorMessage(err.message || 'Không thể gửi lại mã xác thực. Vui lòng thử lại.')
     }
   }
 
@@ -71,21 +71,21 @@ function VerifyEmailPage() {
     let updated = null
     if (window.nexusPrompt) {
       updated = await window.nexusPrompt({
-        title: 'Change Target Email',
-        message: 'Enter new email address for verification code:',
+        title: 'Thay đổi Email nhận mã',
+        message: 'Nhập địa chỉ email mới để nhận mã xác thực:',
         defaultValue: currentEmail,
-        placeholder: 'user@example.com',
-        confirmText: 'Update Email',
+        placeholder: 'ban@email.com',
+        confirmText: 'Cập nhật Email',
         required: true,
       })
     } else if (typeof window !== 'undefined' && window.prompt) {
-      updated = window.prompt('Enter new email address:', currentEmail)
+      updated = window.prompt('Nhập địa chỉ email mới:', currentEmail)
     }
     if (updated && updated.includes('@')) {
       const cleanEmail = updated.trim().toLowerCase()
       setCurrentEmail(cleanEmail)
       sessionStorage.setItem('pending_verification_email', cleanEmail)
-      setSuccessMessage(`Verification target updated to ${cleanEmail}.`)
+      setSuccessMessage(`Đã cập nhật email nhận mã thành ${cleanEmail}.`)
       setTimeout(() => setSuccessMessage(null), 3000)
     }
   }
@@ -100,7 +100,7 @@ function VerifyEmailPage() {
             className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface"
           >
             <Icon name="arrow_back" className="size-[18px]" />
-            <span>Back to Store</span>
+            <span>Quay lại Cửa hàng</span>
           </a>
 
           <a href="/marketplace" className="flex items-center gap-2">
@@ -108,7 +108,7 @@ function VerifyEmailPage() {
               NEXUS
             </span>
             <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs tracking-wider text-on-surface uppercase">
-              Auctions
+              Đấu giá
             </span>
           </a>
 
@@ -128,10 +128,10 @@ function VerifyEmailPage() {
 
               <div className="relative z-10 my-auto flex flex-col justify-center">
                 <h1 className="text-2xl leading-tight font-bold tracking-tight text-on-surface lg:text-[26px]">
-                  Account Verification
+                  Xác thực tài khoản
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
-                  Please enter the 6-digit verification code sent to your registered email address to verify your identity and securely reset your password.
+                  Vui lòng nhập mã xác thực gồm 6 chữ số đã được gửi tới địa chỉ email đăng ký của bạn để xác minh danh tính và đặt lại mật khẩu an toàn.
                 </p>
               </div>
             </div>
@@ -156,16 +156,16 @@ function VerifyEmailPage() {
       {/* Footer */}
       <footer className="w-full bg-surface-container-low py-6 shadow-[0_-1px_8px_rgba(0,0,0,0.02)]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-on-surface-variant sm:flex-row lg:px-12">
-          <p>© {new Date().getFullYear()} NEXUS Live Auctions Inc. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} NEXUS Đấu Giá Trực Tuyến. Bảo lưu mọi quyền.</p>
           <nav className="flex items-center gap-6">
             <a href="/terms" className="transition-colors hover:text-on-surface">
-              Terms of Service
+              Điều khoản dịch vụ
             </a>
             <a href="/privacy" className="transition-colors hover:text-on-surface">
-              Privacy Policy
+              Chính sách bảo mật
             </a>
             <a href="/help" className="transition-colors hover:text-on-surface">
-              Help Center
+              Trung tâm trợ giúp
             </a>
           </nav>
         </div>

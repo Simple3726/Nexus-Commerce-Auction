@@ -10,17 +10,17 @@ function AuthShowcase() {
         <div className="inline-flex w-fit items-center gap-2 rounded-full border border-line/80 bg-white/80 px-3.5 py-1.5 shadow-xs backdrop-blur-md">
           <span className="size-2 animate-pulse rounded-full bg-brand" />
           <span className="text-xs font-semibold tracking-wide text-ink">
-            E-Commerce &amp; Live Auction Platform
+            Sàn Thương Mại Điện Tử &amp; Đấu Giá Trực Tuyến
           </span>
         </div>
 
         <div className="space-y-4">
           <h2 className="text-2xl leading-tight font-bold tracking-tight text-ink lg:text-[28px]">
-            Shop Curated Products &amp; Bid in Live Auctions
+            Mua Sắm Hàng Tuyển Chọn &amp; Đấu Giá Trực Tuyến
           </h2>
           <p className="text-sm leading-relaxed text-muted">
-            Directly shop authenticated marketplace goods, discover exclusive
-            deals, and participate in real-time competitive bidding.
+            Mua ngay sản phẩm chính hãng đã qua kiểm định, săn ưu đãi độc quyền
+            và tham gia trả giá cạnh tranh theo thời gian thực.
           </p>
         </div>
       </div>

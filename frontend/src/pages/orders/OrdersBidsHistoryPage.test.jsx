@@ -61,7 +61,7 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.getByText('#ORD-2026-0001')).toBeInTheDocument();
-      expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+      expect(screen.getAllByText('Đã xác nhận').length).toBeGreaterThanOrEqual(1);
     });
 
     // Both products exist inside the same card
@@ -162,6 +162,48 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     fireEvent.click(refundBtn);
 
     expect(screen.getByText('Yêu cầu hoàn tiền / Đổi trả sản phẩm')).toBeInTheDocument();
+  });
+
+  it('searches by GHN trackingNumber, filters by channel, and allows pre-shipment cancellation on CONFIRMED order', async () => {
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([
+      {
+        ...mockOrders[0],
+        trackingNumber: 'GHN-TRACK-7788',
+        orderType: 'AUCTION_WIN',
+        orderTypeLabel: 'Đấu giá thắng',
+        canCancel: true,
+      },
+    ]);
+    const cancelSpy = vi.spyOn(ordersApi, 'cancelOrder').mockResolvedValue({});
+
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('GHN-TRACK-7788')).toBeInTheDocument();
+      expect(screen.getAllByText('Đấu giá thắng').length).toBeGreaterThanOrEqual(1);
+    });
+
+    const searchInput = screen.getByPlaceholderText(/Tìm theo Mã đơn hàng/i);
+    fireEvent.change(searchInput, { target: { value: 'GHN-TRACK-7788' } });
+    expect(screen.getByText('#ORD-2026-0001')).toBeInTheDocument();
+
+    // Filter by Direct channel -> hides Auction Win order
+    fireEvent.click(screen.getByRole('button', { name: 'Mua trực tiếp' }));
+    expect(screen.queryByText('#ORD-2026-0001')).not.toBeInTheDocument();
+
+    // Switch back to Auction Win channel -> order appears and can be cancelled
+    fireEvent.click(screen.getByRole('button', { name: 'Đấu giá thắng' }));
+    expect(screen.getByText('#ORD-2026-0001')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy đơn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(
+        'order-uuid-1',
+        'Tôi muốn thay đổi thông tin nhận hàng'
+      );
+    });
   });
 });
 

@@ -2,35 +2,35 @@ export const HomeEscrowFeaturesSection = () => {
   const PILLARS = [
     {
       icon: 'lock_open_right',
-      title: 'Smart Escrow Vault',
-      subtitle: 'Safe Payment Holding',
-      badge: 'ESCROW SAFE',
+      title: 'Két ký quỹ thông minh',
+      subtitle: 'Giữ tiền thanh toán an toàn',
+      badge: 'KÝ QUỸ AN TOÀN',
       description:
-        'Your money is not released to the seller right away. Nexus holds funds safely until you receive your order and verify its condition.',
+        'Khoản thanh toán của bạn không chuyển ngay cho người bán. Nexus giữ tiền an toàn cho đến khi bạn nhận được hàng và xác nhận tình trạng vật phẩm.',
     },
     {
       icon: 'verified_user',
-      title: 'Certified Authenticity',
-      subtitle: '100% Genuine Guaranteed',
-      badge: '100% AUTHENTIC',
+      title: 'Kiểm định chính hãng',
+      subtitle: 'Cam kết chính hãng 100%',
+      badge: 'CHÍNH HÃNG 100%',
       description:
-        'Every watch, jewelry piece, and luxury item undergoes serial number checks and provenance verification before handover.',
+        'Mỗi chiếc đồng hồ, trang sức và vật phẩm cao cấp đều trải qua quy trình kiểm tra số sê-ri và xác minh nguồn gốc xuất xứ trước khi bàn giao.',
     },
     {
       icon: 'local_shipping',
-      title: 'Armored White-Glove Transit',
-      subtitle: 'Insured Doorstep Delivery',
-      badge: 'FULLY INSURED',
+      title: 'Vận chuyển bảo đảm chuyên biệt',
+      subtitle: 'Giao hàng tận nơi có bảo hiểm',
+      badge: 'BẢO HIỂM TOÀN DIỆN',
       description:
-        'High-value items are packaged in tamper-evident security boxes, fully insured in transit, and tracked in real time to your door.',
+        'Hàng hóa giá trị cao được đóng gói trong hộp an ninh niêm phong, bảo hiểm 100% giá trị trong suốt quá trình vận chuyển và theo dõi thời gian thực.',
     },
     {
       icon: 'event_available',
-      title: '7-Day Inspection Window',
-      subtitle: '7 Days to Test & Review',
-      badge: '7-DAY RETURNS',
+      title: '7 ngày đồng kiểm thực tế',
+      subtitle: '7 ngày dùng thử & kiểm tra',
+      badge: '7 NGÀY ĐỔI TRẢ',
       description:
-        'You have 7 days after delivery to physically inspect your item. Payment is only released when you are satisfied, with easy returns.',
+        'Bạn có 7 ngày sau khi nhận hàng để trực tiếp kiểm tra vật phẩm. Tiền chỉ được giải ngân cho người bán khi bạn hoàn toàn hài lòng.',
     },
   ];
 
@@ -40,13 +40,13 @@ export const HomeEscrowFeaturesSection = () => {
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <span className="text-xs font-bold text-primary tracking-widest uppercase block">
-            Buyer Protection Guarantee
+            Cam kết bảo vệ người mua
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-            Shop with Confidence: Your Funds Stay Protected Until Delivery
+            Mua sắm an tâm tuyệt đối: Tiền của bạn được bảo vệ đến khi nhận hàng
           </h2>
           <p className="text-sm text-secondary leading-relaxed">
-            Unlike ordinary classifieds where buyers bear the risk of counterfeit goods or missing shipments, Nexus protects 100% of your funds at every step.
+            Khác biệt với các sàn thông thường nơi người mua chịu rủi ro hàng giả hoặc thất lạc kiện hàng, NEXUS bảo vệ 100% dòng tiền của bạn trong từng bước giao dịch.
           </p>
         </div>
 

@@ -56,7 +56,7 @@ describe('AdminStoreApprovalsPage Component', () => {
   it('renders page title, metric cards, and registrations table', async () => {
     render(<AdminStoreApprovalsPage />);
 
-    expect(await screen.findByText('Quản lý Xét duyệt Mở Gian Hàng (Store Approvals)')).toBeInTheDocument();
+    expect(await screen.findByText('Quản lý Xét duyệt Mở Gian Hàng')).toBeInTheDocument();
     expect(screen.getByText('Chờ xét duyệt')).toBeInTheDocument();
     expect(screen.getByText('NEXUS Mechanical Watch')).toBeInTheDocument();
     expect(screen.getByText('Audio Vintage Pro')).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('AdminStoreApprovalsPage Component', () => {
     const row = await screen.findByText('NEXUS Mechanical Watch');
     fireEvent.click(row);
 
-    expect(await screen.findByText('Merchant KYC Dossier')).toBeInTheDocument();
+    expect(await screen.findByText('Hồ sơ Thẩm định Gian hàng (KYC)')).toBeInTheDocument();
     expect(screen.getByText('215 Đường 138, Tăng Nhơn Phú')).toBeInTheDocument();
     expect(screen.getByText('Chuyên đồng hồ cơ Thụy Sỹ')).toBeInTheDocument();
   });

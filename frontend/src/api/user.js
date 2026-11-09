@@ -1,5 +1,4 @@
 import { request } from './client';
-import { MOCK_ADMIN_USERS } from '../data/mockAdminUsers';
 
 /**
  * User Profile API module.
@@ -1692,12 +1691,12 @@ export async function getAdminUsers({ page = 1, limit = 20, keyword = '' } = {})
     const res = await request(`/admin/users?${query.toString()}`, {
       method: 'GET',
     });
-    if (res?.data?.items?.length || res?.items?.length || (Array.isArray(res?.data) && res.data.length)) {
+    if (res?.data?.items || res?.items || Array.isArray(res?.data)) {
       return res;
     }
-    return { data: { items: MOCK_ADMIN_USERS, total: MOCK_ADMIN_USERS.length } };
+    return { data: { items: [], total: 0 } };
   } catch {
-    return { data: { items: MOCK_ADMIN_USERS, total: MOCK_ADMIN_USERS.length } };
+    return { data: { items: [], total: 0 } };
   }
 }
 
@@ -1711,11 +1710,9 @@ export async function getAdminUserDetail(userId) {
       method: 'GET',
     });
     if (res?.data?.id || res?.id) return res;
-    const found = MOCK_ADMIN_USERS.find((u) => u.id === userId);
-    return { data: found || MOCK_ADMIN_USERS[0] };
+    return { data: null };
   } catch {
-    const found = MOCK_ADMIN_USERS.find((u) => u.id === userId);
-    return { data: found || MOCK_ADMIN_USERS[0] };
+    return { data: null };
   }
 }
 

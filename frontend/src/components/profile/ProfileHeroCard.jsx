@@ -159,7 +159,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   };
 
   const handleDownloadCertificate = () => {
-    showToast('KYC Verification Certificate downloaded (PDF)');
+    showToast('Đã tải xuống Chứng nhận xác thực danh tính KYC (PDF)');
   };
 
   const handleOpenModal = () => {
@@ -309,7 +309,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
 
   const rep = profile.reputation || {
     trustScore: 98,
-    tierName: 'Diamond Verified',
+    tierName: 'Hạng Kim Cương',
     totalTransactions: 42,
     successRate: 100,
     disputesCount: 0,
@@ -367,7 +367,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               </div>
               {profile.isOnline && (
                 <span className="absolute -top-1.5 -right-1.5 px-2 py-0.5 text-[10px] font-semibold bg-emerald-600 text-white rounded-full ring-2 ring-surface-container-lowest">
-                  Online
+                  Trực tuyến
                 </span>
               )}
             </div>
@@ -381,7 +381,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                   </h1>
                   <Badge variant="warm" className="py-0.5 px-2.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                    <span>{profile.tierBadge || 'Verified Collector'}</span>
+                    <span>{profile.tierBadge || 'Nhà sưu tầm đã xác thực'}</span>
                   </Badge>
                 </div>
 
@@ -398,7 +398,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                   <span className="text-line">•</span>
                   <span className="inline-flex items-center gap-1">
                     <span className="material-symbols-outlined text-[15px] text-outline">location_on</span>
-                    <span>{profile.residences || 'Hanoi & Zurich'}</span>
+                    <span>{profile.residences || 'Chưa cập nhật nơi cư trú'}</span>
                   </span>
                 </div>
               </div>
@@ -407,24 +407,24 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               <div className="flex flex-wrap gap-2 pt-0.5">
                 <Badge variant="secondary" className="rounded-lg py-1 px-2.5 font-medium">
                   <span className="material-symbols-outlined text-[14px] text-primary">diamond</span>
-                  <span>{profile.tier || 'Diamond Member Tier-1'}</span>
+                  <span>{profile.tier || 'Thành viên Hạng Kim Cương'}</span>
                 </Badge>
 
                 {profile.isKycVerified && (
                   <Badge variant="success" className="rounded-lg py-1 px-2.5 font-medium">
                     <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
-                    <span>Identity Verified (CCCD: {profile.idCardNumber})</span>
+                    <span>Đã xác minh danh tính (CCCD: {profile.idCardNumber})</span>
                   </Badge>
                 )}
 
                 <Badge variant="secondary" className="rounded-lg py-1 px-2.5 font-normal text-secondary">
                   <span className="material-symbols-outlined text-[14px] text-outline">calendar_month</span>
-                  <span>Member since {profile.joinedDate}</span>
+                  <span>Thành viên từ {profile.joinedDate}</span>
                 </Badge>
 
                 <Badge variant="secondary" className="rounded-lg py-1 px-2.5 font-normal text-secondary">
                   <span className="material-symbols-outlined text-[14px] text-outline">lock</span>
-                  <span>{profile.vaultKeyStatus || 'Security Key Verified'}</span>
+                  <span>{profile.vaultKeyStatus || 'Đã xác thực khóa bảo mật'}</span>
                 </Badge>
               </div>
 
@@ -432,22 +432,22 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               <div className="flex items-center gap-2.5 pt-1.5 flex-wrap">
                 <Button variant="outline" size="sm" onClick={handleOpenModal}>
                   <span className="material-symbols-outlined text-[15px] text-secondary">photo_camera</span>
-                  <span>Edit Avatar</span>
+                  <span>Đổi ảnh đại diện</span>
                 </Button>
 
                 <Button variant="outline" size="sm" onClick={handleDownloadCertificate}>
                   <span className="material-symbols-outlined text-[15px] text-secondary">description</span>
-                  <span>Download Verification PDF</span>
+                  <span>Tải chứng nhận xác thực (PDF)</span>
                 </Button>
 
                 <Button
                   variant="destructive"
                   size="sm"
                   onClick={handleLogout}
-                  title="Sign Out"
+                  title="Đăng xuất"
                 >
                   <span className="material-symbols-outlined text-[15px] text-rose-600">logout</span>
-                  <span>Sign Out</span>
+                  <span>Đăng xuất</span>
                 </Button>
               </div>
             </div>
@@ -458,7 +458,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-xs font-medium text-secondary">
-                  Trust & Safety Rating
+                  Chỉ số tin cậy &amp; An toàn
                 </div>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <span className="text-2xl md:text-3xl font-bold text-on-surface tabular-nums">
@@ -483,61 +483,61 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             </div>
 
             <div className="flex items-center justify-between text-xs text-secondary pt-0.5">
-              <span className="font-semibold text-on-surface">Zero-Fault Escrow Standing</span>
-              <span>Trust Rating: 100%</span>
+              <span className="font-semibold text-on-surface">Hồ sơ ký quỹ không vi phạm</span>
+              <span>Độ tin cậy: 100%</span>
             </div>
 
             <div className="border-t border-line pt-3 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[14px] text-emerald-600">check_circle</span>
-                  Can Bid: Unlimited Volume
+                  Quyền đấu giá: Không giới hạn hạn mức
                 </span>
                 <Badge variant="success" className="rounded-md px-1.5 py-0.5 text-[11px]">
-                  Eligible (&gt;= 40)
+                  Đủ điều kiện (&gt;= 40)
                 </Badge>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[14px] text-emerald-600">check_circle</span>
-                  Can Create Auction Lots
+                  Quyền tạo phiên đấu giá
                 </span>
                 <Badge variant="success" className="rounded-md px-1.5 py-0.5 text-[11px]">
-                  Eligible (&gt;= 50)
+                  Đủ điều kiện (&gt;= 50)
                 </Badge>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[14px] text-primary">verified</span>
-                  Escrow Fee Exemption
+                  Miễn phí dịch vụ ký quỹ
                 </span>
                 <Badge variant="warm" className="rounded-md px-1.5 py-0.5 text-[11px]">
-                  0% Fee Active
+                  Đang áp dụng 0% phí
                 </Badge>
               </div>
             </div>
 
             <div className="grid grid-cols-4 gap-2 pt-2.5 border-t border-line text-center">
               <div>
-                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Total Tx</div>
+                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Tổng GD</div>
                 <div className="text-sm font-semibold text-on-surface tabular-nums mt-0.5">
                   {rep.totalTransactions}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Success</div>
+                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Thành công</div>
                 <div className="text-sm font-semibold text-on-surface tabular-nums mt-0.5">
                   {rep.successRate}%
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Disputes</div>
+                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Tranh chấp</div>
                 <div className="text-sm font-semibold text-on-surface tabular-nums mt-0.5">
                   {rep.disputesCount}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Won Lots</div>
+                <div className="text-[10px] text-secondary uppercase tracking-wider font-medium">Thắng thầu</div>
                 <div className="text-sm font-semibold text-on-surface tabular-nums mt-0.5">
                   {rep.auctionsWon}
                 </div>
@@ -575,7 +575,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               >
                 <img
                   src={tempAvatar || DEFAULT_USER_AVATAR}
-                  alt="Avatar Preview"
+                  alt="Xem trước ảnh đại diện"
                   draggable={false}
                   style={{
                     transform: `translate(${panX}px, ${panY}px) scale(${zoom * aspect}, ${zoom})`,

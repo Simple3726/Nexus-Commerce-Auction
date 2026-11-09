@@ -96,7 +96,7 @@ export const LiveBiddingCockpit = ({
             >
               timer
             </span>
-            <span className="text-xs sm:text-sm font-semibold text-on-surface">Time Remaining</span>
+            <span className="text-xs sm:text-sm font-semibold text-on-surface">Thời gian còn lại</span>
           </div>
 
           <div
@@ -109,7 +109,7 @@ export const LiveBiddingCockpit = ({
             <span
               className={`w-2 h-2 rounded-full ${isCritical ? 'bg-rose-600' : 'bg-emerald-600'}`}
             ></span>
-            <span>{isExtended ? 'Extended +2 Mins' : 'Live Floor Active'}</span>
+            <span>{isExtended ? 'Đã gia hạn +2 phút' : 'Sàn đang mở trực tiếp'}</span>
           </div>
         </div>
 
@@ -121,10 +121,10 @@ export const LiveBiddingCockpit = ({
             </span>
             <div className="leading-snug">
               <span className="font-bold uppercase tracking-wider text-[#E46E2E] block">
-                ⚡ Cảnh báo gia hạn Anti-sniping
+                ⚡ Cảnh báo gia hạn chống giật thầu
               </span>
               <span>
-                Lượt đấu giá hợp lệ trong 60 giây cuối đã kích hoạt cơ chế gia hạn tự động thêm 2 phút!
+                Lượt đặt giá hợp lệ trong 60 giây cuối đã kích hoạt cơ chế tự động gia hạn thêm 2 phút!
               </span>
             </div>
           </div>
@@ -136,7 +136,7 @@ export const LiveBiddingCockpit = ({
               warning
             </span>
             <div className="leading-snug">
-              <span className="font-bold text-rose-700">60 giây quyết định:</span> Bất kỳ lượt đặt thầu nào lúc này sẽ tự động gia hạn thêm 2 phút để chống giật thầu (Anti-sniping).
+              <span className="font-bold text-rose-700">60 giây quyết định:</span> Bất kỳ lượt đặt giá nào lúc này sẽ tự động gia hạn thêm 2 phút để chống giật thầu phút chót.
             </div>
           </div>
         )}
@@ -159,19 +159,19 @@ export const LiveBiddingCockpit = ({
             <span className={isCritical ? 'text-rose-600' : 'text-brand'}>{seconds}</span>
           </div>
           <div className="flex justify-center gap-8 sm:gap-11 text-[11px] font-medium text-secondary uppercase tracking-wider mt-1.5">
-            <span>Hours</span>
-            <span>Minutes</span>
-            <span>Seconds</span>
+            <span>Giờ</span>
+            <span>Phút</span>
+            <span>Giây</span>
           </div>
         </div>
 
         {/* 3. Highest Current Bid Box */}
         <div className="bg-surface-container-low/70 border border-surface-container-high rounded-xl p-4 sm:p-5 my-3">
           <div className="flex justify-between items-baseline mb-1">
-            <span className="text-xs sm:text-sm font-medium text-secondary">Current Highest Bid</span>
+            <span className="text-xs sm:text-sm font-medium text-secondary">Giá cao nhất hiện tại</span>
             <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
               <span className="material-symbols-outlined text-[13px] text-emerald-700">check_circle</span>
-              <span>Reserve Met</span>
+              <span>Đã đạt giá sàn</span>
             </span>
           </div>
 
@@ -181,13 +181,13 @@ export const LiveBiddingCockpit = ({
 
           <div className="flex items-center justify-between text-xs sm:text-sm text-secondary mt-2 pt-2 border-t border-surface-container-high/80">
             <span>
-              Next Minimum Bid:{' '}
+              Giá đặt tối thiểu tiếp theo:{' '}
               <strong className="text-on-surface font-semibold tabular-nums">
                 {formatVND(minimumNextBid)}
               </strong>
             </span>
             <span className="text-xs text-brand font-medium">
-              (Increment: +{formatVND(increment)})
+              (Bước giá: +{formatVND(increment)})
             </span>
           </div>
         </div>
@@ -195,7 +195,7 @@ export const LiveBiddingCockpit = ({
         {/* 4. Quick Increment Presets */}
         <div className="space-y-1.5 mb-3">
           <label className="text-xs font-medium text-secondary tracking-wide block">
-            Quick Increment:
+            Chọn nhanh mức tăng:
           </label>
           <div className="grid grid-cols-3 gap-2">
             {quickChips.map((chip, idx) => {
@@ -230,7 +230,7 @@ export const LiveBiddingCockpit = ({
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-secondary tracking-wide block">
-              Your Ceiling Bid:
+              Mức giá đặt của bạn:
             </label>
             <div className="relative flex items-center">
               <input
@@ -245,7 +245,7 @@ export const LiveBiddingCockpit = ({
                   onClick={() => handleStep('dec')}
                   disabled={bidAmount <= minimumNextBid}
                   className="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed text-on-surface flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
-                  title="Decrease 1 step"
+                  title="Giảm 1 bước giá"
                 >
                   -
                 </button>
@@ -253,7 +253,7 @@ export const LiveBiddingCockpit = ({
                   type="button"
                   onClick={() => handleStep('inc')}
                   className="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
-                  title="Increase 1 step"
+                  title="Tăng 1 bước giá"
                 >
                   +
                 </button>
@@ -285,13 +285,13 @@ export const LiveBiddingCockpit = ({
             {isPlacingBid ? (
               <>
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                <span>Submitting Bid...</span>
+                <span>Đang gửi mức giá...</span>
               </>
             ) : secondsRemaining === 0 ? (
-              <span>Auction Concluded</span>
+              <span>Phiên đấu giá đã khép lại</span>
             ) : (
               <>
-                <span>Place Bid • {formatVND(bidAmount)}</span>
+                <span>Đặt giá thầu • {formatVND(bidAmount)}</span>
                 <span className="material-symbols-outlined text-[20px]">gavel</span>
               </>
             )}
@@ -304,9 +304,7 @@ export const LiveBiddingCockpit = ({
             shield
           </span>
           <p className="text-secondary text-xs leading-relaxed">
-            <strong className="text-on-surface font-semibold">Anti-Sniping Protection:</strong> Any
-            bid submitted within the final 60 seconds automatically extends the auction countdown by
-            2 minutes to ensure fair closing terms for all collectors.
+            <strong className="text-on-surface font-semibold">Bảo vệ chống giật thầu phút chót:</strong> Mọi lượt đặt giá gửi đi trong 60 giây cuối cùng sẽ tự động gia hạn đồng hồ đếm ngược thêm 2 phút nhằm đảm bảo sự công bằng cho tất cả nhà sưu tầm.
           </p>
         </div>
       </div>
@@ -317,65 +315,71 @@ export const LiveBiddingCockpit = ({
           <div className="flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
             <h4 className="font-bold text-on-surface text-xs sm:text-sm">
-              Live Bid Activity ({auction?.bids?.length || 5} bids)
+              Diễn biến trả giá trực tiếp ({auction?.bids?.length || 0} lượt)
             </h4>
           </div>
-          <span className="text-[11px] text-secondary">Real-time ledger</span>
+          <span className="text-[11px] text-secondary">Sổ cái thời gian thực</span>
         </div>
 
         {/* Scrollable Log of Bids */}
         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-          {auction?.bids?.map((b, idx) => {
-            const isLeading = idx === 0 || b.isWinning;
-            return (
-              <div
-                key={b.id || idx}
-                className={`p-2.5 rounded-lg flex items-center justify-between text-xs sm:text-sm transition-all ${
-                  isLeading
-                    ? 'bg-orange-50/70 border border-brand/40 shadow-2xs'
-                    : 'bg-surface-container-lowest border border-surface-container-high'
-                }`}
-              >
-                <div className="flex items-center space-x-2">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      isLeading ? 'bg-brand' : 'bg-surface-container-highest'
-                    }`}
-                  ></span>
-                  <div>
-                    <span className="font-medium text-on-surface">{b.bidderName}</span>
-                    {b.bidderLocation && (
-                      <span className="text-[11px] text-secondary ml-1.5">
-                        • {b.bidderLocation}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <span
-                    className={`tabular-nums ${
-                      isLeading ? 'font-bold text-on-surface' : 'font-medium text-secondary'
-                    }`}
-                  >
-                    {formatVND(b.amount)}
-                  </span>
-                  <div className="flex items-center justify-end gap-1.5 text-[10px] mt-0.5">
-                    <span className="text-secondary">{b.timestamp || 'Just now'}</span>
+          {auction?.bids?.length ? (
+            auction.bids.map((b, idx) => {
+              const isLeading = idx === 0 || b.isWinning;
+              return (
+                <div
+                  key={b.id || idx}
+                  className={`p-2.5 rounded-lg flex items-center justify-between text-xs sm:text-sm transition-all ${
+                    isLeading
+                      ? 'bg-orange-50/70 border border-brand/40 shadow-2xs'
+                      : 'bg-surface-container-lowest border border-surface-container-high'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2">
                     <span
-                      className={`px-1.5 py-0.2 rounded font-semibold text-[10px] ${
-                        isLeading
-                          ? 'bg-brand text-white'
-                          : 'bg-surface-container text-secondary'
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isLeading ? 'bg-brand' : 'bg-surface-container-highest'
+                      }`}
+                    ></span>
+                    <div>
+                      <span className="font-medium text-on-surface">{b.bidderName}</span>
+                      {b.bidderLocation && (
+                        <span className="text-[11px] text-secondary ml-1.5">
+                          • {b.bidderLocation}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span
+                      className={`tabular-nums ${
+                        isLeading ? 'font-bold text-on-surface' : 'font-medium text-secondary'
                       }`}
                     >
-                      {b.badge || (isLeading ? 'Winning' : 'Outbid')}
+                      {formatVND(b.amount)}
                     </span>
+                    <div className="flex items-center justify-end gap-1.5 text-[10px] mt-0.5">
+                      <span className="text-secondary">{b.timestamp || 'Vừa xong'}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded font-semibold text-[10px] ${
+                          isLeading
+                            ? 'bg-brand text-white'
+                            : 'bg-surface-container text-secondary'
+                        }`}
+                      >
+                        {b.badge || (isLeading ? 'Dẫn đầu' : 'Bị vượt giá')}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          ) : (
+            <p className="text-xs text-secondary text-center py-4">
+              Chưa có lượt trả giá nào. Hãy là người đầu tiên đặt giá!
+            </p>
+          )}
         </div>
 
         {/* Status indicator */}
@@ -383,7 +387,7 @@ export const LiveBiddingCockpit = ({
           <span className="material-symbols-outlined text-[14px] text-emerald-600">
             verified_user
           </span>
-          <span>Settlements guaranteed via NEXUS Escrow Custody</span>
+          <span>Thanh toán được bảo đảm bởi Hệ thống ký quỹ NEXUS</span>
         </div>
       </div>
     </div>

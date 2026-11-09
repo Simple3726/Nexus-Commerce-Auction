@@ -27,10 +27,10 @@ describe('CheckoutAddAddressModal Component', () => {
       />
     );
 
-    expect(screen.getByText('Add New Shipping Address')).toBeInTheDocument();
+    expect(screen.getByText('Thêm địa chỉ giao hàng mới')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Mai Văn Khánh')).toBeInTheDocument();
     expect(screen.getByDisplayValue('0912345678')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/House number, building, street/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Số nhà, tòa nhà, tên đường/i)).toBeInTheDocument();
   });
 
   it('validates required fields when submitting empty form', async () => {
@@ -42,24 +42,22 @@ describe('CheckoutAddAddressModal Component', () => {
       />
     );
 
-    const saveBtn = screen.getByRole('button', { name: /Save & Use This Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu & Sử dụng địa chỉ này/i });
     fireEvent.click(saveBtn);
 
-    expect(screen.getAllByText(/Recipient name is required/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Primary phone number is required/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Street address is required/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/City \/ Province is required/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Vui lòng hoàn tất thông tin:/i)).toBeInTheDocument();
+    expect(userApi.addAddress).not.toHaveBeenCalled();
   });
 
   it('submits valid address, calls addAddress API, and triggers onAddressAdded', async () => {
     const mockCreated = {
       id: '55555555-5555-5555-5555-555555555555',
-      label: 'Office',
+      label: 'Văn phòng',
       recipientName: 'Mai Văn Khánh',
       phone: '0912345678',
       province: 'Thành phố Hồ Chí Minh',
-      streetAddress: 'Bitexco Tower, 2 Hải Triều',
-      fullAddress: 'Bitexco Tower, 2 Hải Triều, Thành phố Hồ Chí Minh',
+      streetAddress: 'Tòa nhà Bitexco, 2 Hải Triều',
+      fullAddress: 'Tòa nhà Bitexco, 2 Hải Triều, Thành phố Hồ Chí Minh',
       isDefault: true,
     };
     userApi.addAddress.mockResolvedValueOnce(mockCreated);
@@ -75,30 +73,29 @@ describe('CheckoutAddAddressModal Component', () => {
       />
     );
 
-    // Switch to manual location mode to easily type city
-    const manualBtn = screen.getByRole('button', { name: /Nhập tự do \(Manual\)/i });
+    const manualBtn = screen.getByRole('button', { name: /Nhập tự do/i });
     fireEvent.click(manualBtn);
 
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Home \(Hanoi\)/i), { target: { value: 'Office' } });
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Mai Văn Khánh' } });
+    fireEvent.change(screen.getByPlaceholderText(/VD: Nhà riêng \(Hà Nội\)/i), { target: { value: 'Văn phòng' } });
+    fireEvent.change(screen.getByPlaceholderText(/Họ và tên đầy đủ/i), { target: { value: 'Mai Văn Khánh' } });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
-    fireEvent.change(screen.getByPlaceholderText(/House number, building, street/i), {
-      target: { value: 'Bitexco Tower, 2 Hải Triều' },
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, tòa nhà, tên đường/i), {
+      target: { value: 'Tòa nhà Bitexco, 2 Hải Triều' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Thành phố Hồ Chí Minh/i), {
+    fireEvent.change(screen.getByPlaceholderText(/VD: Thành phố Hồ Chí Minh/i), {
       target: { value: 'Thành phố Hồ Chí Minh' },
     });
 
-    const saveBtn = screen.getByRole('button', { name: /Save & Use This Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu & Sử dụng địa chỉ này/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(userApi.addAddress).toHaveBeenCalledWith(
         expect.objectContaining({
-          label: 'Office',
+          label: 'Văn phòng',
           recipientName: 'Mai Văn Khánh',
           phone: '0912345678',
-          addressLine: 'Bitexco Tower, 2 Hải Triều',
+          addressLine: 'Tòa nhà Bitexco, 2 Hải Triều',
           city: 'Thành phố Hồ Chí Minh',
         })
       );
@@ -108,7 +105,7 @@ describe('CheckoutAddAddressModal Component', () => {
   });
 
   it('displays error banner if addAddress API call fails', async () => {
-    userApi.addAddress.mockRejectedValueOnce(new Error('USR_ADDRESS_LIMIT_EXCEEDED: Address limit reached'));
+    userApi.addAddress.mockRejectedValueOnce(new Error('Đã đạt giới hạn số lượng địa chỉ đã lưu'));
 
     render(
       <CheckoutAddAddressModal
@@ -118,24 +115,23 @@ describe('CheckoutAddAddressModal Component', () => {
       />
     );
 
-    const manualBtn = screen.getByRole('button', { name: /Nhập tự do \(Manual\)/i });
+    const manualBtn = screen.getByRole('button', { name: /Nhập tự do/i });
     fireEvent.click(manualBtn);
 
-    fireEvent.change(screen.getByPlaceholderText(/Full name/i), { target: { value: 'Mai Văn Khánh' } });
+    fireEvent.change(screen.getByPlaceholderText(/Họ và tên đầy đủ/i), { target: { value: 'Mai Văn Khánh' } });
     fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0912345678' } });
-    fireEvent.change(screen.getByPlaceholderText(/House number, building, street/i), {
-      target: { value: 'Bitexco Tower, 2 Hải Triều' },
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, tòa nhà, tên đường/i), {
+      target: { value: 'Tòa nhà Bitexco, 2 Hải Triều' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Thành phố Hồ Chí Minh/i), {
+    fireEvent.change(screen.getByPlaceholderText(/VD: Thành phố Hồ Chí Minh/i), {
       target: { value: 'Thành phố Hồ Chí Minh' },
     });
 
-    const saveBtn = screen.getByRole('button', { name: /Save & Use This Address/i });
+    const saveBtn = screen.getByRole('button', { name: /Lưu & Sử dụng địa chỉ này/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Address limit reached/i)).toBeInTheDocument();
+      expect(screen.getByText(/Đã đạt giới hạn số lượng địa chỉ đã lưu/i)).toBeInTheDocument();
     });
   });
 });
-

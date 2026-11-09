@@ -1,68 +1,61 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
 
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
-
-const CATEGORIES = [
+const DEFAULT_DEPARTMENTS = [
   {
     id: 'horology',
-    title: 'Haute Horology',
-    subtitle: 'Valjoux, Patek Philippe, Rolex, Independent Master Chronos',
-    lotCount: '52 Lots Available',
+    title: 'Đồng hồ chế tác cao cấp',
+    subtitle: 'Chronograph cơ khí, Patek Philippe, Rolex & Nghệ nhân độc lập',
+    lotCount: 'Danh mục tuyển chọn',
     image: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=800&q=80',
     path: '/products?category=cat_01',
   },
   {
     id: 'audiophile',
-    title: 'Precision Audiophile',
-    subtitle: 'Planar Magnetic, Vacuum Tube Amplifiers, Electrostatic Arrays',
-    lotCount: '38 Items',
+    title: 'Thiết bị âm thanh Hi-End',
+    subtitle: 'Tai nghe từ phẳng, Ampli đèn chân không & Hệ thống tham chiếu',
+    lotCount: 'Danh mục tuyển chọn',
     image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=800&q=80',
     path: '/products?category=22222222-2222-4222-8222-222222222222',
   },
   {
     id: 'real-estate',
-    title: 'Luxury Real Estate',
-    subtitle: 'Thao Dien Riverfront Mansions, Waterfront Penthouses',
-    lotCount: '12 Exclusive Estates',
+    title: 'Bất động sản hạng sang',
+    subtitle: 'Biệt thự ven sông Thảo Điền, Penthouse tầm nhìn toàn cảnh',
+    lotCount: 'Bất động sản VIP',
     image: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=800&q=80',
     path: '/real-estate',
   },
   {
     id: 'optics',
-    title: 'Vintage Optics & Cameras',
-    subtitle: 'Leica Rangefinders, Hasselblad 500C/M, Zeiss Glass',
-    lotCount: '24 Rare Pieces',
+    title: 'Máy ảnh & Quang học cổ điển',
+    subtitle: 'Máy ảnh Leica Rangefinder, Hasselblad 500C/M & Ống kính Zeiss',
+    lotCount: 'Sưu tầm quý hiếm',
     image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80',
     path: '/products',
   },
   {
     id: 'jobs',
-    title: 'Executive Careers',
-    subtitle: 'Fintech Architects, Lead Horologists, Auction Directors',
-    lotCount: '18 Open Roles',
+    title: 'Tuyển dụng nhân sự cấp cao',
+    subtitle: 'Kiến trúc sư Fintech, Chuyên gia thẩm định & Giám đốc điều hành',
+    lotCount: 'Cơ hội nghề nghiệp',
     image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
     path: '/jobs',
   },
   {
     id: 'fine-art',
-    title: 'Fine Art & Collectibles',
-    subtitle: 'Rare Numismatics, Certified Lithographs, Archival Sculptures',
-    lotCount: '31 Lots Cataloged',
+    title: 'Nghệ thuật & Vật phẩm sưu tầm',
+    subtitle: 'Tiền cổ quý hiếm, Bản in giới hạn có chứng nhận & Điêu khắc',
+    lotCount: 'Bộ sưu tập độc bản',
     image: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80',
     path: '/products',
   },
 ];
 
 export const HomeCategoryGrid = () => {
-  const [categories, setCategories] = useState(CATEGORIES);
+  const [categories, setCategories] = useState(DEFAULT_DEPARTMENTS);
 
   useEffect(() => {
-    if (isTestEnv) return;
-
     let isCancelled = false;
     const fetchCategories = async () => {
       try {
@@ -71,12 +64,12 @@ export const HomeCategoryGrid = () => {
           const list = res.data.filter((c) => c.id !== 'all').slice(0, 6);
           if (list.length > 0) {
             const mapped = list.map((c, i) => {
-              const fallback = CATEGORIES[i] || CATEGORIES[0];
+              const fallback = DEFAULT_DEPARTMENTS[i] || DEFAULT_DEPARTMENTS[0];
               return {
                 id: c.id,
                 title: c.name,
                 subtitle: c.description || fallback.subtitle,
-                lotCount: c.count ? `${c.count} Items` : fallback.lotCount,
+                lotCount: c.count ? `${c.count} sản phẩm` : fallback.lotCount,
                 image: c.image_url || fallback.image,
                 path: `/products?category=${c.id}`,
               };
@@ -85,7 +78,7 @@ export const HomeCategoryGrid = () => {
           }
         }
       } catch (err) {
-        console.info('Category grid fetch fallback to mock data:', err?.message || err);
+        console.info('Category grid using default directory:', err?.message || err);
       }
     };
 
@@ -111,13 +104,13 @@ export const HomeCategoryGrid = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2">
             <span className="text-xs font-bold text-primary tracking-widest uppercase block">
-              Curated Departments
+              Chuyên mục tuyển chọn
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-              Explore by Collector Category
+              Khám phá theo Danh mục Sưu tầm
             </h2>
             <p className="text-sm text-secondary max-w-xl">
-              Navigate verified collections organized by master discipline, authenticity standard, and asset class.
+              Duyệt các bộ sưu tập đã xác thực được phân loại theo lĩnh vực chuyên môn, tiêu chuẩn kiểm định và nhóm tài sản.
             </p>
           </div>
 
@@ -126,7 +119,7 @@ export const HomeCategoryGrid = () => {
             onClick={() => navigate('/products')}
             className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:text-primary-hover transition-colors cursor-pointer self-start md:self-auto"
           >
-            <span>Browse Full Directory</span>
+            <span>Xem toàn bộ danh mục</span>
             <span className="material-symbols-outlined text-base">arrow_forward</span>
           </button>
         </div>

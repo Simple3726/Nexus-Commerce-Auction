@@ -4,71 +4,62 @@ import { isSellerWorkspace } from '../../utils/auth';
 import { getProducts } from '../../api/catalog';
 import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
-
 const CATEGORY_TABS = [
-  { id: 'all', label: 'All Curated Lots' },
-  { id: 'Timepieces', label: 'Timepieces' },
-  { id: 'Audiophile', label: 'Audiophile Tech' },
-  { id: 'RealEstate', label: 'Real Estate' },
-  { id: 'Jobs', label: 'Executive Careers' },
+  { id: 'all', label: 'Tất cả tuyển chọn' },
+  { id: 'Timepieces', label: 'Đồng hồ cao cấp' },
+  { id: 'Audiophile', label: 'Âm thanh Hi-End' },
+  { id: 'RealEstate', label: 'Bất động sản' },
+  { id: 'Jobs', label: 'Tuyển dụng cấp cao' },
 ];
 
-const TEST_DIRECT_BUY_FIXTURE = [
-  {
-    id: '11111111-1111-4111-8111-111111111111',
-    name: 'Studio Reference Planar Headphones',
-    category: 'Audiophile',
-    categoryLabel: 'Audiophile Acoustics',
-    price: 340,
-    priceFormatted: '$340.00',
-    thumbnail:
-      'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=800&q=80',
-    rating: 4.9,
-    reviews: 26,
-    badge: 'DIRECT BUY',
-    condition: 'NEW',
-    inStock: true,
-  },
-];
+function translateCondition(cond) {
+  const normalized = (cond || '').toUpperCase();
+  if (normalized === 'NEW') return 'MỚI 100%';
+  if (normalized === 'LIKE_NEW') return 'NHƯ MỚI';
+  if (normalized === 'USED') return 'ĐÃ QUA SỬ DỤNG';
+  if (normalized === 'MINT') return 'TUYỂN CHỌN';
+  return cond || 'MỚI 100%';
+}
+
+function translateBadge(badge) {
+  if (!badge || badge.toUpperCase() === 'DIRECT BUY') return 'MUA NGAY';
+  return badge;
+}
 
 export const HomeTrendingProductsSection = () => {
   const isSeller = isSellerWorkspace();
   const [activeTab, setActiveTab] = useState('all');
   const [animatingId, setAnimatingId] = useState(null);
-  // In live browser, products is strictly empty initially and fetched from catalog-service
-  const [products, setProducts] = useState(isTestEnv ? TEST_DIRECT_BUY_FIXTURE : []);
-  const [isLoading, setIsLoading] = useState(!isTestEnv);
+  const [products, setProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (isTestEnv) return;
-
     let isCancelled = false;
     const fetchTrending = async () => {
       try {
         setIsLoading(true);
-        // Call real catalog-service API to fetch all available products across all sellers
         const res = await getProducts({ limit: 12 });
         if (!isCancelled && res?.success && Array.isArray(res.data?.items)) {
           const mapped = res.data.items.map((item) => {
             const catName = item.category?.name || '';
+            const lowerCat = catName.toLowerCase();
             const isWatch =
-              catName.toLowerCase().includes('watch') || catName.toLowerCase().includes('horology');
+              lowerCat.includes('watch') || lowerCat.includes('horology') || lowerCat.includes('đồng hồ');
             const isAudio =
-              catName.toLowerCase().includes('audio') ||
-              catName.toLowerCase().includes('headphone') ||
-              catName.toLowerCase().includes('earbud');
+              lowerCat.includes('audio') ||
+              lowerCat.includes('headphone') ||
+              lowerCat.includes('earbud') ||
+              lowerCat.includes('âm thanh');
             const isEstate =
               Boolean(item.property_details) ||
-              catName.toLowerCase().includes('real estate') ||
-              catName.toLowerCase().includes('nhà đất');
+              lowerCat.includes('real estate') ||
+              lowerCat.includes('nhà đất') ||
+              lowerCat.includes('bất động sản');
             const isCareer =
               Boolean(item.job_details) ||
-              catName.toLowerCase().includes('job') ||
-              catName.toLowerCase().includes('việc làm');
+              lowerCat.includes('job') ||
+              lowerCat.includes('việc làm') ||
+              lowerCat.includes('tuyển dụng');
 
             const priceNum = Number(item.display_price ?? item.displayPrice ?? 0);
 
@@ -84,22 +75,22 @@ export const HomeTrendingProductsSection = () => {
                 : isCareer
                 ? 'Jobs'
                 : 'Audiophile',
-              categoryLabel: catName || 'Direct Buy',
+              categoryLabel: catName || 'Mua ngay',
               price: priceNum,
               priceFormatted:
-                item.currency === 'VND'
-                  ? `${priceNum.toLocaleString('en-US')} VND`
+                item.currency === 'VND' || !item.currency
+                  ? `${priceNum.toLocaleString('vi-VN')} ₫`
                   : `$${priceNum.toLocaleString('en-US')}`,
               thumbnail:
                 item.thumbnail ||
                 item.primary_image_url ||
                 item.primaryImageUrl ||
                 (Array.isArray(item.images) && (item.images[0]?.url || item.images[0]?.imageUrl)) ||
-                'https://placehold.co/600x600?text=Nexus+Product',
+                'https://placehold.co/600x600?text=NEXUS',
               rating: item.rating || 4.9,
-              reviews: item.review_count || item.reviewCount || 12,
-              badge: item.badge || 'DIRECT BUY',
-              condition: item.condition || 'NEW',
+              reviews: item.review_count ?? item.reviewCount ?? 0,
+              badge: translateBadge(item.badge),
+              condition: translateCondition(item.condition),
               inStock: item.status === 'ACTIVE',
               isRealEstate: isEstate,
               isJob: isCareer,
@@ -158,7 +149,6 @@ export const HomeTrendingProductsSection = () => {
       isAuction: false,
     });
 
-    // Trigger in-card Add to Cart micro-animation
     setAnimatingId(product.id);
     setTimeout(() => {
       setAnimatingId(null);
@@ -172,13 +162,13 @@ export const HomeTrendingProductsSection = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-2">
             <span className="text-xs font-bold text-primary tracking-widest uppercase block">
-              Curated Direct Purchases
+              Mua sắm trực tiếp tuyển chọn
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-              Trending Direct Buy Lots
+              Sản phẩm nổi bật mua ngay
             </h2>
             <p className="text-sm text-secondary max-w-xl">
-              Buy immediately at fixed escrow prices with no auction bidding delay. Guaranteed authenticity and secure courier dispatch.
+              Sở hữu ngay với mức giá niêm yết cố định qua tài khoản ký quỹ mà không cần chờ đấu giá. Cam kết chính hãng và vận chuyển bảo đảm.
             </p>
           </div>
 
@@ -187,7 +177,7 @@ export const HomeTrendingProductsSection = () => {
             onClick={() => navigate('/products')}
             className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:text-primary-hover transition-colors cursor-pointer self-start md:self-auto"
           >
-            <span>Explore All Direct Buy Products</span>
+            <span>Xem tất cả sản phẩm mua ngay</span>
             <span className="material-symbols-outlined text-base">arrow_forward</span>
           </button>
         </div>
@@ -228,16 +218,16 @@ export const HomeTrendingProductsSection = () => {
         ) : filteredProducts.length === 0 ? (
           <div className="bg-surface rounded-2xl border border-line p-12 text-center flex flex-col items-center justify-center space-y-3">
             <span className="material-symbols-outlined text-4xl text-secondary">inventory_2</span>
-            <h3 className="font-bold text-ink text-lg">No Products Found</h3>
+            <h3 className="font-bold text-ink text-lg">Chưa có sản phẩm nào</h3>
             <p className="text-xs sm:text-sm text-secondary max-w-md">
-              No products available in this category yet. Browse all available products from our verified catalog.
+              Hiện chưa có sản phẩm thuộc danh mục này. Vui lòng khám phá toàn bộ danh mục sản phẩm chính hãng đã xác thực.
             </p>
             <button
               type="button"
               onClick={() => navigate('/products')}
               className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary-hover text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
             >
-              <span>Explore All Products</span>
+              <span>Khám phá tất cả sản phẩm</span>
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
           </div>
@@ -291,7 +281,7 @@ export const HomeTrendingProductsSection = () => {
 
                   <div className="pt-3 border-t border-line flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-[11px] text-secondary font-medium block">Escrow Direct Buy</span>
+                      <span className="text-[11px] text-secondary font-medium block">Giá mua ngay (Ký quỹ)</span>
                       <span className="text-lg font-bold text-ink font-mono">
                         {product.priceFormatted}
                       </span>
@@ -300,7 +290,7 @@ export const HomeTrendingProductsSection = () => {
                     <div className="relative shrink-0">
                       <button
                         type="button"
-                        aria-label={isSeller || product.isRealEstate || product.isJob ? 'View Details' : 'Add to Cart'}
+                        aria-label={isSeller || product.isRealEstate || product.isJob ? 'Xem chi tiết' : 'Thêm vào giỏ'}
                         onClick={(e) => handleQuickAdd(product, e)}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 shadow-xs cursor-pointer shrink-0 ${
                           animatingId === product.id
@@ -313,12 +303,12 @@ export const HomeTrendingProductsSection = () => {
                         {isSeller || product.isRealEstate || product.isJob ? (
                           <>
                             <span className="material-symbols-outlined text-[16px]">visibility</span>
-                            <span>View Details</span>
+                            <span>Xem chi tiết</span>
                           </>
                         ) : (
                           <>
                             <AnimatedCartIcon isAdded={animatingId === product.id} className="w-4 h-4" />
-                            <span>{animatingId === product.id ? 'Added!' : 'Add to Cart'}</span>
+                            <span>{animatingId === product.id ? 'Đã thêm!' : 'Thêm vào giỏ'}</span>
                           </>
                         )}
                       </button>

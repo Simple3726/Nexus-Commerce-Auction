@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SYSTEM_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
+import { SYSTEM_PERMISSION_MODULES } from '../../../constants/adminRoles'
 
 export default function CreateRoleModal({
   isOpen,
@@ -131,7 +131,7 @@ export default function CreateRoleModal({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-[#222222]">
-                {isEditing ? 'Chỉnh Sửa Vai Trò & Đặc Quyền' : 'Tạo Vai Trò Mới (RBAC Role)'}
+                {isEditing ? 'Chỉnh Sửa Vai Trò & Đặc Quyền' : 'Tạo Vai Trò Phân Quyền Mới'}
               </h2>
               <p className="text-xs text-[#737373]">
                 {isEditing
@@ -174,7 +174,7 @@ export default function CreateRoleModal({
 
             <div>
               <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
-                Mã Định Danh (Role Code) <span className="text-red-500">*</span>
+                Mã Định Danh Vai Trò <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -195,14 +195,14 @@ export default function CreateRoleModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
-                Phạm Vi Truy Cập (Scope)
+                Phạm Vi Truy Cập
               </label>
               <select
                 value={formData.scope}
                 onChange={(e) => handleInputChange('scope', e.target.value)}
                 className="w-full h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] cursor-pointer"
               >
-                <option value="admin">Quản Trị Sàn (System Admin)</option>
+                <option value="admin">Quản Trị Hệ Thống</option>
                 <option value="commercial">Thương Mại &amp; Mua Bán</option>
                 <option value="operations">Vận Hành &amp; Trọng Tài</option>
               </select>
@@ -210,11 +210,11 @@ export default function CreateRoleModal({
 
             <div>
               <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
-                Nhãn Phân Cấp (Badge)
+                Nhãn Phân Cấp
               </label>
               <input
                 type="text"
-                placeholder="VD: OPERATIONS"
+                placeholder="VD: VAN_HANH"
                 value={formData.badgeType}
                 onChange={(e) => handleInputChange('badgeType', e.target.value)}
                 className="w-full h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] focus:outline-none focus:border-[#E46E2E] transition-all"
@@ -272,10 +272,10 @@ export default function CreateRoleModal({
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider">
-                Gán Đặc Quyền Theo Module ({formData.permissions.length} đã chọn)
+                Gán Đặc Quyền Theo Phân Hệ ({formData.permissions.length} đã chọn)
               </label>
               <span className="text-[11px] text-[#737373]">
-                Chuẩn an ninh tối thiểu SOC-2 / Least Privilege
+                Chuẩn an ninh SOC-2 • Đặc quyền tối thiểu
               </span>
             </div>
 

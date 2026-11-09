@@ -1,4 +1,4 @@
-import { SYSTEM_PERMISSION_MODULES } from '../../../data/mockAdminRoles'
+import { SYSTEM_PERMISSION_MODULES } from '../../../constants/adminRoles'
 
 export default function RolePermissionDrawer({
   isOpen,

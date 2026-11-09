@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
 import { fetchAdminTickets, normalizeAdminTicket } from '../../api/adminTickets'
-import { MOCK_SUPPORT_TICKETS } from '../../data/mockSupportTicketList'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
@@ -14,7 +13,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     if (Array.isArray(initialTickets) && initialTickets.length > 0) {
       return initialTickets.map(normalizeAdminTicket)
     }
-    return MOCK_SUPPORT_TICKETS
+    return []
   })
 
   useEffect(() => {

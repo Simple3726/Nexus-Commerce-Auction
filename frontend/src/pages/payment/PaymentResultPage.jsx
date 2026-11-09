@@ -121,7 +121,7 @@ export const PaymentResultPage = () => {
   const displayAmount = Number(queryParams.amount) || Number(paymentData?.amount) || 0;
   const displayCode = queryParams.code || paymentData?.failureCode || (isSuccess ? '00' : '99');
   const displayMessage = VNPAY_CODE_MESSAGES[displayCode] || (isSuccess ? 'Giao dịch thanh toán thành công.' : 'Giao dịch thanh toán không thành công.');
-  const displayProviderRef = queryParams.providerRef || paymentData?.providerRef || 'N/A';
+  const displayProviderRef = queryParams.providerRef || paymentData?.providerRef || 'Không có';
   const displayStatus = paymentData?.status || queryParams.status || (isSuccess ? 'SUCCEEDED' : 'FAILED');
 
   return (
@@ -197,7 +197,7 @@ export const PaymentResultPage = () => {
                   <span className="text-xs text-secondary block">Cổng thanh toán</span>
                   <span className="font-semibold text-on-surface flex items-center gap-1.5 mt-0.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-blue-600"></span>
-                    VNPAY Sandbox Gateway (v2.1.0)
+                    Cổng thanh toán VNPAY Sandbox (v2.1.0)
                   </span>
                 </div>
 

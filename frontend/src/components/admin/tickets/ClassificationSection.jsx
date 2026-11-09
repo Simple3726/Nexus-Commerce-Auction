@@ -1,4 +1,4 @@
-import { TICKET_CATEGORIES, TICKET_CHANNELS, PRIORITY_CONFIG } from '../../../data/mockAdminTickets'
+import { TICKET_CATEGORIES, TICKET_CHANNELS, PRIORITY_CONFIG } from '../../../constants/supportTickets'
 
 export default function ClassificationSection({
   category,

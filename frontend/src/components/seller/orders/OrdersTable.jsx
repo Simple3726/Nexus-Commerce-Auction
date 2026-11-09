@@ -286,7 +286,7 @@ export function OrdersTable({
                           <span>{badge.label}</span>
                         </span>
                         <div className="text-[11px] text-[#666666]">
-                          {order.fulfillment?.carrier || 'GHN Express'}
+                          {order.fulfillment?.carrier || 'Giao Hàng Nhanh (GHN)'}
                         </div>
                         {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
                           <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-50 border border-orange-200 rounded text-[10px] font-mono font-medium text-[#E46E2E]">

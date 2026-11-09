@@ -70,7 +70,7 @@ export default function AccessDeniedPage({
           </div>
           <span className="font-bold tracking-tight text-lg text-[#1b1c1a]">NEXUS</span>
           <span className="text-xs text-[#8a7f79] font-mono border-l border-slate-200 pl-2 ml-1">
-            Security Gateway
+            Cổng Bảo Mật
           </span>
         </div>
 
@@ -79,7 +79,7 @@ export default function AccessDeniedPage({
           className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">logout</span>
-          <span>Sign Out</span>
+          <span>Đăng xuất</span>
         </button>
       </header>
 
@@ -97,22 +97,22 @@ export default function AccessDeniedPage({
           {/* Status Code & Error Heading */}
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tracking-wider uppercase mb-3">
             <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
-            403 Forbidden · Access Denied
+            403 Từ chối truy cập · Không đủ quyền hạn
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1b1c1a] tracking-tight mb-3">
-            Restricted System Area
+            Khu vực hạn chế quyền truy cập
           </h1>
 
           <p className="text-sm text-[#6f6762] leading-relaxed mb-6">
-            Your current account role does not have authorization to access this page (<code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">{currentPath}</code>).
+            Vai trò tài khoản hiện tại của bạn không được cấp quyền truy cập vào trang này (<code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">{currentPath}</code>).
           </p>
 
           {/* Role Comparison Card */}
           <div className="bg-[#FAF9F5] border border-[#efeeea] rounded-xl p-4 mb-6 grid grid-cols-2 gap-3 text-left">
             <div className="border-r border-[#efeeea] pr-3">
               <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
-                Your Role
+                Vai trò hiện tại
               </span>
               <div className="flex items-center gap-1.5">
                 <span
@@ -132,7 +132,7 @@ export default function AccessDeniedPage({
 
             <div className="pl-2">
               <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
-                Required Role
+                Vai trò yêu cầu
               </span>
               <div className="flex items-center gap-1.5">
                 <span
@@ -144,7 +144,7 @@ export default function AccessDeniedPage({
                 </span>
               </div>
               <span className="text-[11px] text-slate-500 block mt-1">
-                Privileged Access
+                Quyền truy cập đặc quyền
               </span>
             </div>
           </div>
@@ -158,10 +158,10 @@ export default function AccessDeniedPage({
               <span className="material-symbols-outlined text-[18px]">home</span>
               <span>
                 {roleName === ROLES.ADMIN
-                  ? 'Return to Admin Portal'
+                  ? 'Quay lại Cổng quản trị'
                   : roleName === ROLES.SELLER
-                  ? 'Return to Seller Hub'
-                  : 'Return to Marketplace'}
+                  ? 'Quay lại Kênh người bán'
+                  : 'Quay lại Sàn giao dịch'}
               </span>
             </button>
 
@@ -170,7 +170,7 @@ export default function AccessDeniedPage({
               className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">switch_account</span>
-              <span>Switch Account</span>
+              <span>Đổi tài khoản khác</span>
             </button>
           </div>
         </div>
@@ -178,7 +178,7 @@ export default function AccessDeniedPage({
 
       {/* Bottom Minimal Footer */}
       <footer className="w-full border-t border-[#efeeea] py-4 text-center text-xs text-[#8a7f79]">
-        Nexus Platform RBAC Gateway · If you believe this is an error, please contact your organization administrator.
+        Cổng phân quyền bảo mật NEXUS (RBAC) · Nếu bạn cho rằng đây là nhầm lẫn, vui lòng liên hệ quản trị viên hệ thống.
       </footer>
     </div>
   )

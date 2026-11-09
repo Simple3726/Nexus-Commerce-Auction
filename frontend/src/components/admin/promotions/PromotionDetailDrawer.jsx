@@ -14,44 +14,14 @@ export default function PromotionDetailDrawer({
   const isExpired = promotion.status === 'EXPIRED'
   const scope = (promotion.scope || '').toUpperCase()
 
-  const mockRedemptions = [
-    {
-      id: 'RED-9901',
-      buyer: 'vintage_collector_99',
-      orderId: '#ORD-7712',
-      discountClaimed: promotion.discountLabel || '$20.00',
-      deviceType: 'MacBook Pro • macOS 15.1',
-      time: '12m ago',
-      status: 'VERIFIED',
-    },
-    {
-      id: 'RED-9902',
-      buyer: 'tokyo_curator_88',
-      orderId: '#ORD-7709',
-      discountClaimed: promotion.discountLabel || '$18.50',
-      deviceType: 'iPhone 16 Pro • iOS 18.2',
-      time: '45m ago',
-      status: 'VERIFIED',
-    },
-    {
-      id: 'RED-9903',
-      buyer: 'geneva_horology',
-      orderId: '#ORD-7685',
-      discountClaimed: promotion.discountLabel || '$20.00',
-      deviceType: 'Windows 11 • Edge 130',
-      time: '2h ago',
-      status: 'VERIFIED',
-    },
-    {
-      id: 'RED-9904',
-      buyer: 'shadow_proxy_bot',
-      orderId: '#ORD-BLOCKED',
-      discountClaimed: '$0.00',
-      deviceType: 'Tor Exit Node • 185.220.x',
-      time: '3h ago',
-      status: 'BLOCKED_FRAUD',
-    },
-  ]
+  const STATUS_LABELS = {
+    ACTIVE: 'Đang chạy',
+    PAUSED: 'Tạm dừng',
+    SCHEDULED: 'Đã lên lịch',
+    EXPIRED: 'Hết hạn',
+  }
+
+  const redemptions = Array.isArray(promotion.redemptions) ? promotion.redemptions : []
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end">
@@ -81,10 +51,10 @@ export default function PromotionDetailDrawer({
           <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[13px] font-bold uppercase tracking-wider text-[#434343]">
-                {promotion.scopeBadge || promotion.scope}
+                {promotion.scopeBadge || (scope === 'SHIPPING' ? 'Vận chuyển' : scope === 'CATEGORY' ? 'Theo danh mục' : 'Toàn sàn')}
               </span>
               <span className="text-[13px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                {promotion.status}
+                {STATUS_LABELS[promotion.status] || promotion.status}
               </span>
             </div>
             <h3 className="text-lg font-bold text-[#222222]">{promotion.name}</h3>
@@ -109,7 +79,7 @@ export default function PromotionDetailDrawer({
             <div className="p-4 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2 text-sm">
               <div className="flex items-center gap-1.5 font-bold text-cyan-950 uppercase tracking-wide">
                 <span className="material-symbols-outlined text-[18px] text-cyan-700">local_shipping</span>
-                <span>Chính sách Vận chuyển (Shipping Scope)</span>
+                <span>Chính Sách Ưu Đãi Vận Chuyển</span>
               </div>
               <div className="space-y-1 text-cyan-900">
                 <div className="flex justify-between py-1 border-b border-cyan-200/60">
@@ -132,12 +102,12 @@ export default function PromotionDetailDrawer({
             <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2 text-sm">
               <div className="flex items-center gap-1.5 font-bold text-purple-950 uppercase tracking-wide">
                 <span className="material-symbols-outlined text-[18px] text-purple-700">category</span>
-                <span>Danh mục Áp dụng (Category Scope)</span>
+                <span>Danh Mục Áp Dụng</span>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {(promotion.categoryTargets?.categoryNames?.length
                   ? promotion.categoryTargets.categoryNames
-                  : promotion.categories || ['All Global Categories']
+                  : promotion.categories || ['Tất cả danh mục toàn sàn']
                 ).map((catName, idx) => (
                   <span
                     key={idx}
@@ -196,19 +166,19 @@ export default function PromotionDetailDrawer({
               <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
                 security
               </span>
-              <span>Giám Sát Gian Lận &amp; Escrow</span>
+              <span>Giám Sát Gian Lận &amp; Ký Quỹ</span>
             </div>
             <div className="space-y-1.5 text-sm text-[#434343]">
               <div className="flex items-center justify-between py-1 border-b border-[#E5E5E0]/60">
-                <span>Chống Sybil Attack:</span>
+                <span>Chống trục lợi tài khoản ảo:</span>
                 <span className="text-emerald-700 font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                  Active Shield
+                  Đang bảo vệ
                 </span>
               </div>
               <div className="flex items-center justify-between py-1 border-b border-[#E5E5E0]/60">
                 <span>Đối tượng khách hàng:</span>
-                <span className="font-semibold text-[#222222]">{promotion.targetAudience}</span>
+                <span className="font-semibold text-[#222222]">{promotion.targetAudience || 'Tất cả khách hàng'}</span>
               </div>
               <div className="flex items-center justify-between py-1">
                 <span>Thời hạn chiến dịch:</span>
@@ -222,31 +192,37 @@ export default function PromotionDetailDrawer({
             <span className="text-sm font-bold text-[#222222] uppercase tracking-wide block">
               Nhật Ký Sử Dụng Gần Nhất
             </span>
-            <div className="space-y-1.5">
-              {mockRedemptions.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-2.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg text-sm flex items-center justify-between"
-                >
-                  <div className="flex flex-col">
-                    <span className="font-medium text-[#222222]">{log.buyer}</span>
-                    <span className="text-xs text-[#7e7576]">
-                      {log.orderId} • {log.deviceType}
-                    </span>
+            {redemptions.length === 0 ? (
+              <div className="p-4 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl text-center text-xs text-[#737373]">
+                Chưa ghi nhận lượt sử dụng nào cho chiến dịch khuyến mãi này.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {redemptions.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-2.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg text-sm flex items-center justify-between"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-medium text-[#222222]">{log.buyer}</span>
+                      <span className="text-xs text-[#7e7576]">
+                        {log.orderId} • {log.deviceType}
+                      </span>
+                    </div>
+                    <div className="text-right flex flex-col items-end">
+                      <span
+                        className={`font-semibold ${
+                          log.status === 'BLOCKED_FRAUD' ? 'text-rose-600' : 'text-emerald-700'
+                        }`}
+                      >
+                        {log.discountClaimed}
+                      </span>
+                      <span className="text-xs text-[#7e7576]">{log.time}</span>
+                    </div>
                   </div>
-                  <div className="text-right flex flex-col items-end">
-                    <span
-                      className={`font-semibold ${
-                        log.status === 'BLOCKED_FRAUD' ? 'text-rose-600' : 'text-emerald-700'
-                      }`}
-                    >
-                      {log.discountClaimed}
-                    </span>
-                    <span className="text-xs text-[#7e7576]">{log.time}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

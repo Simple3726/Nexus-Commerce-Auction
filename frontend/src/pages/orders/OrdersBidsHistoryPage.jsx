@@ -17,6 +17,12 @@ import {
   DialogFooter,
 } from '../../components/ui';
 
+const CHANNEL_FILTERS = [
+  { id: 'ALL', label: 'Tất cả kênh' },
+  { id: 'DIRECT', label: 'Mua trực tiếp' },
+  { id: 'AUCTION_WIN', label: 'Đấu giá thắng' },
+];
+
 export const OrdersBidsHistoryPage = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -24,6 +30,7 @@ export const OrdersBidsHistoryPage = () => {
 
   // Filter & Search states
   const [activeTab, setActiveTab] = useState('ALL');
+  const [channelFilter, setChannelFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Cancel order modal state
@@ -95,19 +102,33 @@ export const OrdersBidsHistoryPage = () => {
     }
   };
 
-  // Filter orders by search term locally
+  // Filter orders by channel + search term (Order Number, GHN Tracking Number, Product Name, SKU)
   const filteredOrders = useMemo(() => {
-    if (!searchTerm.trim()) return orders;
-    const q = searchTerm.toLowerCase();
     return orders.filter((order) => {
+      if (channelFilter !== 'ALL') {
+        const type = order.orderType || (String(order.source || '').toUpperCase().includes('AUCTION') ? 'AUCTION_WIN' : 'DIRECT');
+        if (type !== channelFilter) return false;
+      }
+
+      if (!searchTerm.trim()) return true;
+      const q = searchTerm.trim().toLowerCase();
       const matchOrderNum = (order.orderNumber || order.id || '').toLowerCase().includes(q);
-      const matchProduct = order.items?.some((item) =>
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.skuCode || '').toLowerCase().includes(q)
+      const matchTracking = (
+        order.trackingNumber ||
+        order.carrier?.trackingCode ||
+        order.fulfillment?.trackingNumber ||
+        ''
+      )
+        .toLowerCase()
+        .includes(q);
+      const matchProduct = order.items?.some(
+        (item) =>
+          (item.title || '').toLowerCase().includes(q) ||
+          (item.skuCode || '').toLowerCase().includes(q)
       );
-      return matchOrderNum || matchProduct;
+      return matchOrderNum || matchTracking || matchProduct;
     });
-  }, [orders, searchTerm]);
+  }, [orders, channelFilter, searchTerm]);
 
   return (
     <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
@@ -131,11 +152,25 @@ export const OrdersBidsHistoryPage = () => {
               Đơn hàng của tôi
             </h1>
             <p className="text-xs text-[#71717A] mt-1">
-              Quản lý và theo dõi trạng thái các đơn hàng đã mua trên NEXUS Marketplace.
+              Theo dõi vòng đời xử lý đơn hàng, mã vận đơn Giao Hàng Nhanh (GHN) và bảo chứng ký quỹ NEXUS Escrow.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={reloadOrders}
+              disabled={loading}
+              className="gap-1.5 shadow-2xs font-semibold"
+            >
+              <span className={`material-symbols-outlined text-[16px] ${loading ? 'animate-spin' : ''}`}>
+                refresh
+              </span>
+              <span>Làm mới</span>
+            </Button>
+
             <Button
               variant="outline"
               size="sm"
@@ -152,14 +187,14 @@ export const OrdersBidsHistoryPage = () => {
           </div>
         </div>
 
-        {/* 2. Status Filter Tabs */}
+        {/* 2. 8-Lifecycle Status Filter Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full justify-start overflow-x-auto scrollbar-none pb-1 bg-surface-container-low/95 border-line">
             {ORDER_STATUS_TABS.map((tab) => (
               <TabsTrigger
                 key={tab.id}
                 value={tab.id}
-                className="font-bold text-xs"
+                className="font-bold text-xs whitespace-nowrap"
               >
                 {tab.label}
               </TabsTrigger>
@@ -167,27 +202,49 @@ export const OrdersBidsHistoryPage = () => {
           </TabsList>
         </Tabs>
 
-        {/* 3. Search Bar */}
-        <div className="relative max-w-md">
-          <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
-            <span className="material-symbols-outlined text-[18px]">search</span>
-          </span>
-          <Input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Tìm theo Mã đơn hàng hoặc Tên sản phẩm..."
-            className="pl-10 pr-9 text-xs"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              className="absolute inset-y-0 right-3 flex items-center text-[#A1A1AA] hover:text-[#222222] cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
-          )}
+        {/* 3. Search Bar & Channel Filter Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-lg">
+            <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
+              <span className="material-symbols-outlined text-[18px]">search</span>
+            </span>
+            <Input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Tìm theo Mã đơn hàng, Mã vận đơn GHN, SKU hoặc Tên sản phẩm..."
+              className="pl-10 pr-9 text-xs bg-white"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute inset-y-0 right-3 flex items-center text-[#A1A1AA] hover:text-[#222222] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {CHANNEL_FILTERS.map((ch) => {
+              const active = channelFilter === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setChannelFilter(ch.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                    active
+                      ? 'bg-[#222222] text-white border-[#222222] shadow-2xs'
+                      : 'bg-white text-[#52525B] border-[#E5E5E0] hover:border-neutral-300'
+                  }`}
+                >
+                  {ch.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* 4. Orders List or States */}
@@ -231,6 +288,7 @@ export const OrdersBidsHistoryPage = () => {
                 key={order.id || order.orderNumber}
                 order={order}
                 onCancelOrder={(ord) => setCancellingOrder(ord)}
+                onCopyTracking={(code) => showToast(`Đã sao chép mã vận đơn GHN: ${code}`)}
               />
             ))}
           </div>
@@ -241,8 +299,8 @@ export const OrdersBidsHistoryPage = () => {
             </div>
             <h3 className="text-base font-bold text-[#222222]">Chưa có đơn hàng nào</h3>
             <p className="text-xs text-[#71717A] max-w-sm mx-auto leading-relaxed">
-              {searchTerm
-                ? 'Không tìm thấy đơn hàng nào phù hợp với từ khóa tìm kiếm của bạn.'
+              {searchTerm || channelFilter !== 'ALL'
+                ? 'Không tìm thấy đơn hàng nào phù hợp với bộ lọc hoặc từ khóa tìm kiếm của bạn.'
                 : 'Bạn chưa có đơn hàng nào ở mục này. Hãy khám phá và mua sắm các sản phẩm chính hãng ngay!'}
             </p>
             <div className="pt-2">
@@ -266,14 +324,14 @@ export const OrdersBidsHistoryPage = () => {
 
       {/* Cancel Order Confirmation Modal */}
       <Dialog open={Boolean(cancellingOrder)} onOpenChange={(open) => !open && setCancellingOrder(null)}>
-        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4">
+        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4 font-sans">
           <DialogHeader className="pb-3 border-b border-[#E5E5E0]">
             <DialogTitle className="text-sm font-bold text-[#222222] flex items-center gap-2">
               <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
               <span>Hủy đơn hàng #{cancellingOrder?.orderNumber || cancellingOrder?.id}</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-[#71717A] leading-relaxed pt-1">
-              Bạn có chắc chắn muốn hủy đơn hàng này không? Sau khi hủy, bạn sẽ không thể khôi phục lại đơn hàng.
+              Bạn có chắc chắn muốn hủy đơn hàng này không? Nếu đơn hàng đã thanh toán trực tuyến, khoản tiền ký quỹ sẽ được đối soát hoàn trả tự động.
             </DialogDescription>
           </DialogHeader>
 

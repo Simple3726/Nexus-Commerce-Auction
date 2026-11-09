@@ -75,7 +75,7 @@ function SocialLoginButtons({ onError = null }) {
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
       let userEmail = ''
-      let userName = 'Google User'
+      let userName = 'Người dùng MXH'
       let userId = result.id || 'usr-google'
       let userAvatar = null
       if (token) {
@@ -131,7 +131,7 @@ function SocialLoginButtons({ onError = null }) {
           role: userRole,
           name: userName,
           avatar: userAvatar,
-          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+          storeName: userRole === 'SELLER' ? 'Đối tác bán hàng' : null,
         }
         window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
@@ -172,7 +172,7 @@ function SocialLoginButtons({ onError = null }) {
 
       navigate(targetPath)
     } catch (err) {
-      const msg = err.message || `${provider} sign-in failed. Please try again.`
+      const msg = err.message || `Đăng nhập bằng ${provider} thất bại. Vui lòng thử lại.`
       setInternalError(msg)
       onError?.(msg)
       throw err
@@ -208,7 +208,7 @@ function SocialLoginButtons({ onError = null }) {
             type: 'standard',
             shape: 'rectangular',
             logo_alignment: 'left',
-            locale: 'en',
+            locale: 'vi',
             width: googleBtnContainerRef.current.offsetWidth || 180,
           })
         }
@@ -222,7 +222,7 @@ function SocialLoginButtons({ onError = null }) {
     if (!script) {
       script = document.createElement('script')
       script.id = scriptId
-      script.src = 'https://accounts.google.com/gsi/client?hl=en'
+      script.src = 'https://accounts.google.com/gsi/client?hl=vi'
       script.async = true
       script.defer = true
       script.onload = initializeGsi
@@ -261,7 +261,7 @@ function SocialLoginButtons({ onError = null }) {
     if (!document.getElementById(scriptId)) {
       const js = document.createElement('script')
       js.id = scriptId
-      js.src = 'https://connect.facebook.net/en_US/sdk.js'
+      js.src = 'https://connect.facebook.net/vi_VN/sdk.js'
       js.async = true
       js.defer = true
       js.crossOrigin = 'anonymous'
@@ -275,11 +275,11 @@ function SocialLoginButtons({ onError = null }) {
       window.google.accounts.id.prompt((notification) => {
         if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
           console.info('Google One-Tap dismissed or skipped')
-          setInternalError('Google OAuth chưa khai báo origin http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Password bên dưới.')
+          setInternalError('Google OAuth chưa khai báo origin http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
         }
       })
     } else {
-      setInternalError('Google OAuth chưa sẵn sàng. Bạn vui lòng đăng nhập bằng Email/Password bên dưới.')
+      setInternalError('Google OAuth chưa sẵn sàng. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
     }
   }
 
@@ -289,7 +289,7 @@ function SocialLoginButtons({ onError = null }) {
 
     if (typeof window === 'undefined' || !window.FB) {
       setIsFbLoading(false)
-      const msg = 'Facebook SDK is loading or blocked by your browser. Please try again.'
+      const msg = 'Trình kết nối Facebook đang tải hoặc bị trình duyệt chặn. Vui lòng thử lại.'
       setInternalError(msg)
       onError?.(msg)
       return
@@ -304,11 +304,11 @@ function SocialLoginButtons({ onError = null }) {
           } else {
             setIsFbLoading(false)
             if (response?.status === 'not_authorized') {
-              const msg = 'Facebook authorization was not granted.'
+              const msg = 'Bạn chưa cấp quyền đăng nhập qua Facebook.'
               setInternalError(msg)
               onError?.(msg)
             } else {
-              const msg = 'Facebook login was cancelled.'
+              const msg = 'Đã hủy đăng nhập Facebook.'
               setInternalError(msg)
               onError?.(msg)
             }
@@ -318,7 +318,7 @@ function SocialLoginButtons({ onError = null }) {
       )
     } catch (err) {
       setIsFbLoading(false)
-      const msg = err.message || 'Facebook login request failed.'
+      const msg = err.message || 'Yêu cầu đăng nhập Facebook thất bại.'
       setInternalError(msg)
       onError?.(msg)
     }
@@ -336,7 +336,7 @@ function SocialLoginButtons({ onError = null }) {
           <div
             ref={googleBtnContainerRef}
             className="absolute inset-0 opacity-0 overflow-hidden pointer-events-auto z-10 w-full h-full flex items-center justify-center [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full"
-            title="Sign in with Google"
+            title="Đăng nhập bằng Google"
           />
 
           <button
@@ -344,7 +344,7 @@ function SocialLoginButtons({ onError = null }) {
             disabled={isAnyLoading}
             onClick={handleGoogleManualClick}
             title="Google"
-            aria-label="Sign in with Google"
+            aria-label="Đăng nhập bằng Google"
             className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isGoogleLoading ? (
@@ -361,7 +361,7 @@ function SocialLoginButtons({ onError = null }) {
           disabled={isAnyLoading}
           onClick={handleFacebookLogin}
           title="Facebook"
-          aria-label="Continue with Facebook"
+          aria-label="Tiếp tục với Facebook"
           className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isFbLoading ? (
