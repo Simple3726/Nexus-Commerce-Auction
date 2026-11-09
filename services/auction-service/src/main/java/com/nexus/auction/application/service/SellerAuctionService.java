@@ -1,0 +1,332 @@
+package com.nexus.auction.application.service;
+
+import com.nexus.auction.application.dto.AuctionResponse;
+import com.nexus.auction.application.dto.CreateSellerAuctionCommand;
+import com.nexus.auction.application.dto.PageResponse;
+import com.nexus.auction.application.dto.SellerDashboardDto;
+import com.nexus.auction.application.dto.UpdateSellerAuctionCommand;
+import com.nexus.auction.application.port.in.SellerAuctionUseCase;
+import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.CatalogOwnershipPort;
+import com.nexus.auction.application.port.out.DomainEventPublisher;
+import com.nexus.auction.application.port.out.InventoryReservationPort;
+import com.nexus.auction.domain.event.AuctionCancelled;
+import com.nexus.auction.domain.event.AuctionCreated;
+import com.nexus.auction.domain.event.AuctionUpdated;
+import com.nexus.auction.domain.exception.AuctionErrorCode;
+import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.common.exception.BusinessException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SellerAuctionService implements SellerAuctionUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(SellerAuctionService.class);
+
+    private final AuctionRepository auctions;
+    private final CatalogOwnershipPort catalogPort;
+    private final InventoryReservationPort inventoryPort;
+    private final DomainEventPublisher events;
+    private final Clock clock;
+
+    private final long minDurationMinutes;
+    private final long maxDurationHours;
+    private final int maxActiveAuctions;
+
+    @Autowired
+    public SellerAuctionService(
+            AuctionRepository auctions,
+            CatalogOwnershipPort catalogPort,
+            InventoryReservationPort inventoryPort,
+            DomainEventPublisher events,
+            Clock clock,
+            @Value("${nexus.auction.min-duration-minutes:${AUCTION_MIN_DURATION_MINUTES:60}}") long minDurationMinutes,
+            @Value("${nexus.auction.max-duration-hours:${AUCTION_MAX_DURATION_HOURS:168}}") long maxDurationHours,
+            @Value("${nexus.auction.max-active-auctions-per-seller:${MAX_ACTIVE_AUCTIONS_PER_SELLER:5}}") int maxActiveAuctions
+    ) {
+        this.auctions = auctions;
+        this.catalogPort = catalogPort;
+        this.inventoryPort = inventoryPort;
+        this.events = events;
+        this.clock = clock;
+        this.minDurationMinutes = minDurationMinutes;
+        this.maxDurationHours = maxDurationHours;
+        this.maxActiveAuctions = maxActiveAuctions;
+    }
+
+    @Override
+    @Transactional
+    public AuctionResponse createAuction(UUID sellerId, CreateSellerAuctionCommand cmd) {
+        Objects.requireNonNull(sellerId, "sellerId is required");
+        Objects.requireNonNull(cmd, "command is required");
+
+        Instant now = clock.instant();
+
+        // BR-01: 1 SKU chỉ có tối đa 1 phiên mở (SCHEDULED hoặc ACTIVE)
+        boolean skuOpen = auctions.existsOpenAuctionBySkuId(cmd.skuId());
+        Auction.validateSkuExclusivity(skuOpen);
+
+        // BR-02: Giới hạn số phiên đang mở của Seller
+        long currentOpenCount = auctions.countOpenAuctionsBySellerId(sellerId);
+        Auction.validateSellerActiveLimit(currentOpenCount, maxActiveAuctions);
+
+        // Kiểm tra tính hợp lệ về giá và thời lượng
+        Auction.validatePriceAndDuration(
+                cmd.startingPrice(),
+                cmd.bidIncrement(),
+                cmd.startTime(),
+                cmd.endTime(),
+                minDurationMinutes,
+                maxDurationHours
+        );
+
+        // Xác thực quyền sở hữu SKU từ Catalog Service
+        var snapshot = catalogPort.verifyOwnershipAndGetSnapshot(
+                sellerId,
+                cmd.productId(),
+                cmd.skuId(),
+                cmd.productName(),
+                cmd.imageUrl()
+        );
+
+        // Khóa tồn kho bên Fulfillment Service
+        long ttlSeconds = Math.max(3600L, Duration.between(now, cmd.endTime()).getSeconds() + 24 * 3600 + 15 * 60);
+        UUID auctionId = UUID.randomUUID();
+        var resResult = inventoryPort.reserveInventory(cmd.skuId(), auctionId, 1, ttlSeconds);
+        String reservationId = resResult.reservationId();
+
+        Auction auction = Auction.create(
+                auctionId,
+                cmd.productId(),
+                cmd.skuId(),
+                sellerId,
+                snapshot.productName(),
+                snapshot.imageUrl(),
+                cmd.startingPrice(),
+                cmd.bidIncrement(),
+                cmd.visibility(),
+                cmd.startTime(),
+                cmd.endTime(),
+                Auction.DEFAULT_MAX_EXTENSIONS,
+                reservationId,
+                cmd.allowedBidderIds(),
+                false,
+                currentOpenCount,
+                minDurationMinutes,
+                maxDurationHours,
+                maxActiveAuctions,
+                now
+        );
+
+        Auction saved;
+        try {
+            saved = auctions.save(auction);
+        } catch (Exception ex) {
+            // Quy tắc bù trừ E4 (Compensation): Nếu lưu DB thất bại, lập tức nhả kho đã giữ
+            log.error("Lưu phiên đấu giá thất bại vào DB, thực hiện bù trừ nhả kho reservationId={}: {}",
+                    reservationId, ex.getMessage());
+            inventoryPort.releaseReservation(reservationId, cmd.skuId(), auctionId, "AUCTION_CREATION_FAILED_COMPENSATION");
+            throw ex;
+        }
+
+        // Phát sự kiện domain auction.created.v1 qua Transactional Outbox
+        AuctionCreated createdEvent = new AuctionCreated(
+                saved.getId(),
+                saved.getProductId(),
+                saved.getSkuId(),
+                saved.getSellerId(),
+                saved.getStartingPrice(),
+                saved.getBidIncrement(),
+                saved.getVisibility(),
+                saved.getStartTime(),
+                saved.getEndTime(),
+                saved.getReservationId(),
+                now
+        );
+        events.publish("Auction", saved.getId().toString(), AuctionCreated.TYPE, createdEvent);
+
+        return AuctionResponse.fromDomain(saved);
+    }
+
+    @Override
+    @Transactional
+    public AuctionResponse updateAuction(UUID sellerId, UUID auctionId, UpdateSellerAuctionCommand cmd) {
+        Objects.requireNonNull(sellerId, "sellerId is required");
+        Objects.requireNonNull(auctionId, "auctionId is required");
+        Objects.requireNonNull(cmd, "command is required");
+
+        Instant now = clock.instant();
+        Auction auction = auctions.findById(auctionId)
+                .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+
+        if (!Objects.equals(auction.getSellerId(), sellerId)) {
+            throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP);
+        }
+
+        // BR-05: Chỉ cho phép cập nhật khi status == SCHEDULED và bid_count == 0
+        auction.configure(
+                cmd.startingPrice(),
+                cmd.bidIncrement(),
+                cmd.startTime(),
+                cmd.endTime(),
+                cmd.visibility(),
+                cmd.allowedBidderIds(),
+                minDurationMinutes,
+                maxDurationHours,
+                now
+        );
+
+        Auction saved = auctions.save(auction);
+
+        AuctionUpdated updatedEvent = new AuctionUpdated(
+                saved.getId(),
+                saved.getStartingPrice(),
+                saved.getBidIncrement(),
+                saved.getStartTime(),
+                saved.getEndTime(),
+                saved.getVisibility(),
+                now
+        );
+        events.publish("Auction", saved.getId().toString(), AuctionUpdated.TYPE, updatedEvent);
+
+        return AuctionResponse.fromDomain(saved);
+    }
+
+    @Override
+    @Transactional
+    public AuctionResponse cancelAuction(UUID sellerId, UUID auctionId, String reason) {
+        Objects.requireNonNull(sellerId, "sellerId is required");
+        Objects.requireNonNull(auctionId, "auctionId is required");
+
+        Instant now = clock.instant();
+        Auction auction = auctions.findById(auctionId)
+                .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+
+        if (!Objects.equals(auction.getSellerId(), sellerId)) {
+            throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP);
+        }
+
+        AuctionStatus prevStatus = auction.getStatus();
+        // BR-12 & E6: Seller hủy phiên (chặn nếu đã có người đặt giá)
+        auction.cancelBySeller(sellerId, reason, now);
+
+        Auction saved = auctions.save(auction);
+
+        // Nhả kho đã giữ bên Fulfillment
+        inventoryPort.releaseReservation(
+                saved.getReservationId(),
+                saved.getSkuId(),
+                saved.getId(),
+                reason != null ? reason : "SELLER_CANCELLED"
+        );
+
+        AuctionCancelled cancelledEvent = new AuctionCancelled(
+                saved.getId(),
+                saved.getProductId(),
+                saved.getSkuId(),
+                saved.getSellerId(),
+                saved.getReservationId(),
+                sellerId,
+                reason,
+                false,
+                prevStatus,
+                saved.getWinnerId(),
+                now
+        );
+        events.publish("Auction", saved.getId().toString(), AuctionCancelled.TYPE, cancelledEvent);
+
+        return AuctionResponse.fromDomain(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AuctionResponse> listSellerAuctions(
+            UUID sellerId,
+            AuctionStatus status,
+            String keyword,
+            Pageable pageable
+    ) {
+        Objects.requireNonNull(sellerId, "sellerId is required");
+        Page<Auction> page = auctions.findBySellerWithFilters(sellerId, status, keyword, pageable);
+        return PageResponse.from(page.map(AuctionResponse::fromDomain));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SellerDashboardDto getSellerDashboard(UUID sellerId) {
+        Objects.requireNonNull(sellerId, "sellerId is required");
+
+        List<Object[]> rows = auctions.getSellerStatsGroupedByStatus(sellerId);
+
+        long totalAuctions = 0L;
+        long scheduledCount = 0L;
+        long activeCount = 0L;
+        long settledCount = 0L;
+        long completedCount = 0L;
+        long cancelledCount = 0L;
+        long unpaidCount = 0L;
+        long failedCount = 0L;
+        long totalBids = 0L;
+        BigDecimal completedRevenue = BigDecimal.ZERO;
+        BigDecimal activeProjectedValue = BigDecimal.ZERO;
+
+        for (Object[] row : rows) {
+            AuctionStatus status = (AuctionStatus) row[0];
+            long count = ((Number) row[1]).longValue();
+            long bids = ((Number) row[2]).longValue();
+            BigDecimal sumFinalPrice = row[3] != null ? new BigDecimal(row[3].toString()) : BigDecimal.ZERO;
+            BigDecimal sumCurrentPrice = row[4] != null ? new BigDecimal(row[4].toString()) : BigDecimal.ZERO;
+
+            totalAuctions += count;
+            totalBids += bids;
+
+            switch (status) {
+                case SCHEDULED -> scheduledCount += count;
+                case ACTIVE -> {
+                    activeCount += count;
+                    activeProjectedValue = activeProjectedValue.add(sumCurrentPrice);
+                }
+                case SETTLED -> {
+                    settledCount += count;
+                    activeProjectedValue = activeProjectedValue.add(sumCurrentPrice);
+                }
+                case COMPLETED -> {
+                    completedCount += count;
+                    completedRevenue = completedRevenue.add(sumFinalPrice);
+                }
+                case CANCELLED -> cancelledCount += count;
+                case UNPAID -> unpaidCount += count;
+                case FAILED -> failedCount += count;
+            }
+        }
+
+        return new SellerDashboardDto(
+                totalAuctions,
+                scheduledCount,
+                activeCount,
+                settledCount,
+                completedCount,
+                cancelledCount,
+                unpaidCount,
+                failedCount,
+                totalBids,
+                completedRevenue,
+                activeProjectedValue
+        );
+    }
+}
