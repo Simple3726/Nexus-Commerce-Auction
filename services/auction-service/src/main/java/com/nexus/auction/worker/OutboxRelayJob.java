@@ -241,7 +241,10 @@ public class OutboxRelayJob {
 
         postToInternalEvents(fulfillmentRestClient, body);
 
-        Object rawResId = payloadMap.get("inventoryReservationId");
+        Object rawResId = payloadMap.get("reservationId");
+        if (rawResId == null) {
+            rawResId = payloadMap.get("inventoryReservationId");
+        }
         if (rawResId == null) {
             return;
         }
