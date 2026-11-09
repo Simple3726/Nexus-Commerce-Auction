@@ -5,6 +5,7 @@ import {
   addToCart,
   updateCartQuantity,
   removeCartItem,
+  removeCartItems,
   clearCart,
   getCartCount,
 } from './cart';
@@ -71,22 +72,75 @@ describe('Cart Persistence & Management Utility', () => {
       expect(updated[0].quantity).toBe(4);
     });
 
-    it('handles variant options correctly', () => {
+    it('handles variant options correctly and splits variants from 1 product into multiple cart items', () => {
       const product = {
-        id: 'prod-202',
-        name: 'Designer Bag',
-        price: 500,
+        id: 'prod-phone-17',
+        name: 'iPhone 17 Series',
+        display_price: 25000000,
+        currency: 'VND',
+        thumbnail: 'https://example.com/iphone.jpg',
       };
 
-      addToCart(product, 1, {
-        variantId: 'var-black',
-        selectedFinish: { name: 'Matte Black' },
-        selectedSecondary: { name: 'Gold Buckle' },
+      // 1. Add variant 1: BLACK-128
+      const step1 = addToCart(product, 1, {
+        variantId: 'BLACK-128',
+        variantName: 'BLACK-128',
+        variantDescription: 'BLACK-128',
+        price: 25000000,
+        sku: 'IPHONE-17-BLK-128',
       });
+      expect(step1).toHaveLength(1);
+      expect(step1[0].cartItemId).toBe('prod-phone-17_BLACK-128');
+      expect(step1[0].variantDescription).toBe('BLACK-128');
+      expect(step1[0].quantity).toBe(1);
+      expect(step1[0].price).toBe(25000000);
 
-      const items = getCartItems();
-      expect(items[0].cartItemId).toBe('prod-202_var-black');
-      expect(items[0].variantDescription).toBe('Matte Black / Gold Buckle');
+      // 2. Add variant 2: TITAN-256 (from the SAME product!)
+      const step2 = addToCart(product, 2, {
+        variantId: 'TITAN-256',
+        variantName: 'TITAN-256',
+        variantDescription: 'TITAN-256',
+        price: 28000000,
+        sku: 'IPHONE-17-TTN-256',
+      });
+      expect(step2).toHaveLength(2);
+      expect(step2[0].cartItemId).toBe('prod-phone-17_TITAN-256');
+      expect(step2[0].quantity).toBe(2);
+      expect(step2[0].price).toBe(28000000);
+      expect(step2[1].cartItemId).toBe('prod-phone-17_BLACK-128');
+      expect(step2[1].quantity).toBe(1);
+
+      // 3. Add variant 3: DESERT-512 (3rd variant from SAME product!)
+      const step3 = addToCart(product, 1, {
+        variantId: 'DESERT-512',
+        variantName: 'DESERT-512',
+        variantDescription: 'DESERT-512',
+        price: 32000000,
+      });
+      expect(step3).toHaveLength(3);
+      expect(getCartCount()).toBe(4); // 1 + 2 + 1 = 4 total units
+
+      // 4. Add variant 1 AGAIN -> should increment ONLY variant 1 quantity
+      const step4 = addToCart(product, 3, {
+        variantId: 'BLACK-128',
+        price: 25000000,
+      });
+      expect(step4).toHaveLength(3); // Still 3 items!
+      const blackItem = step4.find((i) => i.cartItemId === 'prod-phone-17_BLACK-128');
+      expect(blackItem.quantity).toBe(4); // 1 + 3 = 4
+    });
+
+    it('prevents sellers from adding items to cart', () => {
+      localStorage.setItem('nexus_user', JSON.stringify({ role: 'SELLER', email: 'seller@nexus.test' }));
+      const product = {
+        id: 'prod-seller-test',
+        name: 'Seller Item',
+        price: 100,
+      };
+
+      const result = addToCart(product, 1);
+      expect(result).toHaveLength(0);
+      expect(getCartItems()).toHaveLength(0);
     });
   });
 
@@ -106,6 +160,20 @@ describe('Cart Persistence & Management Utility', () => {
       expect(updated).toHaveLength(0);
       expect(getCartItems()).toHaveLength(0);
     });
+
+    it('updates quantity of specific variant without affecting other variants of the same product', () => {
+      const prod = { id: 'p1', name: 'Multi Variant Shirt', price: 100 };
+      addToCart(prod, 1, { variantId: 'red' });
+      addToCart(prod, 2, { variantId: 'blue' });
+
+      // Update quantity of blue variant only
+      const updated = updateCartQuantity('p1_blue', 5);
+      const blue = updated.find((i) => i.cartItemId === 'p1_blue');
+      const red = updated.find((i) => i.cartItemId === 'p1_red');
+
+      expect(blue.quantity).toBe(5);
+      expect(red.quantity).toBe(1);
+    });
   });
 
   describe('removeCartItem', () => {
@@ -118,6 +186,33 @@ describe('Cart Persistence & Management Utility', () => {
 
       expect(remaining).toHaveLength(1);
       expect(remaining[0].id).toBe('prod-2');
+    });
+
+    it('removes one variant while keeping other variants of the same product', () => {
+      const prod = { id: 'p1', name: 'Shoe', price: 200 };
+      addToCart(prod, 1, { variantId: 'size-40' });
+      addToCart(prod, 1, { variantId: 'size-42' });
+
+      expect(getCartItems()).toHaveLength(2);
+
+      const afterRemove = removeCartItem('p1_size-40');
+      expect(afterRemove).toHaveLength(1);
+      expect(afterRemove[0].cartItemId).toBe('p1_size-42');
+    });
+  });
+
+  describe('removeCartItems', () => {
+    it('removes multiple specific variant items', () => {
+      const prod = { id: 'p1', name: 'Shoe', price: 200 };
+      addToCart(prod, 1, { variantId: 'size-40' });
+      addToCart(prod, 1, { variantId: 'size-41' });
+      addToCart(prod, 1, { variantId: 'size-42' });
+
+      expect(getCartItems()).toHaveLength(3);
+
+      const remaining = removeCartItems(['p1_size-40', 'p1_size-42']);
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].cartItemId).toBe('p1_size-41');
     });
   });
 

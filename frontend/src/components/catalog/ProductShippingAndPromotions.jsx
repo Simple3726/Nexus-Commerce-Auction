@@ -1,181 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser } from '../../api/user';
-
-// Vietnam Administrative Regions Data for Address Selector
-const VIETNAM_LOCATIONS = {
-  'TP. Hồ Chí Minh': {
-    'Quận 5': [
-      'Phường 2',
-      'Phường 1',
-      'Phường 3',
-      'Phường 4',
-      'Phường 5',
-      'Phường 6',
-      'Phường 7',
-      'Phường 8',
-      'Phường 9',
-      'Phường 10',
-    ],
-    'Quận 1': [
-      'Phường Bến Nghé',
-      'Phường Bến Thành',
-      'Phường Đa Kao',
-      'Phường Tân Định',
-      'Phường Nguyễn Thái Bình',
-      'Phường Cầu Ông Lãnh',
-    ],
-    'Quận 7': [
-      'Phường Tân Phong',
-      'Phường Tân Phú',
-      'Phường Tân Kiểng',
-      'Phường Tân Quy',
-      'Phường Phú Thuận',
-    ],
-    'Bình Thạnh': [
-      'Phường 25',
-      'Phường 26',
-      'Phường 19',
-      'Phường 21',
-      'Phường 22',
-    ],
-    'Thủ Đức': [
-      'Phường Thảo Điền',
-      'Phường An Phú',
-      'Phường Linh Trung',
-      'Phường Hiệp Bình Chánh',
-    ],
-  },
-  'Hà Nội': {
-    'Hoàn Kiếm': [
-      'Phường Hàng Bạc',
-      'Phường Hàng Trống',
-      'Phường Tràng Tiền',
-      'Phường Lý Thái Tổ',
-      'Phường Cửa Đông',
-      'Phường Đồng Xuân',
-    ],
-    'Cầu Giấy': [
-      'Phường Dịch Vọng',
-      'Phường Dịch Vọng Hậu',
-      'Phường Yên Hòa',
-      'Phường Trung Hòa',
-      'Phường Mai Dịch',
-      'Phường Nghĩa Đô',
-    ],
-    'Ba Đình': [
-      'Phường Điện Biên',
-      'Phường Kim Mã',
-      'Phường Đội Cấn',
-      'Phường Liễu Giai',
-      'Phường Giảng Võ',
-    ],
-    'Đống Đa': ['Phường Láng Hạ', 'Phường Ô Chợ Dừa', 'Phường Văn Miếu', 'Phường Cát Linh'],
-    'Tây Hồ': ['Phường Quảng An', 'Phường Yên Phụ', 'Phường Bưởi', 'Phường Xuân La'],
-  },
-  'Đà Nẵng': {
-    'Hải Châu': [
-      'Phường Hải Châu I',
-      'Phường Hải Châu II',
-      'Phường Thạch Thang',
-      'Phường Thuận Phước',
-      'Phường Hòa Thuận Đông',
-      'Phường Hòa Thuận Tây',
-      'Phường Nam Dương',
-      'Phường Phước Ninh',
-    ],
-    'Thanh Khê': [
-      'Phường Vĩnh Trung',
-      'Phường Tân Chính',
-      'Phường Thạc Gián',
-      'Phường Chính Gián',
-      'Phường Tam Thuận',
-      'Phường Xuân Hà',
-    ],
-    'Sơn Trà': [
-      'Phường An Hải Bắc',
-      'Phường An Hải Tây',
-      'Phường An Hải Đông',
-      'Phường Phước Mỹ',
-      'Phường Thọ Quang',
-      'Phường Nại Hiên Đông',
-    ],
-    'Ngũ Hành Sơn': ['Phường Khuê Mỹ', 'Phường Mỹ An', 'Phường Hòa Quý', 'Phường Hòa Hải'],
-  },
-};
-
-// Vouchers list matching Tiki layout adapted to Nexus style
-const PRODUCT_VOUCHERS = [
-  {
-    id: 'v-30k',
-    code: 'NOV2026NEW06',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'KH mới',
-    title: 'Giảm 30K',
-    subtitle: 'Cho đơn hàng từ 699K',
-    expiry: '31/12/26',
-    discountAmount: 30000,
-    minOrder: 699000,
-    conditions: [
-      'Giảm 30K cho đơn hàng từ 699K.',
-      'Không áp dụng cho các sản phẩm trong danh mục Sữa cho bé dưới 24 tháng, Điện Thoại - Máy Tính Bảng, Dịch Vụ Bảo Vệ Điện Thoại, Phiếu quà tặng, Rượu mạnh, Rượu gạo - Soju - Sake, Các loại rượu khác, Voucher - Dịch vụ, Quảng cáo Nexus Ads, Sản phẩm dịch vụ số, Phiếu đặt cọc, Sản phẩm Tài chính - Bảo hiểm, Đặt vé máy bay online.',
-      'Chỉ áp dụng cho khách hàng mới.',
-      'Mỗi khách hàng được sử dụng tối đa 1 lần.',
-    ],
-  },
-  {
-    id: 'v-25k',
-    code: 'SAIGIO25K',
-    brand: 'SAIGIO',
-    brandBadge: 'SAIGIO',
-    tag: 'Thương hiệu',
-    title: 'Giảm 25K',
-    subtitle: 'Cho đơn hàng từ 800K',
-    expiry: '31/12/26',
-    discountAmount: 25000,
-    minOrder: 800000,
-    conditions: [
-      'Giảm 25K cho đơn hàng từ 800K.',
-      'Áp dụng cho tất cả các sản phẩm chính hãng của gian hàng Saigio trên Nexus.',
-      'Hạn sử dụng đến 31/12/2026.',
-      'Mỗi tài khoản được lưu và sử dụng 1 lần.',
-    ],
-  },
-  {
-    id: 'v-4pct',
-    code: 'NEXUS4PCT',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'KH mới',
-    title: 'Giảm 4% tối đa 25K',
-    subtitle: 'Cho đơn hàng từ 599K',
-    expiry: '31/12/26',
-    discountAmount: 25000,
-    minOrder: 599000,
-    conditions: [
-      'Giảm 4% tối đa 25.000 đ cho đơn hàng từ 599K.',
-      'Áp dụng cho khách hàng thành viên đặt hàng qua ứng dụng hoặc website.',
-      'Hạn sử dụng đến 31/12/2026.',
-    ],
-  },
-  {
-    id: 'v-6pct',
-    code: 'NEXUS6PCT',
-    brand: 'NEXUS',
-    brandBadge: 'NEXUS',
-    tag: 'KH mới',
-    title: 'Giảm 6% tối đa 20K',
-    subtitle: 'Cho đơn hàng từ 399K',
-    expiry: '31/12/26',
-    discountAmount: 20000,
-    minOrder: 399000,
-    conditions: [
-      'Giảm 6% tối đa 20.000 đ cho đơn hàng từ 399K.',
-      'Chỉ áp dụng cho đơn hàng thanh toán qua cổng Escrow hoặc VNPAY.',
-      'Hạn sử dụng đến 31/12/2026.',
-    ],
-  },
-];
+import {
+  FALLBACK_GHN_PROVINCES,
+  FALLBACK_GHN_WARDS,
+  getShippingProvinces,
+  getShippingWards,
+  CENTRAL_WAREHOUSE,
+} from '../../api/shipping';
+import { getAllActiveVouchers } from '../../utils/vouchers';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -198,8 +30,8 @@ function getEstimatedDelivery() {
   const mm = String(date.getMonth() + 1).padStart(2, '0');
 
   return {
-    dayLabel: `Giao ${dayName}`,
-    dateLabel: `Ngày ${dd}/${mm}`,
+    dayLabel: `Giao vào ${dayName}`,
+    dateLabel: `${dd}/${mm}`,
   };
 }
 
@@ -463,41 +295,78 @@ export const ShippingAddressDropdown = ({
 }) => {
   const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
 
-  const [province, setProvince] = useState('TP. Hồ Chí Minh');
-  const [district, setDistrict] = useState('Quận 5');
-  const [ward, setWard] = useState('Phường 2');
+  const [provincesList, setProvincesList] = useState(FALLBACK_GHN_PROVINCES);
+  const [province, setProvince] = useState('Hồ Chí Minh');
+  const [wardsList, setWardsList] = useState(() => FALLBACK_GHN_WARDS[201] || []);
+  const [ward, setWard] = useState('Phường Sài Gòn');
+
+  useEffect(() => {
+    let active = true;
+    getShippingProvinces()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length > 0) {
+          setProvincesList(list);
+        }
+      })
+      .catch(() => {});
+
+    getShippingWards(201)
+      .then((wards) => {
+        if (active && Array.isArray(wards) && wards.length > 0) {
+          setWardsList(wards);
+          setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleProvinceChange = (newProv) => {
     setProvince(newProv);
-    const availableDistricts = Object.keys(VIETNAM_LOCATIONS[newProv] || {});
-    const firstDistrict = availableDistricts[0] || '';
-    setDistrict(firstDistrict);
-    const availableWards = VIETNAM_LOCATIONS[newProv]?.[firstDistrict] || [];
-    setWard(availableWards[0] || '');
-  };
+    const matchedProv =
+      provincesList.find((p) => p.name === newProv) || FALLBACK_GHN_PROVINCES[0];
+    const provId = matchedProv?.id || 201;
+    const syncFallback = FALLBACK_GHN_WARDS[provId] || [
+      { id: `${provId}01`, name: 'Phường Trung Tâm' },
+    ];
+    setWardsList(syncFallback);
+    setWard(syncFallback[0]?.name || '');
 
-  const handleDistrictChange = (newDist) => {
-    setDistrict(newDist);
-    const availableWards = VIETNAM_LOCATIONS[province]?.[newDist] || [];
-    setWard(availableWards[0] || '');
+    getShippingWards(provId)
+      .then((wards) => {
+        if (Array.isArray(wards) && wards.length > 0) {
+          setWardsList(wards);
+          setWard(wards[0]?.name || '');
+        }
+      })
+      .catch(() => {});
   };
 
   const handleConfirm = () => {
     if (addressChoice === 'saved') {
       onSelectAddress(userDbAddress?.fullAddress || currentAddress);
     } else {
-      const formatted = `${ward}, ${district}, ${province}`;
+      const formatted = [ward, province].filter(Boolean).join(', ');
       onSelectAddress(formatted);
     }
   };
 
-  const availableDistricts = Object.keys(VIETNAM_LOCATIONS[province] || {});
-  const availableWards = VIETNAM_LOCATIONS[province]?.[district] || [];
+  const availableProvinces = useMemo(
+    () => provincesList.map((p) => p.name),
+    [provincesList]
+  );
+  const availableWards = useMemo(
+    () => wardsList.map((w) => w.name),
+    [wardsList]
+  );
 
   return (
     <div
       role="dialog"
-      aria-label="Địa chỉ giao hàng"
+      aria-label="Shipping address"
       data-placement={placement}
       className={`absolute z-40 right-0 w-[calc(100vw-2.5rem)] sm:w-96 max-w-md bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150 ${
         placement === 'top'
@@ -508,7 +377,7 @@ export const ShippingAddressDropdown = ({
     >
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-line">
-        <h3 className="text-sm sm:text-base font-bold text-ink">Địa chỉ giao hàng</h3>
+        <h3 className="text-sm sm:text-base font-bold text-ink">Địa chỉ nhận hàng</h3>
         <button
           type="button"
           onClick={onClose}
@@ -522,8 +391,7 @@ export const ShippingAddressDropdown = ({
       {/* Content */}
       <div className="space-y-3 text-xs sm:text-sm">
         <p className="text-secondary text-xs leading-relaxed">
-          Hãy chọn địa chỉ nhận hàng để được dự báo thời gian giao hàng cùng phí đóng gói, vận
-          chuyển một cách chính xác nhất.
+          Vui lòng chọn địa chỉ nhận hàng để có thời gian giao hàng và cước phí chính xác nhất.
         </p>
 
         {/* Radio Options */}
@@ -543,7 +411,7 @@ export const ShippingAddressDropdown = ({
               </span>
               <span className="text-[#E46E2E] text-[11px] font-semibold flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Địa chỉ giao mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
+                Địa chỉ giao hàng mặc định {userDbAddress?.tag ? `(${userDbAddress.tag})` : ''}
               </span>
             </div>
           </label>
@@ -568,21 +436,14 @@ export const ShippingAddressDropdown = ({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <CustomSelectDropdown
-                    label="Tỉnh/Thành phố"
+                    label="Tỉnh / Thành phố"
                     value={province}
-                    options={Object.keys(VIETNAM_LOCATIONS)}
+                    options={availableProvinces}
                     onChange={handleProvinceChange}
                   />
 
                   <CustomSelectDropdown
-                    label="Quận/Huyện"
-                    value={district}
-                    options={availableDistricts}
-                    onChange={handleDistrictChange}
-                  />
-
-                  <CustomSelectDropdown
-                    label="Phường/Xã"
+                    label="Phường / Xã"
                     value={ward}
                     options={availableWards}
                     onChange={(newWard) => setWard(newWard)}
@@ -615,7 +476,7 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
   return (
     <div
       role="dialog"
-      aria-label="Khuyến mãi vận chuyển"
+      aria-label="Shipping promotions"
       data-placement={placement}
       className={`absolute z-40 right-0 w-[calc(100vw-2.5rem)] sm:w-88 md:w-96 max-w-sm sm:max-w-md bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150 ${
         placement === 'top'
@@ -655,10 +516,10 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
           </h4>
           <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
             <li className="pl-1">
-              <span>Giảm 100% tối đa 10k cho đơn 45k</span>
+              <span>Giảm 100% tối đa 10k cho đơn từ 45k</span>
             </li>
             <li className="pl-1">
-              <span>Giảm 100% tối đa 25k cho đơn 100k</span>
+              <span>Giảm 100% tối đa 25k cho đơn từ 100k</span>
             </li>
           </ul>
         </div>
@@ -673,13 +534,13 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
           </div>
           <ul className="space-y-1 text-secondary list-disc list-inside text-xs leading-relaxed">
             <li className="pl-1">
-              <span>Giảm 100% tối đa 15k cho đơn 45k</span>
+              <span>Giảm 100% tối đa 15k cho đơn từ 45k</span>
             </li>
             <li className="pl-1">
-              <span>Giảm 100% tối đa 30k cho đơn 100k</span>
+              <span>Giảm 100% tối đa 30k cho đơn từ 100k</span>
             </li>
             <li className="pl-1">
-              <span>Giảm 100% tối đa 70k cho đơn 200k</span>
+              <span>Giảm 100% tối đa 70k cho đơn từ 200k</span>
             </li>
           </ul>
         </div>
@@ -725,6 +586,52 @@ export const ProductShippingAndPromotions = () => {
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
 
   // Saved Vouchers State
+  const availableVouchers = useMemo(() => {
+    const active = getAllActiveVouchers();
+    if (active.length > 0) return active;
+    return [
+      {
+        id: 'v-30k',
+        code: 'NOV2026NEW06',
+        brand: 'NEXUS',
+        brandBadge: 'NEXUS',
+        tag: 'Khách hàng mới',
+        title: 'GIẢM 30K',
+        subtitle: 'Cho đơn từ 699K',
+        expiry: '31/12/26',
+        discountAmount: 30000,
+        amount: 30000,
+        minOrder: 699000,
+        type: 'fixed',
+        description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
+        conditions: [
+          'Giảm 30K cho đơn hàng từ 699.000 đ.',
+          'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
+          'Mỗi tài khoản được sử dụng mã một lần.',
+        ],
+      },
+      {
+        id: 'v-25k',
+        code: 'SAIGIO25K',
+        brand: 'SAIGIO',
+        brandBadge: 'SAIGIO',
+        tag: 'Gian hàng',
+        title: 'GIẢM 25K',
+        subtitle: 'Cho đơn từ 800K',
+        expiry: '31/12/26',
+        discountAmount: 25000,
+        amount: 25000,
+        minOrder: 800000,
+        type: 'fixed',
+        description: 'Giảm 25.000 đ cho đơn từ 800K',
+        conditions: [
+          'Giảm 25K cho đơn hàng từ 800.000 đ.',
+          'Áp dụng cho sản phẩm gian hàng Saigio.',
+        ],
+      },
+    ];
+  }, []);
+
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
     try {
       const saved = sessionStorage.getItem('nexus_saved_vouchers');
@@ -882,7 +789,7 @@ export const ProductShippingAndPromotions = () => {
                 className="text-[#E46E2E] hover:text-[#ce5e20] font-bold text-xs hover:underline cursor-pointer shrink-0 transition-colors"
                 aria-expanded={isAddressDropdownOpen}
               >
-                {isAddressDropdownOpen ? 'Đóng' : 'Đổi'}
+                {isAddressDropdownOpen ? 'Đóng' : 'Thay đổi'}
               </button>
 
               {/* DROPDOWN: ĐỊA CHỈ GIAO HÀNG (No Backdrop, Flips Upwards If Space Below Constrained) */}
@@ -921,6 +828,12 @@ export const ProductShippingAndPromotions = () => {
               <span className="text-emerald-600 font-bold">Miễn phí</span>{' '}
               <span className="line-through text-neutral-400 text-[11px] ml-1">32.700₫</span>
             </div>
+            <div className="text-[11px] text-secondary pt-0.5 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">warehouse</span>
+              <span>
+                Kho xuất phát: <strong className="text-ink">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.address}, {CENTRAL_WAREHOUSE.ward})
+              </span>
+            </div>
           </div>
         </div>
 
@@ -932,7 +845,7 @@ export const ProductShippingAndPromotions = () => {
             FREESHIP XTRA
           </span>
           <span className="text-xs text-ink font-medium">
-            Freeship 15k đơn từ 45k, Freeship 30k đơn từ 100k
+            Miễn phí vận chuyển 15k cho đơn từ 45k, 30k cho đơn từ 100k
           </span>
 
           {/* Freeship Dropdown Anchor */}
@@ -945,8 +858,8 @@ export const ProductShippingAndPromotions = () => {
                   ? 'text-[#E46E2E] bg-[#FFF8F5]'
                   : 'text-neutral-400 hover:text-[#E46E2E]'
               }`}
-              title="Xem chi tiết khuyến mãi vận chuyển"
-              aria-label="Xem chi tiết khuyến mãi vận chuyển"
+              title="Xem chi tiết ưu đãi vận chuyển"
+              aria-label="Xem chi tiết ưu đãi vận chuyển"
               aria-expanded={isFreeshipDropdownOpen}
             >
               <span className="material-symbols-outlined text-[16px]">info</span>
@@ -968,18 +881,18 @@ export const ProductShippingAndPromotions = () => {
         onClick={() => setIsVoucherModalOpen(true)}
         className="bg-white border border-line hover:border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 shadow-xs space-y-2 cursor-pointer transition-all group"
       >
-        <h4 className="text-sm font-bold text-ink">Ưu đãi khác</h4>
+        <h4 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h4>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs text-secondary font-medium">
-            10 Mã Giảm Giá
+            10 mã giảm giá có sẵn
           </span>
 
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              Giảm 30K
+              GIẢM 30K
             </span>
             <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              Giảm 25K
+              GIẢM 25K
             </span>
             <span className="material-symbols-outlined text-[18px] text-secondary group-hover:text-[#E46E2E] transition-colors">
               chevron_right
@@ -1005,7 +918,7 @@ export const ProductShippingAndPromotions = () => {
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 sm:p-5 border-b border-line">
-              <h3 className="text-base sm:text-lg font-bold text-ink">Mã Giảm Giá</h3>
+              <h3 className="text-base sm:text-lg font-bold text-ink">Mã giảm giá & Khuyến mãi</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -1021,7 +934,7 @@ export const ProductShippingAndPromotions = () => {
 
             {/* Modal Scrollable Body */}
             <div className="overflow-y-auto p-4 sm:p-5 space-y-3.5 divide-y divide-transparent">
-              {PRODUCT_VOUCHERS.map((voucher) => {
+              {availableVouchers.map((voucher) => {
                 const isSaved = savedVoucherIds.includes(voucher.id);
                 return (
                   <div
@@ -1036,7 +949,7 @@ export const ProductShippingAndPromotions = () => {
                       <span className="text-xs font-black tracking-wider uppercase">
                         {voucher.brand}
                       </span>
-                      <span className="text-[9px] text-white/80 font-medium">OFFICIAL</span>
+                      <span className="text-[9px] text-white/80 font-medium">CHÍNH HÃNG</span>
 
                       {/* Ticket notches on the divider */}
                       <span
@@ -1054,17 +967,25 @@ export const ProductShippingAndPromotions = () => {
 
                     {/* Right Content */}
                     <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between gap-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/25">
-                          {voucher.tag}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          {/* Prominent Voucher Code */}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-mono font-extrabold text-[11px] tracking-wider shadow-2xs">
+                            <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">sell</span>
+                            <span>{voucher.code}</span>
+                          </span>
+
+                          <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/25">
+                            {voucher.tag}
+                          </span>
+                        </div>
 
                         {/* Info Button -> opens conditions modal */}
                         <button
                           type="button"
                           onClick={() => setSelectedVoucherForTerms(voucher)}
-                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer"
-                          title="Xem điều kiện"
+                          className="text-neutral-400 hover:text-[#E46E2E] transition-colors p-0.5 cursor-pointer shrink-0"
+                          title="Xem điều kiện áp dụng"
                         >
                           <span className="material-symbols-outlined text-[17px]">info</span>
                         </button>
@@ -1072,8 +993,15 @@ export const ProductShippingAndPromotions = () => {
 
                       {/* Title & Subtitle */}
                       <div>
-                        <div className="text-sm sm:text-base font-bold text-ink leading-tight">
-                          {voucher.title}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-sm sm:text-base font-bold text-ink leading-tight">
+                            {voucher.title}
+                          </span>
+                          {voucher.name && voucher.name !== voucher.title && (
+                            <span className="text-xs text-neutral-500 font-medium truncate max-w-[170px]" title={voucher.name}>
+                              • {voucher.name}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-secondary mt-0.5">{voucher.subtitle}</div>
                       </div>
@@ -1093,7 +1021,7 @@ export const ProductShippingAndPromotions = () => {
                               : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95'
                           }`}
                         >
-                          {isSaved ? 'Đã lưu' : 'Lưu'}
+                          {isSaved ? 'Đã lưu' : 'Lưu mã'}
                         </button>
                       </div>
                     </div>
@@ -1120,7 +1048,7 @@ export const ProductShippingAndPromotions = () => {
             {/* Header with Code and Copy */}
             <div className="p-4 sm:p-5 border-b border-line space-y-3 bg-neutral-50/50">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-secondary font-medium">Mã voucher</span>
+                <span className="text-xs text-secondary font-medium">Mã giảm giá</span>
                 <div className="flex items-center gap-1.5 font-mono font-bold text-sm text-ink bg-white px-2.5 py-1 rounded-md border border-line shadow-2xs">
                   <span>{selectedVoucherForTerms.code}</span>
                   <button
@@ -1144,7 +1072,7 @@ export const ProductShippingAndPromotions = () => {
 
             {/* Conditions List */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
-              <h5 className="font-bold text-ink text-sm">Điều kiện áp dụng</h5>
+              <h5 className="font-bold text-ink text-sm">Điều kiện & Điều khoản</h5>
               <ul className="space-y-2 text-secondary leading-relaxed list-disc list-inside">
                 {selectedVoucherForTerms.conditions.map((item, idx) => (
                   <li key={idx} className="pl-1">

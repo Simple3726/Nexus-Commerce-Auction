@@ -21,8 +21,8 @@ describe('ProductGallery Component', () => {
     render(<ProductGallery product={mockProduct} />);
 
     // Prev & Next buttons
-    const prevBtn = screen.getByRole('button', { name: /previous images/i });
-    const nextBtn = screen.getByRole('button', { name: /next images/i });
+    const prevBtn = screen.getByRole('button', { name: /ảnh trước/i });
+    const nextBtn = screen.getByRole('button', { name: /ảnh tiếp theo/i });
     expect(prevBtn).toBeInTheDocument();
     expect(nextBtn).toBeInTheDocument();
 
@@ -35,8 +35,8 @@ describe('ProductGallery Component', () => {
     const handleSelectImage = vi.fn();
     render(<ProductGallery product={mockProduct} onSelectImage={handleSelectImage} />);
 
-    const nextBtn = screen.getByRole('button', { name: /next images/i });
-    const prevBtn = screen.getByRole('button', { name: /previous images/i });
+    const nextBtn = screen.getByRole('button', { name: /ảnh tiếp theo/i });
+    const prevBtn = screen.getByRole('button', { name: /ảnh trước/i });
 
     // Click next button
     fireEvent.click(nextBtn);
@@ -67,10 +67,10 @@ describe('ProductGallery Component', () => {
   it('handles zoom toggle correctly', () => {
     render(<ProductGallery product={mockProduct} />);
 
-    const zoomBtn = screen.getByTitle('Zoom In (+)');
+    const zoomBtn = screen.getByTitle('Phóng to (+)');
     expect(zoomBtn).toBeInTheDocument();
 
     fireEvent.click(zoomBtn);
-    expect(screen.getByTitle('Zoom Out / Normal View')).toBeInTheDocument();
+    expect(screen.getByTitle('Thu nhỏ / Chế độ thường')).toBeInTheDocument();
   });
 });

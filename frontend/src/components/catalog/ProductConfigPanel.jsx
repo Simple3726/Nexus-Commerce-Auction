@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { addToCart } from '../../utils/cart';
-import { getFulfillmentInventory } from '../../api/seller/products';
+import { addToCart, buyNowSingleProduct } from '../../utils/cart';
+import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
+import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
@@ -28,7 +29,7 @@ const isColorGroup = (groupName = '') => {
   );
 };
 
-// Helper to normalize and translate attribute group names for display (màu sắc -> Color, kích cỡ -> Size)
+// Helper to normalize and translate attribute group names for display (màu sắc -> Màu sắc, kích cỡ -> Kích cỡ)
 const formatAttributeLabel = (name = '') => {
   if (!name) return '';
   const lower = name.toLowerCase().trim();
@@ -39,7 +40,7 @@ const formatAttributeLabel = (name = '') => {
     lower === 'color' ||
     lower === 'colour'
   ) {
-    return 'Color';
+    return 'Màu sắc';
   }
   if (
     lower === 'kích cỡ' ||
@@ -47,7 +48,7 @@ const formatAttributeLabel = (name = '') => {
     lower === 'kich co' ||
     lower === 'size'
   ) {
-    return 'Size';
+    return 'Kích cỡ';
   }
   return name;
 };
@@ -144,6 +145,75 @@ export const ProductConfigPanel = ({
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [currentUser, setCurrentUser] = useState(() => getAuthUser());
+
+  useEffect(() => {
+    const handleAuthSync = () => {
+      setCurrentUser(getAuthUser());
+    };
+    window.addEventListener('nexus_user_updated', handleAuthSync);
+    window.addEventListener('storage', handleAuthSync);
+    return () => {
+      window.removeEventListener('nexus_user_updated', handleAuthSync);
+      window.removeEventListener('storage', handleAuthSync);
+    };
+  }, []);
+
+  const isSeller = isSellerWorkspace(currentUser);
+
+  const isProductOwner = useMemo(() => {
+    if (!isSeller || !currentUser) return false;
+    const sellerId = product?.seller_id || product?.sellerId;
+    if (sellerId && (sellerId === currentUser.id || sellerId === currentUser.userId)) {
+      return true;
+    }
+    try {
+      const stored = getStoredSellerProducts();
+      if (Array.isArray(stored) && stored.some((p) => String(p.id) === String(product?.id))) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }, [isSeller, currentUser, product]);
+
+  const handleEditProduct = () => {
+    if (typeof window !== 'undefined' && product?.id) {
+      try {
+        window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product));
+      } catch {
+        // ignore
+      }
+      const targetUrl = `/seller/product/create?id=${product.id}&mode=edit`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(targetUrl);
+      } else {
+        window.history.pushState({}, '', targetUrl);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
+  };
+
+  const handleManageProducts = () => {
+    const targetUrl = '/seller/products';
+    if (window.nexusNavigate) {
+      window.nexusNavigate(targetUrl);
+    } else {
+      window.history.pushState({}, '', targetUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const handleBackToProducts = () => {
+    const targetUrl = '/seller/products';
+    if (window.nexusNavigate) {
+      window.nexusNavigate(targetUrl);
+    } else {
+      window.history.pushState({}, '', targetUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
 
   // Determine if product has dynamic variants
   const variants = product?.variants;
@@ -480,81 +550,118 @@ export const ProductConfigPanel = ({
   const discountPercent = Math.round((discountAmount / originalPrice) * 100);
   const currency = product?.currency === 'USD' ? '$' : 'đ';
 
-  const handleAddToCart = (e) => {
-    e?.preventDefault();
-    if (isOutOfStock) return;
-
+  const buildCartPayload = () => {
     const attrEntries = Object.entries(selectedAttributes);
     const attrSummary = attrEntries.length > 0
       ? attrEntries.map(([k, v]) => `${k}: ${v}`).join(' / ')
       : '';
 
-    const selectedFinish = primaryType.options.find((o) => o.id === activeFinishId);
-    const selectedSecondary = secondaryType.options.find((o) => o.id === activeSecondaryId);
+    const selectedFinish = hasLegacyVariantTypes
+      ? primaryType.options.find((o) => o.id === activeFinishId)
+      : null;
+    const selectedSecondary = hasLegacyVariantTypes
+      ? secondaryType.options.find((o) => o.id === activeSecondaryId)
+      : null;
 
-    const variantName =
+    const rawVariantName =
       selectedVariant?.variantName ||
       selectedVariant?.variant_name ||
-      attrSummary ||
-      selectedFinish?.name ||
-      product?.variant_name;
+      selectedVariant?.name ||
+      selectedVariant?.sku ||
+      '';
 
-    const variantId = selectedVariant?.id || activeFinishId || 'default-variant';
+    const variantName = hasVariants
+      ? (rawVariantName || attrSummary || '')
+      : (hasLegacyVariantTypes
+        ? (selectedFinish?.name || attrSummary || '')
+        : (product?.variant_name || ''));
+
+    const variantDescription = hasVariants
+      ? (attrSummary || rawVariantName || '')
+      : (hasLegacyVariantTypes
+        ? (attrSummary || selectedFinish?.label || selectedFinish?.name || '')
+        : '');
+
+    const variantId = hasVariants
+      ? (selectedVariant?.id || selectedVariant?.sku || rawVariantName || null)
+      : (hasLegacyVariantTypes ? activeFinishId : null);
+
     const variantThumbnail =
       (Array.isArray(selectedVariant?.images) && selectedVariant.images[0]) ||
       selectedVariant?.image_url ||
-      selectedFinish?.image ||
-      product?.thumbnail;
+      selectedVariant?.thumbnail ||
+      (hasLegacyVariantTypes ? selectedFinish?.image : null) ||
+      product?.thumbnail ||
+      (Array.isArray(product?.images) &&
+        (product.images[0]?.url ||
+          product.images[0]?.imageUrl ||
+          product.images[0]?.image_url ||
+          product.images[0])) ||
+      null;
 
-    addToCart(
-      {
+    const resolvedSku =
+      selectedVariant?.sku ||
+      product?.sku ||
+      (Array.isArray(variants) && variants[0]?.sku) ||
+      undefined;
+
+    return {
+      productPayload: {
         ...product,
         display_price: price,
-        sku: selectedVariant?.sku || product?.sku,
+        price,
+        sku: resolvedSku,
       },
-      clampedQuantity,
-      {
+      optionsPayload: {
         selectedFinish,
         selectedSecondary,
         variantName,
         variantId,
-        variantDescription: attrSummary || selectedFinish?.label || '',
+        variantDescription,
         thumbnail: variantThumbnail,
         price,
-        sku: selectedVariant?.sku || product?.sku,
-      }
-    );
+        sku: resolvedSku,
+      },
+    };
   };
 
-  const handleBuyNow = (e) => {
-    if (isOutOfStock) return;
-    handleAddToCart(e);
+  const handleAddToCart = (e) => {
+    e?.preventDefault();
+    if (isSeller || isOutOfStock) return;
+    const { productPayload, optionsPayload } = buildCartPayload();
+    addToCart(productPayload, clampedQuantity, optionsPayload);
+  };
+
+  const handleBuyNow = async (e) => {
+    e?.preventDefault();
+    if (isSeller || isOutOfStock) return;
+    const { productPayload, optionsPayload } = buildCartPayload();
+    await buyNowSingleProduct(productPayload, clampedQuantity, optionsPayload);
     if (window.nexusNavigate) {
-      window.nexusNavigate('/cart');
+      window.nexusNavigate('/checkout');
     } else {
-      window.history.pushState({}, '', '/cart');
+      window.history.pushState({}, '', '/checkout');
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
 
-  // Derive Rating, Reviews and Sold Count (e.g. 4.5 ⭐⭐⭐⭐✬ (11) | Đã bán 28)
+  const reviewCount = useMemo(() => {
+    return Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
+  }, [product]);
+
   const ratingNum = useMemo(() => {
-    if (product?.rating !== undefined && product?.rating !== null) {
-      return Number(product.rating) || 4.5;
+    if (reviewCount > 0 && product?.rating !== undefined && product?.rating !== null) {
+      return Number(product.rating) || 0;
     }
-    return 4.5;
-  }, [product?.rating]);
+    return 0;
+  }, [product, reviewCount]);
 
   const ratingDisplay = useMemo(() => {
     return ratingNum.toFixed(1);
   }, [ratingNum]);
 
-  const reviewCount = useMemo(() => {
-    return product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 11;
-  }, [product]);
-
   const soldCount = useMemo(() => {
-    return product?.sold_count ?? product?.sales_count ?? product?.salesCount ?? product?.sold ?? 28;
+    return Number(product?.sold_count ?? product?.sales_count ?? product?.salesCount ?? product?.sold ?? 0);
   }, [product]);
 
   return (
@@ -629,11 +736,11 @@ export const ProductConfigPanel = ({
         <div className="flex items-baseline justify-between flex-wrap gap-2">
           <div className="flex items-baseline gap-3">
             <span className="text-3xl font-extrabold text-red-600 tracking-tight tabular-nums">
-              {price.toLocaleString('en-US')} {currency}
+              {price.toLocaleString('vi-VN')} {currency}
             </span>
             {originalPrice > price && (
               <span className="text-sm text-secondary line-through tabular-nums">
-                {originalPrice.toLocaleString('en-US')} {currency} MSRP
+                {originalPrice.toLocaleString('vi-VN')} {currency} Giá niêm yết
               </span>
             )}
           </div>
@@ -648,7 +755,7 @@ export const ProductConfigPanel = ({
                 className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-l border-red-300 rounded-full"
               />
               <span>
-                Save {discountAmount.toLocaleString('en-US')} {currency} ({discountPercent}%)
+                Tiết kiệm {discountAmount.toLocaleString('vi-VN')} {currency} ({discountPercent}%)
               </span>
             </div>
           )}
@@ -659,14 +766,57 @@ export const ProductConfigPanel = ({
           <div className="flex items-center gap-2 pt-2 border-t border-line/80 text-xs text-secondary">
             <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">location_on</span>
             <span>
-              Địa chỉ: <strong className="text-ink font-medium">{productAddress}</strong>
+              Địa điểm: <strong className="text-ink font-medium">{productAddress}</strong>
             </span>
           </div>
         )}
       </div>
 
-      {/* Shipping Information & Other Promotions (Vouchers) */}
-      <ProductShippingAndPromotions />
+      {/* Seller Listing Metrics (Seller Only) vs Shipping & Promotions (Buyer Only) */}
+      {isSeller ? (
+        <div className="bg-white border border-line rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+            <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
+              Mã SKU
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-ink font-mono truncate block mt-0.5">
+              {selectedVariant?.sku || product?.sku || 'N/A'}
+            </span>
+          </div>
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+            <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
+              Tình trạng
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+              {product?.condition === 'NEW' || !product?.condition ? 'Mới 100%' : product.condition}
+            </span>
+          </div>
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+            <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
+              Phân loại
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+              {variants.length > 0 ? `${variants.length} phân loại` : 'Tiêu chuẩn'}
+            </span>
+          </div>
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+            <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
+              Kho hàng
+            </span>
+            {inventory.loading ? (
+              <span className="text-xs font-semibold text-secondary block mt-0.5">Đang kiểm tra...</span>
+            ) : isOutOfStock ? (
+              <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Hết hàng</span>
+            ) : (
+              <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
+                {displayStock !== null ? `${displayStock} sản phẩm có sẵn` : 'Còn hàng'}
+              </span>
+            )}
+          </div>
+        </div>
+      ) : (
+        <ProductShippingAndPromotions />
+      )}
 
       {/* Configuration Options */}
       <div className="space-y-4 pt-1">
@@ -761,7 +911,7 @@ export const ProductConfigPanel = ({
         {hasVariants && attributeGroups.length === 0 && (
           <div className="space-y-2.5">
             <div className="text-xs text-secondary mb-2">
-              Variants / Options:{' '}
+              Phân loại / Tùy chọn:{' '}
               <strong className="text-ink font-semibold">
                 {selectedVariant?.variantName || selectedVariant?.variant_name || selectedVariant?.sku}
               </strong>
@@ -874,65 +1024,119 @@ export const ProductConfigPanel = ({
           </>
         )}
 
-        {/* Quantity & Stock Notice */}
-        <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
-          <span className="text-xs sm:text-sm font-medium text-secondary shrink-0">
-            Số lượng
-          </span>
-
-          <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs shrink-0">
-            <button
-              type="button"
-              disabled={clampedQuantity <= 1 || isOutOfStock}
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
-              aria-label="Giảm số lượng"
-            >
-              <span className="material-symbols-outlined text-[16px]">remove</span>
-            </button>
-            <span className="w-10 text-center text-sm font-bold text-ink tabular-nums">
-              {isOutOfStock ? 0 : quantity}
+        {/* Quantity & Stock Notice (Buyer Only) */}
+        {!isSeller && (
+          <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
+            <span className="text-xs sm:text-sm font-medium text-secondary shrink-0">
+              Số lượng
             </span>
-            <button
-              type="button"
-              disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
-              onClick={() => setQuantity((q) => q + 1)}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
-              aria-label="Tăng số lượng"
-            >
-              <span className="material-symbols-outlined text-[16px]">add</span>
-            </button>
-          </div>
 
-          {/* Real-time Stock Display - Real data only */}
-          {inventory.loading ? (
-            <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-1.5 rounded-xl border border-line">
-              <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
-              <span>Checking inventory...</span>
-            </div>
-          ) : isOutOfStock ? (
-            <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-rose-600">
-              <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
-              <span>Hết hàng (Out of Stock)</span>
-            </div>
-          ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
-            <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-red-600">
-              <span className="material-symbols-outlined text-[16px] text-red-600">local_fire_department</span>
-              <span>
-                Còn {displayStock} sản phẩm
+            <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs shrink-0">
+              <button
+                type="button"
+                disabled={clampedQuantity <= 1 || isOutOfStock}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+                aria-label="Giảm số lượng"
+              >
+                <span className="material-symbols-outlined text-[16px]">remove</span>
+              </button>
+              <span className="w-10 text-center text-sm font-bold text-ink tabular-nums">
+                {isOutOfStock ? 0 : quantity}
               </span>
+              <button
+                type="button"
+                disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
+                onClick={() => setQuantity((q) => q + 1)}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+                aria-label="Tăng số lượng"
+              >
+                <span className="material-symbols-outlined text-[16px]">add</span>
+              </button>
             </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-              <span>In Stock</span>
-            </div>
-          )}
-        </div>
+
+            {/* Real-time Stock Display - Real data only */}
+            {inventory.loading ? (
+              <div className="flex items-center gap-1.5 text-xs text-secondary bg-surface px-3 py-1.5 rounded-xl border border-line">
+                <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
+                <span>Đang kiểm tra tồn kho...</span>
+              </div>
+            ) : isOutOfStock ? (
+              <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-rose-600">
+                <span className="material-symbols-outlined text-[16px] text-rose-600">remove_shopping_cart</span>
+                <span>Hết hàng</span>
+              </div>
+            ) : (displayStock !== null && displayStock <= 10 && displayStock > 0) ? (
+              <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-red-600">
+                <span className="material-symbols-outlined text-[16px] text-red-600">local_fire_department</span>
+                <span>
+                  Chỉ còn {displayStock} sản phẩm trong kho
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                <span>Còn hàng</span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* CTAs */}
         <div className="pt-2">
-          {isOutOfStock ? (
+          {isSeller ? (
+            <div className="w-full bg-[#FFF8F5] border border-[#E46E2E]/25 rounded-2xl p-4 sm:p-5 space-y-3 font-sans shadow-2xs">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[22px]">storefront</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
+                      Chế độ Người bán
+                    </span>
+                    <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
+                      Chỉ xem
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#71717A] mt-1 leading-relaxed">
+                    Bạn đang xem sản phẩm này ở chế độ Đối tác Người bán. Tính năng mua hàng bị vô hiệu hóa đối với người bán.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                {isProductOwner ? (
+                  <button
+                    type="button"
+                    onClick={handleEditProduct}
+                    className="flex-1 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">edit_note</span>
+                    <span>Chỉnh sửa sản phẩm</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleManageProducts}
+                    className="flex-1 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                    <span>Kênh Người bán</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleBackToProducts}
+                  className="h-11 px-4 rounded-xl border border-[#E5E5E0] bg-white hover:bg-neutral-50 text-[#222222] text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                  <span>Quay lại Sản phẩm</span>
+                </button>
+              </div>
+            </div>
+          ) : isOutOfStock ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
               <button
                 type="button"
@@ -940,7 +1144,7 @@ export const ProductConfigPanel = ({
                 className="w-full py-3.5 px-4 rounded-xl bg-neutral-200 text-neutral-400 font-semibold cursor-not-allowed flex items-center justify-center gap-2 text-sm shadow-none"
               >
                 <span className="material-symbols-outlined text-[20px]">block</span>
-                <span>Hết hàng (Out of Stock)</span>
+                <span>Hết hàng</span>
               </button>
 
               <button
@@ -949,7 +1153,7 @@ export const ProductConfigPanel = ({
                 className="w-full bg-neutral-100 text-neutral-400 font-semibold py-3.5 px-4 rounded-xl cursor-not-allowed flex items-center justify-center gap-2 text-sm border border-neutral-200 shadow-none"
               >
                 <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Tạm hết hàng</span>
+                <span>Tạm thời hết hàng</span>
               </button>
             </div>
           ) : (
@@ -962,7 +1166,7 @@ export const ProductConfigPanel = ({
                 <span className="material-symbols-outlined text-[18px] sm:text-[20px] fill shrink-0">
                   shopping_bag
                 </span>
-                <span className="whitespace-nowrap">Add to Cart</span>
+                <span className="whitespace-nowrap">Thêm vào giỏ hàng</span>
               </button>
 
               <button
@@ -970,7 +1174,7 @@ export const ProductConfigPanel = ({
                 onClick={handleBuyNow}
                 className="w-full py-3.5 px-2 sm:px-6 rounded-xl shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide cursor-pointer font-bold bg-[#E46E2E] hover:bg-[#ce5e20] active:scale-[0.99] text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 whitespace-nowrap"
               >
-                <span>Buy now</span>
+                <span>Mua ngay</span>
               </button>
             </div>
           )}

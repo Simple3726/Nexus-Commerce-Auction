@@ -39,10 +39,14 @@ describe('ProductStoreBanner Component', () => {
   });
 
   it('resolves seller name from matched mock user by seller_id', () => {
+    window.localStorage.setItem(
+      'nexus_admin_users',
+      JSON.stringify([{ id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f', name: 'Seller Auto' }])
+    );
     const product = {
       id: 'prod-003',
       name: 'Vintage Watch',
-      seller_id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f', // Seller Auto in MOCK_ADMIN_USERS
+      seller_id: '7a8de2ff-f282-41c0-8396-f44c70b8c68f',
     };
 
     const resolved = resolveSellerInfo(product);
@@ -71,8 +75,8 @@ describe('ProductStoreBanner Component', () => {
     expect(screen.queryByText(/Tham Gia/i)).not.toBeInTheDocument();
 
     // Action Buttons in Light Blue
-    const chatBtn = screen.getByRole('button', { name: /Chat với Kiehl's/i });
-    const storeBtn = screen.getByRole('button', { name: /Đến gian hàng Kiehl's/i });
+    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i });
     expect(chatBtn).toBeInTheDocument();
     expect(storeBtn).toBeInTheDocument();
 
@@ -83,10 +87,10 @@ describe('ProductStoreBanner Component', () => {
     expect(storeBtn.className).toContain('text-[#0284c7]');
 
     // Highly legible 2x2 metrics grid
-    expect(screen.getByText('Đánh Giá')).toBeInTheDocument();
-    expect(screen.getByText('Sản Phẩm')).toBeInTheDocument();
-    expect(screen.getByText('Tỉ Lệ Phản Hồi')).toBeInTheDocument();
-    expect(screen.getByText('Thời Gian Phản Hồi')).toBeInTheDocument();
+    expect(screen.getByText('Đánh giá')).toBeInTheDocument();
+    expect(screen.getByText('Sản phẩm')).toBeInTheDocument();
+    expect(screen.getByText('Tỉ lệ phản hồi')).toBeInTheDocument();
+    expect(screen.getByText('Thời gian phản hồi')).toBeInTheDocument();
   });
 
   it('triggers chat toast feedback when clicking Chat button', () => {
@@ -97,10 +101,10 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const chatBtn = screen.getByRole('button', { name: /Chat với Kiehl's/i });
+    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl's/i });
     fireEvent.click(chatBtn);
 
-    expect(screen.getByText(/Đang kết nối hội thoại với Kiehl's/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đang kết nối trò chuyện với Kiehl's/i)).toBeInTheDocument();
   });
 
   it('triggers navigation when clicking Đến Gian Hàng button', () => {
@@ -113,7 +117,7 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const storeBtn = screen.getByRole('button', { name: /Đến gian hàng Organic Studio/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Organic Studio/i });
     fireEvent.click(storeBtn);
 
     expect(pushStateSpy).toHaveBeenCalledWith(

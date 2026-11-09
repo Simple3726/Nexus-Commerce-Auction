@@ -1,21 +1,35 @@
 import { useState, useRef, useEffect } from 'react';
 
 export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
-  const rawImages = Array.isArray(product?.images) && product.images.length > 0
-    ? product.images
-        .map((img, i) => {
-          if (typeof img === 'string') {
-            return { url: img, alt: `${product?.name || 'Product'} Image ${i + 1}` };
-          }
-          const url = img?.url || img?.imageUrl || img?.image_url || '';
-          return {
-            url,
-            alt: img?.alt || `${product?.name || 'Product'} Image ${i + 1}`,
-            isPrimary: Boolean(img?.isPrimary || img?.is_primary),
-          };
-        })
-        .filter((img) => Boolean(img.url))
-    : [];
+  const rawImages = (() => {
+    if (!Array.isArray(product?.images) || product.images.length === 0) return [];
+    const mainOnly = product.images.filter((img) => {
+      const u = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      return u && !String(u).includes('#variant=');
+    });
+    const source = mainOnly.length > 0 ? mainOnly : product.images;
+    const seen = new Map();
+    const deduped = [];
+    source.forEach((img, i) => {
+      const rawUrl = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      const clean = rawUrl ? String(rawUrl).split('#')[0] : '';
+      if (!clean) return;
+      const isPrimary = Boolean(typeof img === 'object' && (img?.isPrimary || img?.is_primary));
+      if (seen.has(clean)) {
+        if (isPrimary) {
+          deduped[seen.get(clean)].isPrimary = true;
+        }
+        return;
+      }
+      seen.set(clean, deduped.length);
+      deduped.push({
+        url: clean,
+        alt: (typeof img === 'object' && img?.alt) || `${product?.name || 'Sản phẩm'} - Ảnh ${i + 1}`,
+        isPrimary,
+      });
+    });
+    return deduped;
+  })();
 
   const defaultThumbnail =
     product?.thumbnail || product?.primary_image_url || product?.primaryImageUrl || null;
@@ -24,15 +38,15 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     rawImages.length > 0
       ? rawImages
       : defaultThumbnail
-      ? [{ url: defaultThumbnail, alt: product?.name || 'Product Image', isPrimary: true }]
+      ? [{ url: defaultThumbnail, alt: product?.name || 'Ảnh sản phẩm', isPrimary: true }]
       : [
           {
             url: 'https://placehold.co/600x600?text=Nexus+Product',
-            alt: 'Product Placeholder',
+            alt: 'Ảnh minh họa sản phẩm',
           },
         ];
 
-  const [internalActiveIdx, setInternalActiveIdx] = useState(0);
+  const [internalActiveIdx, setInternalActiveIdx] = useState(null);
   const [isWishlisted, setIsWishlisted] = useState(false);
 
   // Zoom state
@@ -47,10 +61,15 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
   const matchingIdx = activeImageUrl
     ? images.findIndex((img) => cleanUrl(img.url) === cleanUrl(activeImageUrl))
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : (internalActiveIdx >= 0 && internalActiveIdx < images.length ? internalActiveIdx : defaultIdx);
+  const activeIdx =
+    matchingIdx >= 0
+      ? matchingIdx
+      : internalActiveIdx !== null && internalActiveIdx >= 0 && internalActiveIdx < images.length
+      ? internalActiveIdx
+      : defaultIdx;
   const currentHeroUrl =
     activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
-  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Product Image';
+  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Ảnh sản phẩm';
 
   const handleThumbnailClick = (img, index) => {
     setInternalActiveIdx(index);
@@ -142,11 +161,11 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
           <span className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-semibold text-ink shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            In Stock
+            Còn hàng
           </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
             <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
-            100% Insured Transit
+            Bảo hiểm vận chuyển 100%
           </span>
         </div>
 
@@ -161,7 +180,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
               isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
             }`}
-            title="Save to Watchlist"
+            title="Lưu vào danh sách theo dõi"
           >
             <span className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill' : ''}`}>
               favorite
@@ -177,7 +196,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                 ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
                 : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
             }`}
-            title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
+            title={isZoomed ? 'Thu nhỏ / Chế độ thường' : 'Phóng to (+)'}
           >
             <span className="material-symbols-outlined text-[18px]">
               {isZoomed ? 'zoom_out' : 'zoom_in'}
@@ -195,7 +214,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleZoomOut}
               className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
-              title="Zoom Out (-)"
+              title="Thu nhỏ (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
@@ -209,7 +228,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
               className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
-              title="Zoom In (+)"
+              title="Phóng to (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
@@ -220,7 +239,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleResetZoom}
               className="w-7 h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
-              title="Reset Zoom"
+              title="Đặt lại mức thu phóng"
             >
               <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
@@ -232,6 +251,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          onError={(e) => {
+            const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80';
+            if (e.target.src !== placeholder) {
+              e.target.src = placeholder;
+            }
+          }}
           style={{
             transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
             transformOrigin: 'center center',
@@ -248,9 +273,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={handleScrollPrev}
-            aria-label="Previous images"
+            aria-label="Ảnh trước"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Xem ảnh trước"
+            title="Ảnh trước"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
           </button>
@@ -278,6 +303,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
                   <img
                     src={img.url}
                     alt={img.alt}
+                    onError={(e) => {
+                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                      if (e.target.src !== placeholder) {
+                        e.target.src = placeholder;
+                      }
+                    }}
                     className="w-full h-full object-contain rounded"
                   />
                 </button>
@@ -289,9 +320,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={handleScrollNext}
-            aria-label="Next images"
+            aria-label="Ảnh tiếp theo"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
-            title="Xem ảnh kế tiếp"
+            title="Ảnh tiếp theo"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
           </button>
