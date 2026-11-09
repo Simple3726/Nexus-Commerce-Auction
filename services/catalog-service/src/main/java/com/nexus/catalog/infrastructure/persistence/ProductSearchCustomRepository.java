@@ -20,4 +20,12 @@ public interface ProductSearchCustomRepository {
             Collection<UUID> productIds,
             int maxDepth
     );
+
+    List<String> findSuggestedKeywords(String query, int limit);
+
+    List<ProductJpaEntity> findAutocompleteProducts(String query, int limit);
+
+    List<ProductJpaEntity> findSimilarProducts(UUID productId, int limit);
+
+    List<ProductJpaEntity> findCompatibleProducts(UUID productId, int limit);
 }

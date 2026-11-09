@@ -1793,6 +1793,9 @@ export const searchProducts = async (params = {}) => {
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
     }
+    if (params.brand) {
+      queryParams.append('brand', params.brand.trim());
+    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
@@ -2146,4 +2149,123 @@ export const getProductById = async (id) => {
 export const getProductVariants = async (productId, params = {}) => {
   if (!productId) return [];
   return await getSellerProductVariants(productId, params);
+};
+
+/**
+ * Fast Autocomplete Suggestions API
+ * GET /api/v1/search/autocomplete?q=...
+ * Returns 5 keyword suggestions and 3-5 featured products
+ */
+export const getSearchAutocomplete = async (query = '') => {
+  const q = (query || '').trim();
+  if (!q) {
+    return { keywords: [], products: [] };
+  }
+
+  try {
+    const res = await request(`/search/autocomplete?q=${encodeURIComponent(q)}`, { method: 'GET' });
+    const data = res?.data || res;
+    if (data && (Array.isArray(data.keywords) || Array.isArray(data.products))) {
+      return {
+        keywords: Array.isArray(data.keywords) ? data.keywords.slice(0, 5) : [],
+        products: Array.isArray(data.products)
+          ? data.products.slice(0, 5).map((p) => ({
+              id: p.id,
+              name: p.name,
+              thumbnail: p.thumbnail,
+              displayPrice: Number(p.displayPrice || p.display_price || 0),
+              currency: p.currency || 'VND',
+              isAuction: Boolean(p.isAuction || p.isAuctionEnabled || p.is_auction_enabled),
+            }))
+          : [],
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/search/autocomplete error:', err?.message || err);
+  }
+
+  // Fallback for mock or test environment
+  const qLower = q.toLowerCase();
+  const mockMatches = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) => item.name?.toLowerCase().includes(qLower) || item.sku?.toLowerCase().includes(qLower)
+  );
+
+  const keywords = Array.from(
+    new Set(mockMatches.map((m) => m.name).concat(mockMatches.map((m) => m.category?.name).filter(Boolean)))
+  ).slice(0, 5);
+
+  const products = mockMatches.slice(0, 4).map((p) => ({
+    id: p.id,
+    name: p.name,
+    thumbnail: p.thumbnail,
+    displayPrice: p.display_price,
+    currency: p.currency || 'VND',
+    isAuction: Boolean(p.is_auction_enabled),
+  }));
+
+  return { keywords, products };
+};
+
+/**
+ * Similar Products (Alternative Replacement) API
+ * GET /api/v1/products/{id}/similar?limit=6
+ * Retrieves alternative products in same subcategory with price +-30%
+ */
+export const getSimilarProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/similar?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/similar error:', err?.message || err);
+  }
+
+  // Fallback for mock / test env
+  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+  if (!base) return MOCK_PRODUCT_LIST.data.items.slice(0, limit).map(normalizeProductCardItem);
+
+  const price = base.display_price || 0;
+  const similar = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) =>
+      item.id !== productId &&
+      item.display_price >= 0.5 * price &&
+      item.display_price <= 1.5 * price
+  );
+
+  return (similar.length > 0 ? similar : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+    .slice(0, limit)
+    .map(normalizeProductCardItem);
+};
+
+/**
+ * Compatible / Cross-sell Products API
+ * GET /api/v1/products/{id}/compatible?limit=6
+ * Retrieves complementary accessories and cross-sell items outside main category
+ */
+export const getCompatibleProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/compatible?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/compatible error:', err?.message || err);
+  }
+
+  // Fallback for mock / test env
+  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+  const others = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) => item.id !== productId && item.category?.id !== base?.category?.id
+  );
+
+  return (others.length > 0 ? others : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+    .slice(0, limit)
+    .map(normalizeProductCardItem);
 };

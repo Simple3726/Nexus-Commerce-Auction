@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -91,5 +92,96 @@ class SearchControllerTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(productId.toString()))
                 .andExpect(jsonPath("$.data.items[0].name").value("Seiko Vintage 5"))
                 .andExpect(jsonPath("$.data.items[0].is_auction_enabled").value(true));
+    }
+
+    @Test
+    void guestCanGetAutocompleteSuggestions() throws Exception {
+        UUID productId = UUID.randomUUID();
+        AutocompleteResponse response = new AutocompleteResponse(
+                List.of("seiko 5", "seiko vintage", "seiko automatic"),
+                List.of(new AutocompleteResponse.AutocompleteProductResponse(
+                        productId,
+                        "Seiko 5 Automatic",
+                        "http://example.com/seiko.jpg",
+                        BigDecimal.valueOf(2500000),
+                        "VND",
+                        false
+                ))
+        );
+        when(searchService.autocomplete("seiko")).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/search/autocomplete").param("q", "seiko"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.keywords").isArray())
+                .andExpect(jsonPath("$.data.keywords[0]").value("seiko 5"))
+                .andExpect(jsonPath("$.data.products[0].id").value(productId.toString()))
+                .andExpect(jsonPath("$.data.products[0].name").value("Seiko 5 Automatic"));
+    }
+
+    @Test
+    void guestCanGetSimilarProducts() throws Exception {
+        UUID productId = UUID.randomUUID();
+        UUID similarId = UUID.randomUUID();
+        ProductCardResponse similarCard = new ProductCardResponse(
+                similarId,
+                "Citizen Vintage Chrono",
+                "Great watch",
+                BigDecimal.valueOf(1800000),
+                "VND",
+                ProductCondition.LIKE_NEW,
+                ProductStatus.ACTIVE,
+                false,
+                "http://example.com/citizen.jpg",
+                null,
+                UUID.randomUUID(),
+                1,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        when(searchService.getSimilarProducts(eq(productId), eq(6))).thenReturn(List.of(similarCard));
+
+        mockMvc.perform(get("/api/v1/search/" + productId + "/similar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].id").value(similarId.toString()))
+                .andExpect(jsonPath("$.data[0].name").value("Citizen Vintage Chrono"));
+    }
+
+    @Test
+    void guestCanGetCompatibleProducts() throws Exception {
+        UUID productId = UUID.randomUUID();
+        UUID accId = UUID.randomUUID();
+        ProductCardResponse accessoryCard = new ProductCardResponse(
+                accId,
+                "Horween Leather Strap 20mm",
+                "Handcrafted strap",
+                BigDecimal.valueOf(450000),
+                "VND",
+                ProductCondition.NEW,
+                ProductStatus.ACTIVE,
+                false,
+                "http://example.com/strap.jpg",
+                null,
+                UUID.randomUUID(),
+                1,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        when(searchService.getCompatibleProducts(eq(productId), eq(6))).thenReturn(List.of(accessoryCard));
+
+        mockMvc.perform(get("/api/v1/search/" + productId + "/compatible"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].id").value(accId.toString()))
+                .andExpect(jsonPath("$.data[0].name").value("Horween Leather Strap 20mm"));
     }
 }
