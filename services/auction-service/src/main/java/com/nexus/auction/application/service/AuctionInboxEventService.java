@@ -214,7 +214,7 @@ public class AuctionInboxEventService {
         Auction saved = auctionRepository.save(auction);
 
         jdbcTemplate.update(
-                "UPDATE bid SET status = 'OUTBID'::bid_status WHERE auction_id = ? AND status = 'WINNING'::bid_status",
+                "UPDATE bids SET status = 'OUTBID'::bid_status WHERE auction_id = ? AND status IN ('WINNING'::bid_status, 'WON'::bid_status)",
                 saved.getId()
         );
 
@@ -248,7 +248,7 @@ public class AuctionInboxEventService {
         if (productId != null) {
             List<UUID> byProduct = jdbcTemplate.queryForList(
                     """
-                    SELECT id FROM auction
+                    SELECT id FROM auctions
                     WHERE product_id = ? AND status IN ('SCHEDULED'::auction_status, 'ACTIVE'::auction_status)
                     """,
                     UUID.class,
@@ -259,7 +259,7 @@ public class AuctionInboxEventService {
         if (skuId != null) {
             List<UUID> bySku = jdbcTemplate.queryForList(
                     """
-                    SELECT id FROM auction
+                    SELECT id FROM auctions
                     WHERE sku_id = ? AND status IN ('SCHEDULED'::auction_status, 'ACTIVE'::auction_status)
                     """,
                     UUID.class,
@@ -285,7 +285,7 @@ public class AuctionInboxEventService {
 
             jdbcTemplate.update(
                     """
-                    UPDATE bid
+                    UPDATE bids
                     SET status = 'OUTBID'::bid_status
                     WHERE auction_id = ? AND status IN ('WINNING'::bid_status, 'ACCEPTED'::bid_status)
                     """,

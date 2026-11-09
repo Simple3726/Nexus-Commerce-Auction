@@ -132,6 +132,52 @@ class CommerceOutboxRelayWorkerTest {
     }
 
     @Test
+    @DisplayName("Should relay order.paid.v1 with auctionId to both notification-service and auction-service")
+    void relaySingleEvent_whenAuctionOrderPaid_relaysToNotificationAndAuctionService() {
+        RestClient.Builder auctionBuilder = RestClient.builder().baseUrl("http://auction-service");
+        MockRestServiceServer auctionMockServer = MockRestServiceServer.bindTo(auctionBuilder).build();
+
+        CommerceOutboxRelayWorker auctionAwareWorker = new CommerceOutboxRelayWorker(
+                outboxEventRepository,
+                objectMapper,
+                notificationRestClient,
+                fulfillmentRestClient,
+                auctionBuilder.build(),
+                TOKEN,
+                true
+        );
+
+        OutboxEvent event = OutboxEvent.builder()
+                .id(UUID.randomUUID())
+                .eventType("order.paid.v1")
+                .aggregateType("ORDER")
+                .aggregateId(UUID.randomUUID())
+                .payload("{\"orderId\":\"" + UUID.randomUUID() + "\",\"auctionId\":\"" + UUID.randomUUID() + "\",\"source\":\"AUCTION\"}")
+                .traceId("trace-auction-paid")
+                .retryCount(0)
+                .createdAt(Instant.now())
+                .build();
+        outboxEventRepository.save(event);
+
+        notificationMockServer.expect(requestTo(NOTIFICATION_URL + "/api/v1/internal/events"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", TOKEN))
+                .andRespond(withSuccess("{\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
+
+        auctionMockServer.expect(requestTo("http://auction-service/api/v1/internal/events"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", TOKEN))
+                .andRespond(withSuccess("{\"status\":\"PROCESSED\"}", MediaType.APPLICATION_JSON));
+
+        auctionAwareWorker.relaySingleEvent(event);
+
+        notificationMockServer.verify();
+        auctionMockServer.verify();
+        OutboxEvent updated = outboxEventRepository.findById(event.getId()).orElseThrow();
+        assertThat(updated.getPublishedAt()).isNotNull();
+    }
+
+    @Test
     @DisplayName("Should apply Exponential Backoff on failure and skip immediate subsequent poll")
     void relaySingleEvent_whenFailure_incrementsRetryCountAndAppliesExponentialBackoff() {
         OutboxEvent event = createEvent("order.paid.v1");
