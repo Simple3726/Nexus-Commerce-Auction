@@ -7,6 +7,7 @@ import { ProductStoreBanner } from '../../components/catalog/ProductStoreBanner'
 import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
+import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 import { isSellerWorkspace } from '../../utils/auth';
@@ -185,6 +186,9 @@ export const ProductDetailContent = ({ product }) => {
 
         {/* Tabbed Specifications, Description & Reviews */}
         <ProductTabs product={product} />
+
+        {/* Related Products Section with Skeleton Loading */}
+        <RelatedProductsSection currentProduct={product} />
       </main>
 
       {/* Shared Footer Execution */}

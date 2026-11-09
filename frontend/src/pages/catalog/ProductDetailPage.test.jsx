@@ -199,9 +199,10 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: /Trò chuyện với Kiehl/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i })).toBeInTheDocument()
 
-    // Followed by Specifications tab (Image 2)
+    // Followed by Specifications tab (Image 2) and Related Products section
     expect(screen.getAllByText(/Thông số kỹ thuật|Specifications/i).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/Thông số kỹ thuật: Nến Thơm Organic Tinh Dầu Bưởi|Nến Thơm Organic Tinh Dầu Bưởi Specifications/i)).toBeInTheDocument()
+    expect(screen.getByText('Sản phẩm liên quan')).toBeInTheDocument()
   })
   it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', () => {
     window.localStorage.setItem(
