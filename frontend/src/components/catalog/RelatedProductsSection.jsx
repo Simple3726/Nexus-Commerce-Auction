@@ -1,55 +1,62 @@
 import { useState, useEffect } from 'react';
-import { getProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { searchProducts } from '../../api/catalog';
 import { ProductCard } from './ProductCard';
 
 export function RelatedProductsSection({ currentProduct }) {
   const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(currentProduct?.id));
 
   useEffect(() => {
+    if (!currentProduct?.id) return;
+
     let isMounted = true;
 
     const fetchRelated = async () => {
       setLoading(true);
       try {
-        const categoryId = currentProduct?.category?.id;
         const currentId = currentProduct?.id;
+        const categoryId = currentProduct?.category?.id || currentProduct?.categoryId;
+        const categoryName =
+          typeof currentProduct?.category === 'string'
+            ? currentProduct.category
+            : currentProduct?.category?.name;
 
-        // Try querying products by category first
-        let items = [];
-        if (categoryId) {
-          const res = await getProducts({ categoryId, limit: 12 });
-          if (res?.data?.items && Array.isArray(res.data.items)) {
-            items = res.data.items.filter((p) => p.id !== currentId);
-          }
+        // Query related products based on current product's category
+        const searchParams = { limit: 8 };
+        if (
+          categoryId &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)
+        ) {
+          searchParams.categoryId = categoryId;
+        } else if (categoryName) {
+          searchParams.q = categoryName;
         }
 
-        // If category returned fewer than 4 items, backfill with general catalog items
-        if (items.length < 4) {
-          const generalRes = await getProducts({ limit: 12 });
-          if (generalRes?.data?.items && Array.isArray(generalRes.data.items)) {
-            const extra = generalRes.data.items.filter(
-              (p) => p.id !== currentId && !items.some((existing) => existing.id === p.id)
-            );
-            items = [...items, ...extra];
-          }
-        }
+        const res = await searchProducts(searchParams);
+        const rawItems = res?.data?.items || res?.items || [];
 
-        // Fallback to mock product list if still empty
-        if (items.length === 0 && Array.isArray(MOCK_PRODUCT_LIST?.data?.items)) {
-          items = MOCK_PRODUCT_LIST.data.items.filter((p) => p.id !== currentId);
-        }
+        // Filter out current active product
+        let filtered = rawItems.filter((p) => String(p.id) !== String(currentId));
 
-        if (isMounted) {
-          setProducts(items.slice(0, 4));
-        }
-      } catch {
-        // Fallback to static mock on error
-        if (isMounted) {
-          const fallback = (MOCK_PRODUCT_LIST?.data?.items || []).filter(
-            (p) => p.id !== currentProduct?.id
+        // If specific category query returned fewer than 4 items, backfill with general catalog items
+        if (filtered.length < 4) {
+          const generalRes = await searchProducts({ limit: 8, sort: 'newest' });
+          const generalItems = generalRes?.data?.items || generalRes?.items || [];
+          const additional = generalItems.filter(
+            (p) =>
+              String(p.id) !== String(currentId) &&
+              !filtered.some((item) => String(item.id) === String(p.id))
           );
-          setProducts(fallback.slice(0, 4));
+          filtered = [...filtered, ...additional];
+        }
+
+        if (isMounted) {
+          setProducts(filtered.slice(0, 4));
+        }
+      } catch (err) {
+        console.error('Lỗi khi tải sản phẩm liên quan từ API tìm kiếm:', err);
+        if (isMounted) {
+          setProducts([]);
         }
       } finally {
         if (isMounted) {
@@ -63,7 +70,16 @@ export function RelatedProductsSection({ currentProduct }) {
     return () => {
       isMounted = false;
     };
-  }, [currentProduct?.id, currentProduct?.category?.id]);
+  }, [
+    currentProduct?.id,
+    currentProduct?.categoryId,
+    currentProduct?.category,
+  ]);
+
+  // If loading finished and no related products returned, hide section cleanly
+  if (!loading && products.length === 0) {
+    return null;
+  }
 
   return (
     <section className="mt-12 pt-4 border-t border-line/60" aria-label="Sản phẩm liên quan">
