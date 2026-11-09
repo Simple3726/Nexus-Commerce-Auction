@@ -57,4 +57,23 @@ public class NotificationServiceImpl implements NotificationUseCase {
     public int markAllAsRead(UUID userId) {
         return notificationRepository.markAllAsRead(userId);
     }
+
+    @Override
+    @Transactional
+    public void deleteNotification(UUID notificationId, UUID userId) {
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new BusinessException(NotificationErrorCode.NOTIFICATION_NOT_FOUND));
+
+        if (!notification.getUserId().equals(userId)) {
+            throw new BusinessException(NotificationErrorCode.FORBIDDEN_ACCESS);
+        }
+
+        notificationRepository.deleteById(notificationId);
+    }
+
+    @Override
+    @Transactional
+    public int deleteAllReadNotifications(UUID userId) {
+        return notificationRepository.deleteAllReadByUserId(userId);
+    }
 }

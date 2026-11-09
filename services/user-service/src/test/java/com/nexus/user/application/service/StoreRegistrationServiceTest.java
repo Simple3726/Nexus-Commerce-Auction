@@ -2,6 +2,7 @@ package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
 import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,9 @@ class StoreRegistrationServiceTest {
 
     @Mock
     private UserAddressJpaRepository userAddressRepository;
+
+    @Mock
+    private DomainEventPublisher eventPublisher;
 
     @InjectMocks
     private StoreRegistrationServiceImpl storeRegistrationService;
@@ -191,6 +195,7 @@ class StoreRegistrationServiceTest {
         verify(storeRegistrationRepository).save(reg);
         verify(userRepository).save(buyerUser);
         verify(userAddressRepository).save(any(UserAddressJpaEntity.class));
+        verify(eventPublisher).publish(eq("STORE_REGISTRATION"), eq(regId.toString()), eq("STORE_APPROVED"), any());
     }
 
     @Test
@@ -229,6 +234,7 @@ class StoreRegistrationServiceTest {
         assertEquals("CCCD bị mờ, không đọc được số", reg.getRejectionReason());
         assertEquals(adminId, reg.getReviewedBy());
         verify(storeRegistrationRepository).save(reg);
+        verify(eventPublisher).publish(eq("STORE_REGISTRATION"), eq(regId.toString()), eq("STORE_REJECTED"), any());
     }
 
     @Test
