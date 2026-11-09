@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { formatVND, formatSecondsCountdown } from '../../../api/seller/auctions'
-import { formatAuctionCategoryVi } from './AuctionsFilterToolbar'
+import { formatVND, formatSecondsCountdown, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 
 export function AuctionsTable({
   auctions = [],

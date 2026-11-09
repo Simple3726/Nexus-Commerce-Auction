@@ -1,6 +1,5 @@
 import Icon from '../../common/Icon'
-import { formatVND } from '../../../api/seller/auctions'
-import { formatAuctionCategoryVi } from './AuctionsFilterToolbar'
+import { formatVND, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 
 export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
   if (!isOpen || !lot) return null

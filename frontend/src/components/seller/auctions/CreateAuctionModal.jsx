@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { AUCTION_CATEGORIES } from '../../../api/seller/auctions'
+import { AUCTION_CATEGORIES, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 import { getSellerProducts } from '../../../api/seller/products'
-import { formatAuctionCategoryVi } from './AuctionsFilterToolbar'
 
 export function CreateAuctionModal({ isOpen, onClose, onCreateAuction }) {
   const [inventoryProducts, setInventoryProducts] = useState([])

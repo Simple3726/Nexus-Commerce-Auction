@@ -43,35 +43,47 @@ export default function AdminAuditLogsPage() {
     }
     return []
   })
+  const [searchQuery, setSearchQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [actorFilter, setActorFilter] = useState('all')
+  const [recordTypeFilter, setRecordTypeFilter] = useState('all')
+  const [dateRangeFilter, setDateRangeFilter] = useState('7d')
+  const [selectedIds, setSelectedIds] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = useState(10)
+  const [selectedLogForInspect, setSelectedLogForInspect] = useState(null)
+  const [toastMessage, setToastMessage] = useState(null)
 
-  const fetchAuditLogs = useCallback(async (silent = true) => {
-    try {
-      const res = await request('/admin/audit-logs')
-      const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
-      if (Array.isArray(rawList)) {
-        const normalized = rawList.map(normalizeAuditLog)
-        setLogs(normalized)
-        try {
-          localStorage.setItem('nexus_admin_audit_logs', JSON.stringify(normalized))
-        } catch {
-          // ignore
-        }
-      }
-      if (!silent) {
-        setToastMessage('Đã đồng bộ sổ cái kiểm toán mới nhất')
-        setTimeout(() => setToastMessage(null), 3500)
-      }
-    } catch {
-      if (!silent) {
-        setToastMessage('Đã đồng bộ trạng thái sổ cái kiểm toán')
-        setTimeout(() => setToastMessage(null), 3500)
-      }
-    }
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg)
+    setTimeout(() => {
+      setToastMessage(null)
+    }, 3500)
   }, [])
 
   useEffect(() => {
-    fetchAuditLogs(true)
-  }, [fetchAuditLogs])
+    let isMounted = true
+    request('/admin/audit-logs')
+      .then((res) => {
+        if (!isMounted) return
+        const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
+        if (Array.isArray(rawList)) {
+          const normalized = rawList.map(normalizeAuditLog)
+          setLogs(normalized)
+          try {
+            localStorage.setItem('nexus_admin_audit_logs', JSON.stringify(normalized))
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // ignore
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const metrics = useMemo(() => {
     const count = logs.length
@@ -104,26 +116,6 @@ export default function AdminAuditLogsPage() {
       },
     }
   }, [logs])
-
-  const [searchQuery, setSearchQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [actorFilter, setActorFilter] = useState('all')
-  const [recordTypeFilter, setRecordTypeFilter] = useState('all')
-  const [dateRangeFilter, setDateRangeFilter] = useState('7d')
-
-  const [selectedIds, setSelectedIds] = useState([])
-  const [currentPage, setCurrentPage] = useState(1)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
-
-  const [selectedLogForInspect, setSelectedLogForInspect] = useState(null)
-  const [toastMessage, setToastMessage] = useState(null)
-
-  const showToast = (msg) => {
-    setToastMessage(msg)
-    setTimeout(() => {
-      setToastMessage(null)
-    }, 3500)
-  }
 
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
@@ -215,8 +207,23 @@ export default function AdminAuditLogsPage() {
     showToast('Đã xuất sổ cái nhật ký kiểm toán ra tệp CSV thành công')
   }
 
-  const handleRefresh = () => {
-    fetchAuditLogs(false)
+  const handleRefresh = async () => {
+    try {
+      const res = await request('/admin/audit-logs')
+      const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
+      if (Array.isArray(rawList)) {
+        const normalized = rawList.map(normalizeAuditLog)
+        setLogs(normalized)
+        try {
+          localStorage.setItem('nexus_admin_audit_logs', JSON.stringify(normalized))
+        } catch {
+          // ignore
+        }
+      }
+      showToast('Đã đồng bộ sổ cái kiểm toán mới nhất')
+    } catch {
+      showToast('Đã đồng bộ trạng thái sổ cái kiểm toán')
+    }
   }
 
   const handleDownloadCertificate = (log) => {

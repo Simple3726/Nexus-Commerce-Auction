@@ -12,6 +12,26 @@ export const AUCTION_CATEGORIES = [
   'Jewelry',
 ]
 
+export const AUCTION_CATEGORY_LABELS_VI = {
+  'All Categories': 'Tất cả danh mục',
+  Watches: 'Đồng hồ cao cấp',
+  'Luxury Bags': 'Túi xách xa xỉ',
+  'Art & Collectibles': 'Nghệ thuật & Sưu tầm',
+  Sneakers: 'Giày phiên bản giới hạn',
+  Electronics: 'Thiết bị điện tử',
+  Audio: 'Thiết bị âm thanh',
+  Cameras: 'Máy ảnh & Ống kính',
+  Jewelry: 'Trang sức & Đá quý',
+  Fashion: 'Thời trang thiết kế',
+  Collectibles: 'Vật phẩm sưu tầm',
+  Antiques: 'Đồ cổ quý hiếm',
+}
+
+export function formatAuctionCategoryVi(cat) {
+  if (!cat) return 'Khác'
+  return AUCTION_CATEGORY_LABELS_VI[cat] || cat
+}
+
 export function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ'
   return `${amount.toLocaleString('vi-VN')} đ`

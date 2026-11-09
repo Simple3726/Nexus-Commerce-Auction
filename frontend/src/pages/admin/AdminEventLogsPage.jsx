@@ -38,35 +38,48 @@ export default function AdminEventLogsPage() {
     }
     return []
   })
+  const [searchQuery, setSearchQuery] = useState('')
+  const [actionFilter, setActionFilter] = useState('all')
+  const [serviceFilter, setServiceFilter] = useState('all')
+  const [severityFilter, setSeverityFilter] = useState('all')
+  const [dateRangeFilter, setDateRangeFilter] = useState('24h')
+  const [isTailing, setIsTailing] = useState(true)
+  const [selectedIds, setSelectedIds] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = useState(10)
+  const [selectedLogForPayload, setSelectedLogForPayload] = useState(null)
+  const [toastMessage, setToastMessage] = useState(null)
 
-  const fetchEventLogs = useCallback(async (silent = true) => {
-    try {
-      const res = await request('/admin/event-logs')
-      const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
-      if (Array.isArray(rawList)) {
-        const normalized = rawList.map(normalizeEventLog)
-        setLogs(normalized)
-        try {
-          localStorage.setItem('nexus_admin_event_logs', JSON.stringify(normalized))
-        } catch {
-          // ignore
-        }
-      }
-      if (!silent) {
-        setToastMessage('Đã đồng bộ luồng sự kiện mới nhất với máy chủ')
-        setTimeout(() => setToastMessage(null), 3000)
-      }
-    } catch {
-      if (!silent) {
-        setToastMessage('Đã kiểm tra đồng bộ luồng sự kiện hệ thống')
-        setTimeout(() => setToastMessage(null), 3000)
-      }
-    }
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg)
+    setTimeout(() => {
+      setToastMessage(null)
+    }, 3000)
   }, [])
 
   useEffect(() => {
-    fetchEventLogs(true)
-  }, [fetchEventLogs])
+    let isMounted = true
+    request('/admin/event-logs')
+      .then((res) => {
+        if (!isMounted) return
+        const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
+        if (Array.isArray(rawList)) {
+          const normalized = rawList.map(normalizeEventLog)
+          setLogs(normalized)
+          try {
+            localStorage.setItem('nexus_admin_event_logs', JSON.stringify(normalized))
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // ignore
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const availableActions = useMemo(() => {
     return Array.from(new Set(logs.map((l) => l.action).filter(Boolean))).sort()
@@ -112,27 +125,6 @@ export default function AdminEventLogsPage() {
       },
     }
   }, [logs])
-
-  const [searchQuery, setSearchQuery] = useState('')
-  const [actionFilter, setActionFilter] = useState('all')
-  const [serviceFilter, setServiceFilter] = useState('all')
-  const [severityFilter, setSeverityFilter] = useState('all')
-  const [dateRangeFilter, setDateRangeFilter] = useState('24h')
-
-  const [isTailing, setIsTailing] = useState(true)
-  const [selectedIds, setSelectedIds] = useState([])
-  const [currentPage, setCurrentPage] = useState(1)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
-
-  const [selectedLogForPayload, setSelectedLogForPayload] = useState(null)
-  const [toastMessage, setToastMessage] = useState(null)
-
-  const showToast = (msg) => {
-    setToastMessage(msg)
-    setTimeout(() => {
-      setToastMessage(null)
-    }, 3000)
-  }
 
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
@@ -203,8 +195,23 @@ export default function AdminEventLogsPage() {
     })
   }
 
-  const handleRefresh = () => {
-    fetchEventLogs(false)
+  const handleRefresh = async () => {
+    try {
+      const res = await request('/admin/event-logs')
+      const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
+      if (Array.isArray(rawList)) {
+        const normalized = rawList.map(normalizeEventLog)
+        setLogs(normalized)
+        try {
+          localStorage.setItem('nexus_admin_event_logs', JSON.stringify(normalized))
+        } catch {
+          // ignore
+        }
+      }
+      showToast('Đã đồng bộ luồng sự kiện mới nhất với máy chủ')
+    } catch {
+      showToast('Đã kiểm tra đồng bộ luồng sự kiện hệ thống')
+    }
   }
 
   const handleExport = () => {
