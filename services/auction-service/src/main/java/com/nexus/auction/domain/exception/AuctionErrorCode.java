@@ -8,16 +8,40 @@ public enum AuctionErrorCode implements ErrorCode {
     AUCTION_NOT_ACTIVE("AUC_002", HttpStatus.CONFLICT, "Phiên đấu giá không ở trạng thái đang diễn ra"),
     BID_TOO_LOW("AUC_003", HttpStatus.UNPROCESSABLE_ENTITY, "Giá đặt thấp hơn mức tối thiểu"),
     SELLER_CANNOT_BID("AUC_004", HttpStatus.FORBIDDEN, "Người bán không được đặt giá phiên của mình"),
-    CONCURRENT_BID("AUC_005", HttpStatus.CONFLICT, "Có lượt đặt giá khác vừa xảy ra, vui lòng thử lại");
+    CONCURRENT_BID("AUC_005", HttpStatus.CONFLICT, "Có lượt đặt giá khác vừa xảy ra, vui lòng thử lại"),
+    SKU_ALREADY_IN_OPEN_AUCTION("AUC_006", HttpStatus.CONFLICT, "SKU/Sản phẩm này đang có phiên đấu giá mở (SCHEDULED hoặc ACTIVE)"),
+    INVALID_AUCTION_DURATION("AUC_007", HttpStatus.BAD_REQUEST, "Thời lượng phiên đấu giá không hợp lệ theo chuẩn SRS (60 phút đến 168 giờ)"),
+    SELLER_MAX_ACTIVE_AUCTIONS_EXCEEDED("AUC_008", HttpStatus.UNPROCESSABLE_ENTITY, "Seller đã đạt giới hạn số phiên đấu giá mở tối đa"),
+    INVALID_AUCTION_PRICE_CONFIG("AUC_009", HttpStatus.BAD_REQUEST, "Giá khởi điểm phải >= 0 và bước giá phải > 0"),
+    RESTRICTED_AUCTION_REQUIRES_BIDDERS("AUC_010", HttpStatus.BAD_REQUEST, "Phiên đấu giá kín (RESTRICTED) phải có danh sách người mua được phép"),
+    AUCTION_CONFIGURATION_LOCKED("AUC_011", HttpStatus.CONFLICT, "Chỉ được cập nhật cấu hình khi phiên ở trạng thái SCHEDULED và chưa có lượt đặt giá"),
+    CANNOT_CANCEL_AUCTION_WITH_BIDS("AUC_012", HttpStatus.CONFLICT, "Seller không thể hủy phiên đấu giá khi đã có người đặt giá"),
+    CANNOT_FORCE_CANCEL_COMPLETED_AUCTION("AUC_013", HttpStatus.CONFLICT, "Không thể buộc hủy phiên đấu giá đã hoàn tất thanh toán (COMPLETED)"),
+    INVALID_AUCTION_STATE_TRANSITION("AUC_014", HttpStatus.CONFLICT, "Chuyển trạng thái phiên đấu giá không hợp lệ"),
+    INVALID_IDEMPOTENCY_KEY("AUC_015", HttpStatus.BAD_REQUEST, "Idempotency-Key không được để trống");
 
     private final String code;
     private final HttpStatus status;
     private final String msg;
 
     AuctionErrorCode(String code, HttpStatus status, String msg) {
-        this.code = code; this.status = status; this.msg = msg;
+        this.code = code;
+        this.status = status;
+        this.msg = msg;
     }
-    @Override public String code() { return code; }
-    @Override public HttpStatus status() { return status; }
-    @Override public String defaultMessage() { return msg; }
+
+    @Override
+    public String code() {
+        return code;
+    }
+
+    @Override
+    public HttpStatus status() {
+        return status;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return msg;
+    }
 }
