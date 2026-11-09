@@ -23,6 +23,10 @@ public interface OrderRepository {
 
     Optional<Order> findByCheckoutId(UUID checkoutId);
 
+    default Optional<Order> findByAuctionId(UUID auctionId) {
+        return Optional.empty();
+    }
+
     default List<Order> findByUserId(UUID userId) {
         return List.of();
     }

@@ -22,7 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Transactional Outbox Relay Worker (kèm Exponential Backoff & Dead Letter Queue - DLQ).
  * Quét định kỳ bảng outbox_event và chuyển tiếp các sự kiện miền (order.paid.v1, order.cancelled.v1, order.refunded.v1)
- * sang notification-service và fulfillment-service (đối với order.cancelled.v1 để giải phóng tồn kho).
+ * sang notification-service, fulfillment-service (đối với order.cancelled.v1 để giải phóng tồn kho),
+ * và auction-service (đối với đơn đấu giá có auctionId để đồng bộ trạng thái COMPLETED / UNPAID).
  * Áp dụng cơ chế Exponential Backoff khi downstream service lỗi để tránh quá tải CPU/Log,
  * và tự động chuyển sang trạng thái Dead Letter Queue (DLQ) khi vượt quá ngưỡng retry tối đa (10 lần).
  */
@@ -40,6 +41,7 @@ public class CommerceOutboxRelayWorker {
     private final ObjectMapper objectMapper;
     private final RestClient notificationRestClient;
     private final RestClient fulfillmentRestClient;
+    private final RestClient auctionRestClient;
     private final String internalToken;
     private final boolean relayEnabled;
     private final Map<UUID, Instant> nextRetryAtMap = new ConcurrentHashMap<>();
@@ -50,6 +52,7 @@ public class CommerceOutboxRelayWorker {
             ObjectMapper objectMapper,
             @Value("${nexus.services.notification.url:http://localhost:8085}") String notificationUrl,
             @Value("${nexus.services.fulfillment.url:http://localhost:8086}") String fulfillmentUrl,
+            @Value("${nexus.services.auction.url:http://localhost:8084}") String auctionUrl,
             @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
             @Value("${nexus.outbox.relay-enabled:true}") boolean relayEnabled) {
         this(
@@ -57,6 +60,7 @@ public class CommerceOutboxRelayWorker {
                 objectMapper,
                 RestClient.builder().baseUrl(notificationUrl).build(),
                 RestClient.builder().baseUrl(fulfillmentUrl).build(),
+                RestClient.builder().baseUrl(auctionUrl).build(),
                 internalToken,
                 relayEnabled
         );
@@ -73,6 +77,7 @@ public class CommerceOutboxRelayWorker {
                 objectMapper,
                 notificationRestClient,
                 null,
+                null,
                 internalToken,
                 relayEnabled
         );
@@ -85,10 +90,30 @@ public class CommerceOutboxRelayWorker {
             RestClient fulfillmentRestClient,
             String internalToken,
             boolean relayEnabled) {
+        this(
+                outboxEventRepository,
+                objectMapper,
+                notificationRestClient,
+                fulfillmentRestClient,
+                null,
+                internalToken,
+                relayEnabled
+        );
+    }
+
+    public CommerceOutboxRelayWorker(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            RestClient fulfillmentRestClient,
+            RestClient auctionRestClient,
+            String internalToken,
+            boolean relayEnabled) {
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.notificationRestClient = notificationRestClient;
         this.fulfillmentRestClient = fulfillmentRestClient;
+        this.auctionRestClient = auctionRestClient;
         this.internalToken = internalToken;
         this.relayEnabled = relayEnabled;
     }
@@ -135,6 +160,13 @@ public class CommerceOutboxRelayWorker {
             // 2. Nếu là sự kiện hủy đơn (order.cancelled.v1), chuyển tiếp thêm tới fulfillment-service để nhả tồn kho
             if ("order.cancelled.v1".equals(event.getEventType()) && fulfillmentRestClient != null) {
                 postToInternalEvents(fulfillmentRestClient, body);
+            }
+
+            // 3. Nếu là đơn đấu giá (order.paid.v1 / order.cancelled.v1 kèm auctionId), chuyển tiếp sang auction-service
+            if (auctionRestClient != null
+                    && ("order.paid.v1".equals(event.getEventType()) || "order.cancelled.v1".equals(event.getEventType()))
+                    && (payloadMap.get("auctionId") != null || "AUCTION".equalsIgnoreCase(String.valueOf(payloadMap.get("source"))))) {
+                postToInternalEvents(auctionRestClient, body);
             }
 
             event.setPublishedAt(Instant.now());
