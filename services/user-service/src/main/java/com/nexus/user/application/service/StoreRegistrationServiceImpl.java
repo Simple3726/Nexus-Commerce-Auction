@@ -1,11 +1,15 @@
 package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
+import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
+import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.domain.event.SellerRegistrationReviewed;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +33,7 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
     private final StoreRegistrationJpaRepository storeRegistrationRepository;
     private final UserJpaRepository userRepository;
     private final UserAddressJpaRepository userAddressRepository;
+    private final DomainEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -379,6 +384,23 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         log.info("Store registration APPROVED: regId={}, userId={}, storeName={}, reviewedBy={}",
                 reg.getId(), user.getId(), reg.getStoreName(), adminId);
 
+        if (eventPublisher != null) {
+            var event = new SellerRegistrationReviewed(
+                    UUID.randomUUID().toString(),
+                    "STORE_APPROVED",
+                    Instant.now(),
+                    MDC.get(TraceIdFilter.MDC_KEY),
+                    reg.getId(),
+                    reg.getUserId(),
+                    null,
+                    reg.getStoreName(),
+                    true,
+                    null,
+                    adminId
+            );
+            eventPublisher.publish("STORE_REGISTRATION", reg.getId().toString(), "STORE_APPROVED", event);
+        }
+
         return new StoreRegistrationResponse(
                 reg.getId(),
                 reg.getStoreName(),
@@ -409,6 +431,23 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
 
         log.info("Store registration REJECTED: regId={}, userId={}, storeName={}, reason={}",
                 reg.getId(), reg.getUserId(), reg.getStoreName(), reason.trim());
+
+        if (eventPublisher != null) {
+            var event = new SellerRegistrationReviewed(
+                    UUID.randomUUID().toString(),
+                    "STORE_REJECTED",
+                    Instant.now(),
+                    MDC.get(TraceIdFilter.MDC_KEY),
+                    reg.getId(),
+                    reg.getUserId(),
+                    null,
+                    reg.getStoreName(),
+                    false,
+                    reason.trim(),
+                    adminId
+            );
+            eventPublisher.publish("STORE_REGISTRATION", reg.getId().toString(), "STORE_REJECTED", event);
+        }
 
         return new StoreRegistrationResponse(
                 reg.getId(),

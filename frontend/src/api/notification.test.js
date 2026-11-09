@@ -57,6 +57,28 @@ describe('notificationApi client module', () => {
     expect(res.markedCount).toBe(3)
   })
 
+  it('deletes a single notification', async () => {
+    client.request.mockResolvedValueOnce({ success: true, id: 'notif-1' })
+
+    const res = await notificationApi.deleteNotification('notif-1')
+
+    expect(client.request).toHaveBeenCalledWith('/notifications/notif-1', {
+      method: 'DELETE',
+    })
+    expect(res.success).toBe(true)
+  })
+
+  it('deletes all read notifications', async () => {
+    client.request.mockResolvedValueOnce({ deletedCount: 4 })
+
+    const res = await notificationApi.deleteAllRead()
+
+    expect(client.request).toHaveBeenCalledWith('/notifications/read', {
+      method: 'DELETE',
+    })
+    expect(res.deletedCount).toBe(4)
+  })
+
   it('generates a WebSocket ticket', async () => {
     client.request.mockResolvedValueOnce({ ticket: 'ws-ticket-uuid-123', expiresInSeconds: 60 })
 

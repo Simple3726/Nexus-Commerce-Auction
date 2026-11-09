@@ -138,8 +138,32 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "catalog.category_mapping_reviewed.v1" -> handleCategoryMappingReviewed(request, payload);
             case "catalog.category_mapping_requested.v1" -> handleCategoryMappingRequested(request, payload);
             case "user.seller_registration_submitted.v1" -> handleSellerRegistrationSubmitted(request, payload);
-            case "user.seller_registration_reviewed.v1" -> handleSellerRegistrationReviewed(request, payload);
+            case "user.seller_registration_reviewed.v1", "store_approved", "store_rejected",
+                 "user.store_approved.v1", "user.store_rejected.v1", "user.store_registration_reviewed.v1"
+                    -> handleSellerRegistrationReviewed(request, payload);
             case "user.wallet_topup_completed.v1" -> handleWalletTopupCompleted(request, payload);
+            case "catalog.product_created.v1", "product_created"
+                    -> handleDataChangeEvent(request, payload, NotificationType.PRODUCT_CREATED, "Sản phẩm mới đã được tạo", "Sản phẩm của bạn đã được tạo thành công.");
+            case "catalog.product_updated.v1", "product_updated"
+                    -> handleDataChangeEvent(request, payload, NotificationType.PRODUCT_UPDATED, "Cập nhật sản phẩm", "Thông tin sản phẩm đã được cập nhật.");
+            case "catalog.product_deleted.v1", "product_deleted"
+                    -> handleDataChangeEvent(request, payload, NotificationType.PRODUCT_DELETED, "Xóa sản phẩm", "Sản phẩm đã được xóa khỏi hệ thống.");
+            case "commerce.voucher_created.v1", "voucher_created"
+                    -> handleDataChangeEvent(request, payload, NotificationType.VOUCHER_CREATED, "Voucher mới được tạo", "Mã giảm giá mới đã được tạo thành công.");
+            case "commerce.voucher_updated.v1", "voucher_updated"
+                    -> handleDataChangeEvent(request, payload, NotificationType.VOUCHER_UPDATED, "Cập nhật voucher", "Mã giảm giá đã được cập nhật thông tin.");
+            case "commerce.voucher_deleted.v1", "voucher_deleted"
+                    -> handleDataChangeEvent(request, payload, NotificationType.VOUCHER_DELETED, "Hủy voucher", "Mã giảm giá đã được gỡ bỏ khỏi hệ thống.");
+            case "catalog.category_updated.v1", "category_updated"
+                    -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_UPDATED, "Cập nhật danh mục", "Thông tin danh mục đã được cập nhật.");
+            case "catalog.category_deleted.v1", "category_deleted"
+                    -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_DELETED, "Xóa danh mục", "Danh mục đã được xóa.");
+            case "user.profile_updated.v1", "profile_updated"
+                    -> handleDataChangeEvent(request, payload, NotificationType.PROFILE_UPDATED, "Cập nhật hồ sơ cá nhân", "Thông tin hồ sơ của bạn đã được cập nhật thành công.");
+            case "user.address_updated.v1", "address_updated"
+                    -> handleDataChangeEvent(request, payload, NotificationType.ADDRESS_UPDATED, "Cập nhật địa chỉ", "Địa chỉ của bạn đã được cập nhật.");
+            case "user.address_deleted.v1", "address_deleted"
+                    -> handleDataChangeEvent(request, payload, NotificationType.ADDRESS_DELETED, "Xóa địa chỉ", "Địa chỉ đã được xóa khỏi sổ địa chỉ của bạn.");
             default -> log.info("No notification handler configured for event type [{}]", eventType);
         }
     }
@@ -706,6 +730,13 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         if (userId == null) return;
 
         boolean approved = Boolean.parseBoolean(String.valueOf(payload.getOrDefault("approved", false)));
+        String eventType = request.getEventType() != null ? request.getEventType().toLowerCase() : "";
+        if (eventType.contains("approved") || "store_approved".equals(eventType)) {
+            approved = true;
+        } else if (eventType.contains("rejected") || "store_rejected".equals(eventType)) {
+            approved = false;
+        }
+
         String storeName = payload.getOrDefault("storeName", "Cửa hàng").toString();
         String rejectionReason = payload.getOrDefault("rejectionReason", "").toString();
 
@@ -727,6 +758,38 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .build();
 
         Notification saved = notificationRepository.save(reviewNotif);
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+    }
+
+    private void handleDataChangeEvent(
+            InternalEventRequest request,
+            Map<String, Object> payload,
+            NotificationType type,
+            String defaultTitle,
+            String defaultContent
+    ) {
+        Object userObj = payload.get("userId");
+        if (userObj == null) userObj = payload.get("sellerId");
+        if (userObj == null) return;
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) return;
+
+        String title = payload.getOrDefault("title", defaultTitle).toString();
+        String content = payload.getOrDefault("content", defaultContent).toString();
+
+        Notification notif = Notification.builder()
+                .userId(userId)
+                .type(type)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(notif);
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
     }
 

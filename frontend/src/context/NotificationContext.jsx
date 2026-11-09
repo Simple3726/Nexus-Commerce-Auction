@@ -102,12 +102,22 @@ export function NotificationProvider({ children }) {
   }, [])
 
   // Delete a single notification
-  const deleteNotification = useCallback((id) => {
+  const deleteNotification = useCallback(async (id) => {
+    try {
+      await notificationApi.deleteNotification(id)
+    } catch (err) {
+      console.warn('Failed to delete notification on server:', err)
+    }
     setNotifications((prev) => prev.filter((n) => n.id !== id))
   }, [])
 
   // Clear all read notifications
-  const clearAllRead = useCallback(() => {
+  const clearAllRead = useCallback(async () => {
+    try {
+      await notificationApi.deleteAllRead()
+    } catch (err) {
+      console.warn('Failed to clear read notifications on server:', err)
+    }
     setNotifications((prev) => prev.filter((n) => !n.isRead))
   }, [])
 
