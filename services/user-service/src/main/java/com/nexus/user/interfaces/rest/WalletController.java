@@ -94,10 +94,30 @@ public class WalletController {
     ) throws IOException {
         String frontendUrl = vnPayProperties.getFrontendReturnUrl();
         try {
-            walletService.verifyVnpayReturn(params);
+            WalletResponse wallet = walletService.verifyVnpayReturn(params);
             String txnRef = params.getOrDefault("vnp_TxnRef", "");
             String responseCode = params.getOrDefault("vnp_ResponseCode", "");
-            response.sendRedirect(frontendUrl + "?status=success&txnRef=" + txnRef + "&responseCode=" + responseCode);
+            String vnpAmount = params.getOrDefault("vnp_Amount", "");
+            String bankCode = params.getOrDefault("vnp_BankCode", "");
+
+            StringBuilder redirectUrl = new StringBuilder(frontendUrl)
+                    .append("?status=success")
+                    .append("&txnRef=").append(txnRef)
+                    .append("&responseCode=").append(responseCode);
+
+            if (vnpAmount != null && !vnpAmount.isBlank()) {
+                try {
+                    redirectUrl.append("&amount=").append(Long.parseLong(vnpAmount) / 100);
+                } catch (NumberFormatException ignored) {}
+            }
+            if (bankCode != null && !bankCode.isBlank()) {
+                redirectUrl.append("&bankCode=").append(bankCode);
+            }
+            if (wallet != null && wallet.availableBalance() != null) {
+                redirectUrl.append("&balance=").append(wallet.availableBalance());
+            }
+
+            response.sendRedirect(redirectUrl.toString());
         } catch (Exception e) {
             log.error("Error processing VNPay return: {}", e.getMessage());
             String txnRef = params.getOrDefault("vnp_TxnRef", "");

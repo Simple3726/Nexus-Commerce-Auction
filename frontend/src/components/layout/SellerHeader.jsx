@@ -15,6 +15,7 @@ const NAVIGATION_TABS = [
   { id: 'orders', label: 'Đơn hàng', iconType: 'orders' },
   { id: 'auctions', label: 'Đấu giá', iconType: 'auctions' },
   { id: 'promotions', label: 'Khuyến mãi', iconType: 'promotions' },
+  { id: 'wallet', label: 'Ví doanh thu', iconType: 'wallet' },
 ]
 
 function getTabIconName(iconType) {
@@ -35,6 +36,8 @@ function getTabIconName(iconType) {
       return 'gavel'
     case 'promotions':
       return 'local_offer'
+    case 'wallet':
+      return 'account_balance_wallet'
     case 'reviews':
       return 'star'
     case 'analytics':
@@ -54,6 +57,7 @@ const SELLER_TAB_ROUTES = {
   orders: '/seller/orders',
   auctions: '/seller/auctions',
   promotions: '/seller/promotions',
+  wallet: '/seller/wallet',
 }
 
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
@@ -311,6 +315,17 @@ const handleLogout = async () => {
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
                       <span>Hồ sơ của tôi</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDropdownOpen(false)
+                        navigate('/seller/wallet')
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                    >
+                      <Icon name="account_balance_wallet" className="size-4 text-[#737373]" />
+                      <span>Ví doanh thu</span>
                     </button>
                     <button
                       type="button"
