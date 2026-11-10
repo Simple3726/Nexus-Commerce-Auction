@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { ProductCard } from '../catalog/ProductCard';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
+import { productMatchesCategory } from '../../utils/storeCategoryHierarchy';
 
 /**
  * StoreAllProductsSection Component (Image 4 reference)
@@ -72,79 +73,19 @@ export const StoreAllProductsSection = ({
       return allProducts;
     }
 
-    const normActive = String(activeCategory).trim().toLowerCase();
-    const targetCatId = selectedCategoryObj
-      ? String(selectedCategoryObj.id).trim().toLowerCase()
-      : normActive;
-    const targetCatName = selectedCategoryObj
-      ? String(selectedCategoryObj.name).trim().toLowerCase()
-      : normActive;
-
-    // Collect all descendant category IDs and names in the tree
-    const descendantCatIds = new Set([targetCatId]);
-    const descendantCatNames = new Set(targetCatName ? [targetCatName] : []);
-
-    // If selected category is a PARENT with children, add all child IDs and names
-    if (selectedCategoryObj && Array.isArray(selectedCategoryObj.children)) {
-      selectedCategoryObj.children.forEach((child) => {
-        if (child.id) descendantCatIds.add(String(child.id).trim().toLowerCase());
-        if (child.name) descendantCatNames.add(String(child.name).trim().toLowerCase());
-      });
-    }
-
-    categories.forEach((c) => {
-      const parent = String(c.parentId || c.parent_id || '').trim().toLowerCase();
-      if (parent && descendantCatIds.has(parent)) {
-        descendantCatIds.add(String(c.id).trim().toLowerCase());
-        if (c.name) descendantCatNames.add(String(c.name).trim().toLowerCase());
-      }
-    });
-
+    const targetCategory = selectedCategoryObj || { id: activeCategory, name: activeCategory };
     return allProducts.filter((p) => {
-      // 0. Pre-indexed productIds check if available from grouping
-      if (selectedCategoryObj?.productIds instanceof Set && selectedCategoryObj.productIds.size > 0) {
-        if (selectedCategoryObj.productIds.has(p.id)) {
-          return true;
-        }
-      }
+      // 1. Direct match with target category
+      if (productMatchesCategory(p, targetCategory)) return true;
 
-      const pCatId = String(
-        p.category_id || p.categoryId || p.category?.id || p.category?.categoryId || ''
-      ).trim().toLowerCase();
-
-      const pCatName = String(
-        p.category_name || p.categoryName || p.category?.name || p.category?.categoryName || ''
-      ).trim().toLowerCase();
-
-      // 1. Direct ID match or hierarchy descendant ID match
-      if (pCatId && (pCatId === targetCatId || descendantCatIds.has(pCatId))) {
-        return true;
-      }
-
-      // 2. Check within categoryIds array (multi-category products)
-      const rawCatIds = [
-        ...(Array.isArray(p.categoryIds) ? p.categoryIds : []),
-        ...(Array.isArray(p.category_ids) ? p.category_ids : []),
-        ...(Array.isArray(p.categories) ? p.categories.map((c) => c?.id || c) : []),
-      ].map((id) => String(id).trim().toLowerCase());
-
-      if (rawCatIds.some((cid) => cid === targetCatId || descendantCatIds.has(cid))) {
-        return true;
-      }
-
-      // 3. Category Name exact or descendant inclusion
-      if (targetCatName) {
-        if (pCatName && (pCatName === targetCatName || descendantCatNames.has(pCatName))) {
-          return true;
-        }
-        if (pCatName && (pCatName.includes(targetCatName) || targetCatName.includes(pCatName))) {
-          return true;
-        }
+      // 2. If target category is a parent with children, check children as well
+      if (Array.isArray(targetCategory.children)) {
+        return targetCategory.children.some((child) => productMatchesCategory(p, child));
       }
 
       return false;
     });
-  }, [allProducts, activeCategory, categories, selectedCategoryObj]);
+  }, [allProducts, activeCategory, selectedCategoryObj]);
 
   // Sort products
   const sortedProducts = useMemo(() => {
@@ -196,9 +137,6 @@ export const StoreAllProductsSection = ({
               <span className="text-[10px]">▶</span>
               <span>Sản Phẩm</span>
             </div>
-            <span className="text-tertiary font-normal">
-              ({allProducts.length})
-            </span>
           </button>
 
           {/* Child Categories */}
@@ -224,12 +162,9 @@ export const StoreAllProductsSection = ({
                     }`}
                   >
                     <span>{cat.name}</span>
-                    {cat.count != null && (
-                      <span className="text-tertiary">({cat.count})</span>
-                    )}
                   </button>
 
-                  {/* Subcategories (e.g. Switch -> Linear, Tactile, Silent, Clicky, HE) */}
+                  {/* Subcategories */}
                   {hasSub && (
                     <div className="pl-4 space-y-0.5 border-l-2 border-surface-container-high ml-2">
                       {cat.children.map((sub) => {
@@ -249,9 +184,6 @@ export const StoreAllProductsSection = ({
                             }`}
                           >
                             <span>{sub.name}</span>
-                            {sub.count != null && (
-                              <span className="text-tertiary ml-1">({sub.count})</span>
-                            )}
                           </button>
                         );
                       })}
@@ -386,9 +318,6 @@ export const StoreAllProductsSection = ({
               <span className="text-secondary font-medium">Đang lọc theo:</span>
               <span className="font-bold text-primary">
                 {selectedCategoryObj?.name || activeCategory}
-              </span>
-              <span className="text-tertiary font-normal">
-                ({filteredProducts.length} sản phẩm)
               </span>
             </div>
             <button

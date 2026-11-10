@@ -5,10 +5,9 @@
  * Requirements:
  * 1. ONLY include categories in which this shop actively sells products (count > 0).
  * 2. EXCLUDE all empty categories (count === 0), test categories, and corrupt categories.
- * 3. Structure hierarchically as Parent -> Child:
- *    - Parent category has total count (its direct products + children products).
- *    - Child categories appear in parent.children with their respective product count (> 0).
- *    - Category { id: 'all', name: 'Sản Phẩm', count: total } is always at index 0.
+ * 3. Structure hierarchically as Parent -> Child.
+ * 4. Remove all number-of-products indicators: no ({count}), no (0), no (72).
+ *    Category { id: 'all', name: 'Sản Phẩm' } is always at index 0.
  */
 
 /**
@@ -29,7 +28,75 @@ export function isInvalidCategoryName(name) {
 }
 
 /**
+ * Robust check if a product matches a category.
+ * Used consistently for both building category tree and filtering products.
+ *
+ * @param {Object} product - Product object from API
+ * @param {Object|string} category - Category object { id, name, ... } or categoryId string
+ * @returns {boolean}
+ */
+export function productMatchesCategory(product, category) {
+  if (!product || !category) return false;
+  const targetId = String(category.id || category).trim().toLowerCase();
+  if (targetId === 'all') return true;
+
+  const targetName = String(category.name || '').trim().toLowerCase();
+
+  // 1. Direct product category ID match
+  const pCatId = String(
+    product.category_id || product.categoryId || product.category?.id || product.category?.categoryId || ''
+  ).trim().toLowerCase();
+
+  if (pCatId && pCatId === targetId) return true;
+
+  // 2. Check within multi-category memberships (categoryIds)
+  const rawCatIds = [
+    ...(Array.isArray(product.categoryIds) ? product.categoryIds : []),
+    ...(Array.isArray(product.category_ids) ? product.category_ids : []),
+    ...(Array.isArray(product.categories) ? product.categories.map((c) => c?.id || c) : []),
+  ].map((id) => String(id).trim().toLowerCase());
+
+  if (rawCatIds.includes(targetId)) return true;
+
+  // 3. Category Name exact or substring match
+  const pCatName = String(
+    product.category_name || product.categoryName || product.category?.name || product.category?.categoryName || ''
+  ).trim().toLowerCase();
+
+  if (targetName) {
+    if (pCatName && (pCatName === targetName || pCatName.includes(targetName) || targetName.includes(pCatName))) {
+      return true;
+    }
+  }
+
+  // 4. Keyword match between category name and product name / category name
+  if (targetName) {
+    const cleanTarget = targetName
+      .replace(/store|cửa hàng|chế tác|cao cấp|xa xỉ/gi, '')
+      .trim();
+
+    const keywords = cleanTarget
+      .split(/[\s,&/\\-]+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 3 && !['and', 'the', 'thiết', 'cho', 'của', 'phụ', 'kiện'].includes(w));
+
+    const pName = String(product.name || '').toLowerCase();
+
+    if (keywords.length > 0) {
+      const match = keywords.some((kw) => pCatName.includes(kw) || pName.includes(kw));
+      if (match) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Build clean store category tree for the storefront from real API data.
+ * Guarantees that:
+ * 1. ONLY categories that have at least 1 matching product in `items` are included.
+ * 2. Categories with 0 products are strictly excluded.
+ * 3. Does NOT include product counts ({count}) in the output.
  *
  * @param {Array} items - List of active products belonging to this seller.
  * @param {Array} rawStoreCategories - Real categories from getCategories({ scope: 'STORE', sellerId })
@@ -42,199 +109,145 @@ export function buildStoreCategoryHierarchy(
   rawGlobalCategories = []
 ) {
   if (!Array.isArray(items) || items.length === 0) {
-    return [{ id: 'all', name: 'Sản Phẩm', count: 0 }];
+    return [{ id: 'all', name: 'Sản Phẩm' }];
   }
 
-  // 1. Index real taxonomy categories from store and global API responses
-  const allRaw = [
+  // 1. Index all candidate categories from store and global API sources
+  const candidateCategories = [
     ...(Array.isArray(rawStoreCategories) ? rawStoreCategories : []),
     ...(Array.isArray(rawGlobalCategories) ? rawGlobalCategories : []),
   ];
 
-  const taxonomyById = new Map();
-  const taxonomyByName = new Map();
+  const validCategories = [];
+  const seenNames = new Set();
 
-  allRaw.forEach((cat) => {
-    if (!cat || isInvalidCategoryName(cat.name)) return;
-    const catId = String(cat.id || '').trim().toLowerCase();
-    const catName = String(cat.name || '').trim().toLowerCase();
-
-    const normalized = {
-      id: cat.id,
-      name: cat.name.trim(),
-      parentId: cat.parentId || cat.parent_id || null,
-      level: Number(cat.level) || 1,
-      children: Array.isArray(cat.children) ? [...cat.children] : [],
-    };
-
-    if (catId && !taxonomyById.has(catId)) taxonomyById.set(catId, normalized);
-    if (catName && !taxonomyByName.has(catName)) taxonomyByName.set(catName, normalized);
-  });
-
-  // Index nested children if raw taxonomy already has them
-  allRaw.forEach((cat) => {
-    if (Array.isArray(cat?.children)) {
-      cat.children.forEach((child) => {
-        if (!child || isInvalidCategoryName(child.name)) return;
-        const cId = String(child.id || '').trim().toLowerCase();
-        const cName = String(child.name || '').trim().toLowerCase();
-        const normChild = {
-          id: child.id,
-          name: child.name.trim(),
-          parentId: child.parentId || child.parent_id || cat.id,
-          level: Number(child.level) || (cat.level ? cat.level + 1 : 2),
-          children: [],
-        };
-        if (cId && !taxonomyById.has(cId)) taxonomyById.set(cId, normChild);
-        if (cName && !taxonomyByName.has(cName)) taxonomyByName.set(cName, normChild);
-      });
-    }
-  });
-
-  // 2. Group items by parent category strictly from real product data
-  // parentKey -> { id, name, count, productIds: Set, childrenMap: Map }
-  const parentMap = new Map();
-
-  items.forEach((p) => {
-    const pCatId = String(p.category?.id || p.category_id || p.categoryId || '').trim();
-    const pCatName = String(p.category?.name || p.category_name || p.categoryName || '').trim();
-
-    // Look up in real indexed taxonomy
-    const taxCat =
-      taxonomyById.get(pCatId.toLowerCase()) ||
-      taxonomyByName.get(pCatName.toLowerCase()) ||
-      null;
-
-    let parentId = null;
-    let parentName = null;
-    let childId = null;
-    let childName = null;
-
-    if (taxCat) {
-      if (taxCat.parentId) {
-        // taxCat is a child category: find its real parent in taxonomy
-        const parentTax = taxonomyById.get(String(taxCat.parentId).toLowerCase());
-        if (parentTax && !isInvalidCategoryName(parentTax.name)) {
-          // If parent itself has a parent, ascend to root parent
-          if (parentTax.parentId) {
-            const rootTax = taxonomyById.get(String(parentTax.parentId).toLowerCase());
-            if (rootTax && !isInvalidCategoryName(rootTax.name)) {
-              parentId = rootTax.id;
-              parentName = rootTax.name;
-              childId = taxCat.id;
-              childName = taxCat.name;
-            } else {
-              parentId = parentTax.id;
-              parentName = parentTax.name;
-              childId = taxCat.id;
-              childName = taxCat.name;
-            }
-          } else {
-            parentId = parentTax.id;
-            parentName = parentTax.name;
-            childId = taxCat.id;
-            childName = taxCat.name;
-          }
-        } else {
-          parentId = taxCat.id;
-          parentName = taxCat.name;
+  // Helper to get all descendant IDs for a category in the taxonomy
+  function getDescendantIds(catId) {
+    const ids = new Set([String(catId).toLowerCase()]);
+    let added = true;
+    while (added) {
+      added = false;
+      candidateCategories.forEach((c) => {
+        const parentId = String(c?.parentId || c?.parent_id || '').toLowerCase();
+        const cid = String(c?.id || '').toLowerCase();
+        if (parentId && ids.has(parentId) && !ids.has(cid)) {
+          ids.add(cid);
+          added = true;
         }
-      } else {
-        // taxCat is a root / parent category
-        parentId = taxCat.id;
-        parentName = taxCat.name;
-      }
-    } else {
-      // Product category not found in taxonomy; use real product category directly
-      if (pCatName && !isInvalidCategoryName(pCatName)) {
-        parentId = pCatId || `cat_${pCatName.toLowerCase().replace(/\s+/g, '_')}`;
-        parentName = pCatName;
-      }
-    }
-
-    if (!parentName) {
-      return;
-    }
-
-    const parentKey = parentName.toLowerCase();
-    if (!parentMap.has(parentKey)) {
-      parentMap.set(parentKey, {
-        id: parentId,
-        name: parentName,
-        count: 0,
-        productIds: new Set(),
-        childrenMap: new Map(),
       });
     }
+    return ids;
+  }
 
-    const parentEntry = parentMap.get(parentKey);
-    parentEntry.count += 1;
-    parentEntry.productIds.add(p.id);
+  candidateCategories.forEach((cat) => {
+    if (!cat || isInvalidCategoryName(cat.name)) return;
+    const normName = cat.name.trim().toLowerCase();
+    if (seenNames.has(normName)) return;
 
-    // If product belongs to an explicit child category from real taxonomy
-    if (childName && !isInvalidCategoryName(childName) && childName.toLowerCase() !== parentKey) {
-      const childKey = childName.toLowerCase();
-      if (!parentEntry.childrenMap.has(childKey)) {
-        parentEntry.childrenMap.set(childKey, {
-          id: childId,
-          name: childName,
-          count: 0,
-          productIds: new Set(),
-        });
-      }
-      const childEntry = parentEntry.childrenMap.get(childKey);
-      childEntry.count += 1;
-      childEntry.productIds.add(p.id);
+    // Check how many products of this shop match this category (including its descendants)
+    const descendantIds = getDescendantIds(cat.id);
+    const matchingProducts = items.filter((p) => {
+      const pCatId = String(
+        p.category_id || p.categoryId || p.category?.id || p.category?.categoryId || ''
+      ).toLowerCase();
+      if (pCatId && descendantIds.has(pCatId)) return true;
+
+      const rawCatIds = [
+        ...(Array.isArray(p.categoryIds) ? p.categoryIds : []),
+        ...(Array.isArray(p.category_ids) ? p.category_ids : []),
+        ...(Array.isArray(p.categories) ? p.categories.map((c) => c?.id || c) : []),
+      ].map((id) => String(id).toLowerCase());
+      if (rawCatIds.some((id) => descendantIds.has(id))) return true;
+
+      return productMatchesCategory(p, cat);
+    });
+
+    if (matchingProducts.length > 0) {
+      seenNames.add(normName);
+      validCategories.push({
+        id: cat.id,
+        name: cat.name.trim(),
+        parentId: cat.parentId || cat.parent_id || null,
+        level: Number(cat.level) || 1,
+        matchCount: matchingProducts.length,
+        children: [],
+      });
     }
   });
 
-  // 3. Build output tree: ONLY parent and child categories with count > 0!
-  const parentCategories = [];
-  const seenParentNames = new Set();
-
-  parentMap.forEach((entry) => {
-    const normName = entry.name.trim().toLowerCase();
-    if (entry.count > 0 && !isInvalidCategoryName(entry.name) && !seenParentNames.has(normName)) {
-      seenParentNames.add(normName);
-
-      const children = [];
-      const seenChildNames = new Set();
-
-      entry.childrenMap.forEach((child) => {
-        const normChildName = child.name.trim().toLowerCase();
-        if (
-          child.count > 0 &&
-          !isInvalidCategoryName(child.name) &&
-          normChildName !== normName &&
-          !seenChildNames.has(normChildName)
-        ) {
-          seenChildNames.add(normChildName);
-          children.push({
-            id: child.id,
-            name: child.name,
-            count: child.count,
-            productIds: child.productIds || null,
+  // Also check if any products in items have categories not yet registered
+  items.forEach((p) => {
+    const pCatId = p.category?.id || p.category_id || p.categoryId;
+    const pCatName = p.category?.name || p.category_name || p.categoryName;
+    if (pCatName && !isInvalidCategoryName(pCatName)) {
+      const normName = pCatName.trim().toLowerCase();
+      if (!seenNames.has(normName)) {
+        seenNames.add(normName);
+        const matchingProducts = items.filter((item) =>
+          productMatchesCategory(item, { id: pCatId, name: pCatName })
+        );
+        if (matchingProducts.length > 0) {
+          validCategories.push({
+            id: pCatId || `cat_${normName.replace(/\s+/g, '_')}`,
+            name: pCatName.trim(),
+            parentId: p.category?.parentId || null,
+            level: 1,
+            matchCount: matchingProducts.length,
+            children: [],
           });
         }
-      });
-
-      // Sort children by count descending
-      children.sort((a, b) => b.count - a.count);
-
-      parentCategories.push({
-        id: entry.id,
-        name: entry.name,
-        count: entry.count,
-        children,
-      });
+      }
     }
   });
 
-  // Sort parents by count descending
-  parentCategories.sort((a, b) => b.count - a.count);
+  // 2. Build Parent - Child tree from validCategories
+  const parentMap = new Map();
+  const childCategories = [];
+
+  validCategories.forEach((cat) => {
+    if (cat.parentId) {
+      childCategories.push(cat);
+    } else {
+      parentMap.set(String(cat.id).toLowerCase(), cat);
+    }
+  });
+
+  // Attach child categories to their parent if parent is present in validCategories
+  childCategories.forEach((child) => {
+    const parent = parentMap.get(String(child.parentId).toLowerCase());
+    if (parent) {
+      parent.children.push({
+        id: child.id,
+        name: child.name,
+        matchCount: child.matchCount,
+      });
+    } else {
+      // If parent does not exist, elevate child to root category
+      parentMap.set(String(child.id).toLowerCase(), child);
+    }
+  });
+
+  // Sort children of each parent by matchCount descending
+  parentMap.forEach((parent) => {
+    if (Array.isArray(parent.children) && parent.children.length > 0) {
+      parent.children.sort((a, b) => b.matchCount - a.matchCount);
+    }
+  });
+
+  // Sort parents by match count descending
+  const sortedParents = Array.from(parentMap.values()).sort(
+    (a, b) => b.matchCount - a.matchCount
+  );
 
   return [
-    { id: 'all', name: 'Sản Phẩm', count: items.length },
-    ...parentCategories,
+    { id: 'all', name: 'Sản Phẩm' },
+    ...sortedParents.map((p) => ({
+      id: p.id,
+      name: p.name,
+      children: p.children.map((c) => ({
+        id: c.id,
+        name: c.name,
+      })),
+    })),
   ];
 }

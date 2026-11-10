@@ -187,10 +187,7 @@ export const StoreCategoryTabs = ({
                             : 'text-secondary hover:bg-surface-container-low hover:text-primary'
                         }`}
                       >
-                        <span className="truncate mr-2">{cat.name}</span>
-                        {cat.count != null && (
-                          <span className="text-[11px] text-tertiary shrink-0">({cat.count})</span>
-                        )}
+                        <span className="truncate">{cat.name}</span>
                       </button>
 
                       {/* Subcategories under parent in dropdown if any */}
@@ -213,12 +210,7 @@ export const StoreCategoryTabs = ({
                                     : 'text-tertiary hover:bg-surface-container-low hover:text-primary'
                                 }`}
                               >
-                                <span className="truncate mr-2">{sub.name}</span>
-                                {sub.count != null && (
-                                  <span className="text-[10px] text-tertiary shrink-0">
-                                    ({sub.count})
-                                  </span>
-                                )}
+                                <span className="truncate">{sub.name}</span>
                               </button>
                             );
                           })}
