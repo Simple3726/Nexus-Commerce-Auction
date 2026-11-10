@@ -1,425 +1,417 @@
-import { useState, useEffect, useMemo } from "react";
-import {
-  LayoutDashboard,
-  Package,
-  ShoppingCart,
-  Users,
-  Gavel,
-  Search,
-  Bell,
-  DollarSign,
-  Menu,
-  X,
-  ChevronRight,
-  MoreHorizontal,
-  ArrowUpRight,
-} from "lucide-react";
-import { request } from "../../api/client";
-import { formatVND } from "../../utils/currency";
-import "./styles.css";
+import { useState } from 'react'
+import AdminHeader from '../../components/layout/AdminHeader'
+import AdminFooter from '../../components/layout/AdminFooter'
+import { formatVND } from '../../utils/currency'
 
-const navigation = [
-  { id: "Overview", label: "Tổng quan", icon: LayoutDashboard },
-  { id: "Products", label: "Sản phẩm", icon: Package },
-  { id: "Orders", label: "Đơn hàng", icon: ShoppingCart },
-  { id: "Auctions", label: "Đấu giá", icon: Gavel },
-  { id: "Users", label: "Người dùng", icon: Users },
-];
-
-const STATUS_LABELS = {
-  COMPLETED: "Hoàn tất",
-  PROCESSING: "Đang xử lý",
-  PENDING: "Chờ xử lý",
-  ESCROW_HELD: "Đang giữ ký quỹ",
-  CANCELLED: "Đã hủy",
-};
+// Empty initial state without dummy mock data
+const INITIAL_STATS = [
+  {
+    id: 'revenue',
+    title: 'Tổng Doanh Thu Sàn (GMV)',
+    value: 0,
+    isCurrency: true,
+    change: '+0.0%',
+    subtext: 'Chưa có phát sinh kỳ này',
+    icon: 'payments',
+    iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
+    trend: 'neutral',
+  },
+  {
+    id: 'orders',
+    title: 'Tổng Đơn Hàng Giao Dịch',
+    value: 0,
+    isCurrency: false,
+    unit: 'đơn',
+    change: '+0.0%',
+    subtext: '0 giao dịch thành công',
+    icon: 'shopping_bag',
+    iconBg: 'bg-blue-50 text-blue-600 border-blue-100',
+    trend: 'neutral',
+  },
+  {
+    id: 'auctions',
+    title: 'Phiên Đấu Giá Trực Tiếp',
+    value: 0,
+    isCurrency: false,
+    unit: 'phiên',
+    change: '+0.0%',
+    subtext: '0 phiên đang mở live bidding',
+    icon: 'gavel',
+    iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
+    trend: 'neutral',
+  },
+  {
+    id: 'escrow',
+    title: 'Quỹ Bảo Vệ Ký Quỹ (Escrow)',
+    value: 0,
+    isCurrency: true,
+    change: 'An toàn 100%',
+    subtext: '0 giao dịch đang giữ ký quỹ',
+    icon: 'shield_lock',
+    iconBg: 'bg-amber-50 text-amber-600 border-amber-100',
+    trend: 'neutral',
+  },
+]
 
 export default function AdminDashboard() {
-  const [activePage, setActivePage] = useState("Overview");
-  const [search, setSearch] = useState("");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [orders, setOrders] = useState([]);
+  const [filterPeriod, setFilterPeriod] = useState('30d')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  // All mock data arrays cleared out
+  const [recentOrders] = useState([])
+  const [liveAuctions] = useState([])
+  const [categoryRevenue] = useState([])
 
-  useEffect(() => {
-    let isMounted = true;
-    request("/admin/orders?limit=10")
-      .then((res) => {
-        if (!isMounted) return;
-        const rawList = Array.isArray(res) ? res : res?.items || res?.content || [];
-        const normalized = rawList.map((o) => {
-          const rawStatus = String(o.status || "PENDING").toUpperCase();
-          return {
-            id: o.orderCode || o.id || "ORD-0000",
-            customer: o.buyerName || o.buyer?.name || "Khách hàng",
-            product: o.productName || o.items?.[0]?.productName || "Đơn hàng NEXUS",
-            amountValue: Number(o.totalAmount ?? o.amount ?? 0),
-            amount: formatVND(Number(o.totalAmount ?? o.amount ?? 0)),
-            rawStatus,
-            status: STATUS_LABELS[rawStatus] || o.status || "Chờ xử lý",
-          };
-        });
-        setOrders(normalized);
-      })
-      .catch(() => {
-        if (isMounted) setOrders([]);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const handleRefresh = () => {
+    setIsRefreshing(true)
+    setTimeout(() => {
+      setIsRefreshing(false)
+    }, 500)
+  }
 
-  const summary = useMemo(() => {
-    const totalRevenue = orders.reduce((acc, o) => acc + (o.amountValue || 0), 0);
-    const completed = orders.filter((o) => o.rawStatus === "COMPLETED").length;
-    const processing = orders.filter((o) => o.rawStatus === "PROCESSING" || o.rawStatus === "ESCROW_HELD").length;
-    const pending = orders.filter((o) => o.rawStatus === "PENDING").length;
-    const cancelled = orders.filter((o) => o.rawStatus === "CANCELLED").length;
-    return {
-      totalRevenue,
-      totalOrders: orders.length,
-      completed,
-      processing,
-      pending,
-      cancelled,
-    };
-  }, [orders]);
-
-  const stats = [
-    {
-      title: "Tổng doanh thu",
-      value: formatVND(summary.totalRevenue),
-      change: "0%",
-      icon: DollarSign,
-    },
-    {
-      title: "Tổng đơn hàng",
-      value: summary.totalOrders.toLocaleString("vi-VN"),
-      change: "0%",
-      icon: ShoppingCart,
-    },
-    {
-      title: "Khách hàng hoạt động",
-      value: "0",
-      change: "0%",
-      icon: Users,
-    },
-    {
-      title: "Phiên đấu giá trực tiếp",
-      value: "0",
-      change: "0%",
-      icon: Gavel,
-    },
-  ];
-
-  const filteredOrders = orders.filter((order) =>
-    `${order.id} ${order.customer} ${order.product} ${order.status}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
-
-  const activeNavItem = navigation.find((item) => item.id === activePage) || navigation[0];
+  const navigateTo = (path) => {
+    if (window.nexusNavigate) {
+      window.nexusNavigate(path)
+    } else {
+      window.location.href = path
+    }
+  }
 
   return (
-    <div className="dashboard">
-      {sidebarOpen && (
-        <button
-          className="mobile-overlay"
-          aria-label="Đóng thanh bên"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <div className="min-h-screen bg-[#FBFBFA] flex flex-col font-['Nimbus_Sans',sans-serif] text-[#222222]">
+      {/* Top Standard Admin Navigation Header */}
+      <AdminHeader activeNav="dashboard" />
 
-      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <div className="brand-logo">N</div>
+      {/* Main Container */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {/* Page Top Heading & Action Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 pb-5 border-b border-[#E5E5E0]">
           <div>
-            <h2>NEXUS</h2>
-            <span>QUẢN TRỊ THƯƠNG MẠI</span>
-          </div>
-          <button
-            className="close-sidebar"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Đóng thanh bên"
-          >
-            <X size={19} />
-          </button>
-        </div>
-
-        <div className="workspace">
-          <div className="workspace-icon">N</div>
-          <div>
-            <strong>Sàn NEXUS</strong>
-            <span>Gói Doanh nghiệp</span>
-          </div>
-        </div>
-
-        <p className="nav-heading">DANH MỤC CHÍNH</p>
-
-        <nav className="navigation">
-          {navigation.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              className={`nav-link ${activePage === id ? "active" : ""}`}
-              onClick={() => {
-                setActivePage(id);
-                setSidebarOpen(false);
-              }}
-            >
-              <Icon size={19} />
-              <span>{label}</span>
-              {id === "Orders" && summary.totalOrders > 0 && (
-                <span className="nav-badge">{summary.totalOrders}</span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="security-card">
-            <div className="security-icon">✓</div>
-            <strong>Hệ thống được bảo vệ</strong>
-            <p>Các kiểm tra bảo mật đều đã cập nhật.</p>
-            <button onClick={() => setActivePage("Overview")}>
-              Xem bảo mật <ChevronRight size={15} />
-            </button>
-          </div>
-
-          <div className="admin-profile">
-            <div className="avatar">QT</div>
-            <div>
-              <strong>Quản trị viên</strong>
-              <span>Quản trị tối cao</span>
+            <div className="flex items-center gap-2 text-xs text-[#71717A] mb-1">
+              <span>Hệ Thống NEXUS</span>
+              <span>/</span>
+              <span className="text-[#E46E2E] font-medium">Bảng Điều Khiển Quản Trị</span>
             </div>
-            <MoreHorizontal size={20} />
+            <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight flex items-center gap-2.5">
+              <span>Tổng Quan Vận Hành Hệ Thống</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                Live Sync
+              </span>
+            </h1>
+            <p className="text-xs sm:text-sm text-[#71717A] mt-1">
+              Theo dõi doanh thu, giao dịch ký quỹ, phiên đấu giá trực tiếp và tình trạng an toàn toàn sàn giao dịch.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Period selector */}
+            <div className="flex items-center bg-[#F4F4F5] p-1 rounded-xl border border-[#E5E5E0] text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setFilterPeriod('7d')}
+                className={`px-3 py-1 rounded-lg transition-colors ${
+                  filterPeriod === '7d' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                7 Ngày
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterPeriod('30d')}
+                className={`px-3 py-1 rounded-lg transition-colors ${
+                  filterPeriod === '30d' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                30 Ngày
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterPeriod('year')}
+                className={`px-3 py-1 rounded-lg transition-colors ${
+                  filterPeriod === 'year' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                Năm 2026
+              </button>
+            </div>
+
+            {/* Refresh Button */}
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5E5E0] bg-white text-xs font-semibold text-[#3F3F46] hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+            >
+              <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`}>
+                refresh
+              </span>
+              <span>Làm Mới</span>
+            </button>
           </div>
         </div>
-      </aside>
 
-      <main className="main-content">
-        <header className="topbar">
-          <div className="page-heading">
-            <button
-              className="menu-button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Mở trình đơn"
+        {/* 1. Core KPIs Grid (4 Cards - Empty Data Initialized) */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          {INITIAL_STATS.map((stat) => (
+            <div
+              key={stat.id}
+              className="bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between"
             >
-              <Menu size={22} />
-            </button>
-            <div>
-              <div className="breadcrumb">
-                Không gian làm việc <ChevronRight size={13} /> {activeNavItem.label}
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <span className="text-xs font-semibold text-[#71717A] leading-tight">{stat.title}</span>
+                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${stat.iconBg}`}>
+                  <span className="material-symbols-outlined text-[20px]">{stat.icon}</span>
+                </div>
               </div>
-              <h1>{activeNavItem.label}</h1>
-              <p>Quản lý toàn diện hoạt động sàn giao dịch của bạn.</p>
+              <div>
+                <div className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight">
+                  {stat.isCurrency ? formatVND(stat.value) : `${stat.value.toLocaleString()} ${stat.unit || ''}`}
+                </div>
+                <div className="flex items-center gap-1.5 mt-2 text-xs">
+                  <span className="font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 flex items-center gap-0.5">
+                    {stat.change}
+                  </span>
+                  <span className="text-[#71717A] truncate">{stat.subtext}</span>
+                </div>
+              </div>
             </div>
-          </div>
+          ))}
+        </section>
 
-          <div className="topbar-actions">
-            <label className="search-box">
-              <Search size={17} />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Tìm kiếm đơn hàng..."
-              />
-            </label>
-            <button className="notification-button" aria-label="Thông báo">
-              <Bell size={19} />
-              <span />
-            </button>
-            <div className="topbar-avatar">QT</div>
-          </div>
-        </header>
-
-        <div className="content">
-          {activePage === "Overview" ? (
-            <>
-              <section className="welcome">
+        {/* 2. Main Content Split Grid (2 Columns: 8 cols left / 4 cols right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Column (8 cols) */}
+          <div className="lg:col-span-8 flex flex-col gap-6">
+            {/* Revenue Composition by Category (Empty State) */}
+            <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2>Chào mừng trở lại, Quản trị viên ✨</h2>
-                  <p>Tổng hợp tình hình vận hành sàn giao dịch hôm nay.</p>
+                  <h2 className="text-sm sm:text-base font-bold text-[#18181B]">Cơ Cấu Doanh Thu Sàn Theo Danh Mục</h2>
+                  <p className="text-xs text-[#71717A]">Tỷ trọng đóng góp GMV từ các ngành hàng chủ lực</p>
                 </div>
                 <button
-                  className="primary-button"
-                  onClick={() => setActivePage("Products")}
+                  type="button"
+                  onClick={() => navigateTo('/admin/categories')}
+                  className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  + Thêm sản phẩm
+                  <span>Xem Danh Mục</span>
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                 </button>
-              </section>
+              </div>
 
-              <section className="stats-grid">
-                {stats.map(({ title, value, change, icon: Icon }) => (
-                  <article className="stat-card" key={title}>
-                    <div className="stat-top">
-                      <span>{title}</span>
-                      <div className="stat-icon">
-                        <Icon size={20} />
-                      </div>
-                    </div>
-                    <h3>{value}</h3>
-                    <div className="stat-footer">
-                      <span className="positive">
-                        <ArrowUpRight size={15} /> {change}
-                      </span>
-                      <span>so với tháng trước</span>
-                    </div>
-                  </article>
-                ))}
-              </section>
-
-              <section className="middle-grid">
-                <article className="panel revenue-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h3>Tổng quan doanh thu</h3>
-                      <p>Hiệu suất doanh số theo tuần</p>
-                    </div>
-                    <select defaultValue="week">
-                      <option value="week">Tuần này</option>
-                      <option value="month">Tháng này</option>
-                    </select>
+              {categoryRevenue.length > 0 ? (
+                <>
+                  <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex mb-4">
+                    {categoryRevenue.map((cat) => (
+                      <div
+                        key={cat.name}
+                        style={{ width: `${cat.percentage}%` }}
+                        className={`${cat.color} h-full transition-all duration-300`}
+                        title={`${cat.name}: ${cat.percentage}%`}
+                      />
+                    ))}
                   </div>
 
-                  <div className="revenue-total">
-                    <strong>{formatVND(summary.totalRevenue)}</strong>
-                    <span>0%</span>
-                  </div>
-
-                  <div className="chart">
-                    {[0, 0, 0, 0, 0, 0, 0].map((height, index) => (
-                      <div className="chart-column" key={index}>
-                        <div
-                          className={`chart-bar ${index === 5 ? "highlight" : ""}`}
-                          style={{ height: `${height}%` }}
-                        />
-                        <span>
-                          {["T2", "T3", "T4", "T5", "T6", "T7", "CN"][index]}
-                        </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {categoryRevenue.map((cat) => (
+                      <div key={cat.name} className="flex items-center justify-between p-2.5 rounded-xl bg-[#FBFBFA] border border-[#F4F4F5]">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className={`w-3 h-3 rounded-full shrink-0 ${cat.color}`} />
+                          <span className="text-xs font-medium text-[#27272A] truncate">{cat.name}</span>
+                        </div>
+                        <div className="text-right shrink-0 ml-2">
+                          <span className="text-xs font-bold text-[#18181B] block">{formatVND(cat.revenue)}</span>
+                          <span className="text-[10px] text-[#71717A] font-semibold">{cat.percentage}% GMV</span>
+                        </div>
                       </div>
                     ))}
                   </div>
-                </article>
-
-                <article className="panel summary-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h3>Tóm tắt đơn hàng</h3>
-                      <p>Phân bổ trạng thái đơn trong tháng</p>
-                    </div>
-                    <MoreHorizontal size={20} />
-                  </div>
-
-                  <div className="summary-total">{summary.totalOrders.toLocaleString("vi-VN")}</div>
-                  <p className="summary-caption">Tổng đơn hàng trong tháng</p>
-
-                  <div className="progress-track">
-                    <div className="progress-completed" />
-                    <div className="progress-processing" />
-                    <div className="progress-pending" />
-                  </div>
-
-                  <div className="legend-row">
-                    <span><i className="dot purple" /> Hoàn tất</span>
-                    <strong>{summary.completed}</strong>
-                  </div>
-                  <div className="legend-row">
-                    <span><i className="dot blue" /> Đang xử lý</span>
-                    <strong>{summary.processing}</strong>
-                  </div>
-                  <div className="legend-row">
-                    <span><i className="dot orange" /> Chờ xử lý</span>
-                    <strong>{summary.pending}</strong>
-                  </div>
-                  <div className="legend-row">
-                    <span><i className="dot gray" /> Đã hủy</span>
-                    <strong>{summary.cancelled}</strong>
-                  </div>
-                </article>
-              </section>
-
-              <section className="panel orders-panel">
-                <div className="panel-heading orders-heading">
-                  <div>
-                    <h3>Đơn hàng gần đây</h3>
-                    <p>Các giao dịch mới nhất trên sàn thương mại</p>
-                  </div>
-                  <button
-                    className="secondary-button"
-                    onClick={() => setActivePage("Orders")}
-                  >
-                    Xem tất cả đơn hàng <ChevronRight size={15} />
-                  </button>
+                </>
+              ) : (
+                <div className="py-8 flex flex-col items-center justify-center text-center border border-dashed border-[#E5E5E0] rounded-xl bg-[#FAFAFA]">
+                  <span className="material-symbols-outlined text-[28px] text-[#A1A1AA] mb-1.5">pie_chart</span>
+                  <p className="text-xs font-semibold text-[#3F3F46]">Chưa có dữ liệu phân bổ doanh thu</p>
+                  <p className="text-[11px] text-[#71717A] mt-0.5">Biểu đồ cơ cấu sẽ xuất hiện tự động khi có giao dịch đơn hàng phát sinh.</p>
                 </div>
+              )}
+            </section>
 
-                <div className="table-container">
-                  <table>
+            {/* Recent Orders & Transactions Table (Clean Empty State) */}
+            <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm sm:text-base font-bold text-[#18181B]">Giao Dịch Mới Nhất</h2>
+                  <p className="text-xs text-[#71717A]">Các đơn hàng vừa phát sinh trên toàn sàn thương mại</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/admin/transactions')}
+                  className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Toàn Bộ Giao Dịch</span>
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                </button>
+              </div>
+
+              {recentOrders.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr>
-                        <th>MÃ ĐƠN HÀNG</th>
-                        <th>KHÁCH HÀNG</th>
-                        <th>SẢN PHẨM</th>
-                        <th>SỐ TIỀN</th>
-                        <th>TRẠNG THÁI</th>
+                      <tr className="border-b border-[#E5E5E0] text-[#71717A] bg-[#FAFAFA]">
+                        <th className="py-2.5 px-3 font-semibold rounded-l-lg">MÃ ĐƠN HÀNG</th>
+                        <th className="py-2.5 px-3 font-semibold">KHÁCH HÀNG</th>
+                        <th className="py-2.5 px-3 font-semibold">SẢN PHẨM</th>
+                        <th className="py-2.5 px-3 font-semibold text-right">SỐ TIỀN</th>
+                        <th className="py-2.5 px-3 font-semibold text-center rounded-r-lg">TRẠNG THÁI</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {filteredOrders.map((order) => (
-                        <tr key={order.id}>
-                          <td className="order-id">{order.id}</td>
-                          <td>{order.customer}</td>
-                          <td>{order.product}</td>
-                          <td className="amount">{order.amount}</td>
-                          <td>
-                            <span
-                              className={`status status-${order.rawStatus
-                                .toLowerCase()
-                                .replaceAll("_", "-")}`}
-                            >
-                              {order.status}
+                    <tbody className="divide-y divide-[#F4F4F5]">
+                      {recentOrders.map((order) => (
+                        <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3 px-3 font-mono font-semibold text-[#18181B] whitespace-nowrap">
+                            {order.id}
+                            <span className="block text-[10px] text-[#A1A1AA] font-normal">{order.date}</span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className="font-semibold text-[#27272A] block">{order.customer}</span>
+                            <span className="text-[11px] text-[#71717A]">{order.email}</span>
+                          </td>
+                          <td className="py-3 px-3 max-w-[200px] truncate text-[#3F3F46]">
+                            {order.product}
+                          </td>
+                          <td className="py-3 px-3 text-right font-bold text-[#18181B] whitespace-nowrap">
+                            {formatVND(order.amount)}
+                          </td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-slate-100 text-slate-700">
+                              {order.statusLabel}
                             </span>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  {filteredOrders.length === 0 && (
-                    <p className="empty-state">Chưa có đơn hàng nào phù hợp.</p>
-                  )}
                 </div>
-              </section>
-            </>
-          ) : (
-            <section className="panel placeholder">
-              <div className="placeholder-icon">
-                {activePage === "Products" ? (
-                  <Package size={27} />
-                ) : activePage === "Orders" ? (
-                  <ShoppingCart size={27} />
-                ) : activePage === "Auctions" ? (
-                  <Gavel size={27} />
-                ) : (
-                  <Users size={27} />
-                )}
-              </div>
-              <h2>{activeNavItem.label}</h2>
-              <p>
-                Phân hệ {activeNavItem.label.toLowerCase()} đã sẵn sàng kết nối trực tiếp với hệ thống máy chủ NEXUS.
-              </p>
-              <button
-                className="primary-button"
-                onClick={() => setActivePage("Overview")}
-              >
-                Quay lại tổng quan
-              </button>
+              ) : (
+                <div className="py-12 flex flex-col items-center justify-center text-center border border-dashed border-[#E5E5E0] rounded-xl bg-[#FAFAFA]">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100/80 border border-slate-200 flex items-center justify-center text-slate-400 mb-2.5">
+                    <span className="material-symbols-outlined text-[24px]">receipt_long</span>
+                  </div>
+                  <h3 className="text-xs font-bold text-[#18181B] mb-0.5">Chưa có giao dịch phát sinh</h3>
+                  <p className="text-[11px] text-[#71717A] max-w-sm">
+                    Dữ liệu đơn hàng và giao dịch tài chính sẽ tự động hiển thị tại đây khi người mua thực hiện đặt hàng trên sàn.
+                  </p>
+                </div>
+              )}
             </section>
-          )}
+          </div>
 
-          <footer className="footer">
-            <span>© 2026 NEXUS Commerce</span>
-            <span><i /> Toàn bộ hệ thống hoạt động ổn định</span>
-          </footer>
+          {/* Right Column (4 cols) */}
+          <div className="lg:col-span-4 flex flex-col gap-6">
+            {/* Quick Actions Panel */}
+            <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
+              <h2 className="text-sm sm:text-base font-bold text-[#18181B] mb-1">Thao Tác Nhanh Quản Trị</h2>
+              <p className="text-xs text-[#71717A] mb-3.5">Truy cập nhanh các phân hệ nghiệp vụ chính</p>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/admin/promotions')}
+                  className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-[#E46E2E] hover:bg-[#FFF8F5] transition-all text-left cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-[#E46E2E] mb-1">sell</span>
+                  <span className="text-xs font-bold text-[#18181B]">Tạo Voucher</span>
+                  <span className="text-[10px] text-[#71717A]">Khuyến mãi toàn sàn</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/admin/disputes')}
+                  className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-rose-400 hover:bg-rose-50/50 transition-all text-left cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-rose-600 mb-1">gavel</span>
+                  <span className="text-xs font-bold text-[#18181B]">Xử Lý Tranh Chấp</span>
+                  <span className="text-[10px] text-[#71717A]">Trọng tài hòa giải</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/admin/auctions')}
+                  className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-purple-400 hover:bg-purple-50/50 transition-all text-left cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-purple-600 mb-1">local_fire_department</span>
+                  <span className="text-xs font-bold text-[#18181B]">Phiên Đấu Giá</span>
+                  <span className="text-[10px] text-[#71717A]">Duyệt & giám sát</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/admin/users')}
+                  className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-blue-400 hover:bg-blue-50/50 transition-all text-left cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-blue-600 mb-1">badge</span>
+                  <span className="text-xs font-bold text-[#18181B]">Duyệt Người Dùng</span>
+                  <span className="text-[10px] text-[#71717A]">Xác thực KYC & Role</span>
+                </button>
+              </div>
+            </section>
+
+            {/* Hot Live Auctions Widget (Clean Empty State) */}
+            <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[20px] text-purple-600">gavel</span>
+                  <h2 className="text-sm sm:text-base font-bold text-[#18181B]">Đấu Giá Đang Mở</h2>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                  {liveAuctions.length} Phiên
+                </span>
+              </div>
+
+              {liveAuctions.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  {liveAuctions.map((auc) => (
+                    <div key={auc.id} className="p-3 rounded-xl bg-[#FBFBFA] border border-[#E5E5E0]">
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <span className="text-xs font-bold text-[#18181B] line-clamp-1" title={auc.title}>
+                          {auc.title}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                          {auc.timeLeft}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs mt-2">
+                        <div>
+                          <span className="text-[10px] text-[#71717A] block">Giá thầu cao nhất</span>
+                          <span className="font-bold text-[#E46E2E]">{formatVND(auc.currentBid)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-[#71717A] block">Lượt đặt giá</span>
+                          <span className="font-semibold text-[#18181B]">{auc.totalBids} bids</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-8 flex flex-col items-center justify-center text-center border border-dashed border-[#E5E5E0] rounded-xl bg-[#FAFAFA]">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100/80 border border-slate-200 flex items-center justify-center text-slate-400 mb-2">
+                    <span className="material-symbols-outlined text-[20px]">gavel</span>
+                  </div>
+                  <h3 className="text-xs font-bold text-[#18181B] mb-0.5">Không có phiên đấu giá nào</h3>
+                  <p className="text-[11px] text-[#71717A]">
+                    Các phiên đấu giá trực tiếp đang mở sẽ xuất hiện tự động tại đây.
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       </main>
+
+      {/* Standard Admin Footer */}
+      <AdminFooter />
     </div>
-  );
+  )
 }

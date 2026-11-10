@@ -41,7 +41,7 @@ export default function DisputeToolbar({
           id="disputeSearchInput"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search disputes by dispute ID, order reference, or username..."
+          placeholder="Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng, tài khoản..."
           className="w-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] placeholder-[#434343] text-sm rounded-lg pl-10 pr-12 py-2 focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
         />
         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-medium text-[#434343] bg-[#E2DFDE] px-1.5 py-0.5 rounded pointer-events-none">
@@ -58,11 +58,11 @@ export default function DisputeToolbar({
             onChange={(e) => onStatusFilterChange(e.target.value)}
             className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
           >
-            <option value="all">Status: All Statuses</option>
-            <option value="open">Open</option>
-            <option value="review">Under Review</option>
-            <option value="resolved">Resolved</option>
-            <option value="closed">Closed</option>
+            <option value="all">Trạng thái: Tất cả</option>
+            <option value="open">Đang mở (Open)</option>
+            <option value="review">Đang xem xét (Under Review)</option>
+            <option value="resolved">Đã giải quyết (Resolved)</option>
+            <option value="closed">Đã đóng (Closed)</option>
           </select>
           <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
             expand_more
@@ -76,11 +76,11 @@ export default function DisputeToolbar({
             onChange={(e) => onTypeFilterChange(e.target.value)}
             className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
           >
-            <option value="all">Type: All Types</option>
-            <option value="order">Transaction / Order</option>
-            <option value="auction">Live Auction Bidding</option>
-            <option value="rating">Rating &amp; Review Flag</option>
-            <option value="escrow">Escrow Claim</option>
+            <option value="all">Phân loại: Tất cả</option>
+            <option value="order">Giao dịch / Đơn hàng</option>
+            <option value="auction">Đấu giá trực tiếp</option>
+            <option value="rating">Cảnh báo đánh giá</option>
+            <option value="escrow">Yêu cầu giữ quỹ Escrow</option>
           </select>
           <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
             expand_more
@@ -94,10 +94,10 @@ export default function DisputeToolbar({
             onChange={(e) => onPriorityFilterChange(e.target.value)}
             className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
           >
-            <option value="all">Priority: All Priorities</option>
-            <option value="high">High SLA (&lt; 2h remaining)</option>
-            <option value="normal">Normal Priority</option>
-            <option value="freeze">Escrow Capital Freeze</option>
+            <option value="all">Mức ưu tiên: Tất cả</option>
+            <option value="high">Ưu tiên cao (&lt; 2h SLA)</option>
+            <option value="normal">Mức bình thường</option>
+            <option value="freeze">Đóng băng vốn Escrow</option>
           </select>
           <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
             expand_more
@@ -109,8 +109,8 @@ export default function DisputeToolbar({
           type="button"
           onClick={onResetFilters}
           className="p-2 border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
-          title="Reset Filters"
-          aria-label="Reset Filters"
+          title="Đặt lại bộ lọc"
+          aria-label="Đặt lại bộ lọc"
         >
           <span className="material-symbols-outlined text-[18px]">restart_alt</span>
         </button>
@@ -124,7 +124,7 @@ export default function DisputeToolbar({
           className="flex items-center gap-1.5 px-3 py-2 border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] text-xs font-medium rounded-lg transition-colors cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">file_download</span>
-          <span>Export Ledger</span>
+          <span>Xuất File CSV</span>
         </button>
 
         <button
@@ -133,7 +133,7 @@ export default function DisputeToolbar({
           className="flex items-center gap-1.5 px-4 py-2 bg-[#E46E2E] hover:bg-[#D35F20] text-[#FFFFFF] text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
         >
           <span className="material-symbols-outlined text-[18px]">gavel</span>
-          <span>Arbitrate High-Priority Case</span>
+          <span>Phán quyết ưu tiên cao</span>
         </button>
       </div>
     </div>

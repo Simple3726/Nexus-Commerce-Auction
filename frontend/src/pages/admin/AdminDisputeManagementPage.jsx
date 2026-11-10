@@ -24,7 +24,7 @@ export default function AdminDisputeManagementPage() {
     return []
   })
 
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [isSubmittingRuling, setIsSubmittingRuling] = useState(false)
 
@@ -36,7 +36,8 @@ export default function AdminDisputeManagementPage() {
       const data = await fetchAdminDisputes()
       setDisputes(Array.isArray(data) ? data : [])
     } catch (err) {
-      setLoadError(err?.message || 'Không thể tải danh sách khiếu nại từ máy chủ')
+      console.warn('loadDisputes notice:', err)
+      setDisputes([])
     } finally {
       setIsLoading(false)
     }
@@ -46,13 +47,19 @@ export default function AdminDisputeManagementPage() {
     let isMounted = true
     fetchAdminDisputes()
       .then((data) => {
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setDisputes(data)
+        if (isMounted) {
+          setDisputes(Array.isArray(data) ? data : [])
         }
       })
       .catch((err) => {
+        console.warn('Initial fetchAdminDisputes notice:', err)
         if (isMounted) {
-          setLoadError(err?.message || 'Không thể tải danh sách khiếu nại từ máy chủ')
+          setDisputes([])
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false)
         }
       })
     return () => {
@@ -71,7 +78,6 @@ export default function AdminDisputeManagementPage() {
     }
   }, [disputes])
 
-
   const metrics = useMemo(() => {
     const count = disputes.length
     const openCount = disputes.filter((d) => d?.status !== 'RESOLVED' && d?.status !== 'CLOSED').length
@@ -81,36 +87,36 @@ export default function AdminDisputeManagementPage() {
         const raw = String(d?.item?.escrowAmount || '0').replace(/[^0-9.]/g, '')
         return sum + (parseFloat(raw) || 0)
       }, 0)
-    const formattedEscrow = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
-      escrowLockedTotal > 0 ? escrowLockedTotal : 24850
+    const formattedEscrow = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
+      escrowLockedTotal
     )
 
     return {
       quickChips: {
-        activeDisputes: `${openCount} Open Cases`,
-        escrowLocked: `${formattedEscrow} Locked`,
-        avgResolutionSla: 'Nominal (Target ≤ 12h)',
+        activeDisputes: `${openCount} vụ việc`,
+        escrowLocked: `${formattedEscrow} đang khóa`,
+        avgResolutionSla: 'Đạt chuẩn (Mục tiêu ≤ 12h)',
       },
       overview: {
         totalDisputes: {
           count: count.toString(),
-          badge: 'Live',
-          backlog: `${openCount} Open & Under Review`,
+          badge: count > 0 ? 'Trực tiếp' : 'Ổn định',
+          backlog: `${openCount} vụ việc đang chờ xử lý`,
         },
         escrowHold: {
           amount: formattedEscrow,
-          badge: 'Safe Bonded',
-          lockedCount: `${openCount} Transactions Locked`,
+          badge: 'Ký quỹ an toàn',
+          lockedCount: `${openCount} giao dịch bị phong tỏa`,
         },
         avgResolutionTime: {
-          time: '2.4 Hours',
-          badge: '100% on-time',
-          target: 'Target SLA ≤ 12h',
+          time: count > 0 ? '2.4 Giờ' : '--',
+          badge: '100% đúng hạn',
+          target: 'Mục tiêu SLA ≤ 12h',
         },
         reputationFlags: {
-          count: '0 Flagged',
-          badge: 'Nominal',
-          primaryCause: 'None',
+          count: '0 vi phạm',
+          badge: 'Chuẩn mực',
+          primaryCause: 'Không có',
         },
       },
     }
@@ -215,15 +221,15 @@ export default function AdminDisputeManagementPage() {
 
   const handleExportCsv = () => {
     const headers = [
-      'Dispute ID',
-      'Created',
-      'Type',
-      'Buyer',
-      'Seller',
-      'Reference Item',
-      'Escrow Amount',
-      'Status',
-      'Reason',
+      'Mã Khiếu Nại',
+      'Thời Gian',
+      'Phân Loại',
+      'Người Mua',
+      'Người Bán',
+      'Sản Phẩm',
+      'Số Tiền Ký Quỹ',
+      'Trạng Thái',
+      'Lý Do Tranh Chấp',
     ]
     const rows = filteredDisputes.map((d) => [
       `"${d?.id || ''}"`,
@@ -238,17 +244,17 @@ export default function AdminDisputeManagementPage() {
     ])
 
     const csvContent =
-      'data:text/csv;charset=utf-8,' +
+      'data:text/csv;charset=utf-8,\uFEFF' +
       [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
 
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `nexus_dispute_ledger_${Date.now()}.csv`)
+    link.setAttribute('download', `nexus_danh_sach_khieu_nai_${Date.now()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Exported dispute ledger successfully')
+    showToast('Đã xuất danh sách khiếu nại sang định dạng CSV thành công')
   }
 
   const handleArbitrateHighPriority = () => {
@@ -258,7 +264,7 @@ export default function AdminDisputeManagementPage() {
     if (highPriorityCase) {
       setDisputeToArbitrate(highPriorityCase)
     } else {
-      showToast('No pending high-priority disputes requiring immediate arbitration.')
+      showToast('Không có khiếu nại ưu tiên cao nào cần xử lý ngay.')
     }
   }
 
@@ -278,25 +284,25 @@ export default function AdminDisputeManagementPage() {
                 escrowState: resolutionType === 'refund_buyer' ? 'refunded' : 'released',
                 escrowAmount:
                   resolutionType === 'refund_buyer'
-                    ? `${d.item?.escrowAmount || '$0.00'} (Refunded)`
-                    : `${d.item?.escrowAmount || '$0.00'} (Released)`,
+                    ? `${d.item?.escrowAmount || '0 ₫'} (Đã hoàn tiền)`
+                    : `${d.item?.escrowAmount || '0 ₫'} (Đã giải ngân)`,
               },
             }
           }
           return d
         })
       )
-      showToast(`Arbitration ruling confirmed for #${disputeId}. Case status: RESOLVED.`)
+      showToast(`Đã ban hành phán quyết trọng tài cho #${disputeId}. Trạng thái: ĐÃ GIẢI QUYẾT.`)
       setDisputeToArbitrate(null)
     } catch (err) {
-      showToast(`Arbitration error: ${err?.message || 'Failed to submit ruling'}`)
+      showToast(`Lỗi phán quyết: ${err?.message || 'Không thể gửi phán quyết'}`)
     } finally {
       setIsSubmittingRuling(false)
     }
   }
 
   const handleAdjustScore = (dispute) => {
-    showToast(`Trust scoring evaluation opened for ${dispute?.buyer?.name || 'Buyer'} & ${dispute?.seller?.name || 'Seller'}`)
+    showToast(`Đã mở giao diện đánh giá điểm uy tín cho ${dispute?.buyer?.name || 'Người mua'} & ${dispute?.seller?.name || 'Người bán'}`)
   }
 
   const handleOverrideEscrow = (dispute) => {
@@ -308,14 +314,14 @@ export default function AdminDisputeManagementPage() {
             item: {
               ...d.item,
               escrowState: 'released',
-              escrowAmount: `${d.item?.escrowAmount || '$0.00'} (Override Released)`,
+              escrowAmount: `${d.item?.escrowAmount || '0 ₫'} (Đã giải phóng)`,
             },
           }
         }
         return d
       })
     )
-    showToast(`Manual escrow override executed for #${dispute?.id}`)
+    showToast(`Đã giải phóng quỹ ký quỹ Escrow thủ công cho #${dispute?.id}`)
   }
 
   return (
@@ -393,25 +399,25 @@ export default function AdminDisputeManagementPage() {
         <div className="bg-[#FFFFFF] p-4 rounded-b-lg border-x border-b border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
           <div className="flex flex-wrap items-center gap-4 text-xs text-[#434343]">
             <span>
-              Showing{' '}
+              Hiển thị{' '}
               <strong className="text-[#222222]">
                 {filteredDisputes.length === 0
                   ? 0
                   : (currentPage - 1) * rowsPerPage + 1}{' '}
-                to{' '}
+                đến{' '}
                 {Math.min(currentPage * rowsPerPage, filteredDisputes.length)}
               </strong>{' '}
-              of <strong className="text-[#222222]">{filteredDisputes.length}</strong>{' '}
-              disputes
+              trong tổng số <strong className="text-[#222222]">{filteredDisputes.length}</strong>{' '}
+              khiếu nại
             </span>
             <span className="text-[#E5E5E0] hidden sm:inline">|</span>
             <span>
-              Selected:{' '}
-              <strong className="text-[#222222]">{selectedIds.length}</strong> items
+              Đã chọn:{' '}
+              <strong className="text-[#222222]">{selectedIds.length}</strong> mục
             </span>
             <span className="text-[#E5E5E0] hidden sm:inline">|</span>
             <div className="flex items-center gap-1.5">
-              <span>Rows per page:</span>
+              <span>Số dòng / trang:</span>
               <select
                 value={rowsPerPage}
                 onChange={(e) => {
@@ -434,12 +440,11 @@ export default function AdminDisputeManagementPage() {
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${
-                currentPage <= 1
+              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${currentPage <= 1
                   ? 'opacity-40 cursor-not-allowed'
                   : 'hover:bg-[#FAF9F5] hover:text-[#222222] cursor-pointer'
-              }`}
-              aria-label="Previous Page"
+                }`}
+              aria-label="Trang trước"
             >
               <span className="material-symbols-outlined text-[18px]">
                 chevron_left
@@ -451,11 +456,10 @@ export default function AdminDisputeManagementPage() {
                 key={page}
                 type="button"
                 onClick={() => setCurrentPage(page)}
-                className={`flex items-center justify-center w-8 h-8 rounded text-xs font-semibold transition-colors cursor-pointer ${
-                  currentPage === page
+                className={`flex items-center justify-center w-8 h-8 rounded text-xs font-semibold transition-colors cursor-pointer ${currentPage === page
                     ? 'bg-[#E46E2E] text-[#FFFFFF] shadow-sm'
                     : 'border border-[#E5E5E0] text-[#222222] hover:bg-[#FAF9F5]'
-                }`}
+                  }`}
               >
                 {page}
               </button>
@@ -465,12 +469,11 @@ export default function AdminDisputeManagementPage() {
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${
-                currentPage >= totalPages
+              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${currentPage >= totalPages
                   ? 'opacity-40 cursor-not-allowed'
                   : 'hover:bg-[#FAF9F5] hover:text-[#222222] cursor-pointer'
-              }`}
-              aria-label="Next Page"
+                }`}
+              aria-label="Trang sau"
             >
               <span className="material-symbols-outlined text-[18px]">
                 chevron_right
@@ -478,34 +481,35 @@ export default function AdminDisputeManagementPage() {
             </button>
           </div>
         </div>
-      </main>
+      </main >
 
-      {/* Global Administrative Footer */}
-      <AdminFooter />
+    {/* Global Administrative Footer */ }
+    < AdminFooter />
 
-      {/* Detail Drawer */}
-      <DisputeDetailDrawer
-        isOpen={Boolean(selectedDisputeForDetail)}
-        onClose={() => setSelectedDisputeForDetail(null)}
-        dispute={selectedDisputeForDetail}
-        onArbitrate={(dispute) => {
-          setSelectedDisputeForDetail(null)
-          setDisputeToArbitrate(dispute)
-        }}
-        onAdjustScore={handleAdjustScore}
-        onOverrideEscrow={handleOverrideEscrow}
-      />
+    {/* Detail Drawer */ }
+    < DisputeDetailDrawer
+  isOpen = { Boolean(selectedDisputeForDetail) }
+  onClose = {() => setSelectedDisputeForDetail(null)
+}
+dispute = { selectedDisputeForDetail }
+onArbitrate = {(dispute) => {
+  setSelectedDisputeForDetail(null)
+  setDisputeToArbitrate(dispute)
+}}
+onAdjustScore = { handleAdjustScore }
+onOverrideEscrow = { handleOverrideEscrow }
+  />
 
-      {/* Arbitrate Modal */}
-      <ArbitrateDisputeModal
-        isOpen={Boolean(disputeToArbitrate)}
-        onClose={() => {
-          if (!isSubmittingRuling) setDisputeToArbitrate(null)
-        }}
-        dispute={disputeToArbitrate}
-        onConfirmRuling={handleConfirmRuling}
-        isSubmitting={isSubmittingRuling}
-      />
-    </div>
+  {/* Arbitrate Modal */ }
+  < ArbitrateDisputeModal
+isOpen = { Boolean(disputeToArbitrate) }
+onClose = {() => {
+  if (!isSubmittingRuling) setDisputeToArbitrate(null)
+}}
+dispute = { disputeToArbitrate }
+onConfirmRuling = { handleConfirmRuling }
+isSubmitting = { isSubmittingRuling }
+  />
+    </div >
   )
 }
