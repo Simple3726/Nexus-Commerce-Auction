@@ -1,13 +1,15 @@
 import { useState, useMemo } from 'react';
-import { StoreProductCard } from './StoreProductCard';
+import { ProductCard } from '../catalog/ProductCard';
+import { Card } from '../ui/card';
+import { Button } from '../ui/button';
 
 /**
  * StoreAllProductsSection Component (Image 4 reference)
  * Layout with:
- * - Left column: Store Category hierarchy sidebar
+ * - Left column: Store Category hierarchy sidebar (shadcn Card)
  * - Right column:
- *   - Sorting toolbar: "Sắp xếp theo: Phổ Biến | Mới Nhất | Bán Chạy | Giá"
- *   - 5-column product grid
+ *   - Sorting toolbar: "Sắp xếp theo: Phổ Biến | Mới Nhất | Bán Chạy | Giá" (shadcn Button)
+ *   - Standard ProductCard grid
  *   - Pagination controls
  */
 export const StoreAllProductsSection = ({
@@ -66,7 +68,7 @@ export const StoreAllProductsSection = ({
     if (sortBy === 'newest') {
       list.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     } else if (sortBy === 'bestseller') {
-      list.sort((a, b) => (b.raw_sold || 0) - (a.raw_sold || 0));
+      list.sort((a, b) => (b.raw_sold || b.sold || 0) - (a.raw_sold || a.sold || 0));
     } else if (sortBy === 'price_asc') {
       list.sort((a, b) => (a.display_price || 0) - (b.display_price || 0));
     } else if (sortBy === 'price_desc') {
@@ -89,8 +91,8 @@ export const StoreAllProductsSection = ({
   return (
     <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left Sidebar: Danh Mục (3 columns on lg) */}
-      <aside aria-label="Danh mục cửa hàng" className="lg:col-span-3 bg-white p-4 rounded-lg border border-neutral-200 shadow-2xs">
-        <h2 className="text-sm font-bold text-neutral-800 uppercase flex items-center gap-2 pb-3 border-b border-neutral-200">
+      <Card as="aside" aria-label="Danh mục cửa hàng" className="lg:col-span-3 p-4 rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-2xs">
+        <h2 className="text-sm font-bold text-on-surface uppercase flex items-center gap-2 pb-3 border-b border-surface-container-high">
           <span className="material-symbols-outlined text-[18px]">format_list_bulleted</span>
           <span>Danh Mục</span>
         </h2>
@@ -100,17 +102,17 @@ export const StoreAllProductsSection = ({
           <button
             type="button"
             onClick={() => handleCategoryChange('all')}
-            className={`w-full flex items-center justify-between py-1.5 px-2 rounded-xs font-semibold cursor-pointer transition-colors ${
+            className={`w-full flex items-center justify-between py-2 px-2.5 rounded-lg font-semibold cursor-pointer transition-colors ${
               activeCategory === 'all'
-                ? 'text-[#ee4d2d] bg-[#feeeea]/50'
-                : 'text-neutral-700 hover:text-[#ee4d2d]'
+                ? 'text-primary bg-primary/10'
+                : 'text-secondary hover:text-primary hover:bg-surface-container-low'
             }`}
           >
             <div className="flex items-center gap-1.5">
               <span className="text-[10px]">▶</span>
               <span>Sản Phẩm</span>
             </div>
-            <span className="text-neutral-400 font-normal">
+            <span className="text-tertiary font-normal">
               ({allProducts.length})
             </span>
           </button>
@@ -127,21 +129,21 @@ export const StoreAllProductsSection = ({
                   <button
                     type="button"
                     onClick={() => handleCategoryChange(cat.id)}
-                    className={`w-full flex items-center justify-between py-1.5 px-2 rounded-xs cursor-pointer transition-colors ${
+                    className={`w-full flex items-center justify-between py-2 px-2.5 rounded-lg cursor-pointer transition-colors ${
                       isSelected
-                        ? 'text-[#ee4d2d] font-bold bg-[#feeeea]/50'
-                        : 'text-neutral-700 hover:text-[#ee4d2d]'
+                        ? 'text-primary font-bold bg-primary/10'
+                        : 'text-secondary hover:text-primary hover:bg-surface-container-low'
                     }`}
                   >
                     <span>{cat.name}</span>
                     {cat.count != null && (
-                      <span className="text-neutral-400">({cat.count})</span>
+                      <span className="text-tertiary">({cat.count})</span>
                     )}
                   </button>
 
                   {/* Subcategories (e.g. Switch -> Linear, Tactile, Silent, Clicky, HE) */}
                   {hasSub && (
-                    <div className="pl-4 space-y-0.5 border-l-2 border-neutral-100 ml-2">
+                    <div className="pl-4 space-y-0.5 border-l-2 border-surface-container-high ml-2">
                       {cat.children.map((sub) => {
                         const isSubActive = activeCategory === sub.id;
                         return (
@@ -149,15 +151,15 @@ export const StoreAllProductsSection = ({
                             key={sub.id}
                             type="button"
                             onClick={() => handleCategoryChange(sub.id)}
-                            className={`w-full text-left py-1 px-1.5 rounded-xs text-[11px] cursor-pointer transition-colors ${
+                            className={`w-full text-left py-1.5 px-2 rounded-lg text-[11px] cursor-pointer transition-colors ${
                               isSubActive
-                                ? 'text-[#ee4d2d] font-bold'
-                                : 'text-neutral-600 hover:text-[#ee4d2d]'
+                                ? 'text-primary font-bold bg-primary/10'
+                                : 'text-secondary hover:text-primary hover:bg-surface-container-low'
                             }`}
                           >
                             <span>{sub.name}</span>
                             {sub.count != null && (
-                              <span className="text-neutral-400 ml-1">({sub.count})</span>
+                              <span className="text-tertiary ml-1">({sub.count})</span>
                             )}
                           </button>
                         );
@@ -168,62 +170,68 @@ export const StoreAllProductsSection = ({
               );
             })}
         </div>
-      </aside>
+      </Card>
 
       {/* Right Column: Toolbar + Product Grid + Pagination (9 columns on lg) */}
       <main className="lg:col-span-9 space-y-4">
         {/* Toolbar: Sắp xếp theo */}
-        <div className="bg-neutral-100/80 p-3 rounded-lg border border-neutral-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="bg-surface-container-low p-3 rounded-xl border border-surface-container-high flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-neutral-600 font-medium mr-1">Sắp xếp theo</span>
+            <span className="text-secondary font-medium mr-1">Sắp xếp theo</span>
 
             {/* Phổ Biến */}
-            <button
+            <Button
               type="button"
+              variant={sortBy === 'popular' ? 'default' : 'outline'}
+              size="sm"
               onClick={() => {
                 setSortBy('popular');
                 setCurrentPage(1);
               }}
-              className={`px-4 py-1.5 rounded-xs font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
                 sortBy === 'popular'
-                  ? 'bg-[#ee4d2d] text-white shadow-2xs'
-                  : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                  ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
+                  : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
               }`}
             >
               Phổ Biến
-            </button>
+            </Button>
 
             {/* Mới Nhất */}
-            <button
+            <Button
               type="button"
+              variant={sortBy === 'newest' ? 'default' : 'outline'}
+              size="sm"
               onClick={() => {
                 setSortBy('newest');
                 setCurrentPage(1);
               }}
-              className={`px-4 py-1.5 rounded-xs font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
                 sortBy === 'newest'
-                  ? 'bg-[#ee4d2d] text-white shadow-2xs'
-                  : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                  ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
+                  : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
               }`}
             >
               Mới Nhất
-            </button>
+            </Button>
 
             {/* Bán Chạy */}
-            <button
+            <Button
               type="button"
+              variant={sortBy === 'bestseller' ? 'default' : 'outline'}
+              size="sm"
               onClick={() => {
                 setSortBy('bestseller');
                 setCurrentPage(1);
               }}
-              className={`px-4 py-1.5 rounded-xs font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
                 sortBy === 'bestseller'
-                  ? 'bg-[#ee4d2d] text-white shadow-2xs'
-                  : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                  ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
+                  : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
               }`}
             >
               Bán Chạy
-            </button>
+            </Button>
 
             {/* Giá Dropdown */}
             <div className="relative">
@@ -236,17 +244,17 @@ export const StoreAllProductsSection = ({
                     setCurrentPage(1);
                   }
                 }}
-                className={`py-1.5 px-3 pr-8 rounded-xs font-medium bg-white border cursor-pointer text-xs appearance-none focus:outline-hidden ${
+                className={`h-8 py-1 px-3 pr-8 rounded-lg font-medium bg-surface-container-lowest border cursor-pointer text-xs appearance-none focus:outline-hidden ${
                   sortBy.startsWith('price')
-                    ? 'border-[#ee4d2d] text-[#ee4d2d]'
-                    : 'border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                    ? 'border-primary text-primary'
+                    : 'border-surface-container-high text-on-surface hover:bg-surface-container'
                 }`}
               >
                 <option value="">Giá</option>
                 <option value="price_asc">Giá: Thấp đến Cao</option>
                 <option value="price_desc">Giá: Cao đến Thấp</option>
               </select>
-              <span className="material-symbols-outlined text-[16px] absolute right-2 top-1.5 pointer-events-none text-neutral-500">
+              <span className="material-symbols-outlined text-[16px] absolute right-2 top-2 pointer-events-none text-tertiary">
                 arrow_drop_down
               </span>
             </div>
@@ -254,15 +262,15 @@ export const StoreAllProductsSection = ({
 
           {/* Mini Pagination Controls at top right */}
           <div className="flex items-center gap-3">
-            <span className="text-neutral-600">
-              <span className="text-[#ee4d2d] font-bold">{currentPage}</span>/{totalPages}
+            <span className="text-secondary">
+              <span className="text-primary font-bold">{currentPage}</span>/{totalPages}
             </span>
-            <div className="flex items-center border border-neutral-200 rounded-xs overflow-hidden bg-white">
+            <div className="flex items-center border border-surface-container-high rounded-lg overflow-hidden bg-surface-container-lowest">
               <button
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="p-1 px-2 hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="p-1 px-2 hover:bg-surface-container disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Trang trước"
               >
                 <span className="material-symbols-outlined text-[14px]">chevron_left</span>
@@ -271,7 +279,7 @@ export const StoreAllProductsSection = ({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1 px-2 hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-l border-neutral-200"
+                className="p-1 px-2 hover:bg-surface-container disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-l border-surface-container-high"
                 title="Trang sau"
               >
                 <span className="material-symbols-outlined text-[14px]">chevron_right</span>
@@ -280,63 +288,68 @@ export const StoreAllProductsSection = ({
           </div>
         </div>
 
-        {/* 5-column Product Grid */}
+        {/* 5-column Product Grid using standard ProductCard */}
         {paginatedProducts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
             {paginatedProducts.map((product) => (
-              <StoreProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         ) : (
-          <div className="p-12 text-center bg-white rounded-lg border border-neutral-200">
-            <span className="material-symbols-outlined text-4xl text-neutral-300">
+          <Card className="p-12 text-center bg-surface-container-lowest rounded-xl border border-surface-container-high">
+            <span className="material-symbols-outlined text-4xl text-tertiary">
               inventory_2
             </span>
-            <p className="mt-2 text-sm text-neutral-500">
+            <p className="mt-2 text-sm text-secondary">
               Không có sản phẩm nào trong danh mục này.
             </p>
-          </div>
+          </Card>
         )}
 
         {/* Bottom Pagination Controls */}
         {totalPages > 1 && (
           <div className="pt-6 pb-2 flex items-center justify-center gap-1.5 text-xs">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="w-8 h-8 rounded-xs border border-neutral-200 bg-white flex items-center justify-center text-neutral-600 hover:bg-neutral-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              className="w-8 h-8 rounded-lg border-surface-container-high bg-surface-container-lowest text-secondary hover:bg-surface-container disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-            </button>
+            </Button>
 
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNumber) => (
-              <button
+              <Button
                 key={pageNumber}
                 type="button"
+                variant={currentPage === pageNumber ? 'default' : 'outline'}
+                size="sm"
                 onClick={() => setCurrentPage(pageNumber)}
-                className={`w-8 h-8 rounded-xs flex items-center justify-center font-medium cursor-pointer transition-colors ${
+                className={`w-8 h-8 p-0 rounded-lg font-medium cursor-pointer transition-colors ${
                   currentPage === pageNumber
-                    ? 'bg-[#ee4d2d] text-white shadow-2xs'
-                    : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                    ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
+                    : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
                 }`}
               >
                 {pageNumber}
-              </button>
+              </Button>
             ))}
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="w-8 h-8 rounded-xs border border-neutral-200 bg-white flex items-center justify-center text-neutral-600 hover:bg-neutral-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              className="w-8 h-8 rounded-lg border-surface-container-high bg-surface-container-lowest text-secondary hover:bg-surface-container disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-            </button>
+            </Button>
           </div>
         )}
       </main>
     </div>
   );
 };
-

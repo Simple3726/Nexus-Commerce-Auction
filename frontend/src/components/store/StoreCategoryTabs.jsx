@@ -7,6 +7,7 @@ import { useState, useRef, useEffect } from 'react';
  * - "TẤT CẢ SẢN PHẨM"
  * - Featured store categories: "Switch", "Kit Bàn Phím", "Keycap", "Mod and Lube"
  * - Dropdown: "Thêm ▼" containing other categories
+ * Synchronized with shadcn UI styling
  */
 export const StoreCategoryTabs = ({
   activeTab = 'home', // 'home' | 'all'
@@ -49,10 +50,10 @@ export const StoreCategoryTabs = ({
   };
 
   return (
-    <div className="bg-white border-b border-neutral-200 mt-4">
+    <div className="bg-surface-container-lowest border-b border-surface-container-high mt-4">
       <nav
         aria-label="Điều hướng danh mục cửa hàng"
-        className="flex items-center overflow-x-auto no-scrollbar text-sm font-medium text-neutral-700"
+        className="flex items-center overflow-x-auto no-scrollbar text-sm font-medium text-secondary"
       >
         {/* Tab 1: Dạo */}
         <button
@@ -60,13 +61,13 @@ export const StoreCategoryTabs = ({
           onClick={() => handleTabClick('home')}
           className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold ${
             activeTab === 'home'
-              ? 'text-[#ee4d2d]'
-              : 'text-neutral-700 hover:text-[#ee4d2d]'
+              ? 'text-primary'
+              : 'text-secondary hover:text-primary'
           }`}
         >
           <span>Dạo</span>
           {activeTab === 'home' && (
-            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#ee4d2d]" />
+            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
           )}
         </button>
 
@@ -76,13 +77,13 @@ export const StoreCategoryTabs = ({
           onClick={() => handleTabClick('all')}
           className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold uppercase ${
             activeTab === 'all' && !selectedCategoryId
-              ? 'text-[#ee4d2d]'
-              : 'text-neutral-700 hover:text-[#ee4d2d]'
+              ? 'text-primary'
+              : 'text-secondary hover:text-primary'
           }`}
         >
           <span>TẤT CẢ SẢN PHẨM</span>
           {activeTab === 'all' && !selectedCategoryId && (
-            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#ee4d2d]" />
+            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
           )}
         </button>
 
@@ -96,13 +97,13 @@ export const StoreCategoryTabs = ({
               onClick={() => handleCategoryClick(cat.id)}
               className={`py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors relative ${
                 isCatActive
-                  ? 'text-[#ee4d2d] font-semibold'
-                  : 'text-neutral-700 hover:text-[#ee4d2d]'
+                  ? 'text-primary font-semibold'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <span>{cat.name}</span>
               {isCatActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#ee4d2d]" />
+                <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
               )}
             </button>
           );
@@ -114,7 +115,7 @@ export const StoreCategoryTabs = ({
             <button
               type="button"
               onClick={() => setIsDropdownOpen((prev) => !prev)}
-              className="py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1 text-neutral-700 hover:text-[#ee4d2d]"
+              className="py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1 text-secondary hover:text-primary"
             >
               <span>Thêm</span>
               <span className="material-symbols-outlined text-[16px]">
@@ -123,7 +124,7 @@ export const StoreCategoryTabs = ({
             </button>
 
             {isDropdownOpen && (
-              <div className="absolute left-0 top-full z-20 w-48 bg-white border border-neutral-200 shadow-lg rounded-b-md py-1.5 animate-fadeIn">
+              <div className="absolute left-0 top-full z-20 w-48 bg-surface-container-lowest border border-surface-container-high shadow-lg rounded-xl py-1.5 animate-fadeIn">
                 {moreCategories.map((cat) => (
                   <button
                     key={cat.id}
@@ -131,8 +132,8 @@ export const StoreCategoryTabs = ({
                     onClick={() => handleCategoryClick(cat.id)}
                     className={`w-full text-left px-4 py-2 text-xs transition-colors cursor-pointer ${
                       selectedCategoryId === cat.id
-                        ? 'bg-neutral-100 text-[#ee4d2d] font-semibold'
-                        : 'text-neutral-700 hover:bg-neutral-50 hover:text-[#ee4d2d]'
+                        ? 'bg-surface-container-low text-primary font-semibold'
+                        : 'text-secondary hover:bg-surface-container-low hover:text-primary'
                     }`}
                   >
                     {cat.name}
@@ -146,4 +147,3 @@ export const StoreCategoryTabs = ({
     </div>
   );
 };
-

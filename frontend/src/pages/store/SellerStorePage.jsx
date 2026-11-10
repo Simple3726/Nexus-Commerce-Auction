@@ -285,22 +285,25 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5] flex flex-col justify-between font-sans">
+    <div
+      className="min-h-screen bg-surface-container-low/40 flex flex-col justify-between font-['Nimbus_Sans',sans-serif]"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       <div>
         <CatalogHeader />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
           {/* Breadcrumbs */}
-          <nav aria-label="Đường dẫn liên kết" className="text-xs text-neutral-500 mb-4 flex items-center gap-1.5">
-            <a href="/" className="hover:text-[#ee4d2d] transition-colors">
+          <nav aria-label="Đường dẫn liên kết" className="text-xs text-secondary mb-4 flex items-center gap-1.5">
+            <a href="/" className="hover:text-primary transition-colors">
               Trang chủ
             </a>
             <span>&gt;</span>
-            <a href="/products" className="hover:text-[#ee4d2d] transition-colors">
+            <a href="/products" className="hover:text-primary transition-colors">
               Cửa hàng
             </a>
             <span>&gt;</span>
-            <span className="text-neutral-800 font-semibold truncate max-w-xs">
+            <span className="text-on-surface font-semibold truncate max-w-xs">
               {storeInfo?.name || 'Thông tin gian hàng'}
             </span>
           </nav>

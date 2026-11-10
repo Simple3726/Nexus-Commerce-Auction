@@ -95,6 +95,21 @@ export const ProductCard = ({ product }) => {
     return cond.replace('_', ' ');
   };
 
+  // Determine out-of-stock state (zero stock overall or all variants zero stock)
+  const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
+  const allVariantsZero =
+    hasVariants &&
+    product.variants.every((v) => {
+      const qty = v.stock ?? v.quantity ?? v.inventory_count ?? 0;
+      return Number(qty) === 0;
+    });
+
+  const isOutOfStock =
+    product?.is_out_of_stock ||
+    product?.total_stock === 0 ||
+    product?.stock === 0 ||
+    allVariantsZero;
+
   return (
     <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
       <div>
@@ -116,9 +131,18 @@ export const ProductCard = ({ product }) => {
             />
           </a>
 
+          {/* Out of Stock Circular Overlay ("Bán hết" as in Image 5) */}
+          {isOutOfStock && (
+            <div className="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none z-10">
+              <div className="w-20 h-20 rounded-full bg-black/75 border border-white/20 flex items-center justify-center text-white font-bold text-xs sm:text-sm tracking-wider uppercase shadow-lg backdrop-blur-2xs">
+                Bán hết
+              </div>
+            </div>
+          )}
+
           {/* Top-left Badges */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
-            {isRealEstate ? (
+            {isOutOfStock ? null : isRealEstate ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
                 Bất động sản
@@ -139,7 +163,7 @@ export const ProductCard = ({ product }) => {
               </span>
             )}
 
-            {condition && !isRealEstate && !isJob && (
+            {condition && !isRealEstate && !isJob && !isOutOfStock && (
               <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
                 {formatCondition(condition)}
               </span>
@@ -175,7 +199,11 @@ export const ProductCard = ({ product }) => {
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
               <span className="font-bold text-on-surface tabular-nums">{rating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'ứng viên' : 'đánh giá'})
+                ({product?.sold != null
+                  ? `${typeof product.sold === 'number' && product.sold >= 1000 ? `${(product.sold / 1000).toFixed(0)}k+` : product.sold} đã bán`
+                  : product?.sold_count
+                  ? product.sold_count
+                  : `${review_count || 0} ${isJob ? 'ứng viên' : 'đánh giá'}`})
               </span>
             </div>
           ) : (
@@ -202,8 +230,15 @@ export const ProductCard = ({ product }) => {
               ? 'GIÁ HIỆN TẠI'
               : 'GIÁ MUA NGAY'}
           </span>
-          <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
-            {formatCardPrice(display_price)}
+          <div className="flex items-baseline gap-2">
+            <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
+              {formatCardPrice(display_price)}
+            </div>
+            {(product?.discount_pct || product?.discountPct) && (
+              <span className="text-[11px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm font-semibold">
+                -{product.discount_pct || product.discountPct}%
+              </span>
+            )}
           </div>
         </a>
 

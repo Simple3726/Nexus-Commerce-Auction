@@ -1,8 +1,10 @@
-import { StoreProductCard } from './StoreProductCard';
+import { ProductCard } from '../catalog/ProductCard';
+import { Button } from '../ui/button';
 
 /**
  * StoreBestSellersSection Component (Image 2 reference)
  * Section "GỢI Ý CHO BẠN" featuring products with the highest sold count
+ * Uses standard Nexus ProductCard and shadcn UI Button
  */
 export const StoreBestSellersSection = ({
   products = [],
@@ -12,28 +14,28 @@ export const StoreBestSellersSection = ({
 
   return (
     <section aria-label="Gợi ý sản phẩm bán chạy" className="mt-6">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm sm:text-base font-bold text-neutral-800 tracking-wide uppercase">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-base sm:text-lg font-bold text-on-surface tracking-wide uppercase">
           GỢI Ý CHO BẠN
         </h2>
         {onViewAll && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={onViewAll}
-            className="text-xs sm:text-sm font-medium text-[#ee4d2d] hover:text-[#d83f20] flex items-center gap-0.5 cursor-pointer"
+            className="text-primary hover:text-primary-container flex items-center gap-1 font-semibold text-xs sm:text-sm p-0 h-auto cursor-pointer"
           >
             <span>Xem Tất Cả</span>
-            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
-          </button>
+            <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+          </Button>
         )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
         {products.map((product) => (
-          <StoreProductCard key={product.id} product={product} />
+          <ProductCard key={product.id} product={product} />
         ))}
       </div>
     </section>
   );
 };
-
