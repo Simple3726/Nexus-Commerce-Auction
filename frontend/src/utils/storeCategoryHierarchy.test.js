@@ -85,30 +85,7 @@ describe('buildStoreCategoryHierarchy Utility', () => {
     expect(parent.children.find((c) => c.id === 'sub-empty')).toBeUndefined();
   });
 
-  it('detects subcategories from product types when only a broad parent category is provided', () => {
-    const items = [
-      { id: 'p1', name: 'Bàn phím cơ Keychron Q1 Pro', category: { id: 'cat-main', name: 'Keyboards & Peripherals' } },
-      { id: 'p2', name: 'Bàn phím cơ AKKO MOD007', category: { id: 'cat-main', name: 'Keyboards & Peripherals' } },
-      { id: 'p3', name: 'Chuột không dây Razer Viper', category: { id: 'cat-main', name: 'Keyboards & Peripherals' } },
-      { id: 'p4', name: 'Bộ Keycap GMK Botanical', category: { id: 'cat-main', name: 'Keyboards & Peripherals' } },
-      { id: 'p5', name: 'Switch TTC Silent Bluish White', category: { id: 'cat-main', name: 'Keyboards & Peripherals' } },
-    ];
-
-    const result = buildStoreCategoryHierarchy(items, [], []);
-    const parent = result[1];
-    expect(parent.name).toBe('Keyboards & Peripherals');
-    expect(parent.count).toBe(5);
-
-    // Subcategories should be derived for Bàn phím cơ, Chuột, Keycap, Switch
-    expect(parent.children.length).toBeGreaterThanOrEqual(3);
-    const subNames = parent.children.map((c) => c.name);
-    expect(subNames).toContain('Bàn phím cơ');
-    expect(subNames).toContain('Keycap');
-    expect(subNames).toContain('Switch');
-    expect(subNames).toContain('Chuột & Lót Chuột');
-  });
-
-  it('preserves flat categories when items belong to independent active categories (test compatibility)', () => {
+  it('preserves flat categories when items belong to independent active categories', () => {
     const items = [
       { id: 'p1', name: 'Switch MMD Princess', category: { id: 'cat-switch', name: 'Switch' } },
       { id: 'p2', name: 'Switch TTC Silent', category: { id: 'cat-switch', name: 'Switch' } },
@@ -125,3 +102,4 @@ describe('buildStoreCategoryHierarchy Utility', () => {
     expect(result[2].count).toBe(1);
   });
 });
+

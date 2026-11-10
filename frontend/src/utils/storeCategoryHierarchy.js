@@ -1,9 +1,10 @@
 /**
- * Helper to build shop categories hierarchy (Parent - Child)
+ * Utility to build store categories hierarchy (Parent - Child) purely from real API data.
+ * Zero mock data, zero synthetic patterns.
  *
  * Requirements:
  * 1. ONLY include categories in which this shop actively sells products (count > 0).
- * 2. EXCLUDE all empty categories (count === 0), test categories, and corrupt categories (e.g. "?i?n").
+ * 2. EXCLUDE all empty categories (count === 0), test categories, and corrupt categories.
  * 3. Structure hierarchically as Parent -> Child:
  *    - Parent category has total count (its direct products + children products).
  *    - Child categories appear in parent.children with their respective product count (> 0).
@@ -12,45 +13,27 @@
 
 /**
  * Checks whether a category name is corrupt, invalid, or garbled.
- * Example corrupted names: "Thi?t b? ?i?n t? & Cng ngh?", "??", empty/whitespace.
  */
 export function isInvalidCategoryName(name) {
   if (!name || typeof name !== 'string') return true;
   const trimmed = name.trim();
   if (trimmed.length < 2) return true;
   if (trimmed.includes('\uFFFD')) return true;
-  // Multiple question marks or corrupted Vietnamese diacritics
   if (/\?{2,}/.test(trimmed)) return true;
   if (trimmed.includes('?i?n') || trimmed.includes('Cng') || trimmed.includes('i?n t?')) {
     return true;
   }
-  // Exclude test junk names
   const lower = trimmed.toLowerCase();
   if (lower.startsWith('test category') || lower === 'unknown') return true;
   return false;
 }
 
 /**
- * Standard subcategory patterns for products when taxonomy only provides a broad root category.
- * E.g., Bespoke Keyboards & Peripherals -> Bàn phím cơ, Chuột, Keycap, Switch, Kit Bàn Phím.
- */
-const STANDARD_SUB_PATTERNS = [
-  { id: 'sub_keyboard', name: 'Bàn phím cơ', keywords: ['bàn phím', 'keyboard', 'keeb'] },
-  { id: 'sub_mouse', name: 'Chuột & Lót Chuột', keywords: ['chuột', 'mouse', 'pad', 'lót chuột'] },
-  { id: 'sub_keycap', name: 'Keycap', keywords: ['keycap', 'nút phím', 'bộ keycap'] },
-  { id: 'sub_switch', name: 'Switch', keywords: ['switch', 'công tắc'] },
-  { id: 'sub_kit', name: 'Kit Bàn Phím', keywords: ['kit', 'barebone', 'diy kit'] },
-  { id: 'sub_audio', name: 'Tai nghe & Âm thanh', keywords: ['tai nghe', 'headphone', 'earphone', 'dac', 'amp', 'loa'] },
-  { id: 'sub_watch', name: 'Đồng hồ', keywords: ['đồng hồ', 'watch', 'chrono', 'timepiece'] },
-  { id: 'sub_camera', name: 'Máy ảnh & Ống kính', keywords: ['máy ảnh', 'camera', 'lens', 'ống kính'] },
-];
-
-/**
- * Build clean store category tree for the storefront.
+ * Build clean store category tree for the storefront from real API data.
  *
  * @param {Array} items - List of active products belonging to this seller.
- * @param {Array} rawStoreCategories - Categories from getCategories({ scope: 'STORE', sellerId })
- * @param {Array} rawGlobalCategories - Categories from getCategories({ scope: 'GLOBAL' })
+ * @param {Array} rawStoreCategories - Real categories from getCategories({ scope: 'STORE', sellerId })
+ * @param {Array} rawGlobalCategories - Real categories from getCategories({ scope: 'GLOBAL' })
  * @returns {Array} List of categories starting with 'all', followed by active parent categories with active children.
  */
 export function buildStoreCategoryHierarchy(
@@ -62,7 +45,7 @@ export function buildStoreCategoryHierarchy(
     return [{ id: 'all', name: 'Sản Phẩm', count: 0 }];
   }
 
-  // 1. Index all taxonomy categories from store and global sources
+  // 1. Index real taxonomy categories from store and global API responses
   const allRaw = [
     ...(Array.isArray(rawStoreCategories) ? rawStoreCategories : []),
     ...(Array.isArray(rawGlobalCategories) ? rawGlobalCategories : []),
@@ -88,7 +71,7 @@ export function buildStoreCategoryHierarchy(
     if (catName && !taxonomyByName.has(catName)) taxonomyByName.set(catName, normalized);
   });
 
-  // Also index nested children if raw taxonomy already had them
+  // Index nested children if raw taxonomy already has them
   allRaw.forEach((cat) => {
     if (Array.isArray(cat?.children)) {
       cat.children.forEach((child) => {
@@ -108,7 +91,7 @@ export function buildStoreCategoryHierarchy(
     }
   });
 
-  // 2. Group items by parent category
+  // 2. Group items by parent category strictly from real product data
   // parentKey -> { id, name, count, productIds: Set, childrenMap: Map }
   const parentMap = new Map();
 
@@ -116,7 +99,7 @@ export function buildStoreCategoryHierarchy(
     const pCatId = String(p.category?.id || p.category_id || p.categoryId || '').trim();
     const pCatName = String(p.category?.name || p.category_name || p.categoryName || '').trim();
 
-    // Look up in indexed taxonomy
+    // Look up in real indexed taxonomy
     const taxCat =
       taxonomyById.get(pCatId.toLowerCase()) ||
       taxonomyByName.get(pCatName.toLowerCase()) ||
@@ -129,10 +112,10 @@ export function buildStoreCategoryHierarchy(
 
     if (taxCat) {
       if (taxCat.parentId) {
-        // taxCat is a child category! Find its parent or root
+        // taxCat is a child category: find its real parent in taxonomy
         const parentTax = taxonomyById.get(String(taxCat.parentId).toLowerCase());
         if (parentTax && !isInvalidCategoryName(parentTax.name)) {
-          // If parent itself has a parent, ascend to root
+          // If parent itself has a parent, ascend to root parent
           if (parentTax.parentId) {
             const rootTax = taxonomyById.get(String(parentTax.parentId).toLowerCase());
             if (rootTax && !isInvalidCategoryName(rootTax.name)) {
@@ -162,7 +145,7 @@ export function buildStoreCategoryHierarchy(
         parentName = taxCat.name;
       }
     } else {
-      // Product category not found in taxonomy; derive directly from product if valid
+      // Product category not found in taxonomy; use real product category directly
       if (pCatName && !isInvalidCategoryName(pCatName)) {
         parentId = pCatId || `cat_${pCatName.toLowerCase().replace(/\s+/g, '_')}`;
         parentName = pCatName;
@@ -170,8 +153,7 @@ export function buildStoreCategoryHierarchy(
     }
 
     if (!parentName) {
-      parentName = 'Sản Phẩm Khác';
-      parentId = 'cat_other';
+      return;
     }
 
     const parentKey = parentName.toLowerCase();
@@ -189,7 +171,7 @@ export function buildStoreCategoryHierarchy(
     parentEntry.count += 1;
     parentEntry.productIds.add(p.id);
 
-    // If product belongs to an explicit child category from taxonomy
+    // If product belongs to an explicit child category from real taxonomy
     if (childName && !isInvalidCategoryName(childName) && childName.toLowerCase() !== parentKey) {
       const childKey = childName.toLowerCase();
       if (!parentEntry.childrenMap.has(childKey)) {
@@ -206,34 +188,7 @@ export function buildStoreCategoryHierarchy(
     }
   });
 
-  // 3. For parents without taxonomy child mappings, check standard sub-patterns
-  // This allows clean subcategory navigation (Bàn phím cơ, Chuột, Keycap, Switch) when all items are under 1 root
-  parentMap.forEach((parentEntry) => {
-    if (parentEntry.childrenMap.size === 0 && parentEntry.count >= 2) {
-      const parentProducts = items.filter((p) => parentEntry.productIds.has(p.id));
-
-      STANDARD_SUB_PATTERNS.forEach((pattern) => {
-        const matching = parentProducts.filter((p) => {
-          const pNameLower = String(p.name || '').toLowerCase();
-          const pCatNameLower = String(p.category?.name || p.category_name || '').toLowerCase();
-          return pattern.keywords.some((kw) => pNameLower.includes(kw) || pCatNameLower.includes(kw));
-        });
-
-        // Only create subcategory if it has products and doesn't subsume 100% of the parent
-        if (matching.length > 0 && (matching.length < parentEntry.count || parentProducts.length > 1)) {
-          parentEntry.childrenMap.set(pattern.name.toLowerCase(), {
-            id: `${parentEntry.id}_${pattern.id}`,
-            name: pattern.name,
-            count: matching.length,
-            matchKeywords: pattern.keywords,
-            productIds: new Set(matching.map((p) => p.id)),
-          });
-        }
-      });
-    }
-  });
-
-  // 4. Build output tree: ONLY parent and child categories with count > 0!
+  // 3. Build output tree: ONLY parent and child categories with count > 0!
   const parentCategories = [];
   const seenParentNames = new Set();
 
@@ -258,7 +213,6 @@ export function buildStoreCategoryHierarchy(
             id: child.id,
             name: child.name,
             count: child.count,
-            matchKeywords: child.matchKeywords || null,
             productIds: child.productIds || null,
           });
         }

@@ -116,19 +116,6 @@ export const StoreAllProductsSection = ({
         p.category_name || p.categoryName || p.category?.name || p.category?.categoryName || ''
       ).trim().toLowerCase();
 
-      const pName = String(p.name || '').trim().toLowerCase();
-
-      // Subcategory matchKeywords check
-      if (Array.isArray(selectedCategoryObj?.matchKeywords)) {
-        if (
-          selectedCategoryObj.matchKeywords.some(
-            (kw) => pName.includes(kw.toLowerCase()) || pCatName.includes(kw.toLowerCase())
-          )
-        ) {
-          return true;
-        }
-      }
-
       // 1. Direct ID match or hierarchy descendant ID match
       if (pCatId && (pCatId === targetCatId || descendantCatIds.has(pCatId))) {
         return true;
@@ -145,54 +132,12 @@ export const StoreAllProductsSection = ({
         return true;
       }
 
-      // 3. Category Name exact or substring inclusion
+      // 3. Category Name exact or descendant inclusion
       if (targetCatName) {
         if (pCatName && (pCatName === targetCatName || descendantCatNames.has(pCatName))) {
           return true;
         }
         if (pCatName && (pCatName.includes(targetCatName) || targetCatName.includes(pCatName))) {
-          return true;
-        }
-      }
-
-      // 4. Legacy quick-filter keyword matching for standard store categories
-      if (normActive === 'switch' || targetCatName.includes('switch')) {
-        return pCatName.includes('switch') || pName.includes('switch');
-      }
-      if (normActive.startsWith('switch-')) {
-        const sub = normActive.replace('switch-', '');
-        return pName.includes(sub) || pCatName.includes(sub);
-      }
-      if (normActive === 'kit' || targetCatName.includes('kit')) {
-        return pCatName.includes('kit') || pName.includes('kit');
-      }
-      if (normActive === 'keycap' || targetCatName.includes('keycap')) {
-        return pCatName.includes('keycap') || pName.includes('keycap');
-      }
-      if (normActive === 'mod-lube' || targetCatName.includes('lube') || targetCatName.includes('mod')) {
-        return (
-          pCatName.includes('lube') ||
-          pCatName.includes('mod') ||
-          pName.includes('puller') ||
-          pName.includes('lube')
-        );
-      }
-
-      // 5. Keyword fallback between category name and product
-      if (targetCatName) {
-        const keywords = targetCatName
-          .split(/[\s,&/\\-]+/)
-          .map((w) => w.trim())
-          .filter((w) => w.length >= 3 && !['and', 'the', 'thiết', 'cho', 'của'].includes(w));
-
-        const matchedCount = keywords.filter(
-          (kw) => pCatName.includes(kw) || pName.includes(kw)
-        ).length;
-
-        if (matchedCount >= Math.min(2, keywords.length) && matchedCount > 0) {
-          return true;
-        }
-        if (keywords.length === 1 && matchedCount === 1) {
           return true;
         }
       }
