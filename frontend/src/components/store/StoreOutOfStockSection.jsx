@@ -1,24 +1,15 @@
 import { ProductCard } from '../catalog/ProductCard';
+import { checkIsOutOfStock } from '../../utils/productUtils';
 
 /**
  * StoreOutOfStockSection Component (Image 5 reference)
  * Section "HẾT HÀNG" featuring products that are completely out of stock:
- * Specifically checking if total stock is 0 or all variant items have stock/quantity === 0
- * Uses standard Nexus ProductCard with "Bán hết" overlay
+ * Specifically checking if total stock is 0, overall stock is 0, or all variant items have stock/quantity === 0
+ * Uses standard Nexus ProductCard with "Bán hết" circular watermark
  */
 export const StoreOutOfStockSection = ({ products = [] }) => {
   // Filter products that have zero stock across variants or overall
-  const outOfStockProducts = products.filter((p) => {
-    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-    const allVariantsZero =
-      hasVariants &&
-      p.variants.every((v) => {
-        const qty = v.stock ?? v.quantity ?? v.inventory_count ?? 0;
-        return Number(qty) === 0;
-      });
-
-    return p.total_stock === 0 || p.stock === 0 || allVariantsZero;
-  });
+  const outOfStockProducts = products.filter(checkIsOutOfStock);
 
   if (outOfStockProducts.length === 0) return null;
 

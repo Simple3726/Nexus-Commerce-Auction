@@ -8,6 +8,7 @@ import { StoreBestSellersSection } from '../../components/store/StoreBestSellers
 import { StoreNewArrivalsSection } from '../../components/store/StoreNewArrivalsSection';
 import { StoreOutOfStockSection } from '../../components/store/StoreOutOfStockSection';
 import { StoreAllProductsSection } from '../../components/store/StoreAllProductsSection';
+import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories } from '../../api/catalog';
 import { fetchStorePromotions } from '../../api/sellerPromotions';
@@ -129,20 +130,11 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         setAllProducts(items);
 
         // Filter out-of-stock items (stock = 0 or all variants quantity = 0)
-        const oosList = items.filter((p) => {
-          const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
-          const allVarsZero =
-            hasVars &&
-            p.variants.every((v) => {
-              const qty = v.stock ?? v.quantity ?? v.inventory_count ?? 0;
-              return Number(qty) === 0;
-            });
-          return p.total_stock === 0 || p.stock === 0 || allVarsZero;
-        });
+        const oosList = items.filter(checkIsOutOfStock);
         setOutOfStock(oosList);
 
-        // Filter best sellers (highest sold count)
-        const inStockItems = items.filter((p) => !oosList.includes(p));
+        // Filter best sellers (highest sold count) - only from in-stock items
+        const inStockItems = items.filter((p) => !checkIsOutOfStock(p));
         const bsList = [...inStockItems]
           .sort((a, b) => Number(b.sold ?? b.raw_sold ?? 0) - Number(a.sold ?? a.raw_sold ?? 0))
           .slice(0, 6);

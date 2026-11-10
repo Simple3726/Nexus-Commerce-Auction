@@ -1,4 +1,5 @@
 import { isSellerWorkspace } from '../../utils/auth';
+import { checkIsOutOfStock } from '../../utils/productUtils';
 
 export const ProductCard = ({ product }) => {
   const isSeller = isSellerWorkspace();
@@ -86,19 +87,7 @@ export const ProductCard = ({ product }) => {
     'https://placehold.co/600x600?text=Nexus+Product';
 
   // Determine out-of-stock state (zero stock overall or all variants zero stock)
-  const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
-  const allVariantsZero =
-    hasVariants &&
-    product.variants.every((v) => {
-      const qty = v.stock ?? v.quantity ?? v.inventory_count ?? 0;
-      return Number(qty) === 0;
-    });
-
-  const isOutOfStock =
-    product?.is_out_of_stock ||
-    product?.total_stock === 0 ||
-    product?.stock === 0 ||
-    allVariantsZero;
+  const isOutOfStock = checkIsOutOfStock(product);
 
   return (
     <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
@@ -121,10 +110,10 @@ export const ProductCard = ({ product }) => {
             />
           </a>
 
-          {/* Out of Stock Circular Overlay ("Bán hết" as in Image 5) */}
+          {/* Out of Stock Circular Watermark ("Bán hết" watermark as in reference image) */}
           {isOutOfStock && (
-            <div className="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none z-10">
-              <div className="w-20 h-20 rounded-full bg-black/75 border border-white/20 flex items-center justify-center text-white font-bold text-xs sm:text-sm tracking-wider uppercase shadow-lg backdrop-blur-2xs">
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+              <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-black/60 flex items-center justify-center text-white font-medium text-xs sm:text-sm shadow-md select-none">
                 Bán hết
               </div>
             </div>

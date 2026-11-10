@@ -71,5 +71,47 @@ describe('ProductCard - Layout & Action Controls', () => {
     fireEvent.click(bidBtn);
     expect(window.location.pathname).toBe('/auctions/prod-auction');
   });
+
+  it('renders circular "Bán hết" watermark overlay when product stock is 0', () => {
+    const outOfStockProduct = {
+      id: 'prod-oos',
+      name: 'MonsGeek MG75 Dual Mode',
+      display_price: 558800,
+      stock: 0,
+    };
+
+    render(<ProductCard product={outOfStockProduct} />);
+
+    expect(screen.getByText('Bán hết')).toBeInTheDocument();
+  });
+
+  it('renders circular "Bán hết" watermark overlay when all variants have 0 stock', () => {
+    const oosVariantProduct = {
+      id: 'prod-oos-vars',
+      name: 'Kit GMK67 V2',
+      display_price: 1042800,
+      variants: [
+        { id: 'v1', stock: 0 },
+        { id: 'v2', stock: 0 },
+      ],
+    };
+
+    render(<ProductCard product={oosVariantProduct} />);
+
+    expect(screen.getByText('Bán hết')).toBeInTheDocument();
+  });
+
+  it('does NOT render "Bán hết" watermark when product has positive stock', () => {
+    const inStockProduct = {
+      id: 'prod-in-stock',
+      name: 'Kit MonsGeek M1W',
+      display_price: 1785000,
+      stock: 10,
+    };
+
+    render(<ProductCard product={inStockProduct} />);
+
+    expect(screen.queryByText('Bán hết')).not.toBeInTheDocument();
+  });
 });
 
