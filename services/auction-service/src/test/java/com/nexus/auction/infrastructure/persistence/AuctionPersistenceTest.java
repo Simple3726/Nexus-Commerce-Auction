@@ -37,6 +37,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class AuctionPersistenceTest {
@@ -277,6 +281,74 @@ class AuctionPersistenceTest {
         assertTrue(v3Sql.contains("'COMPLETED'"));
         assertTrue(v3Sql.contains("'UNPAID'"));
         assertTrue(v3Sql.contains("'WINNING'"));
+    }
+
+    @Test
+    void auctionRepositoryAdapter_findDiscoveryAuctions_delegatesToJpaRepository() {
+        Pageable pageable = PageRequest.of(0, 10);
+        AuctionEntity entity = new AuctionEntity(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Rolex Submariner", "http://image.png", new BigDecimal("10000000"), new BigDecimal("500000"),
+                VisibilityType.PUBLIC, new BigDecimal("10000000"), null, 0,
+                now, now.plusSeconds(3600), now.plusSeconds(3600), 0, 2,
+                AuctionStatus.ACTIVE, null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now
+        );
+        when(auctionJpaRepository.findDiscoveryAuctions(any(), eq(true), eq("Rolex"), any(), eq(false), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(entity), pageable, 1));
+
+        Page<Auction> result = auctionRepositoryAdapter.findDiscoveryAuctions(
+                List.of(AuctionStatus.ACTIVE), true, "Rolex", null, false, pageable
+        );
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Rolex Submariner", result.getContent().get(0).getProductNameSnapshot());
+    }
+
+    @Test
+    void auctionRepositoryAdapter_findAllByIds_delegatesToJpaRepository() {
+        UUID id = UUID.randomUUID();
+        AuctionEntity entity = new AuctionEntity(
+                id, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Rolex Submariner", "http://image.png", new BigDecimal("10000000"), new BigDecimal("500000"),
+                VisibilityType.PUBLIC, new BigDecimal("10000000"), null, 0,
+                now, now.plusSeconds(3600), now.plusSeconds(3600), 0, 2,
+                AuctionStatus.ACTIVE, null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now
+        );
+        when(auctionJpaRepository.findAllById(List.of(id))).thenReturn(List.of(entity));
+
+        List<Auction> result = auctionRepositoryAdapter.findAllByIds(List.of(id));
+        assertEquals(1, result.size());
+        assertEquals(id, result.get(0).getId());
+    }
+
+    @Test
+    void bidRepositoryAdapter_newBuyerMethods_delegateCorrectly() {
+        UUID auctionId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(0, 20);
+
+        BidEntity bidEntity = new BidEntity(
+                UUID.randomUUID(), auctionId, bidderId, new BigDecimal("11000000"),
+                now, BidStatus.WINNING, "idemp-1", "T***B #0002"
+        );
+        when(bidJpaRepository.findByAuctionId(auctionId, pageable))
+                .thenReturn(new PageImpl<>(List.of(bidEntity), pageable, 1));
+        when(bidJpaRepository.findByBidderWithFilters(bidderId, BidStatus.WINNING, pageable))
+                .thenReturn(new PageImpl<>(List.of(bidEntity), pageable, 1));
+        when(bidJpaRepository.existsByAuctionIdAndBidderId(auctionId, bidderId)).thenReturn(true);
+
+        Page<Bid> pagedBids = bidRepositoryAdapter.findByAuctionIdPaged(auctionId, pageable);
+        assertEquals(1, pagedBids.getTotalElements());
+
+        Page<Bid> myBids = bidRepositoryAdapter.findByBidderIdPaged(bidderId, BidStatus.WINNING, pageable);
+        assertEquals(1, myBids.getTotalElements());
+
+        boolean exists = bidRepositoryAdapter.existsByAuctionIdAndBidderId(auctionId, bidderId);
+        assertTrue(exists);
     }
 
     private String readResource(String path) throws IOException {
