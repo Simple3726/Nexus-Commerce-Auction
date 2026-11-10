@@ -281,11 +281,12 @@ class ProductVariantServiceTest {
 
         ProductVariantResponse updated = productService.updateVariant(
                 product.getId(), variantId, sellerId, false,
-                new UpdateProductVariantRequest("Mau Den Nham", new BigDecimal("7600000"), "INACTIVE", null)
+                new UpdateProductVariantRequest("Mau Den Nham", new BigDecimal("7600000"), 25, "INACTIVE", null)
         );
 
         assertThat(updated.variantName()).isEqualTo("Mau Den Nham");
         assertThat(updated.price()).isEqualByComparingTo("7600000");
+        assertThat(updated.initialStock()).isEqualTo(25);
         assertThat(updated.status()).isEqualTo("INACTIVE");
 
         productService.deleteVariant(product.getId(), variantId, sellerId, false);

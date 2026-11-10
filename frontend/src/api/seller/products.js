@@ -1431,7 +1431,6 @@ export async function getProductVariants(productId, params = {}) {
 
 /**
  * API 4: Cập nhật thông tin Variant (PATCH /api/v1/products/{productId}/variants/{variantId}).
- * Lưu ý: Không nhận stock/initialStock ở API này.
  */
 export async function updateProductVariant(productId, variantId, updates) {
   if (!productId) throw new Error('Product ID is required');
@@ -1443,6 +1442,13 @@ export async function updateProductVariant(productId, variantId, updates) {
   }
   if (updates.price !== undefined && updates.price !== '') {
     payload.price = parseFloat(updates.price) || 0;
+  }
+  if (updates.initialStock !== undefined && updates.initialStock !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.initialStock, 10) || 0);
+  } else if (updates.stock !== undefined && updates.stock !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.stock, 10) || 0);
+  } else if (updates.stock_quantity !== undefined && updates.stock_quantity !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.stock_quantity, 10) || 0);
   }
   if (updates.status !== undefined) {
     payload.status = updates.status;
@@ -1575,17 +1581,21 @@ export async function syncProductVariants(productId, incomingVariants) {
         } else {
           processedExistingIds.add(targetId);
           try {
+            const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
             await updateProductVariant(productId, targetId, {
               variantName: variant.variant_name || variant.variantName,
               price: variant.price,
+              initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
               status: variant.status || 'ACTIVE',
               attributes: variant.attributes || [],
             });
           } catch {
             try {
+              const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
               await updateProductVariant(productId, targetId, {
                 variantName: variant.variant_name || variant.variantName,
                 price: variant.price,
+                initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
                 status: variant.status || 'ACTIVE',
               });
             } catch (patchErr2) {
