@@ -21,7 +21,7 @@ export const StoreAllProductsSection = ({
   const [activeCategory, setActiveCategory] = useState(selectedCategoryId || 'all');
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'newest' | 'bestseller' | 'price_asc' | 'price_desc'
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 15; // 3 rows of 5 columns
+  const pageSize = 16; // 4 rows of 4 columns
 
   const handleCategoryChange = (catId) => {
     setActiveCategory(catId);
@@ -288,9 +288,9 @@ export const StoreAllProductsSection = ({
           </div>
         </div>
 
-        {/* 5-column Product Grid using standard ProductCard */}
+        {/* 4-column Product Grid using standard ProductCard */}
         {paginatedProducts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {paginatedProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

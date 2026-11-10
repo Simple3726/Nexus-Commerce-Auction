@@ -9,7 +9,6 @@ export const ProductCard = ({ product }) => {
     thumbnail,
     is_auction_enabled,
     category,
-    condition,
     rating = 4.9,
     review_count = 12,
   } = product;
@@ -86,15 +85,6 @@ export const ProductCard = ({ product }) => {
     )) ||
     'https://placehold.co/600x600?text=Nexus+Product';
 
-  const formatCondition = (cond) => {
-    if (!cond) return null;
-    const upper = cond.toUpperCase();
-    if (upper === 'NEW' || upper === 'MINT') return 'Mới 100%';
-    if (upper === 'LIKE_NEW') return 'Như mới';
-    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Đã qua sử dụng';
-    return cond.replace('_', ' ');
-  };
-
   // Determine out-of-stock state (zero stock overall or all variants zero stock)
   const hasVariants = Array.isArray(product?.variants) && product.variants.length > 0;
   const allVariantsZero =
@@ -140,44 +130,27 @@ export const ProductCard = ({ product }) => {
             </div>
           )}
 
-          {/* Top-left Badges */}
-          <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
-            {isOutOfStock ? null : isRealEstate ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="material-symbols-outlined text-[13px]">verified</span>
-                Bất động sản
-              </span>
-            ) : isJob ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="material-symbols-outlined text-[13px]">work</span>
-                Tuyển dụng
-              </span>
-            ) : is_auction_enabled ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                Đấu giá trực tiếp
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Mua ngay
-              </span>
-            )}
-
-            {condition && !isRealEstate && !isJob && !isOutOfStock && (
-              <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
-                {formatCondition(condition)}
-              </span>
-            )}
-          </div>
-
-          {/* Top-right Wishlist Action */}
-          <button
-            type="button"
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
-            title="Thêm vào yêu thích"
-          >
-            <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
-          </button>
+          {/* Top-left Badges (Auction / Real estate / Job only; Mua ngay & Tình trạng omitted) */}
+          {(isRealEstate || isJob || is_auction_enabled) && !isOutOfStock && (
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
+              {isRealEstate ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">verified</span>
+                  Bất động sản
+                </span>
+              ) : isJob ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">work</span>
+                  Tuyển dụng
+                </span>
+              ) : is_auction_enabled ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                  Đấu giá trực tiếp
+                </span>
+              ) : null}
+            </div>
+          )}
         </div>
 
         {/* Product Information */}
