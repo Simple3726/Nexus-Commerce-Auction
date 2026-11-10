@@ -5,7 +5,6 @@ import * as paymentsApi from '../../api/payments';
 import * as commerceApi from '../../api/commerce';
 import * as userApi from '../../api/user';
 import * as shippingApi from '../../api/shipping';
-import { DELIVERY_OPTIONS } from '../../constants/checkout';
 
 vi.mock('../../api/payments', () => ({
   initiatePayment: vi.fn(),
@@ -92,12 +91,11 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Quay lại giỏ hàng')).toBeInTheDocument();
     expect(screen.getByText('Thanh toán bảo mật 100%')).toBeInTheDocument();
 
-    // Shipping & Delivery
+    // Shipping & Delivery (live from backend API, shows guidance when no address/carrier quotes loaded)
     expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
     expect(screen.getByText(/Họ và tên người nhận/i)).toBeInTheDocument();
-    if (DELIVERY_OPTIONS[0]?.name) {
-      expect(screen.getByText(DELIVERY_OPTIONS[0].name)).toBeInTheDocument();
-    }
+    expect(screen.getByText('Phương thức vận chuyển')).toBeInTheDocument();
+    expect(screen.getByText(/Chưa có phương thức vận chuyển/i)).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
@@ -107,6 +105,61 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Tóm tắt đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+  });
+
+  it('renders live carrier options directly from backend API when available without frontend mock data', async () => {
+    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([
+      {
+        id: 'ghn_standard',
+        quoteId: 'QUOTE-GHN-101',
+        carrierCode: 'GHN',
+        carrierName: 'Giao Hàng Nhanh Express',
+        serviceTypeCode: 'STANDARD',
+        serviceTypeName: 'Giao hàng tiêu chuẩn',
+        price: 25000,
+        name: 'Giao Hàng Nhanh Express - Giao hàng tiêu chuẩn',
+        estimate: 'Dự kiến giao 12/11/2026',
+        carrier: 'Giao Hàng Nhanh Express',
+        description: 'Vận chuyển bảo hiểm chính hãng qua Giao Hàng Nhanh Express',
+        isDefault: true,
+      },
+      {
+        id: 'ghtk_economy',
+        quoteId: 'QUOTE-GHTK-102',
+        carrierCode: 'GHTK',
+        carrierName: 'Giao Hàng Tiết Kiệm',
+        serviceTypeCode: 'ECONOMY',
+        serviceTypeName: 'Giao hàng tiết kiệm',
+        price: 22000,
+        name: 'Giao Hàng Tiết Kiệm - Giao hàng tiết kiệm',
+        estimate: 'Dự kiến giao 13/11/2026',
+        carrier: 'Giao Hàng Tiết Kiệm',
+        description: 'Vận chuyển bảo hiểm chính hãng qua Giao Hàng Tiết Kiệm',
+        isDefault: false,
+      },
+    ]);
+
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
+      {
+        id: 'addr-default',
+        label: 'Nhà riêng',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        addressLine: '123 Nguyễn Thị Minh Khai',
+        ward: 'Phường Bến Nghé',
+        city: 'Thành phố Hồ Chí Minh',
+        country: 'Vietnam',
+        isDefault: true,
+      },
+    ]);
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Giao Hàng Nhanh Express - Giao hàng tiêu chuẩn')).toBeInTheDocument();
+      expect(screen.getByText('Giao Hàng Tiết Kiệm - Giao hàng tiết kiệm')).toBeInTheDocument();
+      expect(screen.getByText('Dự kiến giao 12/11/2026')).toBeInTheDocument();
+    });
   });
 
   it('switches payment method to Cash on Delivery (COD) and updates action button', () => {

@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { DELIVERY_OPTIONS } from '../../constants/checkout';
 import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
@@ -173,13 +172,24 @@ export const CheckoutStepForm = ({
     }
   });
 
-  // Active delivery options: use real carrier quotes from commerce-service when available, otherwise fallback
+  // Active delivery options: strictly populated from commerce-service shipping-options API
   const availableDeliveryOptions = useMemo(() => {
-    if (Array.isArray(shippingOptions) && shippingOptions.length > 0) {
-      return shippingOptions;
-    }
-    return DELIVERY_OPTIONS;
+    return Array.isArray(shippingOptions) ? shippingOptions : [];
   }, [shippingOptions]);
+
+  // Synchronize delivery selection when live backend options are fetched
+  useEffect(() => {
+    if (availableDeliveryOptions.length > 0) {
+      const match = availableDeliveryOptions.find(
+        (d) => d.id === deliveryMethod || d.quoteId === deliveryMethod
+      );
+      if (!match && setDeliveryMethod) {
+        const defaultOpt =
+          availableDeliveryOptions.find((o) => o.isDefault) || availableDeliveryOptions[0];
+        setDeliveryMethod(defaultOpt.id || defaultOpt.quoteId);
+      }
+    }
+  }, [availableDeliveryOptions, deliveryMethod, setDeliveryMethod]);
 
   // Calculations (prefer server checkout session totals when confirmed, fallback to client calculation)
   const localSubtotal = useMemo(() => {
@@ -193,7 +203,8 @@ export const CheckoutStepForm = ({
 
   const activeDelivery =
     availableDeliveryOptions.find((d) => d.id === deliveryMethod || d.quoteId === deliveryMethod) ||
-    availableDeliveryOptions[0];
+    availableDeliveryOptions[0] ||
+    null;
 
   const shippingFee =
     checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null
@@ -543,7 +554,7 @@ export const CheckoutStepForm = ({
                   </span>
                   <div>
                     <h2 className="text-base font-bold text-[#222222]">Phương thức vận chuyển</h2>
-                    <p className="text-xs text-[#71717A]">Tất cả kiện hàng đều được niêm phong và bảo hiểm vận chuyển.</p>
+                    <p className="text-xs text-[#71717A]">Biểu phí thời gian thực từ các đơn vị vận chuyển đối tác.</p>
                   </div>
                 </div>
 
@@ -582,56 +593,89 @@ export const CheckoutStepForm = ({
                     <p className="font-semibold">Đang chờ API tính phí vận chuyển từ Fulfillment Service</p>
                     <p className="text-[11px] text-amber-700 mt-0.5">
                       {shippingQuoteError ||
-                        'Commerce API (/api/v1/checkout/:id/shipping-options) đã kết nối; tạm hiển thị phí vận chuyển tiêu chuẩn trong lúc đợi Fulfillment API.'}
+                        'Vui lòng nhập hoặc chọn địa chỉ nhận hàng để nhận báo giá vận chuyển thời gian thực từ hệ thống.'}
                     </p>
                   </div>
                 </div>
               )}
 
               <div className="space-y-3">
-                {availableDeliveryOptions.map((opt) => {
-                  const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
-                  return (
-                    <label
-                      key={opt.quoteId || opt.id}
-                      className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
-                          : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <input
-                          type="radio"
-                          name="deliveryMethod"
-                          value={opt.id}
-                          checked={isSelected}
-                          onChange={() => handleDeliveryOptionChange(opt)}
-                          className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
-                        />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-[#222222]">{opt.name || opt.serviceTypeName}</span>
-                            {opt.estimate && (
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                {opt.estimate}
-                              </span>
-                            )}
-                          </div>
-                          {opt.description && (
-                            <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
-                          )}
-                          <p className="text-[11px] text-[#71717A] mt-1 font-medium">
-                            Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
-                          </p>
-                        </div>
+                {shippingQuoteStatus === 'loading' ? (
+                  <div className="space-y-2.5 py-2">
+                    <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
+                        <div className="h-3 bg-neutral-200 rounded w-1/2"></div>
                       </div>
-                      <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
-                        {formatVND(opt.price)}
-                      </span>
-                    </label>
-                  );
-                })}
+                      <div className="h-4 bg-neutral-200 rounded w-16"></div>
+                    </div>
+                    <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
+                        <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
+                      </div>
+                      <div className="h-4 bg-neutral-200 rounded w-16"></div>
+                    </div>
+                    <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
+                      <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
+                      <span>Đang tính phí vận chuyển từ máy chủ...</span>
+                    </p>
+                  </div>
+                ) : availableDeliveryOptions.length > 0 ? (
+                  availableDeliveryOptions.map((opt) => {
+                    const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
+                    return (
+                      <label
+                        key={opt.quoteId || opt.id}
+                        className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                            : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5">
+                          <input
+                            type="radio"
+                            name="deliveryMethod"
+                            value={opt.id || opt.quoteId}
+                            checked={isSelected}
+                            onChange={() => handleDeliveryOptionChange(opt)}
+                            className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                          />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-[#222222]">{opt.name || opt.serviceTypeName}</span>
+                              {opt.estimate && (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {opt.estimate}
+                                </span>
+                              )}
+                            </div>
+                            {opt.description && (
+                              <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
+                            )}
+                            <p className="text-[11px] text-[#71717A] mt-1 font-medium">
+                              Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
+                          {formatVND(opt.price)}
+                        </span>
+                      </label>
+                    );
+                  })
+                ) : (
+                  <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                    <span className="material-symbols-outlined text-neutral-400 text-3xl">local_shipping</span>
+                    <p className="text-xs text-neutral-600 font-medium">
+                      Chưa có phương thức vận chuyển
+                    </p>
+                    <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
+                      Vui lòng nhập hoặc chọn địa chỉ nhận hàng để nhận báo giá vận chuyển trực tiếp từ máy chủ (GHN, GHTK, Viettel Post).
+                    </p>
+                  </div>
+                )}
               </div>
             </section>
 

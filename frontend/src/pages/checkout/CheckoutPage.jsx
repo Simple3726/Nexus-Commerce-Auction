@@ -30,7 +30,7 @@ export const CheckoutPage = () => {
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
   }, [selectedAddress]);
-  const [deliveryMethod, setDeliveryMethod] = useState('standard');
+  const [deliveryMethod, setDeliveryMethod] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const [orderNote, setOrderNote] = useState('');
 
@@ -171,7 +171,7 @@ export const CheckoutPage = () => {
         setShippingQuoteStatus('fulfillment_pending');
         setShippingQuoteError(
           err?.code === 'FULFILLMENT_SERVICE_UNAVAILABLE'
-            ? 'Fulfillment Service chưa trả báo giá vận chuyển (FULFILLMENT_SERVICE_UNAVAILABLE). Đang hiển thị phí vận chuyển tiêu chuẩn.'
+            ? 'Fulfillment Service chưa trả báo giá vận chuyển (FULFILLMENT_SERVICE_UNAVAILABLE). Vui lòng thử lại sau.'
             : ''
         );
       }
@@ -362,7 +362,7 @@ export const CheckoutPage = () => {
       }
 
       // Always pick the quote from the fresh currentOptions returned by getShippingOptions
-      const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
+      const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || '';
       const selectCandidateFromOptions = (opts) =>
         (Array.isArray(opts) &&
           opts.length > 0 &&
