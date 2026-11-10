@@ -98,13 +98,15 @@ export const CatalogHeader = ({
   useEffect(() => {
     const q = (localSearch || '').trim();
     if (!q) {
-      setAutocompleteData({ keywords: [], products: [] });
-      setIsAutocompleteLoading(false);
-      return;
+      const resetTimer = setTimeout(() => {
+        setAutocompleteData({ keywords: [], products: [] });
+        setIsAutocompleteLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
     }
 
-    setIsAutocompleteLoading(true);
     const timer = setTimeout(async () => {
+      setIsAutocompleteLoading(true);
       try {
         const data = await getSearchAutocomplete(q);
         setAutocompleteData(data || { keywords: [], products: [] });
@@ -501,6 +503,18 @@ export const CatalogHeader = ({
                                   Đấu giá
                                 </span>
                               )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeRecentView(prod.id);
+                                  setRecentViews((prev) => prev.filter((p) => p.id !== prod.id));
+                                }}
+                                className="text-secondary hover:text-rose-600 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Xóa khỏi lịch sử xem"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">close</span>
+                              </button>
                             </div>
                           ))}
                         </div>

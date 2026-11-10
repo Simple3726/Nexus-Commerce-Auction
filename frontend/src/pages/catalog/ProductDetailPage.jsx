@@ -382,7 +382,7 @@ export const ProductDetailPage = ({ productId }) => {
     if (product?.id) {
       saveRecentView(product);
     }
-  }, [product?.id, product?.name]);
+  }, [product]);
 
   const isRealEstate = useMemo(() => {
     const catId = product?.category?.id?.toLowerCase() || '';
