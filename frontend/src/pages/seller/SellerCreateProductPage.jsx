@@ -171,6 +171,12 @@ const INITIAL_FORM = {
   currency: 'VND',
   is_auction_enabled: false,
 
+  // ── Parcel Weight & Dimensions (GHN Shipping) ───────────────
+  weight_grams: 500,
+  length_cm: 20,
+  width_cm: 15,
+  height_cm: 10,
+
   // ── Status ──────────────────────────────────────────────────
   status: 'ACTIVE',
 
@@ -304,6 +310,35 @@ function SellerCreateProductPage() {
                 ? initImgMeta.attributes
                 : cachedPricing?.attributes || found?.attributes || initImgMeta?.attributes || INITIAL_FORM.attributes
 
+            const weightGramsInit =
+              cachedPricing?.weight_grams ??
+              cachedPricing?.weightGrams ??
+              initImgMeta?.weight_grams ??
+              found?.weight_grams ??
+              found?.weightGrams ??
+              500
+            const lengthCmInit =
+              cachedPricing?.length_cm ??
+              cachedPricing?.lengthCm ??
+              initImgMeta?.length_cm ??
+              found?.length_cm ??
+              found?.lengthCm ??
+              20
+            const widthCmInit =
+              cachedPricing?.width_cm ??
+              cachedPricing?.widthCm ??
+              initImgMeta?.width_cm ??
+              found?.width_cm ??
+              found?.widthCm ??
+              15
+            const heightCmInit =
+              cachedPricing?.height_cm ??
+              cachedPricing?.heightCm ??
+              initImgMeta?.height_cm ??
+              found?.height_cm ??
+              found?.heightCm ??
+              10
+
             return {
               ...INITIAL_FORM,
               name: restoreSellerOriginalName(found?.name || ''),
@@ -312,6 +347,10 @@ function SellerCreateProductPage() {
               display_price: displayPrice,
               compare_at_price: comparePrice,
               cost_per_item: costPrice,
+              weight_grams: weightGramsInit,
+              length_cm: lengthCmInit,
+              width_cm: widthCmInit,
+              height_cm: heightCmInit,
               status: found?.status || 'ACTIVE',
               currency: found?.currency || 'VND',
               is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled),
@@ -568,6 +607,35 @@ function SellerCreateProductPage() {
             found?.costPerItem ??
             ''
 
+          const weightGramsVal =
+            cachedPricing?.weight_grams ??
+            cachedPricing?.weightGrams ??
+            imgPricingMeta?.weight_grams ??
+            found?.weight_grams ??
+            found?.weightGrams ??
+            null
+          const lengthCmVal =
+            cachedPricing?.length_cm ??
+            cachedPricing?.lengthCm ??
+            imgPricingMeta?.length_cm ??
+            found?.length_cm ??
+            found?.lengthCm ??
+            null
+          const widthCmVal =
+            cachedPricing?.width_cm ??
+            cachedPricing?.widthCm ??
+            imgPricingMeta?.width_cm ??
+            found?.width_cm ??
+            found?.widthCm ??
+            null
+          const heightCmVal =
+            cachedPricing?.height_cm ??
+            cachedPricing?.heightCm ??
+            imgPricingMeta?.height_cm ??
+            found?.height_cm ??
+            found?.heightCm ??
+            null
+
           const resolvedCategoryId =
             found?.categoryId ||
             found?.category_id ||
@@ -601,6 +669,10 @@ function SellerCreateProductPage() {
               display_price: displayPrice !== '' ? displayPrice : prev.display_price,
               compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
               cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
+              weight_grams: weightGramsVal ?? prev.weight_grams ?? 500,
+              length_cm: lengthCmVal ?? prev.length_cm ?? 20,
+              width_cm: widthCmVal ?? prev.width_cm ?? 15,
+              height_cm: heightCmVal ?? prev.height_cm ?? 10,
               status: prev.status !== INITIAL_FORM.status ? prev.status : (found?.status || prev.status),
               currency: found?.currency || prev.currency,
               is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
@@ -679,7 +751,7 @@ function SellerCreateProductPage() {
         const params = new URLSearchParams(window.location.search)
         const catName = params.get('category')
         if (catName) {
-          return `Category set to: "${catName}"`
+          return `Đã chọn danh mục: "${catName}"`
         }
       } catch {
         // ignore
@@ -754,12 +826,12 @@ function SellerCreateProductPage() {
 
   const validateForm = () => {
     if (!formData.name || !formData.name.trim()) {
-      showToast('Please enter product name!')
+      showToast('Vui lòng nhập tên sản phẩm!')
       return false
     }
     const price = parseFloat(formData.display_price)
     if (isNaN(price) || price <= 0) {
-      showToast('Please enter a valid price greater than 0!')
+      showToast('Vui lòng nhập giá bán hợp lệ lớn hơn 0!')
       return false
     }
 
@@ -767,7 +839,7 @@ function SellerCreateProductPage() {
       const skus = formData.variants.map((v) => (v.sku || '').trim().toUpperCase()).filter(Boolean)
       const uniqueSkus = new Set(skus)
       if (uniqueSkus.size !== skus.length) {
-        showToast('Duplicate SKU detected across variants! Each variant must have a unique SKU.')
+        showToast('Phát hiện trùng mã SKU giữa các biến thể! Mỗi biến thể phải có một mã SKU duy nhất.')
         return false
       }
 
@@ -785,7 +857,7 @@ function SellerCreateProductPage() {
       const uniqueCombos = new Set(comboKeys)
       if (uniqueCombos.size !== comboKeys.length) {
         showToast(
-          'Duplicate variant attribute combination detected! Please select distinct attributes for each variant.'
+          'Phát hiện trùng tổ hợp thuộc tính biến thể! Vui lòng chọn thuộc tính khác biệt cho từng biến thể.'
         )
         return false
       }
@@ -809,12 +881,12 @@ function SellerCreateProductPage() {
 
   const handleSaveDraft = async () => {
     if (!formData.name || !formData.name.trim()) {
-      showToast('Please enter at least a title to save draft!')
+      showToast('Vui lòng nhập ít nhất tên sản phẩm để lưu bản nháp!')
       return
     }
 
     if (!formData.category_id) {
-      showToast('Please select or create a Store Category before saving a draft!')
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng trước khi lưu bản nháp!')
       return
     }
 
@@ -863,6 +935,11 @@ function SellerCreateProductPage() {
           }, 0)
         : 0
 
+    const weightGrams = Math.max(50, parseInt(formData.weight_grams, 10) || 500)
+    const lengthCm = Math.max(1, parseInt(formData.length_cm, 10) || 20)
+    const widthCm = Math.max(1, parseInt(formData.width_cm, 10) || 15)
+    const heightCm = Math.max(1, parseInt(formData.height_cm, 10) || 10)
+
     try {
       if (isEditMode) {
         const updates = {
@@ -875,6 +952,14 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
           stock: totalVariantStock,
           status: 'DRAFT',
           ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
@@ -917,6 +1002,14 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
           stock: totalVariantStock,
           lowStockThreshold: 5,
           status: 'DRAFT',
@@ -933,13 +1026,13 @@ function SellerCreateProductPage() {
         })
       }
 
-      showToast('Draft saved successfully! Redirecting to products list...')
+      showToast('Đã lưu bản nháp thành công! Đang chuyển hướng về danh sách sản phẩm...')
       setTimeout(() => {
         navigate('/seller/products')
       }, 1000)
     } catch (err) {
       console.error('Failed to save product draft via backend API:', err)
-      showToast(`Draft save failed: ${err?.message || 'Could not save to database'}`)
+      showToast(`Lưu bản nháp thất bại: ${err?.message || 'Không thể lưu vào cơ sở dữ liệu'}`)
     } finally {
       setIsSubmitting(false)
     }
@@ -949,7 +1042,7 @@ function SellerCreateProductPage() {
     if (!validateForm()) return
 
     if (!formData.category_id) {
-      showToast('Please select or create a Store Category before publishing!')
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng trước khi đăng bán!')
       return
     }
 
@@ -998,6 +1091,11 @@ function SellerCreateProductPage() {
           }, 0)
         : 15
 
+    const weightGrams = Math.max(50, parseInt(formData.weight_grams, 10) || 500)
+    const lengthCm = Math.max(1, parseInt(formData.length_cm, 10) || 20)
+    const widthCm = Math.max(1, parseInt(formData.width_cm, 10) || 15)
+    const heightCm = Math.max(1, parseInt(formData.height_cm, 10) || 10)
+
     try {
       if (isEditMode) {
         const updates = {
@@ -1010,6 +1108,14 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
           stock: totalVariantStock,
           status: formData.status || 'ACTIVE',
           ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
@@ -1052,6 +1158,14 @@ function SellerCreateProductPage() {
           compare_at_price: parseFloat(formData.compare_at_price) || null,
           costPerItem: parseFloat(formData.cost_per_item) || null,
           cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
           stock: totalVariantStock,
           lowStockThreshold: 5,
           status: formData.status || 'ACTIVE',
@@ -1070,31 +1184,31 @@ function SellerCreateProductPage() {
 
       showToast(
         isEditMode
-          ? 'Product changes saved successfully! Redirecting...'
-          : 'Product saved and published successfully! Redirecting...'
+          ? 'Đã lưu thay đổi sản phẩm thành công! Đang chuyển hướng...'
+          : 'Đã lưu và đăng bán sản phẩm thành công! Đang chuyển hướng...'
       )
       setTimeout(() => {
         navigate('/seller/products')
       }, 1000)
     } catch (err) {
       console.error('Failed to publish product via backend API:', err)
-      showToast(`Publish failed: ${err?.message || 'Could not save to database'}`)
+      showToast(`Đăng bán thất bại: ${err?.message || 'Không thể lưu vào cơ sở dữ liệu'}`)
     } finally {
       setIsSubmitting(false)
     }
   }
 
   const pageTitle = isEditMode
-    ? `Edit Product: ${formData.name || 'Product'}`
-    : 'Create New Product'
+    ? `Chỉnh sửa sản phẩm: ${formData.name || 'Sản phẩm'}`
+    : 'Tạo sản phẩm mới'
 
   const pageSubtitle = isEditMode
-    ? 'Update product details, specifications, pricing, inventory stock, and auction parameters'
-    : 'Configure product details, variants, pricing, and auction parameters'
+    ? 'Cập nhật thông tin chi tiết, biến thể, giá bán, tồn kho và kích thước đóng gói vận chuyển'
+    : 'Thiết lập thông tin chi tiết, biến thể, giá bán, tồn kho và kích thước đóng gói vận chuyển'
 
-  const breadcrumbCurrent = isEditMode ? 'Edit Product' : 'Create Product'
-  const publishButtonLabel = isEditMode ? 'Save Changes' : 'Save & Publish Product'
-  const draftButtonLabel = 'Save as Draft'
+  const breadcrumbCurrent = isEditMode ? 'Chỉnh sửa sản phẩm' : 'Tạo sản phẩm mới'
+  const publishButtonLabel = isEditMode ? 'Lưu thay đổi' : 'Lưu & Đăng bán sản phẩm'
+  const draftButtonLabel = 'Lưu bản nháp'
 
   if (isLoadingProduct) {
     return (
@@ -1111,7 +1225,7 @@ function SellerCreateProductPage() {
         />
         <div className="flex-1 flex flex-col items-center justify-center p-12">
           <div className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
-          <p className="text-sm font-semibold text-[#444444]">Loading product details...</p>
+          <p className="text-sm font-semibold text-[#444444]">Đang tải thông tin sản phẩm...</p>
         </div>
         <SellerFooter />
       </div>
@@ -1163,7 +1277,7 @@ function SellerCreateProductPage() {
                   className="hover:text-[#222222] transition-colors flex items-center gap-1 cursor-pointer font-medium"
                 >
                   <Icon name="arrow_back" className="size-3.5" />
-                  Back to Products
+                  Quay lại danh sách
                 </button>
                 <span className="text-[#E5E2DA]">/</span>
                 <button
@@ -1171,7 +1285,7 @@ function SellerCreateProductPage() {
                   onClick={() => navigate('/seller/products')}
                   className="hover:text-[#222222] transition-colors cursor-pointer"
                 >
-                  Products
+                  Sản phẩm
                 </button>
                 <span className="text-[#E5E2DA]">/</span>
                 <span className="text-[#222222] font-semibold">{breadcrumbCurrent}</span>
@@ -1186,11 +1300,11 @@ function SellerCreateProductPage() {
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Status: {formData.status === 'ACTIVE' ? 'Active' : formData.status === 'INACTIVE' ? 'Inactive' : 'Draft'}
+                Trạng thái: {formData.status === 'ACTIVE' ? 'Đang bán' : formData.status === 'INACTIVE' ? 'Ngừng bán' : 'Bản nháp'}
               </div>
               <div className="flex items-center gap-1 text-xs text-[#434343] font-medium bg-white px-3 py-1.5 rounded border border-[#E5E2DA] shadow-xs">
                 <Icon name="cloud_done" className="size-4 text-emerald-600" />
-                <span>Ready to publish</span>
+                <span>Sẵn sàng đăng bán</span>
               </div>
             </div>
           </div>
@@ -1233,10 +1347,10 @@ function SellerCreateProductPage() {
           <div className="flex items-center gap-2 text-xs text-[#434343]">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
             <span className="font-medium text-[#222222] truncate max-w-[200px] sm:max-w-xs">
-              {formData.name ? formData.name : 'Untitled Product'}
+              {formData.name ? formData.name : 'Sản phẩm chưa đặt tên'}
             </span>
             <span className="text-[#E5E2DA] hidden sm:inline">•</span>
-            <span className="hidden sm:inline">Review information before publishing</span>
+            <span className="hidden sm:inline">Kiểm tra kỹ thông tin trước khi đăng bán</span>
           </div>
 
           {/* Right: Actions */}
@@ -1246,7 +1360,7 @@ function SellerCreateProductPage() {
               onClick={handleCancel}
               className="px-4 py-2 text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-stone-100 rounded transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="button"

@@ -226,6 +226,10 @@ export function extractVariantImagesFromProductImages(productImages = []) {
         const metaRaw = urlStr.slice(metaIdx + '#meta='.length)
         const cpMatch = metaRaw.match(/cp:([0-9.]+)/)
         const costMatch = metaRaw.match(/cost:([0-9.]+)/)
+        const wMatch = metaRaw.match(/(?:^|,)w:([0-9.]+)/)
+        const lMatch = metaRaw.match(/(?:^|,)l:([0-9.]+)/)
+        const wiMatch = metaRaw.match(/(?:^|,)wi:([0-9.]+)/)
+        const hMatch = metaRaw.match(/(?:^|,)h:([0-9.]+)/)
         const stocksMatch = metaRaw.match(/stocks:([^,]+)/)
         const pattrsMatch = metaRaw.match(/pattrs:([^,]+)/)
         const vattrsMatch = metaRaw.match(/vattrs:([^,]+)/)
@@ -266,6 +270,14 @@ export function extractVariantImagesFromProductImages(productImages = []) {
           compareAtPrice: cpMatch ? Number(cpMatch[1]) : null,
           cost_per_item: costMatch ? Number(costMatch[1]) : null,
           costPerItem: costMatch ? Number(costMatch[1]) : null,
+          weight_grams: wMatch ? Number(wMatch[1]) : null,
+          weightGrams: wMatch ? Number(wMatch[1]) : null,
+          length_cm: lMatch ? Number(lMatch[1]) : null,
+          lengthCm: lMatch ? Number(lMatch[1]) : null,
+          width_cm: wiMatch ? Number(wiMatch[1]) : null,
+          widthCm: wiMatch ? Number(wiMatch[1]) : null,
+          height_cm: hMatch ? Number(hMatch[1]) : null,
+          heightCm: hMatch ? Number(hMatch[1]) : null,
           ...(parsedProductAttrs ? { attributes: parsedProductAttrs } : {}),
         }
         if (typeof img === 'string') {
@@ -352,6 +364,10 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
 
   const cpVal = pricingMeta?.compareAtPrice ?? pricingMeta?.compare_at_price ?? existingMeta?.compareAtPrice
   const costVal = pricingMeta?.costPerItem ?? pricingMeta?.cost_per_item ?? existingMeta?.costPerItem
+  const wVal = pricingMeta?.weightGrams ?? pricingMeta?.weight_grams ?? existingMeta?.weightGrams
+  const lVal = pricingMeta?.lengthCm ?? pricingMeta?.length_cm ?? existingMeta?.lengthCm
+  const wiVal = pricingMeta?.widthCm ?? pricingMeta?.width_cm ?? existingMeta?.widthCm
+  const hVal = pricingMeta?.heightCm ?? pricingMeta?.height_cm ?? existingMeta?.heightCm
   const rawProdAttrs = pricingMeta?.attributes ?? existingMeta?.attributes
   const cleanedProdAttrs = Array.isArray(rawProdAttrs)
     ? rawProdAttrs
@@ -367,6 +383,10 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     baseImages.length > 0 &&
     (Number(cpVal) > 0 ||
       Number(costVal) > 0 ||
+      Number(wVal) > 0 ||
+      Number(lVal) > 0 ||
+      Number(wiVal) > 0 ||
+      Number(hVal) > 0 ||
       stockEntries.length > 0 ||
       cleanedProdAttrs.length > 0 ||
       vattrsEntries.length > 0)
@@ -374,6 +394,10 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     const parts = []
     if (Number(cpVal) > 0) parts.push(`cp:${Number(cpVal)}`)
     if (Number(costVal) > 0) parts.push(`cost:${Number(costVal)}`)
+    if (Number(wVal) > 0) parts.push(`w:${Number(wVal)}`)
+    if (Number(lVal) > 0) parts.push(`l:${Number(lVal)}`)
+    if (Number(wiVal) > 0) parts.push(`wi:${Number(wiVal)}`)
+    if (Number(hVal) > 0) parts.push(`h:${Number(hVal)}`)
     if (stockEntries.length > 0) {
       parts.push(
         `stocks:${stockEntries.map(([k, val]) => `${encodeURIComponent(k)}=${val}`).join(';')}`
@@ -643,6 +667,34 @@ export async function getSellerProducts(params = {}) {
       p.cost_per_item ??
       p.costPerItem ??
       null
+    const weightGrams =
+      cached?.weight_grams ??
+      cached?.weightGrams ??
+      imgPricingMeta?.weight_grams ??
+      p.weight_grams ??
+      p.weightGrams ??
+      500
+    const lengthCm =
+      cached?.length_cm ??
+      cached?.lengthCm ??
+      imgPricingMeta?.length_cm ??
+      p.length_cm ??
+      p.lengthCm ??
+      20
+    const widthCm =
+      cached?.width_cm ??
+      cached?.widthCm ??
+      imgPricingMeta?.width_cm ??
+      p.width_cm ??
+      p.widthCm ??
+      15
+    const heightCm =
+      cached?.height_cm ??
+      cached?.heightCm ??
+      imgPricingMeta?.height_cm ??
+      p.height_cm ??
+      p.heightCm ??
+      10
     const isPlaceholderCat = (name) =>
       !name ||
       typeof name !== 'string' ||
@@ -775,6 +827,14 @@ export async function getSellerProducts(params = {}) {
       original_price: comparePrice,
       costPerItem: costPrice,
       cost_per_item: costPrice,
+      weightGrams,
+      weight_grams: weightGrams,
+      lengthCm,
+      length_cm: lengthCm,
+      widthCm,
+      width_cm: widthCm,
+      heightCm,
+      height_cm: heightCm,
       stock: p.stock ?? cached?.stock ?? 10,
       lowStockThreshold: p.lowStockThreshold ?? 5,
       status: p.status || 'DRAFT',
@@ -972,6 +1032,10 @@ export async function createSellerProduct(product) {
     images: buildProductImagesWithVariants(product.images || [], rawVariants, {
       compareAtPrice: product.compareAtPrice ?? product.compare_at_price,
       costPerItem: product.costPerItem ?? product.cost_per_item,
+      weightGrams: product.weightGrams ?? product.weight_grams,
+      lengthCm: product.lengthCm ?? product.length_cm,
+      widthCm: product.widthCm ?? product.width_cm,
+      heightCm: product.heightCm ?? product.height_cm,
       attributes: product.attributes,
     }),
   };
@@ -1104,6 +1168,14 @@ export async function createSellerProduct(product) {
       compareAtPrice: product.compareAtPrice ?? product.compare_at_price ?? null,
       cost_per_item: product.costPerItem ?? product.cost_per_item ?? null,
       costPerItem: product.costPerItem ?? product.cost_per_item ?? null,
+      weight_grams: product.weightGrams ?? product.weight_grams ?? 500,
+      weightGrams: product.weightGrams ?? product.weight_grams ?? 500,
+      length_cm: product.lengthCm ?? product.length_cm ?? 20,
+      lengthCm: product.lengthCm ?? product.length_cm ?? 20,
+      width_cm: product.widthCm ?? product.width_cm ?? 15,
+      widthCm: product.widthCm ?? product.width_cm ?? 15,
+      height_cm: product.heightCm ?? product.height_cm ?? 10,
+      heightCm: product.heightCm ?? product.height_cm ?? 10,
       stock: product.stock,
       categoryId,
       category_id: categoryId,
@@ -1156,6 +1228,22 @@ export async function updateSellerProduct(id, updates) {
         updates.costPerItem !== undefined || updates.cost_per_item !== undefined
           ? (updates.costPerItem ?? updates.cost_per_item)
           : existingPricing?.cost_per_item,
+      weightGrams:
+        updates.weightGrams !== undefined || updates.weight_grams !== undefined
+          ? (updates.weightGrams ?? updates.weight_grams)
+          : existingPricing?.weight_grams,
+      lengthCm:
+        updates.lengthCm !== undefined || updates.length_cm !== undefined
+          ? (updates.lengthCm ?? updates.length_cm)
+          : existingPricing?.length_cm,
+      widthCm:
+        updates.widthCm !== undefined || updates.width_cm !== undefined
+          ? (updates.widthCm ?? updates.width_cm)
+          : existingPricing?.width_cm,
+      heightCm:
+        updates.heightCm !== undefined || updates.height_cm !== undefined
+          ? (updates.heightCm ?? updates.height_cm)
+          : existingPricing?.height_cm,
       attributes:
         updates.attributes !== undefined ? updates.attributes : existingPricing?.attributes,
     })
@@ -1201,6 +1289,22 @@ export async function updateSellerProduct(id, updates) {
     updates.costPerItem !== undefined || updates.cost_per_item !== undefined
       ? (updates.costPerItem ?? updates.cost_per_item ?? null)
       : undefined
+  const nextWeightGrams =
+    updates.weightGrams !== undefined || updates.weight_grams !== undefined
+      ? Number(updates.weightGrams ?? updates.weight_grams) || 500
+      : undefined
+  const nextLengthCm =
+    updates.lengthCm !== undefined || updates.length_cm !== undefined
+      ? Number(updates.lengthCm ?? updates.length_cm) || 20
+      : undefined
+  const nextWidthCm =
+    updates.widthCm !== undefined || updates.width_cm !== undefined
+      ? Number(updates.widthCm ?? updates.width_cm) || 15
+      : undefined
+  const nextHeightCm =
+    updates.heightCm !== undefined || updates.height_cm !== undefined
+      ? Number(updates.heightCm ?? updates.height_cm) || 10
+      : undefined
 
   saveProductPricingCache(id, {
     display_price: updates.displayPrice ?? updates.display_price,
@@ -1209,6 +1313,14 @@ export async function updateSellerProduct(id, updates) {
     compareAtPrice: nextCompareAt,
     cost_per_item: nextCostPerItem,
     costPerItem: nextCostPerItem,
+    weight_grams: nextWeightGrams,
+    weightGrams: nextWeightGrams,
+    length_cm: nextLengthCm,
+    lengthCm: nextLengthCm,
+    width_cm: nextWidthCm,
+    widthCm: nextWidthCm,
+    height_cm: nextHeightCm,
+    heightCm: nextHeightCm,
     stock: updates.stock,
     status: updates.status,
     condition: updates.condition,

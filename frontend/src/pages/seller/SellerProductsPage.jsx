@@ -196,8 +196,8 @@ export function SellerProductsPage() {
       prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
     )
     showToast(
-      `Updated "${item.name}" to ${
-        newStatus === 'ACTIVE' ? 'Active' : 'Draft'
+      `Đã cập nhật "${item.name}" sang trạng thái ${
+        newStatus === 'ACTIVE' ? 'Đang bán' : 'Bản nháp'
       }`
     )
 
@@ -225,7 +225,7 @@ export function SellerProductsPage() {
         prev.filter((p) => !targets.includes(p.id))
       )
       setSelectedIds([])
-      showToast(`Successfully deleted ${targets.length} products!`)
+      showToast(`Đã xóa thành công ${targets.length} sản phẩm!`)
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -238,7 +238,7 @@ export function SellerProductsPage() {
       const target = deletingTarget
       setProducts((prev) => prev.filter((p) => p.id !== target.id))
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
-      showToast(`Successfully deleted "${target.name}"!`)
+      showToast(`Đã xóa thành công "${target.name}"!`)
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -261,8 +261,8 @@ export function SellerProductsPage() {
     )
     setSelectedIds([])
     showToast(
-      `Updated ${ids.length} products to ${
-        targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
+      `Đã cập nhật ${ids.length} sản phẩm sang trạng thái ${
+        targetStatus === 'ACTIVE' ? 'Đang bán' : targetStatus === 'INACTIVE' ? 'Ngừng bán' : 'Bản nháp'
       }!`
     )
 
@@ -288,16 +288,16 @@ export function SellerProductsPage() {
       const refreshed = await getSellerProducts()
       setProducts(Array.isArray(refreshed) ? refreshed : [])
       setSelectedIds([])
-      showToast('Product list refreshed!')
+      showToast('Đã làm mới danh sách sản phẩm!')
     } catch {
-      showToast('Failed to refresh product list')
+      showToast('Không thể làm mới danh sách sản phẩm')
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleExport = () => {
-    showToast('Product export file (.csv) ready for download!')
+    showToast('Tệp xuất danh sách sản phẩm (.csv) đã sẵn sàng tải xuống!')
   }
 
   return (
