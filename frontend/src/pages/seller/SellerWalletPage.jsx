@@ -9,7 +9,7 @@ import {
 } from '../../api/wallet'
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
-import { getAuthUser, ROLES } from '../../utils/auth'
+import { getAuthUser } from '../../utils/auth'
 import { navigate } from '../../utils/navigation'
 
 export default function SellerWalletPage() {
@@ -66,8 +66,41 @@ export default function SellerWalletPage() {
   }, [])
 
   useEffect(() => {
-    loadSellerWalletData()
-  }, [loadSellerWalletData])
+    let active = true
+    getSellerWallet()
+      .then((w) => {
+        if (!active) return
+        setWallet(w)
+        return Promise.allSettled([
+          getSellerTransactions({ page: 0, size: 50 }),
+          getMyPayouts({ page: 0, size: 20 }),
+        ])
+      })
+      .then((results) => {
+        if (!active || !results) return
+        if (results[0].status === 'fulfilled') {
+          setTransactions(results[0].value?.content || [])
+        }
+        if (results[1].status === 'fulfilled') {
+          setPayouts(results[1].value?.content || [])
+        }
+      })
+      .catch((err) => {
+        if (!active) return
+        console.warn('Lỗi tải ví người bán:', err)
+        setErrorNotice(
+          err?.message ||
+            'Không thể tải dữ liệu Ví Doanh Thu. Vui lòng đảm bảo gian hàng của bạn đã được phê duyệt.'
+        )
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   // Filter transactions
   const filteredTransactions = useMemo(() => {

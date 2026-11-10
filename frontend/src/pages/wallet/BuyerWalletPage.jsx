@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
 import {
-  getMyWallets,
   getWalletByType,
   getWalletTransactions,
   initiateTopUp,
@@ -17,7 +16,7 @@ import { getAuthUser, ROLES } from '../../utils/auth'
 const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 
 export default function BuyerWalletPage() {
-  const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const [currentUser] = useState(() => getAuthUser())
   const [wallet, setWallet] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [payouts, setPayouts] = useState([])
@@ -60,8 +59,36 @@ export default function BuyerWalletPage() {
   }, [])
 
   useEffect(() => {
-    loadWalletData()
-  }, [loadWalletData])
+    let isMounted = true
+    getWalletByType('BUYER')
+      .then((w) => {
+        if (!isMounted) return
+        setWallet(w)
+        return Promise.allSettled([
+          getWalletTransactions('BUYER', { page: 0, size: 50 }),
+          getMyPayouts({ page: 0, size: 20 }),
+        ])
+      })
+      .then((results) => {
+        if (!isMounted || !results) return
+        if (results[0].status === 'fulfilled') {
+          setTransactions(results[0].value?.content || [])
+        }
+        if (results[1].status === 'fulfilled') {
+          setPayouts(results[1].value?.content || [])
+        }
+      })
+      .catch((err) => {
+        console.warn('Lỗi tải thông tin ví:', err)
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
   useEffect(() => {
@@ -93,7 +120,10 @@ export default function BuyerWalletPage() {
             loadWalletData()
           })
       } else if (responseCode && responseCode !== '00') {
-        showToast(`Giao dịch VNPAY không thành công (Mã phản hồi: ${responseCode}).`, 'error')
+        const errMsg = `Giao dịch VNPAY không thành công (Mã phản hồi: ${responseCode}).`
+        Promise.resolve().then(() => {
+          showToast(errMsg, 'error')
+        })
       }
 
       // Clean query params from URL without page reload

@@ -84,6 +84,24 @@ describe('wallet API module', () => {
     expect(res[0].id).toBe('w1')
   })
 
+  it('getWalletByType calls GET /wallets/me/:type', async () => {
+    const mockWallet = { id: 'w-buyer', type: 'BUYER', balance: 500000, availableBalance: 500000 }
+    const spy = vi.spyOn(client, 'request').mockResolvedValue(mockWallet)
+
+    const res = await getWalletByType('BUYER')
+    expect(spy).toHaveBeenCalledWith('/wallets/me/BUYER', { method: 'GET' })
+    expect(res.id).toBe('w-buyer')
+  })
+
+  it('getWalletTransactions calls GET /wallets/me/:type/transactions', async () => {
+    const mockPage = { content: [{ id: 'tx-1', amount: 100000 }] }
+    const spy = vi.spyOn(client, 'request').mockResolvedValue(mockPage)
+
+    const res = await getWalletTransactions('BUYER', { page: 0, size: 20 })
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('/wallets/me/BUYER/transactions'), { method: 'GET' })
+    expect(res.content).toHaveLength(1)
+  })
+
   it('initiateTopUp calls POST /wallets/top-up', async () => {
     const mockRes = {
       paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?...',
@@ -131,6 +149,15 @@ describe('wallet API module', () => {
     expect(spy).toHaveBeenCalledWith('/seller/wallet', { method: 'GET' })
     expect(res.type).toBe('SELLER')
     expect(res.availableBalance).toBe(14000000)
+  })
+
+  it('getSellerTransactions calls GET /seller/wallet/transactions', async () => {
+    const mockPage = { content: [{ id: 'tx-s1', amount: 500000 }] }
+    const spy = vi.spyOn(client, 'request').mockResolvedValue(mockPage)
+
+    const res = await getSellerTransactions({ page: 0, size: 20 })
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('/seller/wallet/transactions'), { method: 'GET' })
+    expect(res.content).toHaveLength(1)
   })
 
   it('requestSellerWithdrawal calls POST /seller/wallet/withdraw', async () => {

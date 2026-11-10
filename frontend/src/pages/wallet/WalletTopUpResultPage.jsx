@@ -2,9 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
 import { formatVND } from '../../utils/currency'
-import { navigate } from '../../utils/navigation'
 import { getWalletByType, verifyVnPayReturnDirect } from '../../api/wallet'
-import { getAuthUser } from '../../utils/auth'
 
 const VNPAY_CODE_MESSAGES = {
   '00': 'Giao dịch nạp tiền thành công. Số dư ví của bạn đã được cộng tức thì.',
@@ -23,7 +21,6 @@ const VNPAY_CODE_MESSAGES = {
 }
 
 export default function WalletTopUpResultPage() {
-  const [currentUser] = useState(() => getAuthUser())
   const [wallet, setWallet] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
 
