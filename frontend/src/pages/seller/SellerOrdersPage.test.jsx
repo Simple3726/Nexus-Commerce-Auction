@@ -2,52 +2,212 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SellerOrdersPage } from './SellerOrdersPage';
 
+const SAMPLE_SELLER_ORDERS = [
+  {
+    id: 'NX-10492',
+    orderNumber: '#NX-10492',
+    createdAt: '2026-10-19T08:30:00Z',
+    displayTime: 'Hôm nay, 08:30',
+    type: 'AUCTION_WIN',
+    typeLabel: 'Đấu giá thắng',
+    status: 'PAID',
+    statusLabel: 'Đã thanh toán – chờ xác nhận',
+    statusColor: 'amber',
+    buyer: {
+      name: 'Nguyễn Minh Tuấn',
+      email: 'tuan.nguyen@vnmail.vn',
+      phone: '0912 345 678',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+      reputationScore: 99.2,
+      tier: 'Người mua đã xác thực',
+      address: '720A Điện Biên Phủ, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh',
+    },
+    items: [
+      {
+        id: 'item-1',
+        title: 'Tai nghe chống ồn không dây Sony WH-1000XM5',
+        sku: 'SNY-WH-1000XM5-DEN',
+        quantity: 1,
+        unitPrice: 8490000,
+        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+        condition: 'Chính hãng mới 100%',
+      },
+    ],
+    financials: {
+      escrowTotal: 8490000,
+      sellerNet: 8065500,
+      feeRate: '5.0%',
+      escrowStatus: 'SECURED_IN_ESCROW',
+      escrowStatusLabel: 'Đã bảo đảm ký quỹ 100%',
+      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      currency: 'VND',
+    },
+    fulfillment: {
+      carrier: 'Giao Hàng Nhanh (GHN)',
+      trackingNumber: 'Chưa tạo vận đơn',
+      slaHoursLeft: 14,
+      slaDeadline: 'Hôm nay, 22:30 (Còn 14 giờ)',
+      isUrgent: true,
+      pickupWindow: 'Hôm nay 14:00 - 17:00',
+      packageWeight: '0.85 kg',
+    },
+    timeline: [
+      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm nay, 08:30', completed: true },
+      { step: 'Người bán xác nhận', time: 'Chờ xử lý', completed: false, current: true },
+      { step: 'GHN lấy hàng', time: 'Dự kiến hôm nay', completed: false },
+      { step: 'Giao hàng thành công', time: 'Dự kiến ngày mai', completed: false },
+    ],
+  },
+  {
+    id: 'NX-10488',
+    orderNumber: '#NX-10488',
+    createdAt: '2026-10-18T19:15:00Z',
+    displayTime: 'Hôm qua, 19:15',
+    type: 'RETAIL_BUY',
+    typeLabel: 'Mua trực tiếp',
+    status: 'CONFIRMED',
+    statusLabel: 'Đã xác nhận – chờ tạo vận đơn',
+    statusColor: 'blue',
+    buyer: {
+      name: 'Trần Thu Hà',
+      email: 'ha.tran@vnmail.vn',
+      phone: '0908 776 554',
+      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
+      reputationScore: 98.7,
+      tier: 'Người mua đã xác thực',
+      address: '208 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh',
+    },
+    items: [
+      {
+        id: 'item-2',
+        title: 'Thân máy ảnh không gương lật Canon EOS R5',
+        sku: 'CAN-R5-BODY-VN',
+        quantity: 1,
+        unitPrice: 82000000,
+        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=120&auto=format&fit=crop&q=80',
+        condition: 'Chính hãng',
+      },
+    ],
+    financials: {
+      escrowTotal: 82000000,
+      sellerNet: 77900000,
+      feeRate: '5.0%',
+      escrowStatus: 'SECURED_IN_ESCROW',
+      escrowStatusLabel: 'Đã bảo đảm ký quỹ 100%',
+      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      currency: 'VND',
+    },
+    fulfillment: {
+      carrier: 'Giao Hàng Nhanh (GHN)',
+      trackingNumber: 'Chưa tạo vận đơn',
+      slaHoursLeft: 6,
+      slaDeadline: 'Hôm nay, 18:00 (Còn 6 giờ)',
+      isUrgent: true,
+      pickupWindow: 'Hôm nay 15:00 - 18:00',
+      packageWeight: '1.2 kg',
+    },
+    timeline: [
+      { step: 'Đặt hàng & Ký quỹ', time: 'Hôm qua, 19:15', completed: true },
+      { step: 'Người bán xác nhận', time: 'Hôm nay, 08:00', completed: true },
+      { step: 'GHN lấy hàng', time: 'Chờ tạo vận đơn', completed: false, current: true },
+      { step: 'Giao hàng thành công', time: 'Dự kiến 2 ngày', completed: false },
+    ],
+  },
+  {
+    id: 'NX-10466',
+    orderNumber: '#NX-10466',
+    createdAt: '2026-10-15T10:00:00Z',
+    displayTime: '15/10, 10:00',
+    type: 'RETAIL_BUY',
+    typeLabel: 'Mua trực tiếp',
+    status: 'DELIVERED',
+    statusLabel: 'Đã giao thành công',
+    statusColor: 'emerald',
+    buyer: {
+      name: 'Lê Hoàng Nam',
+      email: 'nam.le@vnmail.vn',
+      phone: '0933 111 233',
+      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
+      reputationScore: 100,
+      tier: 'Người mua đã xác thực',
+      address: '92 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh',
+    },
+    items: [
+      {
+        id: 'item-3',
+        title: 'Máy tính xách tay MacBook Pro 16" M3 Max 64GB 1TB',
+        sku: 'APL-MBP16-M3M-SB',
+        quantity: 1,
+        unitPrice: 89000000,
+        image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=120&auto=format&fit=crop&q=80',
+        condition: 'Chính hãng',
+      },
+    ],
+    financials: {
+      escrowTotal: 89000000,
+      sellerNet: 84550000,
+      feeRate: '5.0%',
+      escrowStatus: 'DISBURSED',
+      escrowStatusLabel: 'Đã giải ngân',
+      payoutEta: 'Đã chuyển khoản thành công',
+      currency: 'VND',
+    },
+    fulfillment: {
+      carrier: 'Giao Hàng Nhanh (GHN)',
+      trackingNumber: 'GHN-TT01-VN-02',
+      slaHoursLeft: 0,
+      slaDeadline: 'Đã hoàn thành',
+      isUrgent: false,
+      pickupWindow: 'Đã giao',
+      packageWeight: '2.5 kg',
+    },
+    timeline: [
+      { step: 'Đặt hàng & Ký quỹ', time: '15/10, 10:00', completed: true },
+      { step: 'Người bán xác nhận', time: '15/10, 11:30', completed: true },
+      { step: 'GHN lấy hàng', time: '15/10, 14:00', completed: true },
+      { step: 'Giao hàng thành công', time: '17/10, 15:40', completed: true, current: true },
+    ],
+  },
+];
+
 describe('SellerOrdersPage', () => {
   it('renders order management hub title and metric statistics', () => {
-    render(<SellerOrdersPage />);
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    expect(screen.getByText('Order Management')).toBeInTheDocument();
-    expect(screen.getByText('Total Orders')).toBeInTheDocument();
-    expect(screen.getAllByText('Pending Action').length).toBeGreaterThan(0);
-    expect(screen.getByText('Order Revenue')).toBeInTheDocument();
+    expect(screen.getByText('Quản lý đơn hàng')).toBeInTheDocument();
+    expect(screen.getByText('Tổng đơn hàng')).toBeInTheDocument();
+    expect(screen.getAllByText('Chờ xác nhận').length).toBeGreaterThan(0);
+    expect(screen.getByText('Doanh thu')).toBeInTheDocument();
   });
 
   it('renders orders table with order items and buyer information', () => {
-    render(<SellerOrdersPage />);
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    // Check presence of specific mock orders
     expect(screen.getByText('#NX-10492')).toBeInTheDocument();
-    expect(screen.getByText('Michael Torres')).toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Minh Tuấn')).toBeInTheDocument();
     expect(screen.getByText('#NX-10488')).toBeInTheDocument();
-    expect(screen.getByText('Sarah Jenkins')).toBeInTheDocument();
+    expect(screen.getByText('Trần Thu Hà')).toBeInTheDocument();
   });
 
   it('filters orders by clicking status tabs', () => {
-    render(<SellerOrdersPage />);
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    // Click on "Pending Action" tab
-    const pendingTab = screen.getByRole('button', { name: /Pending Action/i });
+    const pendingTab = screen.getByRole('button', { name: /Chờ xác nhận/i });
     fireEvent.click(pendingTab);
 
-    // #NX-10492 is PENDING, should be visible
     expect(screen.getByText('#NX-10492')).toBeInTheDocument();
 
-    // Click on "Delivered" tab
-    const deliveredTab = screen.getByRole('button', { name: /Delivered/i });
+    const deliveredTab = screen.getByRole('button', { name: /Đã giao/i });
     fireEvent.click(deliveredTab);
 
-    // #NX-10466 is DELIVERED, should be visible
     expect(screen.getByText('#NX-10466')).toBeInTheDocument();
   });
 
   it('filters orders using the search input', () => {
-    render(<SellerOrdersPage />);
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    const searchInput = screen.getByPlaceholderText(
-      /Search by Order ID/i
-    );
+    const searchInput = screen.getByPlaceholderText(/Tìm theo mã đơn/i);
 
-    // Search for "Canon"
     fireEvent.change(searchInput, { target: { value: 'Canon' } });
 
     expect(screen.getByText('#NX-10488')).toBeInTheDocument();
@@ -55,18 +215,15 @@ describe('SellerOrdersPage', () => {
   });
 
   it('opens and closes the slide-over detail drawer', () => {
-    render(<SellerOrdersPage />);
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    // Click detail button on the first order
-    const detailButtons = screen.getAllByText(/Details >/i);
+    const detailButtons = screen.getAllByText(/Chi tiết >/i);
     fireEvent.click(detailButtons[0]);
 
-    // Drawer should show details
-    expect(screen.getByText('Customer Information')).toBeInTheDocument();
-    expect(screen.getByText('Payment Details')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin khách hàng')).toBeInTheDocument();
+    expect(screen.getByText('Chi tiết thanh toán')).toBeInTheDocument();
 
-    // Click close button
-    const closeBtn = screen.getByRole('button', { name: /Close/i });
+    const closeBtn = screen.getByRole('button', { name: /Đóng/i });
     fireEvent.click(closeBtn);
   });
 });

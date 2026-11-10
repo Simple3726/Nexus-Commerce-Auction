@@ -31,25 +31,25 @@ export default function AdminProductTable({
                 />
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Product Details
+                Thông Tin Sản Phẩm
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Seller Info
+                Người Bán
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Category
+                Danh Mục
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
-                Price &amp; Stock
+                Giá &amp; Tồn Kho
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
-                Status
+                Trạng Thái
               </th>
               <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
-                Type
+                Hình Thức
               </th>
               <th className="py-3.5 pl-3 pr-4 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-right">
-                Actions
+                Thao Tác
               </th>
             </tr>
           </thead>
@@ -63,7 +63,7 @@ export default function AdminProductTable({
                       inventory_2
                     </span>
                     <p className="text-sm font-medium">
-                      No products match your filters.
+                      Không tìm thấy sản phẩm phù hợp với bộ lọc.
                     </p>
                   </div>
                 </td>
@@ -104,6 +104,12 @@ export default function AdminProductTable({
                           <img
                             src={product.image}
                             alt={product.title}
+                            onError={(e) => {
+                              const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                              if (e.target.src !== placeholder) {
+                                e.target.src = placeholder;
+                              }
+                            }}
                             className="w-full h-full object-cover transition-transform group-hover:scale-105"
                           />
                         </div>
@@ -261,7 +267,7 @@ export default function AdminProductTable({
                             type="button"
                             onClick={() => onAuditProduct(product)}
                             className="w-8 h-8 rounded-md flex items-center justify-center text-[#E46E2E] hover:bg-[#fff3ec] transition-colors cursor-pointer"
-                            title="Audit / Authenticate Lot"
+                            title="Kiểm định / Xác thực lô hàng"
                           >
                             <span className="material-symbols-outlined text-[17px]">
                               verified_user
@@ -273,7 +279,7 @@ export default function AdminProductTable({
                           type="button"
                           onClick={() => onEditProduct(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] transition-colors cursor-pointer"
-                          title="Edit Product"
+                          title="Chỉnh Sửa Sản Phẩm"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             edit
@@ -290,8 +296,8 @@ export default function AdminProductTable({
                           }`}
                           title={
                             isInactive
-                              ? 'Reactivate Product'
-                              : 'Deactivate / Suspend'
+                              ? 'Kích Hoạt / Mở Khóa'
+                              : 'Tạm Khóa Sản Phẩm'
                           }
                         >
                           <span className="material-symbols-outlined text-[17px]">
@@ -303,7 +309,7 @@ export default function AdminProductTable({
                           type="button"
                           onClick={() => onDeleteProduct?.(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#ba1a1a] hover:bg-[#ffdad6] transition-colors cursor-pointer"
-                          title="Delete Product"
+                          title="Xóa Sản Phẩm"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             delete
@@ -323,25 +329,25 @@ export default function AdminProductTable({
       <div className="p-3 sm:p-4 bg-white border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#434343]">
         <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
           <span>
-            Showing{' '}
+            Hiển thị{' '}
             <strong className="text-[#222222] font-semibold">
-              {products.length > 0 ? 1 : 0} to {products.length}
+              {products.length > 0 ? 1 : 0} đến {products.length}
             </strong>{' '}
-            of{' '}
+            trong tổng số{' '}
             <strong className="text-[#222222] font-semibold">48,290</strong>{' '}
-            products
+            sản phẩm
           </span>
           <span className="text-[#cfc4c5]">•</span>
           <span>
-            Selected:{' '}
+            Đã chọn:{' '}
             <span className="text-[#222222] font-semibold">
               {selectedIds.length}
             </span>{' '}
-            products
+            sản phẩm
           </span>
           <span className="text-[#cfc4c5]">•</span>
           <div className="flex items-center gap-1.5">
-            <span>Rows:</span>
+            <span>Số dòng:</span>
             <select
               value={rowsPerPage}
               onChange={(e) =>
@@ -368,7 +374,7 @@ export default function AdminProductTable({
             <span className="material-symbols-outlined text-[16px]">
               chevron_left
             </span>
-            <span>Prev</span>
+            <span>Trước</span>
           </button>
           <button
             type="button"
@@ -405,7 +411,7 @@ export default function AdminProductTable({
             type="button"
             className="px-2.5 py-1 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] transition-colors cursor-pointer flex items-center gap-0.5"
           >
-            <span>Next</span>
+            <span>Sau</span>
             <span className="material-symbols-outlined text-[16px]">
               chevron_right
             </span>

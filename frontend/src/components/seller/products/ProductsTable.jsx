@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
+import { ManageVariantsModal } from './ManageVariantsModal'
+import { getProductVariants } from '../../../api/seller/products'
 
 export function ProductsTable({
   products,
@@ -16,7 +18,30 @@ export function ProductsTable({
   onClearFilters,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
+  const [expandedRowIds, setExpandedRowIds] = useState([])
+  const [loadedVariantsMap, setLoadedVariantsMap] = useState({})
+  const [managingVariantProduct, setManagingVariantProduct] = useState(null)
   const itemsPerPage = 8
+
+  const toggleRowExpanded = async (id) => {
+    const isExpanding = !expandedRowIds.includes(id)
+    setExpandedRowIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+    if (isExpanding) {
+      const targetProd = products.find((p) => p.id === id)
+      if (targetProd && (!Array.isArray(targetProd.variants) || targetProd.variants.length === 0) && !loadedVariantsMap[id]) {
+        try {
+          const vars = await getProductVariants(id, { productImages: targetProd.images })
+          if (Array.isArray(vars) && vars.length > 0) {
+            setLoadedVariantsMap((prev) => ({ ...prev, [id]: vars }))
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
 
   const totalPages = Math.ceil(products.length / itemsPerPage) || 1
   const paginatedProducts = products.slice(
@@ -172,12 +197,12 @@ export function ProductsTable({
               paginatedProducts.map((product) => {
                 const isSelected = selectedIds.includes(product.id)
                 return (
-                  <tr
-                    key={product.id}
-                    className={`transition-colors hover:bg-[#FAF9F5]/70 ${
-                      isSelected ? 'bg-orange-50/40' : ''
-                    }`}
-                  >
+                  <Fragment key={product.id}>
+                    <tr
+                      className={`transition-colors hover:bg-[#FAF9F5]/70 ${
+                        isSelected ? 'bg-orange-50/40' : ''
+                      }`}
+                    >
                     {/* Checkbox */}
                     <td className="py-3.5 px-4 text-center">
                       <input
@@ -219,20 +244,20 @@ export function ProductsTable({
                         />
                         <div className="flex flex-col min-w-0">
                           <span
-                            onClick={() => navigate(`/products/${product.id}`)}
+                            onClick={() => navigate(`/seller/products/${product.id}`)}
                             className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
                             title={product.name}
                           >
                             {product.name}
                           </span>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#737373]">
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-[#737373] flex-wrap">
                             <span className="font-mono bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
                               {product.sku}
                             </span>
                             <span>•</span>
                             <span>{product.category}</span>
                             <span>•</span>
-                            {(() => {
+{(() => {
                               const cond = String(product.condition || 'NEW').toUpperCase().trim()
                               if (cond === 'NEW') {
                                 return (
@@ -261,6 +286,23 @@ export function ProductsTable({
                                 </span>
                               )
                             })()}
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {(() => { const count = product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1); return `${count} ${count === 1 ? "variant" : "variants"}`; })()}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleRowExpanded(product.id)}
+                              className="text-[11px] font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1"
+                            >
+                              <Icon
+                                name={expandedRowIds.includes(product.id) ? 'expand_less' : 'expand_more'}
+                                className="size-3.5"
+                              />
+                              <span>
+                                {expandedRowIds.includes(product.id) ? 'Collapse' : 'View variants'}
+                              </span>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -308,7 +350,21 @@ export function ProductsTable({
 
                     {/* Stock status */}
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      {getStockBadge(product.stock, product.lowStockThreshold)}
+                      {(() => {
+                        const varsList =
+                          loadedVariantsMap[product.id]?.length > 0
+                            ? loadedVariantsMap[product.id]
+                            : Array.isArray(product.variants) && product.variants.length > 0
+                            ? product.variants
+                            : null
+                        const effectiveProdStock = varsList
+                          ? varsList.reduce((acc, v) => {
+                              const s = v.initialStock ?? v.stock
+                              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
+                            }, 0)
+                          : product.stock
+                        return getStockBadge(effectiveProdStock, product.lowStockThreshold)
+                      })()}
                     </td>
 
                     {/* Status Pill */}
@@ -352,11 +408,21 @@ export function ProductsTable({
                         {/* View in Storefront */}
                         <button
                           type="button"
-                          onClick={() => navigate(`/products/${product.id}`)}
+                          onClick={() => navigate(`/seller/products/${product.id}`)}
                           className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
                           title="View in storefront"
                         >
                           <Icon name="visibility" className="size-4" />
+                        </button>
+
+                        {/* Manage Variants Button */}
+                        <button
+                          type="button"
+                          onClick={() => setManagingVariantProduct(product)}
+                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          title="Manage Variants"
+                        >
+                          <Icon name="tune" className="size-4" />
                         </button>
 
                         {/* Edit Product */}
@@ -365,7 +431,19 @@ export function ProductsTable({
                           onClick={() => {
                             if (typeof window !== 'undefined') {
                               try {
-                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(product))
+                                const rawPrev = window.sessionStorage?.getItem(`nexus_edit_product_${product.id}`)
+                                const prev = rawPrev ? JSON.parse(rawPrev) : null
+                                const mergedToSave = {
+                                  ...(prev || {}),
+                                  ...product,
+                                  images:
+                                    Array.isArray(product.images) && product.images.length > (Array.isArray(prev?.images) ? prev.images.length : 0)
+                                      ? product.images
+                                      : Array.isArray(prev?.images) && prev.images.length > 0
+                                      ? prev.images
+                                      : product.images || [],
+                                }
+                                window.sessionStorage?.setItem(`nexus_edit_product_${product.id}`, JSON.stringify(mergedToSave))
                               } catch {
                                 // ignore
                               }
@@ -394,8 +472,102 @@ export function ProductsTable({
                       </div>
                     </td>
                   </tr>
-                )
-              })
+
+                  {/* Expandable Accordion Sub-table */}
+                  {expandedRowIds.includes(product.id) && (
+                    <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA]">
+                      <td colSpan="7" className="p-4 pl-12 sm:pl-16">
+                        <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-2xs">
+                          <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E2DA]">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#222222]">
+                                Variants for &ldquo;{product.name}&rdquo;
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
+                                {(() => { const count = product.variants?.length || product.variantCount || 1; return `${count} ${count === 1 ? "variant" : "variants"}`; })()}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setManagingVariantProduct(product)}
+                              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Icon name="tune" className="size-3.5" />
+                              <span>Manage Variants (Modal)</span>
+                            </button>
+                          </div>
+
+                          {/* Sub-table */}
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="text-[10px] font-semibold text-[#737373] uppercase border-b border-[#E5E2DA]/60">
+                                  <th className="py-1.5 px-2">SKU</th>
+                                  <th className="py-1.5 px-2">Variant Name</th>
+                                  <th className="py-1.5 px-2">Price</th>
+                                  <th className="py-1.5 px-2">Initial Stock</th>
+                                  <th className="py-1.5 px-2">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#EFECE6]">
+                                {((loadedVariantsMap[product.id]?.length > 0
+                                  ? loadedVariantsMap[product.id]
+                                  : product.variants && product.variants.length > 0
+                                  ? product.variants
+                                  : [
+                                      {
+                                        sku: product.sku,
+                                        variantName: 'Standard Edition',
+                                        price: product.displayPrice,
+                                        stock: product.stock,
+                                        status: product.status,
+                                      },
+                                    ])
+                                ).map((v, vIdx) => (
+                                  <tr key={vIdx} className="hover:bg-[#FAF9F5]/60">
+                                    <td className="py-2 px-2 font-mono text-[11px] font-semibold text-[#222222]">
+                                      {v.sku}
+                                    </td>
+                                    <td className="py-2 px-2 font-medium text-[#222222]">
+                                      {v.variantName || v.variant_name || 'Standard'}
+                                    </td>
+                                    <td className="py-2 px-2 font-bold text-[#222222]">
+                                      {formatVND(v.price)}
+                                    </td>
+                                    <td className="py-2 px-2 font-semibold text-[#444444]">
+                                      {v.stock ?? v.initialStock ?? 10} units
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                          v.status === 'ACTIVE'
+                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                            : 'bg-gray-100 text-gray-700 border border-gray-300'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-1 h-1 rounded-full ${
+                                            v.status === 'ACTIVE'
+                                              ? 'bg-emerald-500'
+                                              : 'bg-gray-400'
+                                          }`}
+                                        />
+                                        {v.status === 'ACTIVE' ? 'Active' : 'Inactive'}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })
             )}
           </tbody>
         </table>
@@ -459,6 +631,18 @@ export function ProductsTable({
           </div>
         </div>
       )}
+
+      {/* Manage Variants Modal */}
+      <ManageVariantsModal
+        isOpen={Boolean(managingVariantProduct)}
+        product={managingVariantProduct}
+        onClose={() => setManagingVariantProduct(null)}
+        onVariantUpdated={() => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+          }
+        }}
+      />
     </div>
   )
 }

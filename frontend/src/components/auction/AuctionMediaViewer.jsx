@@ -7,14 +7,14 @@ export const AuctionMediaViewer = ({ images = [] }) => {
 
   const currentImage = images[activeImageIndex] || images[0] || {
     url: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=85',
-    title: 'Watch',
-    tag: 'Main Dial',
+    title: 'Ảnh chi tiết vật phẩm',
+    tag: 'Góc chính',
   };
 
   const handleShare = () => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(window.location.href);
-      setToastMessage('Auction lot link copied to clipboard!');
+      setToastMessage('Đã sao chép liên kết phiên đấu giá vào bộ nhớ tạm!');
       setTimeout(() => setToastMessage(null), 2500);
     }
   };
@@ -25,7 +25,7 @@ export const AuctionMediaViewer = ({ images = [] }) => {
       <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm border border-surface-container-high text-on-surface text-xs font-medium shadow-2xs">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-          <span>Inspected Item Photography</span>
+          <span>Ảnh chụp kiểm định thực tế</span>
         </span>
       </div>
 
@@ -39,7 +39,7 @@ export const AuctionMediaViewer = ({ images = [] }) => {
               ? 'bg-primary text-white border-primary'
               : 'bg-white/90 border-surface-container-high text-on-surface hover:bg-white'
           }`}
-          title={isZoomed ? 'Zoom Out' : 'Zoom In Inspection'}
+          title={isZoomed ? 'Thu nhỏ' : 'Phóng to kiểm tra chi tiết'}
         >
           <span className="material-symbols-outlined text-[18px]">
             {isZoomed ? 'zoom_out' : 'zoom_in'}
@@ -49,7 +49,7 @@ export const AuctionMediaViewer = ({ images = [] }) => {
           type="button"
           onClick={handleShare}
           className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm border border-surface-container-high text-on-surface flex items-center justify-center hover:bg-white shadow-2xs transition-colors cursor-pointer"
-          title="Share Lot"
+          title="Chia sẻ lô đấu giá"
         >
           <span className="material-symbols-outlined text-[18px]">share</span>
         </button>
@@ -62,11 +62,11 @@ export const AuctionMediaViewer = ({ images = [] }) => {
         </div>
       )}
 
-      {/* Hero Watch Image Display (Full-Bleed / Full Nền) */}
+      {/* Hero Watch Image Display */}
       <div className="w-full aspect-[4/3] sm:aspect-[16/11] relative group overflow-hidden bg-[#f4f4f0] select-none">
         <img
           src={currentImage.url}
-          alt={currentImage.title || 'Aether Chrono-01'}
+          alt={currentImage.title || 'Ảnh vật phẩm đấu giá'}
           className={`w-full h-full object-cover transition-transform duration-700 ease-out ${
             isZoomed ? 'scale-135 cursor-zoom-out' : 'group-hover:scale-105 cursor-zoom-in'
           }`}
@@ -84,10 +84,10 @@ export const AuctionMediaViewer = ({ images = [] }) => {
         {/* Caption Overlay */}
         <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center pointer-events-none text-xs gap-2 z-10">
           <span className="bg-black/65 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-lg text-[11px] font-medium text-white">
-            {currentImage.title || 'Full Frontal View'}
+            {currentImage.title || 'Góc chụp chính diện'}
           </span>
           <span className="bg-black/65 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-lg text-[11px] text-white/90 hidden sm:inline">
-            Inspected Item Photography • Ultra-Macro Precision
+            Ảnh chụp kiểm định thực tế • Độ phân giải siêu cận
           </span>
         </div>
       </div>
@@ -112,7 +112,7 @@ export const AuctionMediaViewer = ({ images = [] }) => {
             >
               <img
                 src={img.url}
-                alt={img.tag || img.title}
+                alt={img.tag || img.title || `Góc ${idx + 1}`}
                 className="w-full h-full object-cover rounded"
                 onError={(e) => {
                   e.target.onerror = null;
@@ -121,7 +121,7 @@ export const AuctionMediaViewer = ({ images = [] }) => {
                 }}
               />
               <span className="absolute bottom-1 inset-x-1 text-center bg-black/70 text-white text-[9px] py-0.5 rounded font-medium truncate px-1">
-                {img.tag || `View ${idx + 1}`}
+                {img.tag || `Góc ${idx + 1}`}
               </span>
             </button>
           );

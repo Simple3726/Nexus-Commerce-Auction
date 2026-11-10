@@ -65,6 +65,18 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
     }
 
     @Override
+    @Transactional
+    public void deleteById(UUID id) {
+        repository.deleteById(id);
+    }
+
+    @Override
+    @Transactional
+    public int deleteAllReadByUserId(UUID userId) {
+        return repository.deleteAllReadByUserId(userId);
+    }
+
+    @Override
     public boolean existsBySourceEventIdAndUserIdAndType(UUID sourceEventId, UUID userId, String type) {
         return repository.existsBySourceEventIdAndUserIdAndType(sourceEventId, userId, type);
     }

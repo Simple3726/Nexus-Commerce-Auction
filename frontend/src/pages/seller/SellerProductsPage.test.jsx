@@ -51,6 +51,19 @@ vi.mock('../../api/seller/products', () => ({
   updateStoredSellerProduct: vi.fn().mockResolvedValue({}),
   deleteStoredSellerProduct: vi.fn().mockResolvedValue({}),
   resetStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+  getProductVariants: vi.fn().mockResolvedValue([
+    {
+      id: 'var-101',
+      sku: 'NX-SUB-126610-BLK',
+      variantName: 'Rolex Submariner - Black Dial',
+      price: 350000000,
+      status: 'ACTIVE',
+      attributes: [{ name: 'Dial Color', value: 'Black' }],
+    },
+  ]),
+  createProductVariant: vi.fn().mockResolvedValue({ id: 'var-new' }),
+  updateProductVariant: vi.fn().mockResolvedValue({ success: true }),
+  deleteProductVariant: vi.fn().mockResolvedValue({ success: true }),
 }))
 
 describe('SellerProductsPage', () => {
@@ -179,4 +192,39 @@ describe('SellerProductsPage', () => {
       expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
     )
   })
+
+  it('renders variant count badge and expands accordion row to show variants sub-table', () => {
+    render(<SellerProductsPage />)
+
+    // Variant count badges should be rendered
+    const variantBadges = screen.getAllByText(/variant/i)
+    expect(variantBadges.length).toBeGreaterThan(0)
+
+    // Click "Xem biến thể" button
+    const toggleButtons = screen.getAllByRole('button', { name: /View variants/i })
+    expect(toggleButtons.length).toBeGreaterThan(0)
+    fireEvent.click(toggleButtons[0])
+
+    // Accordion should expand and show sub-table
+    expect(screen.getByText(/Variants for/i)).toBeInTheDocument()
+    expect(screen.getByText('Initial Stock')).toBeInTheDocument()
+
+    // Clicking again collapses
+    const collapseButton = screen.getByRole('button', { name: /Collapse/i })
+    fireEvent.click(collapseButton)
+    expect(screen.queryByText(/Variants for/i)).not.toBeInTheDocument()
+  })
+
+  it('opens manage variants modal when clicking tune icon button', () => {
+    render(<SellerProductsPage />)
+
+    const manageButtons = screen.getAllByTitle('Manage Variants')
+    expect(manageButtons.length).toBeGreaterThan(0)
+
+    fireEvent.click(manageButtons[0])
+
+    expect(screen.getByText('Manage Product Variants')).toBeInTheDocument()
+    expect(screen.getByText('Add New Variant')).toBeInTheDocument()
+  })
 })
+

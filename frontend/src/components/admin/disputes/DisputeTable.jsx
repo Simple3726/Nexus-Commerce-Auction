@@ -94,12 +94,12 @@ export default function DisputeTable({
                 className="rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] h-4 w-4 cursor-pointer"
               />
             </th>
-            <th className="py-3 px-4 min-w-[170px]">Dispute ID &amp; Date</th>
-            <th className="py-3 px-4 min-w-[260px]">Participants (Buyer vs Seller)</th>
-            <th className="py-3 px-4 min-w-[240px]">Reference Item &amp; Escrow</th>
-            <th className="py-3 px-4 min-w-[300px]">Dispute Reason / Details</th>
-            <th className="py-3 px-4 w-36">Status</th>
-            <th className="py-3 px-4 w-36 text-right">Actions</th>
+            <th className="py-3 px-4 min-w-[170px]">Mã Vụ Việc &amp; Thời Gian</th>
+            <th className="py-3 px-4 min-w-[260px]">Các Bên (Người Mua vs Người Bán)</th>
+            <th className="py-3 px-4 min-w-[240px]">Sản Phẩm &amp; Quỹ Escrow</th>
+            <th className="py-3 px-4 min-w-[300px]">Lý Do Khiếu Nại &amp; Chi Tiết</th>
+            <th className="py-3 px-4 w-36">Trạng Thái</th>
+            <th className="py-3 px-4 w-36 text-right">Thao Tác</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#E5E5E0] text-sm">
@@ -110,9 +110,9 @@ export default function DisputeTable({
                   <span className="material-symbols-outlined text-[36px] text-gray-400">
                     policy
                   </span>
-                  <p className="font-medium text-[#222222]">No disputes found</p>
+                  <p className="font-medium text-[#222222]">Chưa có khiếu nại nào</p>
                   <p className="text-xs text-[#6B7280]">
-                    Try adjusting your search criteria or resetting filters.
+                    Hiện tại hệ thống không có tranh chấp hay khiếu nại giao dịch cần xử lý.
                   </p>
                 </div>
               </td>
@@ -326,8 +326,8 @@ export default function DisputeTable({
                         type="button"
                         onClick={() => onViewDetails(dispute)}
                         className="p-1.5 hover:bg-[#E5E2E1] rounded text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="View Dispute Details & Evidence"
-                        aria-label="View Dispute Details & Evidence"
+                        title="Xem chi tiết khiếu nại & bằng chứng"
+                        aria-label="Xem chi tiết khiếu nại & bằng chứng"
                       >
                         <span className="material-symbols-outlined text-[18px]">
                           visibility
@@ -340,8 +340,8 @@ export default function DisputeTable({
                           type="button"
                           onClick={() => onArbitrate(dispute)}
                           className="p-1.5 hover:bg-[#E46E2E] hover:text-[#FFFFFF] rounded text-[#434343] transition-colors cursor-pointer"
-                          title="Arbitrate / Resolve Dispute"
-                          aria-label="Arbitrate / Resolve Dispute"
+                          title="Trọng tài / Phán quyết vụ việc"
+                          aria-label="Trọng tài / Phán quyết vụ việc"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             gavel
@@ -354,8 +354,8 @@ export default function DisputeTable({
                         type="button"
                         onClick={() => onAdjustScore(dispute)}
                         className="p-1.5 hover:bg-[#E5E2E1] rounded text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="Adjust Reputation Score"
-                        aria-label="Adjust Reputation Score"
+                        title="Đánh giá điểm uy tín"
+                        aria-label="Đánh giá điểm uy tín"
                       >
                         <span className="material-symbols-outlined text-[18px]">
                           shield
@@ -368,8 +368,8 @@ export default function DisputeTable({
                           type="button"
                           onClick={() => onOverrideEscrow(dispute)}
                           className="p-1.5 hover:bg-[#FEE2E2] hover:text-[#DC2626] rounded text-[#434343] transition-colors cursor-pointer"
-                          title="Override Escrow / Refund"
-                          aria-label="Override Escrow / Refund"
+                          title="Giải phóng quỹ Escrow / Hoàn tiền"
+                          aria-label="Giải phóng quỹ Escrow / Hoàn tiền"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             currency_exchange
@@ -382,8 +382,8 @@ export default function DisputeTable({
                           type="button"
                           onClick={() => onViewDetails(dispute)}
                           className="p-1.5 hover:bg-[#E5E2E1] rounded text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                          title="Archived Dispute Log"
-                          aria-label="Archived Dispute Log"
+                          title="Lưu trữ lịch sử khiếu nại"
+                          aria-label="Lưu trữ lịch sử khiếu nại"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             archive

@@ -9,7 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.UUID;
 
-public interface ProductService {
+public interface ProductService extends ProductVariantService {
 
     ProductListEnvelope getProductCards(Integer page, Integer limit, String sort);
 

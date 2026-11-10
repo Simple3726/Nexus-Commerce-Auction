@@ -400,6 +400,7 @@ function AddSellerCategoryModalDialog({
   // Which dropdown is currently expanded: null | 'level1' | 'level2' | 'level3'
   const [openDropdown, setOpenDropdown] = useState(null)
   const containerRef = useRef(null)
+  const nameInputRef = useRef(null)
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -451,28 +452,64 @@ function AddSellerCategoryModalDialog({
           const l1s = items.filter((c) => !c.parentId || c.level === 1)
           if (l1s.length > 0) {
             const builtTree = l1s.map((l1) => {
+              const fallbackL1 = TAXONOMY_TREE.find(
+                (t) =>
+                  t.id === l1.id ||
+                  t.name.toLowerCase() === (l1.rawName || l1.name || '').toLowerCase()
+              )
               const l2s = items.filter((c) => c.parentId === l1.id && c.level === 2)
+              const subcategories =
+                l2s.length > 0
+                  ? l2s.map((l2) => {
+                      const fallbackL2 = fallbackL1?.subcategories?.find(
+                        (s) =>
+                          s.id === l2.id ||
+                          s.name.toLowerCase() === (l2.rawName || l2.name || '').toLowerCase()
+                      )
+                      const l3s = items.filter((c) => c.parentId === l2.id && c.level === 3)
+                      const l3Items =
+                        l3s.length > 0
+                          ? l3s.map((l3) => {
+                              const fallbackL3 = fallbackL2?.items?.find(
+                                (i) =>
+                                  i.id === l3.id ||
+                                  i.name.toLowerCase() ===
+                                    (l3.rawName || l3.name || '').toLowerCase()
+                              )
+                              return {
+                                id: l3.id,
+                                name: l3.rawName || l3.name,
+                                types: l3.suggestedTypes?.length
+                                  ? l3.suggestedTypes
+                                  : fallbackL3?.types || [
+                                      l3.rawName || l3.name,
+                                      l2.rawName || l2.name,
+                                      'Authentic',
+                                      'Standard',
+                                    ],
+                              }
+                            })
+                          : fallbackL2?.items || []
+                      return {
+                        id: l2.id,
+                        name: l2.rawName || l2.name,
+                        items: l3Items,
+                      }
+                    })
+                  : fallbackL1?.subcategories || []
               return {
                 id: l1.id,
                 name: l1.rawName || l1.name,
-                icon: 'category',
-                subcategories: l2s.map((l2) => {
-                  const l3s = items.filter((c) => c.parentId === l2.id && c.level === 3)
-                  return {
-                    id: l2.id,
-                    name: l2.rawName || l2.name,
-                    items: l3s.map((l3) => ({
-                      id: l3.id,
-                      name: l3.rawName || l3.name,
-                      types: l3.suggestedTypes?.length
-                        ? l3.suggestedTypes
-                        : [l3.rawName || l3.name, l2.rawName || l2.name, 'Authentic', 'Standard'],
-                    })),
-                  }
-                }),
+                icon: fallbackL1?.icon || 'category',
+                subcategories,
               }
             })
-            setTaxonomyTree(builtTree)
+            for (const fallbackL1 of TAXONOMY_TREE) {
+              if (!builtTree.some((b) => b.id === fallbackL1.id)) {
+                builtTree.push(fallbackL1)
+              }
+            }
+            setTaxonomyTree(getMergedTaxonomyTree(builtTree))
           }
         }
       })
@@ -538,7 +575,9 @@ function AddSellerCategoryModalDialog({
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!name.trim()) {
-      setError('Please enter a store category name.')
+      setError('Please enter a store category name at the top of the form.')
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      nameInputRef.current?.focus()
       return
     }
 
@@ -666,9 +705,13 @@ function AddSellerCategoryModalDialog({
               Category Name <span className="text-red-500">*</span>
             </label>
             <input
+              ref={nameInputRef}
               type="text"
               value={name}
-              onChange={(e) => handleNameChange(e.target.value)}
+              onChange={(e) => {
+                handleNameChange(e.target.value)
+                if (error) setError(null)
+              }}
               placeholder="e.g. Vintage Planar Headphones, Custom Mechanical Keyboards..."
               className="w-full px-3.5 py-2 text-xs sm:text-sm bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:bg-white focus:ring-1 focus:ring-[#E46E2E] transition-all"
               required
@@ -1135,33 +1178,41 @@ function AddSellerCategoryModalDialog({
         </form>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[#E5E2DA] bg-[#FAF9F5]">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] hover:bg-[#E5E2DA]/50 rounded-xl transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="px-5 py-2 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <>
-                <Icon name="progress_activity" className="size-4 animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Icon name="check" className="size-4" />
-                <span>{mappingMode === 'PROPOSE_NEW' ? 'Submit Category Hierarchy for Admin Review' : (categoryToEdit ? 'Save Changes' : 'Create Category')}</span>
-              </>
-            )}
-          </button>
+        <div className="px-6 py-4 border-t border-[#E5E2DA] bg-[#FAF9F5] space-y-2.5">
+          {error && (
+            <div className="p-2.5 text-xs bg-red-50 border border-red-200 text-red-700 rounded-xl flex items-center gap-2">
+              <Icon name="error" className="size-4 text-red-500 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] hover:bg-[#E5E2DA]/50 rounded-xl transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+              className="px-5 py-2 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <>
+                  <Icon name="progress_activity" className="size-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Icon name="check" className="size-4" />
+                  <span>{mappingMode === 'PROPOSE_NEW' ? 'Submit Category Hierarchy for Admin Review' : (categoryToEdit ? 'Save Changes' : 'Create Category')}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

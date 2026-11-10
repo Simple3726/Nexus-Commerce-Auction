@@ -34,7 +34,7 @@ function ForgotPasswordForm({
     if (isSubmitting) return
 
     if (!email || !email.includes('@')) {
-      setValidationError('Please enter a valid email address.')
+      setValidationError('Vui lòng nhập địa chỉ email hợp lệ.')
       emailRef.current?.focus()
       return
     }
@@ -58,21 +58,21 @@ function ForgotPasswordForm({
             name="arrow_back"
             className="size-4 transition-transform group-hover:-translate-x-1"
           />
-          <span>Back to Login</span>
+          <span>Quay lại Đăng nhập</span>
         </a>
 
         {/* Form Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold tracking-tight text-on-surface sm:text-[32px] sm:leading-10">
-              Forgot password?
+              Quên mật khẩu?
             </h1>
             <span className="rounded bg-surface-container-high px-2.5 py-1 text-xs font-medium text-on-surface">
-              Step 1/2
+              Bước 1/2
             </span>
           </div>
           <p className="mt-2 text-sm text-on-surface-variant">
-            Enter your registered email address to receive secure password recovery instructions.
+            Nhập địa chỉ email đã đăng ký để nhận mã xác thực khôi phục mật khẩu.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ function ForgotPasswordForm({
             />
             <div>
               <p className="text-xs font-semibold text-on-surface">
-                Recovery instructions sent!
+                Đã gửi hướng dẫn khôi phục!
               </p>
               <p className="mt-0.5 text-xs text-on-surface-variant">
                 {success}
@@ -109,10 +109,10 @@ function ForgotPasswordForm({
                 htmlFor="recoveryEmail"
                 className="text-xs font-medium text-on-surface"
               >
-                Email Address <span className="text-error">*</span>
+                Địa chỉ Email <span className="text-error">*</span>
               </label>
               <span className="text-xs text-on-surface-variant/70">
-                Linked to auction account
+                Email liên kết tài khoản
               </span>
             </div>
 
@@ -129,14 +129,14 @@ function ForgotPasswordForm({
                 ref={emailRef}
                 value={email}
                 onChange={handleInputChange}
-                placeholder="collector@nexus-marketplace.com"
+                placeholder="ban@email.com"
                 className="w-full rounded-xl bg-surface-container-low py-3.5 pr-11 pl-12 text-sm text-on-surface placeholder:text-on-surface-variant/50 transition-all focus:bg-white focus:shadow-[0_0_0_2px_rgba(0,0,0,0.85)] focus:outline-none"
               />
               {email && (
                 <button
                   type="button"
                   onClick={handleClearEmail}
-                  aria-label="Clear email input"
+                  aria-label="Xóa địa chỉ email"
                   className="absolute right-3.5 rounded-full p-1 text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
                 >
                   <Icon name="close" className="size-4" />
@@ -157,7 +157,7 @@ function ForgotPasswordForm({
             disabled={isSubmitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 px-6 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:shadow-lg active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-90"
           >
-            <span>{isSubmitting ? 'Sending instructions...' : 'Send Recovery Instructions'}</span>
+            <span>{isSubmitting ? 'Đang gửi mã xác thực...' : 'Gửi mã khôi phục mật khẩu'}</span>
             <Icon name="arrow_forward" className="size-5" />
           </button>
         </form>
@@ -168,14 +168,14 @@ function ForgotPasswordForm({
             <Icon name="help_outline" className="size-[18px] text-on-surface" />
           </div>
           <div className="text-xs leading-relaxed text-on-surface-variant">
-            <span>Can&apos;t recall the email associated with your account? </span>
+            <span>Không nhớ địa chỉ email đã đăng ký tài khoản? </span>
             <a
               href="/support"
               className="font-semibold text-on-surface underline transition-colors hover:text-primary"
             >
-              Contact NEXUS Customer Support
+              Liên hệ Bộ phận Hỗ trợ NEXUS
             </a>
-            <span> for manual identity verification by our security team.</span>
+            <span> để được xác minh danh tính thủ công.</span>
           </div>
         </div>
       </div>
@@ -183,7 +183,7 @@ function ForgotPasswordForm({
       {/* Footer inside Card */}
       <div className="mt-10 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
         <p className="text-xs text-on-surface-variant">
-          Remembered your password?
+          Bạn đã nhớ mật khẩu?
           <a
             href="/login"
             onClick={(e) => {
@@ -192,7 +192,7 @@ function ForgotPasswordForm({
             }}
             className="ml-1 font-bold text-on-surface hover:underline"
           >
-            Log in now
+            Đăng nhập ngay
           </a>
         </p>
         <a
@@ -200,7 +200,7 @@ function ForgotPasswordForm({
           className="flex items-center gap-1 text-xs text-on-surface-variant transition-colors hover:text-on-surface"
         >
           <Icon name="shield" className="size-3.5" />
-          <span>Transaction Security Policy</span>
+          <span>Chính sách bảo mật giao dịch</span>
         </a>
       </div>
     </div>

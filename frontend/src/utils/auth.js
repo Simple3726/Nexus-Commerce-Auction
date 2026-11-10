@@ -29,12 +29,51 @@ export function getAuthUser() {
     (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
     getCookie('access_token')
 
+  let sessUser = {}
+  let localUser = {}
+  if (typeof window !== 'undefined') {
+    try {
+      if (window.sessionStorage?.getItem('nexus_user')) {
+        sessUser = JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      sessUser = {}
+    }
+    try {
+      if (window.localStorage?.getItem('nexus_user')) {
+        localUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      localUser = {}
+    }
+  }
+
+  const isSameAccount =
+    sessUser?.id && localUser?.id
+      ? String(sessUser.id) === String(localUser.id)
+      : sessUser?.email && localUser?.email
+      ? sessUser.email.toLowerCase().trim() === localUser.email.toLowerCase().trim()
+      : false
+
+  const emailPrefix = ((sessUser?.email || localUser?.email || '').split('@')[0] || '').toLowerCase().trim()
+  const sessNameLower = (sessUser?.name || '').toLowerCase().trim()
+  const sessNameIsFallback =
+    !sessUser?.name ||
+    sessNameLower === 'user' ||
+    (emailPrefix && sessNameLower === emailPrefix) ||
+    (sessUser?.id && sessUser.name === String(sessUser.id))
+
   const savedUser =
-    typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_user')
-      ? JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
-      : typeof window !== 'undefined' && window.localStorage
-      ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
-      : {}
+    sessUser?.id || sessUser?.email
+      ? {
+          ...sessUser,
+          name:
+            isSameAccount && sessNameIsFallback && localUser?.name
+              ? localUser.name
+              : sessUser.name,
+          avatar: sessUser.avatar || (isSameAccount ? localUser?.avatar : null),
+        }
+      : localUser
 
   if (!token) {
     if (!savedUser?.id && !savedUser?.email) return null
@@ -93,7 +132,8 @@ export function getAuthUser() {
       id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
       email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.name || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      name: savedUser.alias || savedUser.name || payload.alias || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      alias: savedUser.alias || payload.alias || null,
       avatar: savedUser.avatar || payload.avatar || null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
@@ -146,6 +186,16 @@ export function getRouteRequirement(pathname) {
     return 'ADMIN'
   }
 
+  // Seller registration & onboarding: open to any authenticated user (Buyer)
+  if (
+    path === '/seller/register' ||
+    path === '/register-store' ||
+    path === '/seller/store-register' ||
+    path === '/seller-register'
+  ) {
+    return 'AUTHENTICATED'
+  }
+
   // 3. Seller Hub Routes: strictly SELLER (ADMIN is also restricted to maintain role isolation)
   if (path.startsWith('/seller') || path === '/dashboard') {
     return 'SELLER'
@@ -159,6 +209,7 @@ export function getRouteRequirement(pathname) {
     path === '/cart' ||
     path === '/checkout' ||
     path.startsWith('/support') ||
+    path.startsWith('/notification') ||
     path === '/profile' ||
     path === '/account' ||
     path === '/user/profile' ||
@@ -186,6 +237,20 @@ export function getRouteRequirement(pathname) {
  */
 export function checkRouteAccess(pathname, user) {
   const requirement = getRouteRequirement(pathname)
+
+  // Admin isolation: ADMIN accounts are confined to the Admin Portal and
+  // cannot browse Buyer-facing pages (home, catalog, cart, checkout, profile...).
+  if (
+    user &&
+    (user.role === ROLES.ADMIN || user.role === 'ADMIN') &&
+    (requirement === 'PUBLIC' || requirement === 'AUTHENTICATED')
+  ) {
+    return {
+      allowed: false,
+      reason: 'ADMIN_PORTAL_ONLY',
+      redirectTo: getDefaultRouteForRole(ROLES.ADMIN),
+    }
+  }
 
   // Public routes: Accessible to everyone
   if (requirement === 'PUBLIC') {
@@ -246,4 +311,56 @@ export function checkRouteAccess(pathname, user) {
   }
 
   return { allowed: true, reason: 'OK' }
+}
+
+
+export const WORKSPACE_MODE_KEY = 'nexus_workspace_mode'
+
+/**
+ * Get the active workspace role mode for the current user.
+ * A SELLER account defaults to 'SELLER' mode and ONLY switches to 'BUYER'
+ * when explicitly toggled via the avatar dropdown menu.
+ */
+export function getWorkspaceMode(user = getAuthUser()) {
+  if (!user) return ROLES.BUYER
+  if (user.role === ROLES.ADMIN || user.role === 'ADMIN') return ROLES.ADMIN
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return ROLES.BUYER
+
+  if (typeof window !== 'undefined') {
+    const saved =
+      window.sessionStorage?.getItem(WORKSPACE_MODE_KEY) ||
+      window.localStorage?.getItem(WORKSPACE_MODE_KEY)
+    if (saved === ROLES.BUYER) return ROLES.BUYER
+    if (saved === ROLES.SELLER) return ROLES.SELLER
+  }
+  return ROLES.SELLER
+}
+
+/**
+ * Explicitly switch workspace mode ('SELLER' | 'BUYER') from the avatar menu.
+ */
+export function setWorkspaceMode(mode) {
+  const normalized = (mode || '').toUpperCase().trim() === ROLES.BUYER ? ROLES.BUYER : ROLES.SELLER
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.localStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.dispatchEvent(new CustomEvent('nexus_workspace_mode_changed', { detail: normalized }))
+      window.dispatchEvent(new CustomEvent('nexus_user_updated'))
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return normalized
+}
+
+/**
+ * Returns true if the current authenticated user is a SELLER and is currently in SELLER workspace mode.
+ */
+export function isSellerWorkspace(user = getAuthUser()) {
+  if (!user) return false
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return false
+  return getWorkspaceMode(user) === ROLES.SELLER
 }

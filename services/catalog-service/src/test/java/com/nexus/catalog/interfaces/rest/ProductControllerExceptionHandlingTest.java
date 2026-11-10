@@ -39,6 +39,9 @@ class ProductControllerExceptionHandlingTest {
     @MockBean
     private SellerVerificationService sellerVerificationService;
 
+    @MockBean
+    private com.nexus.catalog.application.service.SearchService searchService;
+
     @Test
     void invalidUuidReturnsValidationError() throws Exception {
         String traceId = "invalid-uuid-trace";

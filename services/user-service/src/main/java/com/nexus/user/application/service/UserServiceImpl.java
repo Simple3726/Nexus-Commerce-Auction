@@ -35,6 +35,12 @@ public class UserServiceImpl implements UserService {
     private final DomainEventPublisher eventPublisher;
     private final PasswordEncoder passwordEncoder;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserAddressService userAddressService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserPaymentMethodService userPaymentMethodService;
+
     @Override
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
@@ -42,6 +48,30 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
         return toProfileResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicUserProfileResponse getPublicProfile(UUID userId) {
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        String storeName = user.getAlias() != null && !user.getAlias().isBlank()
+                ? user.getAlias()
+                : user.getFullName();
+
+        return new PublicUserProfileResponse(
+                user.getId(),
+                user.getFullName(),
+                storeName,
+                user.getRole(),
+                user.getReputationScore() != null ? user.getReputationScore() : 100,
+                user.getTotalTx() != null ? user.getTotalTx() : 0,
+                user.getAuctionsWon() != null ? user.getAuctionsWon() : 0,
+                user.getAvatarUrl(),
+                user.getBio(),
+                user.getAlias()
+        );
     }
 
     @Override
@@ -377,6 +407,12 @@ if (request.phone() != null) {
     }
 
     private UserProfileResponse toProfileResponse(User user) {
+        List<UserAddressResponse> addresses = userAddressService != null
+                ? userAddressService.getAddresses(user.getId())
+                : null;
+        List<UserPaymentMethodResponse> paymentMethods = userPaymentMethodService != null
+                ? userPaymentMethodService.getPaymentMethods(user.getId())
+                : null;
         return new UserProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -392,7 +428,9 @@ if (request.phone() != null) {
                 user.getTotalTx(),
                 user.getAvatarUrl(),
                 user.getBio(),
-                user.getAlias()
+                user.getAlias(),
+                addresses,
+                paymentMethods
         );
     }
 

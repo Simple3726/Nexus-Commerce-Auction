@@ -1,17 +1,46 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { fetchAdminTickets, normalizeAdminTicket } from '../../api/adminTickets'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
 import TicketListToolbar from '../../components/admin/tickets/TicketListToolbar'
 import TicketListTable from '../../components/admin/tickets/TicketListTable'
 import TicketListPagination from '../../components/admin/tickets/TicketListPagination'
-import TicketSlaComplianceBanner from '../../components/admin/tickets/TicketSlaComplianceBanner'
 import TicketDetailModal from '../../components/admin/tickets/TicketDetailModal'
+
 export default function AdminTicketListPage({ initialTickets = [] }) {
-  const [tickets] = useState(initialTickets)
+  const [tickets, setTickets] = useState(() => {
+    if (Array.isArray(initialTickets) && initialTickets.length > 0) {
+      return initialTickets.map(normalizeAdminTicket)
+    }
+    return []
+  })
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchAdminTickets()
+      .then((data) => {
+        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+          setTickets(data)
+        }
+      })
+      .catch((err) => {
+        console.warn('fetchAdminTickets failed, keeping default list:', err)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   const queueSummary = useMemo(() => {
-    const unassignedCount = tickets.filter((t) => !t.agent || t.agent.name === 'Unassigned').length
+    const unassignedCount = tickets.filter(
+      (t) =>
+        !t.assignedAgent ||
+        t.assignedAgent.isUnassigned ||
+        t.assignedAgent.name === 'Unassigned' ||
+        !t.assignedTo ||
+        t.assignedTo === 'Unassigned'
+    ).length
     return {
       activeQueue: `${tickets.length} Tickets`,
       slaResponse: '100% On-Time',
@@ -20,8 +49,14 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
   }, [tickets])
 
   const metrics = useMemo(() => {
-    const openCount = tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length
-    const resolvedCount = tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length
+    const openCount = tickets.filter((t) => {
+      const s = String(t.status || '').toLowerCase()
+      return s === 'open' || s === 'in progress' || s === 'in_progress'
+    }).length
+    const resolvedCount = tickets.filter((t) => {
+      const s = String(t.status || '').toLowerCase()
+      return s === 'resolved' || s === 'closed'
+    }).length
     return [
       {
         id: 'all',
@@ -107,10 +142,12 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       // Search
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase()
-        const matchId = ticket.id.toLowerCase().includes(query)
-        const matchSubject = ticket.subject.toLowerCase().includes(query)
-        const matchCustomer = ticket.customer.name.toLowerCase().includes(query)
-        const matchEmail = ticket.customer.email.toLowerCase().includes(query)
+        const matchId = String(ticket.id || '').toLowerCase().includes(query)
+        const matchSubject = String(ticket.subject || '').toLowerCase().includes(query)
+        const customerName = ticket.customer?.name || ticket.user?.name || ''
+        const customerEmail = ticket.customer?.email || ticket.user?.email || ''
+        const matchCustomer = customerName.toLowerCase().includes(query)
+        const matchEmail = customerEmail.toLowerCase().includes(query)
         if (!matchId && !matchSubject && !matchCustomer && !matchEmail) {
           return false
         }
@@ -118,7 +155,8 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
 
       // Status
       if (statusFilter !== 'All Statuses') {
-        if (ticket.status.toLowerCase() !== statusFilter.toLowerCase()) {
+        const ticketStatus = String(ticket.status || '').toLowerCase()
+        if (ticketStatus !== statusFilter.toLowerCase()) {
           return false
         }
       }
@@ -126,30 +164,46 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       // Priority
       if (priorityFilter !== 'All Priorities') {
         const cleanPriority = priorityFilter.replace(' Priority', '').toLowerCase()
-        if (ticket.priority.toLowerCase() !== cleanPriority) {
+        const ticketPriority = String(ticket.priority || '').toLowerCase()
+        if (ticketPriority !== cleanPriority) {
           return false
         }
       }
 
       // Category
       if (categoryFilter !== 'All Categories') {
-        if (!ticket.category.toLowerCase().includes(categoryFilter.toLowerCase())) {
+        const ticketCategory = String(ticket.category || '').toLowerCase()
+        if (!ticketCategory.includes(categoryFilter.toLowerCase())) {
           return false
         }
       }
 
       // Agent
       if (agentFilter !== 'All Agents') {
+        const isUnassigned =
+          !ticket.assignedAgent ||
+          ticket.assignedAgent.isUnassigned ||
+          ticket.assignedAgent.name === 'Unassigned'
+        const agentName = ticket.assignedAgent?.name || ticket.assignedTo || 'Unassigned'
+
         if (agentFilter === 'Unassigned') {
-          if (!ticket.assignedAgent.isUnassigned) return false
+          if (!isUnassigned) return false
         } else {
-          if (ticket.assignedAgent.name !== agentFilter) return false
+          if (agentName !== agentFilter) return false
         }
       }
 
       return true
     })
   }, [tickets, searchQuery, statusFilter, priorityFilter, categoryFilter, agentFilter])
+
+  // Dynamic Pagination
+  const totalItems = filteredTickets.length
+  const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
+  const paginatedTickets = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage
+    return filteredTickets.slice(start, start + rowsPerPage)
+  }, [filteredTickets, currentPage, rowsPerPage])
 
   // Select all / Toggle selection
   const handleToggleSelectAll = () => {
@@ -180,15 +234,15 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       'Assigned Agent',
     ]
     const rows = filteredTickets.map((t) => [
-      `"${t.id}"`,
-      `"${t.date}"`,
-      `"${t.category}"`,
-      `"${t.subject.replace(/"/g, '""')}"`,
-      `"${t.customer.name}"`,
-      `"${t.customer.email}"`,
-      `"${t.priority}"`,
-      `"${t.status}"`,
-      `"${t.assignedAgent.name}"`,
+      `"${t.id || ''}"`,
+      `"${t.date || ''}"`,
+      `"${t.category || ''}"`,
+      `"${String(t.subject || '').replace(/"/g, '""')}"`,
+      `"${t.customer?.name || t.user?.name || 'Customer'}"`,
+      `"${t.customer?.email || t.user?.email || ''}"`,
+      `"${t.priority || ''}"`,
+      `"${t.status || ''}"`,
+      `"${t.assignedAgent?.name || t.assignedTo || 'Unassigned'}"`,
     ])
 
     const csvContent =
@@ -345,7 +399,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
 
           {/* Section 4: Support Tickets Data Table */}
           <TicketListTable
-            tickets={filteredTickets}
+            tickets={paginatedTickets}
             selectedIds={selectedIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectRow={handleToggleSelectRow}
@@ -357,23 +411,13 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           {/* Section 5: Pagination & Footer Summary */}
           <TicketListPagination
             currentPage={currentPage}
-            totalPages={18}
-            totalItems={142}
+            totalPages={totalPages}
+            totalItems={totalItems}
             rowsPerPage={rowsPerPage}
             onRowsPerPageChange={setRowsPerPage}
             onPageChange={setCurrentPage}
             selectedCount={selectedIds.length}
-            currentCount={filteredTickets.length}
-          />
-
-          {/* Section 6: Support SLA Compliance Box */}
-          <TicketSlaComplianceBanner
-            onProtocolSpecsClick={() =>
-              showToast(
-                'RFC-SLA-892 High Priority VIP Arbitration Protocol: Active',
-                'info'
-              )
-            }
+            currentCount={paginatedTickets.length}
           />
         </div>
       </main>

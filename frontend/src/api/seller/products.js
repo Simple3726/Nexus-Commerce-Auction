@@ -1,6 +1,6 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
-import { getStoredSellerCategories, translateViToEn } from './categories'
+import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
@@ -11,19 +11,419 @@ export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
  */
 const productPricingState = new Map()
 
-export function saveProductPricingCache(productId, pricingData) {
-  if (!productId) return
-  const existing = productPricingState.get(String(productId)) || {}
-  productPricingState.set(String(productId), {
-    ...existing,
-    ...pricingData,
-    updatedAt: Date.now(),
-  })
-}
-
 export function getProductPricingCache(productId) {
   if (!productId) return null
-  return productPricingState.get(String(productId)) || null
+  const key = String(productId)
+  const mem = productPricingState.get(key)
+  let stored = null
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage?.getItem(`nexus_product_pricing_${key}`)
+      if (raw) stored = JSON.parse(raw)
+    } catch {
+      // ignore
+    }
+  }
+  if (!mem && !stored) return null
+  return { ...(stored || {}), ...(mem || {}) }
+}
+
+export function saveProductPricingCache(productId, pricingData) {
+  if (!productId || !pricingData || typeof pricingData !== 'object') return
+  const key = String(productId)
+  const existing = getProductPricingCache(key) || {}
+  const cleaned = {}
+  for (const [k, v] of Object.entries(pricingData)) {
+    if (v !== undefined) {
+      cleaned[k] = v
+    }
+  }
+  const merged = {
+    ...existing,
+    ...cleaned,
+    updatedAt: Date.now(),
+  }
+  productPricingState.set(key, merged)
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage?.setItem(`nexus_product_pricing_${key}`, JSON.stringify(merged))
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export const KNOWN_ATTRIBUTE_MAP = {
+  'a3333333-4444-5555-6666-777777777777': { code: 'color', name: 'Color' },
+  'b3333333-4444-5555-6666-777777777777': { code: 'color', name: 'Color' },
+  'a4444444-4444-5555-6666-777777777777': { code: 'size', name: 'Size' },
+  'b4444444-4444-5555-6666-777777777777': { code: 'size', name: 'Size' },
+  'a5555555-4444-5555-6666-777777777777': { code: 'capacity', name: 'Capacity / Storage' },
+  'b5555555-4444-5555-6666-777777777777': { code: 'capacity', name: 'Capacity / Storage' },
+  'a6666666-4444-5555-6666-777777777777': { code: 'ram', name: 'RAM' },
+  'b6666666-4444-5555-6666-777777777777': { code: 'ram', name: 'RAM' },
+  'a7777777-4444-5555-6666-777777777777': { code: 'material', name: 'Material' },
+  'b7777777-4444-5555-6666-777777777777': { code: 'material', name: 'Material' },
+  'a8888888-4444-5555-6666-777777777777': { code: 'edition', name: 'Edition' },
+  'b8888888-4444-5555-6666-777777777777': { code: 'edition', name: 'Edition' },
+  'a9999999-4444-5555-6666-777777777777': { code: 'custom', name: 'Custom Attribute' },
+  'b9999999-4444-5555-6666-777777777777': { code: 'custom', name: 'Custom Attribute' },
+}
+
+export function getVariantImagesCache(productId) {
+  if (!productId || typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage?.getItem(`nexus_variant_images_${productId}`)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveVariantImagesCache(productId, variants) {
+  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+  try {
+    const existing = getVariantImagesCache(productId)
+    const updated = { ...existing }
+    for (const v of variants) {
+      if (!v) continue
+      const imgs = (
+        Array.isArray(v.images) && v.images.length > 0
+          ? v.images
+          : v.image_url
+          ? [v.image_url]
+          : []
+      )
+        .filter((u) => typeof u === 'string' && !u.startsWith('blob:'))
+        .map((u) => u.split('#')[0])
+      if (imgs.length > 0) {
+        if (v.id) updated[String(v.id)] = imgs
+        if (v.sku) updated[String(v.sku).trim().toUpperCase()] = imgs
+      }
+    }
+    window.localStorage?.setItem(`nexus_variant_images_${productId}`, JSON.stringify(updated))
+  } catch {
+    // ignore
+  }
+}
+
+export function getVariantStockCache(productId) {
+  if (!productId || typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage?.getItem(`nexus_variant_stock_${productId}`)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveVariantStockCache(productId, variants) {
+  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+  try {
+    const existing = getVariantStockCache(productId)
+    const updated = { ...existing }
+    for (const v of variants) {
+      if (!v) continue
+      const rawStock = v.initialStock ?? v.stock ?? v.quantity
+      if (rawStock !== undefined && rawStock !== null && rawStock !== '') {
+        const numStock = Math.max(0, parseInt(rawStock, 10) || 0)
+        if (v.id) updated[String(v.id)] = numStock
+        if (v.sku) updated[String(v.sku).trim().toUpperCase()] = numStock
+      }
+    }
+    window.localStorage?.setItem(`nexus_variant_stock_${productId}`, JSON.stringify(updated))
+  } catch {
+    // ignore
+  }
+}
+
+export function getVariantAttributesCache(productId) {
+  if (!productId || typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage?.getItem(`nexus_variant_attrs_${productId}`)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveVariantAttributesCache(productId, variants) {
+  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+  try {
+    const existing = getVariantAttributesCache(productId)
+    const updated = { ...existing }
+    for (const v of variants) {
+      if (!v || !Array.isArray(v.attributes)) continue
+      const cleanedAttrs = v.attributes
+        .filter(
+          (a) =>
+            a &&
+            a.value !== undefined &&
+            a.value !== null &&
+            String(a.value).trim() !== '' &&
+            String(a.value).trim().toLowerCase() !== 'none'
+        )
+        .map((a) => {
+          const attrId = a.attributeId || a.attribute_id
+          const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null
+          return {
+            attribute_id: attrId,
+            attributeId: attrId,
+            code: a.code || known?.code || '',
+            name: a.name || known?.name || '',
+            value: String(a.value).trim(),
+          }
+        })
+      if (v.id) updated[String(v.id)] = cleanedAttrs
+      if (v.sku) updated[String(v.sku).trim().toUpperCase()] = cleanedAttrs
+    }
+    window.localStorage?.setItem(`nexus_variant_attrs_${productId}`, JSON.stringify(updated))
+  } catch {
+    // ignore
+  }
+}
+
+export function extractVariantImagesFromProductImages(productImages = []) {
+  const variantMap = {}
+  const stockMap = {}
+  const variantAttrsMap = {}
+  const mainImages = []
+  let pricingMeta = null
+  for (const img of productImages || []) {
+    const urlStr = typeof img === 'string' ? img : (img?.imageUrl || img?.image_url || img?.url || '')
+    if (!urlStr) continue
+    const hashIdx = urlStr.indexOf('#variant=')
+    if (hashIdx >= 0) {
+      const cleanUrl = urlStr.slice(0, hashIdx)
+      const frag = urlStr.slice(hashIdx + '#variant='.length)
+      const [rawSkuPart, ...restParts] = frag.split('&')
+      const skuKey = decodeURIComponent(rawSkuPart || '').trim().toUpperCase()
+      for (const p of restParts) {
+        if (p.startsWith('stock=')) {
+          const stNum = parseInt(p.slice('stock='.length), 10)
+          if (!isNaN(stNum) && skuKey) stockMap[skuKey] = Math.max(0, stNum)
+        } else if (p.startsWith('attrs=') && skuKey) {
+          try {
+            const parsedAttrs = JSON.parse(decodeURIComponent(p.slice('attrs='.length)))
+            if (Array.isArray(parsedAttrs) && parsedAttrs.length > 0) {
+              variantAttrsMap[skuKey] = parsedAttrs
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+      if (skuKey && cleanUrl) {
+        if (!variantMap[skuKey]) variantMap[skuKey] = []
+        if (!variantMap[skuKey].includes(cleanUrl)) {
+          variantMap[skuKey].push(cleanUrl)
+        }
+      }
+    } else {
+      const metaIdx = urlStr.indexOf('#meta=')
+      if (metaIdx >= 0) {
+        const cleanUrl = urlStr.slice(0, metaIdx)
+        const metaRaw = urlStr.slice(metaIdx + '#meta='.length)
+        const cpMatch = metaRaw.match(/cp:([0-9.]+)/)
+        const costMatch = metaRaw.match(/cost:([0-9.]+)/)
+        const stocksMatch = metaRaw.match(/stocks:([^,]+)/)
+        const pattrsMatch = metaRaw.match(/pattrs:([^,]+)/)
+        const vattrsMatch = metaRaw.match(/vattrs:([^,]+)/)
+        if (stocksMatch && stocksMatch[1]) {
+          for (const pair of stocksMatch[1].split(';')) {
+            const [sKey, sVal] = pair.split('=')
+            if (sKey && sVal !== undefined) {
+              const stNum = parseInt(sVal, 10)
+              if (!isNaN(stNum)) stockMap[decodeURIComponent(sKey).trim().toUpperCase()] = Math.max(0, stNum)
+            }
+          }
+        }
+        let parsedProductAttrs = null
+        if (pattrsMatch && pattrsMatch[1]) {
+          try {
+            const arr = JSON.parse(decodeURIComponent(pattrsMatch[1]))
+            if (Array.isArray(arr)) parsedProductAttrs = arr
+          } catch {
+            // ignore
+          }
+        }
+        if (vattrsMatch && vattrsMatch[1]) {
+          try {
+            const vMap = JSON.parse(decodeURIComponent(vattrsMatch[1]))
+            if (vMap && typeof vMap === 'object') {
+              for (const [k, v] of Object.entries(vMap)) {
+                if (Array.isArray(v) && v.length > 0) {
+                  variantAttrsMap[k.trim().toUpperCase()] = v
+                }
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+        pricingMeta = {
+          compare_at_price: cpMatch ? Number(cpMatch[1]) : null,
+          compareAtPrice: cpMatch ? Number(cpMatch[1]) : null,
+          cost_per_item: costMatch ? Number(costMatch[1]) : null,
+          costPerItem: costMatch ? Number(costMatch[1]) : null,
+          ...(parsedProductAttrs ? { attributes: parsedProductAttrs } : {}),
+        }
+        if (typeof img === 'string') {
+          mainImages.push(cleanUrl)
+        } else {
+          mainImages.push({
+            ...img,
+            imageUrl: cleanUrl,
+            image_url: cleanUrl,
+            url: cleanUrl,
+          })
+        }
+      } else {
+        mainImages.push(img)
+      }
+    }
+  }
+  return { mainImages, variantMap, pricingMeta, stockMap, variantAttrsMap }
+}
+
+export function buildProductImagesWithVariants(rawImages = [], rawVariants = [], pricingMeta = null) {
+  const {
+    mainImages,
+    pricingMeta: existingMeta,
+    stockMap: existingStockMap,
+    variantAttrsMap: existingVariantAttrsMap,
+  } = extractVariantImagesFromProductImages(rawImages)
+  const baseImages = mainImages
+    .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
+    .map((img) => {
+      const urlStr = typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url || '')
+      return {
+        imageUrl: urlStr.split('#')[0],
+        isPrimary: Boolean(img.is_primary ?? img.isPrimary),
+      }
+    })
+    .filter((img) => Boolean(img.imageUrl))
+
+  if (baseImages.length > 0) {
+    const primaryIdx = baseImages.findIndex((i) => i.isPrimary)
+    const targetPrimaryIdx = primaryIdx >= 0 ? primaryIdx : 0
+    baseImages.forEach((item, idx) => {
+      item.isPrimary = idx === targetPrimaryIdx
+    })
+  }
+
+  const mergedStocks = { ...(existingStockMap || {}) }
+  const mergedVariantAttrs = { ...(existingVariantAttrsMap || {}) }
+  for (const v of rawVariants || []) {
+    if (!v || !v.sku) continue
+    const skuKey = String(v.sku).trim().toUpperCase()
+    const rawSt = v.initialStock ?? v.stock ?? v.quantity
+    if (skuKey && rawSt !== undefined && rawSt !== null && rawSt !== '') {
+      mergedStocks[skuKey] = Math.max(0, parseInt(rawSt, 10) || 0)
+    }
+    if (skuKey && Array.isArray(v.attributes)) {
+      const cleaned = v.attributes
+        .filter(
+          (a) =>
+            a &&
+            a.value !== undefined &&
+            a.value !== null &&
+            String(a.value).trim() !== '' &&
+            String(a.value).trim().toLowerCase() !== 'none'
+        )
+        .map((a) => {
+          const attrId = a.attributeId || a.attribute_id
+          const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null
+          return {
+            attribute_id: attrId,
+            attributeId: attrId,
+            code: a.code || known?.code || '',
+            name: a.name || known?.name || '',
+            value: String(a.value).trim(),
+          }
+        })
+      if (cleaned.length > 0) {
+        mergedVariantAttrs[skuKey] = cleaned
+      } else {
+        delete mergedVariantAttrs[skuKey]
+      }
+    }
+  }
+
+  const cpVal = pricingMeta?.compareAtPrice ?? pricingMeta?.compare_at_price ?? existingMeta?.compareAtPrice
+  const costVal = pricingMeta?.costPerItem ?? pricingMeta?.cost_per_item ?? existingMeta?.costPerItem
+  const rawProdAttrs = pricingMeta?.attributes ?? existingMeta?.attributes
+  const cleanedProdAttrs = Array.isArray(rawProdAttrs)
+    ? rawProdAttrs
+        .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
+        .map((a) => ({
+          attribute_id: a.attribute_id || a.attributeId,
+          value: String(a.value).trim(),
+        }))
+    : []
+  const stockEntries = Object.entries(mergedStocks)
+  const vattrsEntries = Object.entries(mergedVariantAttrs)
+  if (
+    baseImages.length > 0 &&
+    (Number(cpVal) > 0 ||
+      Number(costVal) > 0 ||
+      stockEntries.length > 0 ||
+      cleanedProdAttrs.length > 0 ||
+      vattrsEntries.length > 0)
+  ) {
+    const parts = []
+    if (Number(cpVal) > 0) parts.push(`cp:${Number(cpVal)}`)
+    if (Number(costVal) > 0) parts.push(`cost:${Number(costVal)}`)
+    if (stockEntries.length > 0) {
+      parts.push(
+        `stocks:${stockEntries.map(([k, val]) => `${encodeURIComponent(k)}=${val}`).join(';')}`
+      )
+    }
+    if (cleanedProdAttrs.length > 0) {
+      parts.push(`pattrs:${encodeURIComponent(JSON.stringify(cleanedProdAttrs))}`)
+    }
+    if (vattrsEntries.length > 0) {
+      parts.push(`vattrs:${encodeURIComponent(JSON.stringify(mergedVariantAttrs))}`)
+    }
+    if (parts.length > 0) {
+      baseImages[0].imageUrl = `${baseImages[0].imageUrl}#meta=${parts.join(',')}`
+    }
+  }
+
+  const variantTaggedImages = []
+  for (const v of rawVariants || []) {
+    if (!v || !v.sku) continue
+    const skuKey = String(v.sku).trim().toUpperCase()
+    if (!skuKey) continue
+    const rawSt = v.initialStock ?? v.stock ?? v.quantity
+    const stSuffix =
+      rawSt !== undefined && rawSt !== null && rawSt !== ''
+        ? `&stock=${Math.max(0, parseInt(rawSt, 10) || 0)}`
+        : ''
+    const vImgs =
+      Array.isArray(v.images) && v.images.length > 0
+        ? v.images
+        : v.image_url
+        ? [v.image_url]
+        : []
+    for (const vUrl of vImgs) {
+      if (typeof vUrl === 'string' && /^https?:\/\//i.test(vUrl)) {
+        const cleanUrl = vUrl.split('#')[0]
+        variantTaggedImages.push({
+          imageUrl: `${cleanUrl}#variant=${encodeURIComponent(skuKey)}${stSuffix}`,
+          isPrimary: false,
+        })
+      }
+    }
+  }
+
+  const combined = [...baseImages, ...variantTaggedImages].slice(0, 8)
+  const hasAnyPrimary = combined.some((item) => Boolean(item.isPrimary))
+  return combined.map((item, idx) => ({
+    imageUrl: item.imageUrl,
+    isPrimary: hasAnyPrimary ? Boolean(item.isPrimary) : idx === 0,
+    sortOrder: idx,
+  }))
 }
 
 
@@ -166,8 +566,6 @@ export function getActiveSellerId(overrideSellerId) {
   return DEFAULT_SELLER_UUID
 }
 
-const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
-
 let sellerProductsState = []
 
 /**
@@ -196,7 +594,6 @@ export async function getSellerProducts(params = {}) {
   try {
     res = await request(`/seller/products?${queryParams.toString()}`, {
       method: 'GET',
-      skipAuthRedirect: true,
     })
   } catch {
     // Fallback to /products?sellerId=...
@@ -205,77 +602,24 @@ export async function getSellerProducts(params = {}) {
       if (activeSellerId) fallbackParams.append('sellerId', activeSellerId)
       res = await request(`/products?${fallbackParams.toString()}`, {
         method: 'GET',
-        skipAuthRedirect: true,
       })
     } catch {
-      res = null
-    }
-  }
-
-  let items = res?.data?.items || res?.items || res?.data || []
-
-  // Public category-products fallback on Supabase when JWT session token expired
-  if (!Array.isArray(items) || items.length === 0) {
-    try {
-      const fallbackSellerUuid =
-        activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID
-          ? activeSellerId
-          : KHANH_VAN_SELLER_UUID
-      const storeCatsRes = await request(
-        `/categories?scope=STORE&sellerId=${fallbackSellerUuid}`,
-        { method: 'GET', skipAuthRedirect: true }
-      )
-      const storeCats =
-        storeCatsRes?.items || storeCatsRes?.data?.items || storeCatsRes?.data || []
-      if (Array.isArray(storeCats) && storeCats.length > 0) {
-        const collected = new Map()
-        for (const sc of storeCats) {
-          if (!sc?.id) continue
-          try {
-            const catProdRes = await request(
-              `/categories/${sc.id}/products?scope=STORE&sellerId=${fallbackSellerUuid}&page=1&limit=20`,
-              { method: 'GET', skipAuthRedirect: true }
-            )
-            const catProds =
-              catProdRes?.items || catProdRes?.data?.items || catProdRes?.data || []
-            if (Array.isArray(catProds)) {
-              for (const cp of catProds) {
-                if (cp?.id && !collected.has(cp.id)) {
-                  let detail = null
-                  try {
-                    const detailRes = await request(`/products/${cp.id}`, {
-                      method: 'GET',
-                      skipAuthRedirect: true,
-                    })
-                    detail = detailRes?.data || detailRes
-                  } catch {
-                    detail = null
-                  }
-                  collected.set(cp.id, {
-                    ...cp,
-                    ...(detail || {}),
-                    categoryId: sc.id,
-                    category_id: sc.id,
-                    categoryName: sc.name,
-                    category: { id: sc.id, name: sc.name },
-                  })
-                }
-              }
-            }
-          } catch {
-            // continue
-          }
-        }
-        if (collected.size > 0) {
-          items = Array.from(collected.values())
-        }
+      // Final fallback to public /products if JWT expired
+      try {
+        const publicParams = new URLSearchParams()
+        publicParams.append('page', params.page || 1)
+        publicParams.append('limit', params.limit || 50)
+        res = await request(`/products?${publicParams.toString()}`, {
+          method: 'GET',
+        })
+      } catch (finalErr) {
+        console.warn('Backend product list API error:', finalErr?.message || finalErr)
+        return sellerProductsState
       }
-    } catch (finalErr) {
-      console.warn('Backend product list API error:', finalErr?.message || finalErr)
-      return sellerProductsState
     }
   }
 
+  const items = res?.data?.items || res?.items || res?.data || []
   if (!Array.isArray(items)) {
     return sellerProductsState
   }
@@ -283,9 +627,11 @@ export async function getSellerProducts(params = {}) {
   const mapped = items.map((p) => {
     const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
     const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
+    const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(p.images || [])
     const comparePrice =
       cached?.compare_at_price ??
       cached?.compareAtPrice ??
+      imgPricingMeta?.compare_at_price ??
       p.original_price ??
       p.compareAtPrice ??
       p.compare_at_price ??
@@ -293,6 +639,7 @@ export async function getSellerProducts(params = {}) {
     const costPrice =
       cached?.cost_per_item ??
       cached?.costPerItem ??
+      imgPricingMeta?.cost_per_item ??
       p.cost_per_item ??
       p.costPerItem ??
       null
@@ -330,25 +677,25 @@ export async function getSellerProducts(params = {}) {
       (n) => !isPlaceholderCat(n)
     )
 
-    const translatedValidCachedCatName = validCachedCatName ? translateViToEn(validCachedCatName) : null
+    const restoredValidCachedCatName = validCachedCatName ? restoreSellerOriginalName(validCachedCatName) : null
 
-    if (!matchedStoreCat && translatedValidCachedCatName && storeCats.length > 0) {
+    if (!matchedStoreCat && restoredValidCachedCatName && storeCats.length > 0) {
       matchedStoreCat = storeCats.find(
-        (c) => translateViToEn(c.name)?.trim().toLowerCase() === translatedValidCachedCatName.trim().toLowerCase()
+        (c) => restoreSellerOriginalName(c.name)?.trim().toLowerCase() === restoredValidCachedCatName.trim().toLowerCase()
       )
     }
 
-    const translatedProdName = translateViToEn(p.name)
+    const prodName = restoreSellerOriginalName(p.name)
 
     // Match by product name keywords against seller's store categories when backend returned global root
-    if (!matchedStoreCat && translatedProdName && storeCats.length > 0) {
-      const prodNameLower = `${(p.name || '').toLowerCase()} ${translatedProdName.toLowerCase()}`
+    if (!matchedStoreCat && prodName && storeCats.length > 0) {
+      const prodNameLower = `${(p.name || '').toLowerCase()} ${prodName.toLowerCase()}`
       let bestCat = null
       let bestScore = 0
       for (const sc of storeCats) {
         if (!sc.name) continue
-        const scNameLower = translateViToEn(sc.name).toLowerCase()
-        if (prodNameLower.includes(scNameLower) || scNameLower.includes(translatedProdName.toLowerCase())) {
+        const scNameLower = restoreSellerOriginalName(sc.name).toLowerCase()
+        if (prodNameLower.includes(scNameLower) || scNameLower.includes(prodName.toLowerCase())) {
           bestCat = sc
           break
         }
@@ -388,7 +735,7 @@ export async function getSellerProducts(params = {}) {
 
     const rawCatName =
       matchedStoreCat?.name ||
-      translatedValidCachedCatName ||
+      restoredValidCachedCatName ||
       (!isPlaceholderCat(p.category?.name) ? p.category.name : null) ||
       (!isPlaceholderCat(p.categoryName) ? p.categoryName : null) ||
       (typeof p.category === 'string' && !isPlaceholderCat(p.category) ? p.category : null) ||
@@ -396,7 +743,7 @@ export async function getSellerProducts(params = {}) {
       p.categoryName ||
       'Uncategorized'
 
-    const catName = translateViToEn(rawCatName)
+    const catName = restoreSellerOriginalName(rawCatName)
 
     if (
       matchedStoreCat &&
@@ -413,7 +760,7 @@ export async function getSellerProducts(params = {}) {
 
     return {
       id: p.id,
-      name: translatedProdName,
+      name: prodName,
       description: p.description || '',
       sku: p.sku || `NX-${p.id.slice(0, 8).toUpperCase()}`,
       category: catName,
@@ -452,11 +799,109 @@ export async function getSellerProducts(params = {}) {
       salesCount: p.sales_count ?? p.salesCount ?? 0,
       createdAt: p.created_at ?? p.createdAt ?? new Date().toISOString(),
       rating: p.rating ?? 5.0,
+      variantCount:
+        p.variant_count ??
+        p.variantCount ??
+        (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.length : 1),
+      variants: Array.isArray(p.variants) ? p.variants : [],
+      attributes: Array.isArray(cached?.attributes)
+        ? cached.attributes
+        : Array.isArray(p.attributes)
+        ? p.attributes
+        : [],
     }
   })
 
-  sellerProductsState = mapped
-  return mapped
+  const enriched = await Promise.all(
+    mapped.map(async (item) => {
+      if (isUuid(item.id) && (!Array.isArray(item.variants) || item.variants.length === 0)) {
+        try {
+          const vars = await getProductVariants(item.id, { productImages: item.images })
+          if (Array.isArray(vars) && vars.length > 0) {
+            const totalVarStock = vars.reduce((acc, v) => {
+              const s = v.initialStock ?? v.stock
+              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
+            }, 0)
+            return {
+              ...item,
+              variants: vars,
+              variantCount: vars.length,
+              sku: vars[0]?.sku || item.sku,
+              stock: totalVarStock,
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return item
+    })
+  )
+
+  sellerProductsState = enriched
+  return enriched
+}
+
+/**
+ * Format and normalize product variant payload according to Catalog Service API Specification.
+ */
+export function formatVariantPayload(v) {
+  if (!v || typeof v !== 'object') return null;
+
+  const rawAttrs = Array.isArray(v.attributes) ? v.attributes : [];
+  const seenAttrIds = new Set();
+  const attributes = rawAttrs
+    .filter(
+      (a) =>
+        a &&
+        a.value !== undefined &&
+        a.value !== null &&
+        String(a.value).trim() !== '' &&
+        String(a.value).trim().toLowerCase() !== 'none'
+    )
+    .map((a) => {
+      const item = {};
+      const attrId = a.attributeId || a.attribute_id;
+      if (a.code) item.code = a.code;
+      if (a.name) item.name = a.name;
+      if (attrId) item.attributeId = attrId;
+      item.value = String(a.value).trim();
+      return item;
+    })
+    .filter((a) => {
+      if (a.attributeId) {
+        if (seenAttrIds.has(a.attributeId)) return false;
+        seenAttrIds.add(a.attributeId);
+      }
+      return true;
+    });
+
+  const priceVal = v.price !== undefined && v.price !== '' ? parseFloat(v.price) : 0;
+  const stockVal =
+    v.initialStock !== undefined && v.initialStock !== ''
+      ? Number(v.initialStock)
+      : v.quantity !== undefined && v.quantity !== ''
+      ? Number(v.quantity)
+      : v.stock !== undefined && v.stock !== ''
+      ? Number(v.stock)
+      : 0;
+
+  const payload = {
+    sku: (v.sku || '').trim(),
+    variantName: (v.variantName || v.variant_name || '').trim(),
+    price: isNaN(priceVal) ? 0 : priceVal,
+    status: v.status || 'ACTIVE',
+    initialStock: isNaN(stockVal) ? 0 : stockVal,
+    attributes,
+  };
+
+  if (v.images && Array.isArray(v.images) && v.images.length > 0) {
+    payload.images = v.images;
+  } else if (v.image_url) {
+    payload.images = [v.image_url];
+  }
+
+  return payload;
 }
 
 /**
@@ -489,7 +934,22 @@ export async function createSellerProduct(product) {
   const activeSellerId = getActiveSellerId(product.sellerId)
   const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
 
-  const price = parseFloat(product.displayPrice ?? product.display_price) || 0
+    const rawVariants = Array.isArray(product.variants) ? product.variants : [];
+  const formattedVariants = rawVariants
+    .map(formatVariantPayload)
+    .filter((v) => v && (v.sku || v.variantName || v.price > 0));
+
+  let price = parseFloat(product.displayPrice ?? product.display_price);
+  // Auto-assign displayPrice to min(variants[].price) if not provided or 0
+  if ((isNaN(price) || price <= 0) && formattedVariants.length > 0) {
+    const validPrices = formattedVariants.map((v) => v.price).filter((p) => p > 0);
+    if (validPrices.length > 0) {
+      price = Math.min(...validPrices);
+    }
+  }
+  if (isNaN(price)) {
+    price = 0;
+  }
 
   const payload = {
     name: (product.name || '').trim(),
@@ -500,13 +960,24 @@ export async function createSellerProduct(product) {
     categoryId,
     sellerId: activeSellerId,
     isAuctionEnabled: Boolean(product.isAuctionEnabled ?? product.is_auction_enabled),
-    images: (product.images || [])
-      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
-      .map((img, idx) => ({
-        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
-        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
-        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
-      })),
+    variants: (product.variants || []).map((v) => ({
+      sku: (v.sku || '').trim(),
+      variantName: v.variant_name || v.variantName || '',
+      price: parseFloat(v.price) || 0,
+      status: v.status || 'ACTIVE',
+      initialStock: parseInt(v.stock || v.initialStock || 0, 10),
+      attributes: v.attributes || [],
+      images: v.images || (v.image_url ? [v.image_url] : []),
+    })),
+    images: buildProductImagesWithVariants(product.images || [], rawVariants, {
+      compareAtPrice: product.compareAtPrice ?? product.compare_at_price,
+      costPerItem: product.costPerItem ?? product.cost_per_item,
+      attributes: product.attributes,
+    }),
+  };
+
+  if (formattedVariants.length > 0) {
+    payload.variants = formattedVariants;
   }
 
   let backendResponse = null
@@ -520,7 +991,53 @@ export async function createSellerProduct(product) {
   } catch (apiErr) {
     console.error('Backend POST /products error:', apiErr)
 
-    const errMsg = (apiErr?.message || '').toLowerCase()
+    const errMsg = (apiErr?.message || '').toLowerCase();
+    if (
+      apiErr?.code === 'CAT_VARIANT_SKU_DUPLICATE' ||
+      (errMsg.includes('sku') && (errMsg.includes('already exists') || errMsg.includes('duplicate')))
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Mã SKU của biến thể đã tồn tại trên hệ thống. Vui lòng kiểm tra lại!'
+      );
+      err.status = 409;
+      err.code = 'CAT_VARIANT_SKU_DUPLICATE';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_VARIANT_COMBINATION_DUPLICATE' ||
+      errMsg.includes('combination already exists') ||
+      errMsg.includes('tổ hợp thuộc tính')
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Tổ hợp thuộc tính của biến thể (Màu sắc, kích thước...) đã tồn tại trên sản phẩm này!'
+      );
+      err.status = 409;
+      err.code = 'CAT_VARIANT_COMBINATION_DUPLICATE';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_ATTRIBUTE_INVALID' ||
+      (errMsg.includes('attribute') && errMsg.includes('invalid'))
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Thuộc tính biến thể không hợp lệ hoặc không thuộc danh mục đã chọn!'
+      );
+      err.status = 400;
+      err.code = 'CAT_ATTRIBUTE_INVALID';
+      throw err;
+    }
+    if (
+      apiErr?.code === 'CAT_ATTRIBUTE_VALUE_INVALID' ||
+      errMsg.includes('allowed_values') ||
+      errMsg.includes('allowed value')
+    ) {
+      const err = new Error(
+        apiErr?.message || 'Giá trị thuộc tính biến thể không nằm trong danh mục giá trị cho phép!'
+      );
+      err.status = 400;
+      err.code = 'CAT_ATTRIBUTE_VALUE_INVALID';
+      throw err;
+    }
     if (
       errMsg.includes('seller does not own the store category') ||
       errMsg.includes('store_category_owner_mismatch')
@@ -577,6 +1094,9 @@ export async function createSellerProduct(product) {
   }
 
   if (backendResponse?.id) {
+    saveVariantImagesCache(backendResponse.id, rawVariants);
+    saveVariantStockCache(backendResponse.id, rawVariants);
+    saveVariantAttributesCache(backendResponse.id, rawVariants);
     saveProductPricingCache(backendResponse.id, {
       display_price: price,
       displayPrice: price,
@@ -587,6 +1107,7 @@ export async function createSellerProduct(product) {
       stock: product.stock,
       categoryId,
       category_id: categoryId,
+      attributes: product.attributes,
     })
   }
 
@@ -624,14 +1145,27 @@ export async function updateSellerProduct(id, updates) {
   if (updates.categoryId !== undefined || updates.category_id !== undefined) {
     payload.categoryId = updates.categoryId || updates.category_id
   }
+  const existingPricing = getProductPricingCache(id)
   if (updates.images !== undefined) {
-    payload.images = (updates.images || [])
-      .filter((img) => img && (typeof img === 'string' || img.image_url || img.imageUrl || img.url))
-      .map((img, idx) => ({
-        imageUrl: typeof img === 'string' ? img : (img.imageUrl || img.image_url || img.url),
-        isPrimary: Boolean(img.isPrimary ?? img.is_primary ?? (idx === 0)),
-        sortOrder: Number(img.sortOrder ?? img.sort_order ?? idx),
-      }))
+    payload.images = buildProductImagesWithVariants(updates.images || [], updates.variants || [], {
+      compareAtPrice:
+        updates.compareAtPrice !== undefined || updates.compare_at_price !== undefined
+          ? (updates.compareAtPrice ?? updates.compare_at_price)
+          : existingPricing?.compare_at_price,
+      costPerItem:
+        updates.costPerItem !== undefined || updates.cost_per_item !== undefined
+          ? (updates.costPerItem ?? updates.cost_per_item)
+          : existingPricing?.cost_per_item,
+      attributes:
+        updates.attributes !== undefined ? updates.attributes : existingPricing?.attributes,
+    })
+  }
+
+  if (Array.isArray(updates.variants) && updates.variants.length > 0) {
+    saveVariantImagesCache(id, updates.variants);
+    saveVariantStockCache(id, updates.variants);
+    saveVariantAttributesCache(id, updates.variants);
+    await syncProductVariants(id, updates.variants);
   }
 
   let res = null
@@ -659,13 +1193,22 @@ export async function updateSellerProduct(id, updates) {
     }
   }
 
+  const nextCompareAt =
+    updates.compareAtPrice !== undefined || updates.compare_at_price !== undefined
+      ? (updates.compareAtPrice ?? updates.compare_at_price ?? null)
+      : undefined
+  const nextCostPerItem =
+    updates.costPerItem !== undefined || updates.cost_per_item !== undefined
+      ? (updates.costPerItem ?? updates.cost_per_item ?? null)
+      : undefined
+
   saveProductPricingCache(id, {
     display_price: updates.displayPrice ?? updates.display_price,
     displayPrice: updates.displayPrice ?? updates.display_price,
-    compare_at_price: updates.compareAtPrice ?? updates.compare_at_price ?? null,
-    compareAtPrice: updates.compareAtPrice ?? updates.compare_at_price ?? null,
-    cost_per_item: updates.costPerItem ?? updates.cost_per_item ?? null,
-    costPerItem: updates.costPerItem ?? updates.cost_per_item ?? null,
+    compare_at_price: nextCompareAt,
+    compareAtPrice: nextCompareAt,
+    cost_per_item: nextCostPerItem,
+    costPerItem: nextCostPerItem,
     stock: updates.stock,
     status: updates.status,
     condition: updates.condition,
@@ -673,6 +1216,7 @@ export async function updateSellerProduct(id, updates) {
     category_id: updates.categoryId || updates.category_id,
     category: updates.category || updates.categoryName,
     categoryName: updates.category || updates.categoryName,
+    attributes: updates.attributes,
   })
 
   if (typeof window !== 'undefined') {
@@ -735,6 +1279,377 @@ export async function deleteSellerProduct(idOrIds) {
 }
 
 /**
+ * API 2: Thêm 1 Variant mới vào sản phẩm đã có (POST /api/v1/products/{productId}/variants).
+ */
+export async function createProductVariant(productId, variantData) {
+  if (!productId) throw new Error('Product ID is required');
+
+  const formatted = formatVariantPayload(variantData);
+  const res = await request(`/products/${productId}/variants`, {
+    method: 'POST',
+    body: JSON.stringify(formatted),
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
+}
+
+/**
+ * API 3: Lấy danh sách Variants của sản phẩm (GET /api/v1/products/{productId}/variants).
+ */
+export async function getProductVariants(productId, params = {}) {
+  if (!productId) return [];
+
+  const queryParams = new URLSearchParams();
+  const statusParam = typeof params === 'string' ? params : params?.status;
+  if (statusParam && statusParam !== 'ALL') queryParams.append('status', statusParam);
+  const qs = queryParams.toString();
+
+  try {
+    const res = await request(`/products/${productId}/variants${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+    });
+    const items = res?.data?.items || res?.items || res?.data || res || [];
+    const list = Array.isArray(items) ? items : [];
+    const imageCache = getVariantImagesCache(productId);
+    const attrsCache = getVariantAttributesCache(productId);
+
+    let productImages = Array.isArray(params?.productImages) ? params.productImages : null;
+    if (!productImages && isUuid(productId) && list.length > 0) {
+      const stockCacheCheck = getVariantStockCache(productId);
+      const anyMissingCache = list.some((it) => {
+        const s = (it.sku || '').trim().toUpperCase();
+        const missingImg = !imageCache[it.id] && !(s && imageCache[s]);
+        const missingStock = stockCacheCheck[it.id] === undefined && !(s && stockCacheCheck[s] !== undefined);
+        const missingAttrs =
+          (!Array.isArray(it.attributes) || it.attributes.length === 0) &&
+          !attrsCache[it.id] &&
+          !(s && attrsCache[s]);
+        return missingImg || missingStock || missingAttrs;
+      });
+      if (anyMissingCache) {
+        try {
+          const prodRes = await request(`/products/${productId}`, { method: 'GET' });
+          const prodData = prodRes?.data || prodRes;
+          if (Array.isArray(prodData?.images)) {
+            productImages = prodData.images;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const {
+      variantMap: dbVariantImagesMap,
+      mainImages: dbMainImages,
+      stockMap: dbStockMap,
+      variantAttrsMap: dbVariantAttrsMap,
+    } = extractVariantImagesFromProductImages(productImages || []);
+    const stockCache = getVariantStockCache(productId);
+
+    return list.map((item, idx) => {
+      const skuUpper = (item.sku || '').trim().toUpperCase();
+      const dbImgs = (skuUpper && dbVariantImagesMap[skuUpper]) || [];
+      const cachedImgs = (
+        imageCache[item.id] ||
+        (skuUpper && imageCache[skuUpper]) ||
+        []
+      ).filter((u) => typeof u === 'string' && !u.startsWith('blob:'));
+
+      let resolvedImages =
+        Array.isArray(item.images) && item.images.length > 0
+          ? item.images
+          : dbImgs.length > 0
+          ? dbImgs
+          : cachedImgs.length > 0
+          ? cachedImgs
+          : item.image_url
+          ? [item.image_url]
+          : [];
+
+      // Fallback: if multiple main images exist, pair by index
+      if (resolvedImages.length === 0 && dbMainImages.length > 1 && dbMainImages[idx]) {
+        const cand = dbMainImages[idx];
+        const candUrl = typeof cand === 'string' ? cand : (cand?.imageUrl || cand?.image_url || cand?.url);
+        if (candUrl) resolvedImages = [candUrl.split('#')[0]];
+      }
+
+      const cachedStock =
+        stockCache[item.id] ??
+        (skuUpper && stockCache[skuUpper]) ??
+        (skuUpper && dbStockMap?.[skuUpper]) ??
+        item.initialStock ??
+        item.stock ??
+        10;
+
+      const fallbackAttrs =
+        attrsCache[item.id] ||
+        (skuUpper && attrsCache[skuUpper]) ||
+        (skuUpper && dbVariantAttrsMap?.[skuUpper]) ||
+        [];
+      const rawAttrs =
+        Array.isArray(item.attributes) && item.attributes.length > 0
+          ? item.attributes
+          : fallbackAttrs;
+
+      const resolvedAttrs = (rawAttrs || []).map((a) => {
+        const attrId = a.attributeId || a.attribute_id;
+        const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null;
+        const matchedFallback = (fallbackAttrs || []).find(
+          (fa) => (fa.attributeId || fa.attribute_id) === attrId
+        );
+        return {
+          ...a,
+          attribute_id: attrId,
+          attributeId: attrId,
+          code: a.code || matchedFallback?.code || known?.code || '',
+          name: a.name || matchedFallback?.name || known?.name || '',
+          value: a.value,
+        };
+      });
+
+      return {
+        ...item,
+        variant_name: item.variantName || item.variant_name || '',
+        variantName: item.variantName || item.variant_name || '',
+        images: resolvedImages,
+        image_url: resolvedImages[0] || item.image_url || '',
+        stock: cachedStock,
+        initialStock: cachedStock,
+        attributes: resolvedAttrs,
+      };
+    });
+  } catch (err) {
+    console.warn(`Failed to fetch variants for product ${productId}:`, err?.message || err);
+    return [];
+  }
+}
+
+/**
+ * API 4: Cập nhật thông tin Variant (PATCH /api/v1/products/{productId}/variants/{variantId}).
+ * Lưu ý: Không nhận stock/initialStock ở API này.
+ */
+export async function updateProductVariant(productId, variantId, updates) {
+  if (!productId) throw new Error('Product ID is required');
+  if (!variantId) throw new Error('Variant ID is required');
+
+  const payload = {};
+  if (updates.variantName !== undefined || updates.variant_name !== undefined) {
+    payload.variantName = (updates.variantName || updates.variant_name).trim();
+  }
+  if (updates.price !== undefined && updates.price !== '') {
+    payload.price = parseFloat(updates.price) || 0;
+  }
+  if (updates.status !== undefined) {
+    payload.status = updates.status;
+  }
+  if (updates.attributes !== undefined) {
+    const seenAttrIds = new Set();
+    payload.attributes = (updates.attributes || [])
+      .filter(
+        (a) =>
+          (a.attributeId || a.attribute_id) &&
+          a.value !== undefined &&
+          a.value !== null &&
+          String(a.value).trim() !== '' &&
+          String(a.value).trim().toLowerCase() !== 'none'
+      )
+      .map((a) => {
+        const attrId = a.attributeId || a.attribute_id;
+        const known = attrId ? KNOWN_ATTRIBUTE_MAP[attrId] : null;
+        return {
+          attributeId: attrId,
+          code: a.code || known?.code || undefined,
+          name: a.name || known?.name || undefined,
+          value: String(a.value).trim(),
+        };
+      })
+      .filter((a) => {
+        const key = String(a.attributeId).toLowerCase();
+        if (seenAttrIds.has(key)) return false;
+        seenAttrIds.add(key);
+        return true;
+      });
+  }
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
+}
+
+/**
+ * API 5: Xóa biến thể (Soft Delete) (DELETE /api/v1/products/{productId}/variants/{variantId}).
+ */
+export async function deleteProductVariant(productId, variantId) {
+  if (!productId) throw new Error('Product ID is required');
+  if (!variantId) throw new Error('Variant ID is required');
+
+  const res = await request(`/products/${productId}/variants/${variantId}`, {
+    method: 'DELETE',
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'));
+  }
+
+  return res?.data || res;
+}
+
+/**
+ * Sync / reconcile product variants during product update.
+ * Creates new variants, updates modified ones, and removes deleted ones.
+ */
+export async function syncProductVariants(productId, incomingVariants) {
+  if (!productId || !Array.isArray(incomingVariants) || incomingVariants.length === 0) return [];
+
+  // Persist variant images, stock, and attributes immediately to localStorage cache
+  saveVariantImagesCache(productId, incomingVariants);
+  saveVariantStockCache(productId, incomingVariants);
+  saveVariantAttributesCache(productId, incomingVariants);
+
+  try {
+    const existing = await getProductVariants(productId);
+    const existingById = new Map();
+    const existingBySku = new Map();
+    existing.forEach((ev) => {
+      if (ev.id) existingById.set(String(ev.id), ev);
+      if (ev.sku) existingBySku.set(ev.sku.trim().toUpperCase(), ev);
+    });
+
+    const processedExistingIds = new Set();
+    const usedSkusInLoop = new Set();
+    const validIncoming = incomingVariants.filter(
+      (v) => v && (v.sku?.trim() || v.variant_name?.trim() || v.variantName?.trim() || Number(v.price) > 0)
+    );
+
+    for (let idx = 0; idx < validIncoming.length; idx++) {
+      const rawVar = validIncoming[idx];
+      let resolvedSku = (rawVar.sku || '').trim();
+      const shortProd = String(productId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase();
+      if (!resolvedSku) {
+        resolvedSku = idx === 0 ? `NX-${shortProd}` : `NX-${shortProd}-V${idx + 1}`;
+      }
+      if (usedSkusInLoop.has(resolvedSku.toUpperCase())) {
+        resolvedSku = `${resolvedSku}-${idx + 1}`;
+      }
+      usedSkusInLoop.add(resolvedSku.toUpperCase());
+
+      const variant = {
+        ...rawVar,
+        sku: resolvedSku,
+        variantName: (rawVar.variant_name || rawVar.variantName || (idx === 0 ? 'Standard' : `Variant ${idx + 1}`)).trim(),
+        variant_name: (rawVar.variant_name || rawVar.variantName || (idx === 0 ? 'Standard' : `Variant ${idx + 1}`)).trim(),
+      };
+
+      const skuNorm = resolvedSku.toUpperCase();
+      const existingByThisSku = skuNorm ? existingBySku.get(skuNorm) : null;
+      const targetId = variant.id ? String(variant.id) : (existingByThisSku?.id ? String(existingByThisSku.id) : null);
+
+      if (targetId && existingById.has(targetId) && !processedExistingIds.has(targetId)) {
+        const ev = existingById.get(targetId);
+        // If SKU changed on existing variant ID, delete old and create new with updated SKU
+        if (skuNorm && ev.sku && skuNorm !== ev.sku.trim().toUpperCase()) {
+          try {
+            await deleteProductVariant(productId, targetId);
+            const created = await createProductVariant(productId, variant);
+            if (created?.id) processedExistingIds.add(String(created.id));
+          } catch {
+            try {
+              const createdFallback = await createProductVariant(productId, { ...variant, attributes: [] });
+              if (createdFallback?.id) processedExistingIds.add(String(createdFallback.id));
+            } catch (e2) {
+              console.warn('Failed to recreate variant with new SKU:', e2?.message || e2);
+            }
+          }
+        } else {
+          processedExistingIds.add(targetId);
+          try {
+            await updateProductVariant(productId, targetId, {
+              variantName: variant.variant_name || variant.variantName,
+              price: variant.price,
+              status: variant.status || 'ACTIVE',
+              attributes: variant.attributes || [],
+            });
+          } catch {
+            try {
+              await updateProductVariant(productId, targetId, {
+                variantName: variant.variant_name || variant.variantName,
+                price: variant.price,
+                status: variant.status || 'ACTIVE',
+              });
+            } catch (patchErr2) {
+              console.warn(`Failed to update variant ${targetId}:`, patchErr2?.message || patchErr2);
+            }
+          }
+        }
+      } else {
+        try {
+          const created = await createProductVariant(productId, variant);
+          if (created?.id) {
+            processedExistingIds.add(String(created.id));
+          }
+        } catch (createErr) {
+          // Retry 1: if attribute error or combination duplicate, retry with empty attributes
+          try {
+            const retryVariant =
+              createErr?.status === 409 && String(createErr?.message || '').toLowerCase().includes('sku')
+                ? { ...variant, sku: `${variant.sku}-${shortProd.slice(0, 4)}-V${idx + 1}` }
+                : { ...variant, attributes: [] };
+            const createdRetry = await createProductVariant(productId, retryVariant);
+            if (createdRetry?.id) {
+              processedExistingIds.add(String(createdRetry.id));
+            }
+          } catch {
+            try {
+              const createdFinal = await createProductVariant(productId, {
+                ...variant,
+                sku: `${variant.sku}-${shortProd.slice(0, 4)}-V${idx + 1}`,
+                attributes: [],
+              });
+              if (createdFinal?.id) {
+                processedExistingIds.add(String(createdFinal.id));
+              }
+            } catch (finalErr) {
+              console.warn(`Failed to create variant ${variant.sku}:`, finalErr?.message || finalErr);
+            }
+          }
+        }
+      }
+    }
+
+    // Delete existing variants that were removed by user (only if incoming list was non-empty)
+    if (processedExistingIds.size > 0) {
+      for (const ev of existing) {
+        if (!processedExistingIds.has(String(ev.id))) {
+          try {
+            await deleteProductVariant(productId, ev.id);
+          } catch (delErr) {
+            console.warn(`Failed to delete removed variant ${ev.id}:`, delErr?.message || delErr);
+          }
+        }
+      }
+    }
+
+    return await getProductVariants(productId);
+  } catch (err) {
+    console.warn(`Failed to sync variants for product ${productId}:`, err?.message || err);
+    return [];
+  }
+}
+
+
+/**
  * Compatibility aliases for existing callers
  */
 export const saveSellerProduct = createSellerProduct
@@ -750,4 +1665,405 @@ export function normalizeCondition(condition) {
   if (c === 'REFURBISHED' || c === 'LIKE_NEW') return 'LIKE_NEW'
   if (c === 'USED') return 'USED'
   return 'NEW'
+}
+
+/**
+ * Fulfillment API: Retrieve real-time available inventory for a specific SKU/Variant.
+ * Returns quantity_available.
+ */
+export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10) {
+  if (!variantIdOrSku) {
+    return { quantity_available: 0, status: 'OUT_OF_STOCK' }
+  }
+
+  let cachedVal = null
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const keyNorm = String(variantIdOrSku).trim()
+      const keyUpper = keyNorm.toUpperCase()
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i)
+        if (k && k.startsWith('nexus_variant_stock_')) {
+          const parsed = JSON.parse(window.localStorage.getItem(k) || '{}')
+          if (parsed[keyNorm] !== undefined) {
+            cachedVal = Number(parsed[keyNorm])
+            break
+          }
+          if (parsed[keyUpper] !== undefined) {
+            cachedVal = Number(parsed[keyUpper])
+            break
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const safeStock =
+    cachedVal !== null && !isNaN(cachedVal)
+      ? cachedVal
+      : fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
+      ? Number(fallbackStock)
+      : 10;
+
+  try {
+    const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
+      method: 'GET',
+    })
+    const data = res?.data || res
+    const available = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock ?? safeStock
+    return {
+      quantity_available: Number(available),
+      warehouse: data?.warehouse || 'WH_MAIN',
+      status: Number(available) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    }
+  } catch {
+    return {
+      quantity_available: safeStock,
+      warehouse: 'WH_MAIN',
+      status: safeStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    }
+  }
+}
+
+export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
+  audio: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Matte Black', 'Silver', 'Midnight Blue', 'Ivory White'],
+    },
+    {
+      id: 'a8888888-4444-5555-6666-777777777777',
+      code: 'edition',
+      name: 'Edition / Connectivity',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Wireless ANC', 'Studio Cabled', 'Special Edition'],
+    },
+  ],
+  phone: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Black', 'Silver', 'Titanium Natural', 'Blue', 'Gold'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'storage',
+      name: 'Storage',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['128GB', '256GB', '512GB', '1TB'],
+    },
+    {
+      id: 'a6666666-4444-5555-6666-777777777777',
+      code: 'ram',
+      name: 'RAM',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['8GB', '12GB', '16GB'],
+    },
+  ],
+  tech: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Space Gray', 'Silver', 'Midnight Black'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'storage',
+      name: 'Storage / SSD',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['512GB SSD', '1TB SSD', '2TB SSD'],
+    },
+    {
+      id: 'a6666666-4444-5555-6666-777777777777',
+      code: 'ram',
+      name: 'RAM',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['16GB RAM', '32GB RAM', '64GB RAM'],
+    },
+  ],
+  fashion: [
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
+    },
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Black', 'White', 'Navy', 'Beige', 'Red'],
+    },
+    {
+      id: 'a7777777-4444-5555-6666-777777777777',
+      code: 'material',
+      name: 'Material',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['100% Cotton', 'Linen', 'Silk', 'Denim', 'Polyester'],
+    },
+  ],
+  shoes: [
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['US 7 / EU 40', 'US 8 / EU 41', 'US 9 / EU 42', 'US 10 / EU 43', 'US 11 / EU 44'],
+    },
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Triple White', 'Triple Black', 'White / Navy', 'Red / Black'],
+    },
+  ],
+  watch: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color / Finish',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Silver', 'Gold', 'Rose Gold', 'Space Black'],
+    },
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Case Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['38mm', '40mm', '42mm', '44mm', '45mm'],
+    },
+  ],
+  general: [
+    {
+      id: 'a3333333-4444-5555-6666-777777777777',
+      code: 'color',
+      name: 'Color',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Black', 'Silver', 'White', 'Gold', 'Blue'],
+    },
+    {
+      id: 'a4444444-4444-5555-6666-777777777777',
+      code: 'size',
+      name: 'Size',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['Standard', 'Small', 'Medium', 'Large'],
+    },
+    {
+      id: 'a5555555-4444-5555-6666-777777777777',
+      code: 'capacity',
+      name: 'Capacity / Storage',
+      scope: 'VARIANT',
+      dataType: 'TEXT',
+      allowed_values: ['64GB', '128GB', '256GB', '512GB', '1TB'],
+    },
+  ],
+}
+
+function resolveFallbackCategoryAttributes(categoryId) {
+  const cat = String(categoryId || '').toLowerCase()
+  if (cat.includes('audio') || cat.includes('headphone') || cat === DEFAULT_CATEGORY_UUID) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio
+  }
+  if (cat.includes('phone') || cat.includes('mobile')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.phone
+  }
+  if (cat.includes('computer') || cat.includes('laptop') || cat.includes('keyboard') || cat.includes('tech')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.tech
+  }
+  if (cat.includes('fashion') || cat.includes('cloth') || cat.includes('apparel')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.fashion
+  }
+  if (cat.includes('shoe') || cat.includes('footwear')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.shoes
+  }
+  if (cat.includes('watch') || cat.includes('jewelry')) {
+    return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.watch
+  }
+  return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general
+}
+
+function matchProductKeyword(text = '') {
+  const s = String(text || '').toLowerCase()
+  if (!s.trim()) return null
+
+  // 1. Audio & Sound Gear (checked before phone so "headphone" won't match "phone")
+  if (
+    /(headphone|earphone|tai nghe|speaker|loa|wh-1000|airpods|bose|sennheiser|audio|soundbar|earbuds|acoustics)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'audio',
+      label: 'Audio & Sound Gear',
+      icon: 'headphones',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio,
+    }
+  }
+
+  // 2. Laptops & Computers
+  if (
+    /(macbook|laptop|inspiron|latitude|xps|thinkpad|ideapad|legion|vivobook|zenbook|rog|tuf|pavilion|envy|victus|omen|nitro|predator|swift|dell|asus|acer|hp|lenovo|msi|surface|pc|computer|máy tính|may tinh|desktop|workstation)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'laptop',
+      label: 'Laptop & Computer',
+      icon: 'laptop_mac',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.tech,
+    }
+  }
+
+  // 3. Mobile & Tablets
+  if (
+    /(iphone|samsung|galaxy|pixel|xiaomi|redmi|oppo|vivo|realme|điện thoại|dien thoai|smartphone|\bphone\b|tablet|ipad|galaxy tab|fold|flip)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'phone',
+      label: 'Smartphone / Tablet',
+      icon: 'smartphone',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.phone,
+    }
+  }
+
+  // 4. Footwear & Shoes
+  if (
+    /(giày|giay|dép|dep|sneaker|shoes|shoe|boot|boots|sandals|sandal|nike|adidas|jordan|puma|new balance|converse|vans|loafer|guốc|guoc|footwear)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'shoes',
+      label: 'Footwear & Shoes',
+      icon: 'snowshoeing',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.shoes,
+    }
+  }
+
+  // 5. Fashion & Apparel
+  if (
+    /(shirt|t-shirt|tee|áo|ao|quần|quan|hoodie|jacket|dress|fashion|váy|vay|pant|pants|jeans|sweater|coat|suit|thời trang|thoi trang|apparel|clothing)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'fashion',
+      label: 'Fashion & Apparel',
+      icon: 'checkroom',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.fashion,
+    }
+  }
+
+  // 6. Watches & Jewelry
+  if (
+    /(watch|đồng hồ|dong ho|rolex|omega|casio|seiko|tissot|patek|hublot|apple watch|ring|nhẫn|nhan|necklace|dây chuyền|day chuyen|bracelet|vòng tay|jewelry)/i.test(
+      s
+    )
+  ) {
+    return {
+      type: 'watch',
+      label: 'Watches & Jewelry',
+      icon: 'watch',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.watch,
+    }
+  }
+
+  return null
+}
+
+/**
+ * Intelligent product type detector based on product title (prioritized) & category keywords.
+ * Suggests tailored common variant attributes for sellers.
+ */
+export function detectProductType(productName = '', categoryName = '') {
+  return (
+    matchProductKeyword(productName) ||
+    matchProductKeyword(categoryName) || {
+      type: 'general',
+      label: 'General Product',
+      icon: 'category',
+      suggestedAttributes: DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general,
+    }
+  )
+}
+
+/**
+ * Category Variant Attributes: Get attributes with scope = 'VARIANT' for a given category.
+ */
+export function normalizeVariantAttribute(attr) {
+  if (!attr) return attr
+  const rawName = String(attr.name || attr.code || '').trim()
+  let enName
+
+  if (/màu sắc/i.test(rawName) || /^color/i.test(rawName)) {
+    enName = 'Color'
+  } else if (/kích cỡ|kích thước/i.test(rawName) || /^size/i.test(rawName)) {
+    enName = 'Size'
+  } else if (/dung lượng|phân loại|capacity|storage/i.test(rawName)) {
+    enName = 'Storage / Option'
+  } else if (/bộ nhớ|ram/i.test(rawName)) {
+    enName = 'RAM'
+  } else if (/chất liệu|material/i.test(rawName)) {
+    enName = 'Material'
+  } else if (/phiên bản|edition/i.test(rawName)) {
+    enName = 'Edition'
+  } else {
+    enName = translateViToEn(rawName) || rawName
+  }
+
+  return {
+    ...attr,
+    name: enName,
+  }
+}
+
+export async function getCategoryVariantAttributes(categoryId) {
+  if (!categoryId) return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.general.map((a) => normalizeVariantAttribute(a))
+
+  try {
+    const res = await request(`/categories/${categoryId}/attributes?scope=VARIANT`, {
+      method: 'GET',
+    })
+    const items = res?.data?.items || res?.data || res
+    if (Array.isArray(items) && items.length > 0) {
+      return items
+        .filter((a) => (a.scope || 'VARIANT').toUpperCase() === 'VARIANT')
+        .map((a) => normalizeVariantAttribute(a))
+    }
+  } catch {
+    // fallback
+  }
+
+  return resolveFallbackCategoryAttributes(categoryId).map((a) => normalizeVariantAttribute(a))
 }

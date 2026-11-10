@@ -30,7 +30,10 @@ public record SearchProductQuery(
     @Parameter(description = "Filter by auction type: true = auction only, false = buy now only, null = all", example = "true")
     Boolean isAuction,
 
-    @Parameter(description = "Sort criteria: newest, price_asc, price_desc, relevance", example = "newest")
+    @Parameter(description = "Brand filter", example = "Sony")
+    String brand,
+
+    @Parameter(description = "Sort criteria: newest, price_asc, price_desc, relevance, popular", example = "newest")
     String sort,
 
     @Parameter(description = "Page number (1-based)", example = "1")
@@ -58,6 +61,12 @@ public record SearchProductQuery(
             q = q.trim().replaceAll("\\s+", " ");
             if (q.isEmpty()) {
                 q = null;
+            }
+        }
+        if (brand != null) {
+            brand = brand.trim();
+            if (brand.isEmpty()) {
+                brand = null;
             }
         }
     }

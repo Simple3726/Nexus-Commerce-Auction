@@ -8,7 +8,7 @@ import {
   deleteSellerCategory,
   getGlobalMappingOptions,
   DEFAULT_GLOBAL_MAPPING_OPTIONS,
-  translateViToEn,
+  translateViToEn, restoreSellerOriginalName,
   isCandleText,
 } from '../../api/seller/categories'
 import { getActiveSellerId } from '../../api/seller/products'
@@ -593,7 +593,7 @@ export function SellerCategoriesPage() {
                           </div>
                           <div>
                             <div className="font-bold text-[#222222] text-sm group-hover:text-[#E46E2E] transition-colors">
-                              {translateViToEn(cat.name)}
+                              {restoreSellerOriginalName(cat.name)}
                             </div>
                             <div className="text-[11px] font-mono text-[#737373] mt-0.5">
                               /store/categories/{cat.slug}

@@ -90,7 +90,9 @@ describe('SellerCreateProductPage', () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText(/Define SKUs, images, pricing, and options for each product variant/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Configure unique SKU, pricing, category attributes/i)
+    ).toBeInTheDocument()
 
     // Condition options
     expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
@@ -107,23 +109,56 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Type')).toBeInTheDocument()
   })
 
-  it('renders quantity, color (optional/none), and size (optional/none) in the variant section', () => {
+  it('renders initial stock and free-text variant attributes without pre-filled defaults', () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText(/Quantity/i)).toBeInTheDocument()
-    expect(screen.getByText('Color')).toBeInTheDocument()
-    expect(screen.getByText('Size')).toBeInTheDocument()
-    expect(screen.getAllByText(/Có thể None/i)).toHaveLength(2)
+    expect(screen.getByText(/Initial Stock/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Variant Attributes/i).length).toBeGreaterThan(0)
 
-    // Check initial values
-    expect(screen.getByDisplayValue('15')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Black')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('None')).toBeInTheDocument()
+    const skuInput = screen.getByPlaceholderText('e.g., NX-WHXM5-BLK')
+    expect(skuInput.value).toBe('')
 
-    // Test changing quantity
-    const qtyInput = screen.getByDisplayValue('15')
-    fireEvent.change(qtyInput, { target: { value: '25' } })
-    expect(screen.getByDisplayValue('25')).toBeInTheDocument()
+    const nameInput = screen.getByPlaceholderText('e.g., Black, 128GB...')
+    expect(nameInput.value).toBe('')
+
+    fireEvent.change(nameInput, { target: { value: 'Matte Black' } })
+    expect(screen.getByDisplayValue('Matte Black')).toBeInTheDocument()
+  })
+
+  it('opens variant attribute dropdown to select common suggested options and add custom values', () => {
+    render(<SellerCreateProductPage />)
+
+    // Click the Color dropdown trigger
+    const colorTrigger = screen.getByText('Select color from dropdown...')
+    fireEvent.click(colorTrigger)
+
+    expect(screen.getByText('AVAILABLE COLOR OPTIONS:')).toBeInTheDocument()
+
+    // Select a common suggested color
+    const blackOption = screen.getByRole('button', { name: 'Black' })
+    fireEvent.click(blackOption)
+
+    // Add a custom color via top input bar
+    const customColorInput = screen.getByPlaceholderText('Add new color...')
+    fireEvent.change(customColorInput, { target: { value: 'Cyber Neon' } })
+    fireEvent.keyDown(customColorInput, { key: 'Enter' })
+
+    expect(screen.getAllByText('Cyber Neon').length).toBeGreaterThan(0)
+  })
+
+  it('allows adding custom variant attribute columns via Add Other Attribute menu', () => {
+    render(<SellerCreateProductPage />)
+
+    const addOtherBtn = screen.getByText('Add Other Attribute')
+    fireEvent.click(addOtherBtn)
+
+    expect(screen.getByText('COMMON EXTRA ATTRIBUTES:')).toBeInTheDocument()
+
+    const customAttrInput = screen.getByPlaceholderText('Add new attribute...')
+    fireEvent.change(customAttrInput, { target: { value: 'Switch Type' } })
+    fireEvent.keyDown(customAttrInput, { key: 'Enter' })
+
+    expect(screen.getByText('Switch Type')).toBeInTheDocument()
   })
 })

@@ -1,8 +1,10 @@
 package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
+import com.nexus.catalog.application.dto.request.CreateProductVariantRequest;
 import com.nexus.catalog.application.dto.request.ProductImageRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
+import com.nexus.catalog.application.dto.request.UpdateProductVariantRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
@@ -12,8 +14,8 @@ import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.*;
 import com.nexus.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,7 +29,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class ProductServiceImpl implements ProductService {
@@ -38,7 +39,64 @@ public class ProductServiceImpl implements ProductService {
     private final StoreCategoryGlobalMappingJpaRepository mappingRepository;
     private final ProductVariantJpaRepository variantRepository;
     private final ProductImageJpaRepository imageRepository;
+    private final VariantAttributeValueJpaRepository variantAttributeRepository;
+    private final CategoryAttributeJpaRepository categoryAttributeRepository;
     private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
+    private final ProductVariantManager variantManager;
+
+    public ProductServiceImpl(
+            ProductJpaRepository productRepository,
+            CategoryJpaRepository categoryRepository,
+            ProductCategoryMembershipJpaRepository membershipRepository,
+            StoreCategoryGlobalMappingJpaRepository mappingRepository,
+            ProductVariantJpaRepository variantRepository,
+            ProductImageJpaRepository imageRepository,
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher
+    ) {
+        this(
+                productRepository,
+                categoryRepository,
+                membershipRepository,
+                mappingRepository,
+                variantRepository,
+                imageRepository,
+                null,
+                null,
+                outboxPublisher
+        );
+    }
+
+    @Autowired
+    public ProductServiceImpl(
+            ProductJpaRepository productRepository,
+            CategoryJpaRepository categoryRepository,
+            ProductCategoryMembershipJpaRepository membershipRepository,
+            StoreCategoryGlobalMappingJpaRepository mappingRepository,
+            ProductVariantJpaRepository variantRepository,
+            ProductImageJpaRepository imageRepository,
+            VariantAttributeValueJpaRepository variantAttributeRepository,
+            CategoryAttributeJpaRepository categoryAttributeRepository,
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher
+    ) {
+        this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
+        this.membershipRepository = membershipRepository;
+        this.mappingRepository = mappingRepository;
+        this.variantRepository = variantRepository;
+        this.imageRepository = imageRepository;
+        this.variantAttributeRepository = variantAttributeRepository;
+        this.categoryAttributeRepository = categoryAttributeRepository;
+        this.outboxPublisher = outboxPublisher;
+        this.variantManager = new ProductVariantManager(
+                variantRepository,
+                variantAttributeRepository,
+                categoryAttributeRepository,
+                categoryRepository,
+                membershipRepository,
+                mappingRepository,
+                outboxPublisher
+        );
+    }
 
     @Override
     public ProductListEnvelope getProductCards(Integer page, Integer limit, String sort) {
@@ -223,6 +281,7 @@ public class ProductServiceImpl implements ProductService {
         String currency = requireVndCurrency(request.currency() == null
                 ? ProductCurrencyPolicy.defaultCurrency()
                 : request.currency());
+        BigDecimal displayPrice = resolveCreateDisplayPrice(request.displayPrice(), request.variants());
         Set<UUID> categoryIds = resolveCreateCategoryIds(request);
         categoryIds.forEach(categoryId -> validateNewStoreMembershipForProduct(categoryId, verifiedTargetSellerId));
 
@@ -233,7 +292,7 @@ public class ProductServiceImpl implements ProductService {
                 .name(request.name())
                 .description(request.description())
                 .condition(request.condition())
-                .displayPrice(request.displayPrice())
+                .displayPrice(displayPrice)
                 .currency(currency)
                 .isAuctionEnabled(Boolean.TRUE.equals(request.isAuctionEnabled()))
                 .status(ProductStatus.DRAFT)
@@ -245,15 +304,158 @@ public class ProductServiceImpl implements ProductService {
                 .toList());
 
         List<ProductImageJpaEntity> savedImages = saveProductImages(saved.getId(), request.images());
-        log.info("Product created successfully with ID: {}, images: {}", saved.getId(), savedImages.size());
+        List<ProductVariantResponse> savedVariants = variantManager.createVariants(saved, request.variants());
+        log.info("Product created successfully with ID: {}, images: {}, variants: {}",
+                saved.getId(), savedImages.size(), savedVariants.size());
 
         outboxPublisher.publish("catalog.product_created.v1", saved.getId(), saved);
 
         return ProductResponse.fromEntity(
                 saved,
                 orderedCategoryIds(saved, categoryIds),
-                savedImages.stream().map(ProductImageResponse::fromEntity).toList()
+                savedImages.stream().map(ProductImageResponse::fromEntity).toList(),
+                request.variants() == null ? null : savedVariants
         );
+    }
+
+    @Override
+    @Transactional
+    public ProductVariantResponse addVariant(
+            UUID productId,
+            UUID actorId,
+            boolean isAdmin,
+            CreateProductVariantRequest request
+    ) {
+        UUID authenticatedActorId = requireAuthenticatedActor(actorId);
+        if (request == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Variant payload is required");
+        }
+        ProductJpaEntity product = requireOwnedProduct(productId, authenticatedActorId, isAdmin);
+        List<ProductVariantResponse> created = variantManager.createVariants(product, List.of(request));
+        return created.get(0);
+    }
+
+    @Override
+    public List<ProductVariantResponse> getVariantsByProductId(
+            UUID productId,
+            String status,
+            UUID actorId,
+            boolean isAdmin
+    ) {
+        ProductJpaEntity product = productRepository.findByIdAndDeletedAtIsNull(productId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        boolean isOwnerOrAdmin = isAdmin || (actorId != null && product.getSellerId().equals(actorId));
+        if (!isOwnerOrAdmin && product.getStatus() != ProductStatus.ACTIVE) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+        }
+
+        Set<String> statuses = resolveVariantStatusFilter(status, isOwnerOrAdmin, actorId != null);
+        return variantManager.listVariants(productId, statuses);
+    }
+
+    @Override
+    @Transactional
+    public ProductVariantResponse updateVariant(
+            UUID productId,
+            UUID variantId,
+            UUID actorId,
+            boolean isAdmin,
+            UpdateProductVariantRequest request
+    ) {
+        UUID authenticatedActorId = requireAuthenticatedActor(actorId);
+        if (request == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Variant update payload is required");
+        }
+        ProductJpaEntity product = requireOwnedProduct(productId, authenticatedActorId, isAdmin);
+        ProductVariantJpaEntity variant = variantManager.requireVariant(productId, variantId);
+        return variantManager.updateVariant(product, variant, request);
+    }
+
+    @Override
+    @Transactional
+    public void deleteVariant(
+            UUID productId,
+            UUID variantId,
+            UUID actorId,
+            boolean isAdmin
+    ) {
+        UUID authenticatedActorId = requireAuthenticatedActor(actorId);
+        ProductJpaEntity product = requireOwnedProduct(productId, authenticatedActorId, isAdmin);
+        ProductVariantJpaEntity variant = variantManager.requireVariant(productId, variantId);
+        variantManager.softDeleteVariant(product, variant);
+    }
+
+    private ProductJpaEntity requireOwnedProduct(UUID productId, UUID authenticatedActorId, boolean isAdmin) {
+        ProductJpaEntity product = productRepository.findByIdAndDeletedAtIsNull(productId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+        if (!isAdmin && !product.getSellerId().equals(authenticatedActorId)) {
+            log.warn("User {} unauthorized to modify variants of product {} owned by seller {}",
+                    authenticatedActorId, productId, product.getSellerId());
+            throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
+        }
+        return product;
+    }
+
+    private Set<String> resolveVariantStatusFilter(String status, boolean isOwnerOrAdmin, boolean isAuthenticated) {
+        if (status == null || status.isBlank()) {
+            return isOwnerOrAdmin ? null : Set.of(ProductVariantManager.STATUS_ACTIVE);
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "ALL" -> {
+                if (!isOwnerOrAdmin) {
+                    throw new BusinessException(isAuthenticated
+                            ? CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS
+                            : CatalogErrorCode.UNAUTHENTICATED_PRODUCT_ACCESS);
+                }
+                yield null;
+            }
+            case ProductVariantManager.STATUS_ACTIVE -> Set.of(ProductVariantManager.STATUS_ACTIVE);
+            case ProductVariantManager.STATUS_INACTIVE -> {
+                if (!isOwnerOrAdmin) {
+                    throw new BusinessException(isAuthenticated
+                            ? CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS
+                            : CatalogErrorCode.UNAUTHENTICATED_PRODUCT_ACCESS);
+                }
+                yield Set.of(ProductVariantManager.STATUS_INACTIVE);
+            }
+            default -> throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "Invalid status filter. Allowed values: ALL, ACTIVE, INACTIVE");
+        };
+    }
+
+    private BigDecimal resolveCreateDisplayPrice(BigDecimal displayPrice, List<CreateProductVariantRequest> variants) {
+        if (displayPrice != null) {
+            if (displayPrice.signum() < 0) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Price must be non-negative");
+            }
+            return displayPrice;
+        }
+        if (variants == null || variants.isEmpty()) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "Display price is required when no variants are provided");
+        }
+        Optional<BigDecimal> minActivePrice = variants.stream()
+                .filter(Objects::nonNull)
+                .filter(v -> v.status() == null
+                        || v.status().isBlank()
+                        || ProductVariantManager.STATUS_ACTIVE.equalsIgnoreCase(v.status().trim()))
+                .map(CreateProductVariantRequest::price)
+                .filter(Objects::nonNull)
+                .min(BigDecimal::compareTo);
+        Optional<BigDecimal> minAnyPrice = minActivePrice.isPresent()
+                ? minActivePrice
+                : variants.stream()
+                        .filter(Objects::nonNull)
+                        .map(CreateProductVariantRequest::price)
+                        .filter(Objects::nonNull)
+                        .min(BigDecimal::compareTo);
+        BigDecimal resolved = minAnyPrice.orElseThrow(() -> new BusinessException(
+                CatalogErrorCode.INVALID_REQUEST, "Variant price is required"));
+        if (resolved.signum() < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Variant price must be non-negative");
+        }
+        return resolved;
     }
 
     @Override
@@ -292,9 +494,16 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(id);
+        CategoryBriefResponse categoryBrief = null;
+        if (entity.getCategoryId() != null) {
+            categoryBrief = categoryRepository.findById(entity.getCategoryId())
+                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName()))
+                    .orElse(null);
+        }
         return PublicProductDetailResponse.fromEntity(
                 entity,
-                images.stream().map(ProductImageResponse::fromEntity).toList()
+                images.stream().map(ProductImageResponse::fromEntity).toList(),
+                categoryBrief
         );
     }
 

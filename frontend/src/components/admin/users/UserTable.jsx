@@ -24,8 +24,8 @@ export function UserRowActions({
           }
         }}
         className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
-        title="View Profile"
-        aria-label={`View profile of ${user.name}`}
+        title="Xem Hồ Sơ"
+        aria-label={`Xem hồ sơ của ${user.name}`}
       >
         <span className="material-symbols-outlined text-[18px]">
           visibility
@@ -38,8 +38,8 @@ export function UserRowActions({
           type="button"
           onClick={() => onApproveKyc(user)}
           className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
-          title="Approve KYC"
-          aria-label={`Approve KYC for ${user.name}`}
+          title="Duyệt KYC"
+          aria-label={`Duyệt KYC cho ${user.name}`}
         >
           <span className="material-symbols-outlined text-[18px]">
             check_circle
@@ -53,8 +53,8 @@ export function UserRowActions({
           type="button"
           onClick={() => onResetPassword(user)}
           className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
-          title="Reset Password"
-          aria-label={`Reset password for ${user.name}`}
+          title="Đặt Lại Mật Khẩu"
+          aria-label={`Đặt lại mật khẩu cho ${user.name}`}
         >
           <span className="material-symbols-outlined text-[18px]">
             lock_reset
@@ -69,8 +69,8 @@ export function UserRowActions({
             type="button"
             onClick={() => onToggleSuspend(user)}
             className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
-            title="Reactivate User"
-            aria-label={`Reactivate user ${user.name}`}
+            title="Mở Khóa Tài Khoản"
+            aria-label={`Mở khóa tài khoản ${user.name}`}
           >
             <span className="material-symbols-outlined text-[18px]">
               lock_open
@@ -81,8 +81,8 @@ export function UserRowActions({
             type="button"
             onClick={() => onToggleSuspend(user)}
             className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-            title="Suspend Account"
-            aria-label={`Suspend user ${user.name}`}
+            title="Khóa Tài Khoản"
+            aria-label={`Khóa tài khoản ${user.name}`}
           >
             <span className="material-symbols-outlined text-[18px]">
               block
@@ -154,10 +154,10 @@ export default function UserTable({
               onChange={onToggleSelectAll}
               className="rounded border-[#cfc4c5] text-[#E46E2E] focus:ring-0 cursor-pointer w-4 h-4 accent-[#E46E2E]"
             />
-            <span>Select All ({users.length})</span>
+            <span>Chọn Tất Cả ({users.length})</span>
           </label>
           <span className="text-[11px] text-[#434343] font-mono">
-            {selectedUserIds.length} selected
+            Đã chọn {selectedUserIds.length}
           </span>
         </div>
 
@@ -166,7 +166,7 @@ export default function UserTable({
             <span className="material-symbols-outlined text-[36px] text-gray-400">
               person_search
             </span>
-            <p className="text-sm font-medium mt-1">No users match your filters.</p>
+            <p className="text-sm font-medium mt-1">Không tìm thấy người dùng phù hợp với bộ lọc.</p>
           </div>
         ) : (
           <div className="divide-y divide-[#E5E5E0]/70">
@@ -356,43 +356,43 @@ export default function UserTable({
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                User Profile
+                Hồ Sơ Người Dùng
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Phone &amp; Identification
+                Số Điện Thoại &amp; Định Danh
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Role
+                Vai Trò
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Trust &amp; Reputation
+                Độ Tin Cậy &amp; Uy Tín
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Status
+                Trạng Thái
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Registered / Last Active
+                Ngày Đăng Ký / Hoạt Động
               </th>
               <th
                 className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right whitespace-nowrap"
                 scope="col"
               >
-                Actions
+                Thao Tác
               </th>
             </tr>
           </thead>

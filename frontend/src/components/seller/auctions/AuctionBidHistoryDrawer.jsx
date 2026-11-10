@@ -1,5 +1,5 @@
 import Icon from '../../common/Icon'
-import { formatVND } from '../../../api/seller/auctions'
+import { formatVND, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 
 export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
   if (!isOpen || !lot) return null
@@ -16,19 +16,21 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
               <span className="font-mono text-xs font-bold text-[#E46E2E] bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded">
                 {lot.lotNumber}
               </span>
-              <span className="text-xs text-[#737373] font-medium">{lot.category}</span>
+              <span className="text-xs text-[#737373] font-medium">
+                {formatAuctionCategoryVi(lot.category)}
+              </span>
             </div>
             <h3 className="text-sm font-bold text-[#1A1A1A] mt-1 line-clamp-1">
               {lot.title}
             </h3>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-[#666666]">Current Bid:</span>
+              <span className="text-xs text-[#666666]">Giá đặt hiện tại:</span>
               <span className="font-bold text-sm text-[#1A1A1A]">
                 {formatVND(lot.currentBid)}
               </span>
               {lot.isReserveMet && (
                 <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                  Reserve Met
+                  Đã đạt giá sàn
                 </span>
               )}
             </div>
@@ -37,7 +39,7 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
             type="button"
             onClick={onClose}
             className="p-1.5 text-[#737373] hover:text-[#1A1A1A] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
-            title="Close Drawer"
+            title="Đóng ngăn chi tiết"
           >
             <Icon name="close" className="size-5" />
           </button>
@@ -46,13 +48,13 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
         {/* Bidding Timeline Log */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           <div className="flex items-center justify-between text-xs font-semibold text-[#666666]">
-            <span>Bid History Timeline ({bids.length} bids)</span>
-            <span className="text-[11px] text-[#888888]">Escrow 100% Guaranteed</span>
+            <span>Dòng thời gian đặt giá ({bids.length} lượt)</span>
+            <span className="text-[11px] text-[#888888]">Bảo đảm ký quỹ 100%</span>
           </div>
 
           {bids.length === 0 ? (
             <div className="text-center py-10 text-[#888888] text-xs">
-              No bids have been recorded for this lot yet.
+              Chưa có lượt đặt giá nào được ghi nhận cho lô này.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -84,10 +86,10 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
                           {b.escrowSecured && (
                             <span
                               className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-emerald-800 bg-emerald-100/80 px-1 py-0.2 rounded"
-                              title="Verified Escrow Deposit Secured"
+                              title="Đã xác thực tiền cọc ký quỹ"
                             >
                               <Icon name="verified_user" className="size-3 text-emerald-600" />
-                              Escrow
+                              Ký quỹ
                             </span>
                           )}
                         </div>
@@ -101,7 +103,7 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
                       </span>
                       {b.isWinning && (
                         <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
-                          Current Leader
+                          Đang dẫn đầu
                         </span>
                       )}
                     </div>
@@ -119,7 +121,7 @@ export function AuctionBidHistoryDrawer({ lot, isOpen, onClose }) {
             onClick={onClose}
             className="flex-1 py-2 text-xs font-semibold text-[#444444] bg-white hover:bg-neutral-50 border border-[#E5E2DA] rounded-lg transition cursor-pointer"
           >
-            Close
+            Đóng
           </button>
         </div>
       </div>

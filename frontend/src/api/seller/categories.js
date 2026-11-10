@@ -23,11 +23,11 @@ export function generateUuid() {
 
 export function toSlug(str) {
   if (!str) return ''
-  return str
+  return String(str)
     .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/[\s_-]+/g, '-')
@@ -35,26 +35,27 @@ export function toSlug(str) {
 }
 
 const VI_TO_EN_EXACT_MAP = {
-  'nến thơm nghệ thuật handmade': 'Handmade Artisan Scented Candles',
-  'tiệm nến thơm & decor': 'Scented Candles & Decor Studio',
-  'đồng hồ chronograph cổ điển': 'Vintage Chronograph Watches',
-  'bàn phím cơ custom': 'Custom Mechanical Keyboards',
-  'nến thơm organic tinh dầu bưởi': 'Organic Pomelo Essential Oil Scented Candle',
-  'nến thơm & tinh dầu': 'Scented Candles & Essential Oils',
-  'nến thơm': 'Scented Candles',
-  'tinh dầu': 'Essential Oils',
-  'máy ảnh mirrorless sony': 'Sony Mirrorless Cameras',
-  'thời trang nam cao cấp': "Luxury Men's Fashion",
-  'tai nghe audiophile': 'Audiophile Headphones',
   'fashion & luxury apparel (thời trang & may mặc)': 'Fashion & Luxury Apparel',
   'đồ gia dụng & đời sống › trang trí nội thất › nến thơm & tinh dầu':
     'Home & Living › Interior Decor › Scented Candles & Essential Oils',
   'đồ gia dụng & đời sống > trang trí nội thất > nến thơm & tinh dầu':
     'Home & Living > Interior Decor > Scented Candles & Essential Oils',
-  'sáp đậu nành': 'Soy Wax',
-  'hương gỗ & hoa': 'Woody & Floral',
-  'bấc gỗ tự nhiên': 'Natural Wood Wick',
-  'decor': 'Home Decor',
+}
+
+const RESTORE_SELLER_VI_MAP = {
+  'organic pomelo essential oil scented candle': 'Nến thơm Organic tinh dầu bưởi',
+  'handmade artisan scented candles': 'Nến thơm nghệ thuật Handmade',
+  'scented candles & decor studio': 'Tiệm Nến Thơm & Decor',
+}
+
+export function restoreSellerOriginalName(str) {
+  if (!str || typeof str !== 'string') return str
+  const trimmed = str.trim()
+  const lower = trimmed.toLowerCase()
+  if (RESTORE_SELLER_VI_MAP[lower]) {
+    return RESTORE_SELLER_VI_MAP[lower]
+  }
+  return str
 }
 
 export function translateViToEn(str) {
@@ -91,19 +92,16 @@ export function isCandleText(name, slug = '') {
 
 export function normalizeCategoryToEnglish(cat) {
   if (!cat || typeof cat !== 'object') return cat
-  const translatedName = translateViToEn(cat.name || cat.storeCategoryName || '')
+  const restoredName = restoreSellerOriginalName(cat.name || cat.storeCategoryName || '')
   const translatedGlobal = translateViToEn(cat.globalCategoryName || '')
   const translatedProposed = cat.proposedCategoryPath ? translateViToEn(cat.proposedCategoryPath) : null
-  const nameChanged = Boolean(cat.name && translatedName && cat.name !== translatedName)
-  const slug = nameChanged || !cat.slug ? toSlug(translatedName) : cat.slug
-  const suggestedTypes = Array.isArray(cat.suggestedTypes)
-    ? cat.suggestedTypes.map((t) => translateViToEn(t))
-    : []
+  const slug = cat.slug || toSlug(restoredName)
+  const suggestedTypes = Array.isArray(cat.suggestedTypes) ? cat.suggestedTypes : []
 
   return {
     ...cat,
-    name: translatedName || cat.name,
-    storeCategoryName: translatedName || cat.storeCategoryName || cat.name,
+    name: restoredName || cat.name,
+    storeCategoryName: restoredName || cat.storeCategoryName || cat.name,
     slug,
     globalCategoryName: translatedGlobal || cat.globalCategoryName,
     ...(translatedProposed ? { proposedCategoryPath: translatedProposed } : {}),
@@ -833,10 +831,24 @@ export async function saveSellerCategory(categoryInput) {
   } catch (apiErr) {
     const isOffline =
       !apiErr ||
+      apiErr.status === 0 ||
+      apiErr.status === 502 ||
+      apiErr.status === 503 ||
+      apiErr.status === 504 ||
+      apiErr.status === 404 ||
+      apiErr.code === 'NETWORK_ERROR' ||
+      apiErr.code === 'HTTP_ERROR' ||
+      (apiErr.status === 500 && (
+        apiErr.message?.toLowerCase().includes('an error occurred') ||
+        apiErr.message?.toLowerCase().includes('gateway') ||
+        apiErr.message?.toLowerCase().includes('econnrefused')
+      )) ||
       apiErr.message?.includes('Failed to fetch') ||
       apiErr.message?.includes('NetworkError') ||
       apiErr.message?.includes('ECONNREFUSED') ||
-      apiErr.message?.includes('Failed to parse URL')
+      apiErr.message?.includes('Failed to parse URL') ||
+      apiErr.message?.includes('An error occurred') ||
+      apiErr.message?.includes('Bad Gateway')
     if (isOffline) {
       console.info('Backend category API offline, saving to in-memory state:', apiErr?.message || apiErr)
     } else {
@@ -883,6 +895,11 @@ export async function saveSellerCategory(categoryInput) {
   ]
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )
@@ -920,6 +937,11 @@ export async function updateSellerCategory(id, updates) {
   )
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )
@@ -970,6 +992,11 @@ export async function deleteSellerCategory(id, extra = {}) {
   })
 
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sellerCategoriesState))
+    } catch {
+      // ignore
+    }
     window.dispatchEvent(
       new CustomEvent('nexus_seller_categories_updated', { detail: [...sellerCategoriesState] })
     )

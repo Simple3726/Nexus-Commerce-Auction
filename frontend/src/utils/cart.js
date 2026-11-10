@@ -1,7 +1,35 @@
+import { isSellerWorkspace } from './auth';
+import { getAccessToken } from '../api/client';
+import {
+  isValidUuid,
+  addCartItem,
+  updateCartItem,
+  removeCartItemApi,
+  getCart,
+  syncLocalCartToBackend,
+  resolveItemSku,
+  clearCachedCheckoutIdempotencyKey,
+} from '../api/commerce';
+import { getProductById } from '../api/catalog';
+
 const CART_STORAGE_KEY = 'nexus_cart_items';
+export const DEFAULT_CART_FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
 /**
- * Safely retrieves cart items from localStorage
+ * Sanitizes image URL to avoid dead blob: or empty values
+ * @param {string} url
+ * @returns {string}
+ */
+export function sanitizeCartThumbnail(url) {
+  if (!url || typeof url !== 'string' || url.startsWith('blob:')) {
+    return DEFAULT_CART_FALLBACK_IMAGE;
+  }
+  return url;
+}
+
+/**
+ * Safely retrieves cart items from localStorage, automatically sanitizing any invalid/expired blob URLs.
  * @returns {Array} Array of cart items
  */
 export function getCartItems() {
@@ -10,7 +38,29 @@ export function getCartItems() {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+
+    let hasChanges = false;
+    const sanitized = parsed.map((item) => {
+      if (item && item.thumbnail && (typeof item.thumbnail !== 'string' || item.thumbnail.startsWith('blob:'))) {
+        hasChanges = true;
+        return {
+          ...item,
+          thumbnail: DEFAULT_CART_FALLBACK_IMAGE,
+        };
+      }
+      return item;
+    });
+
+    if (hasChanges) {
+      try {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(sanitized));
+      } catch {
+        // ignore write error
+      }
+    }
+
+    return sanitized;
   } catch (err) {
     console.warn('Failed to parse cart items from localStorage:', err);
     return [];
@@ -33,6 +83,17 @@ export function saveCartItems(items) {
 }
 
 /**
+ * Helper to compute unique item key in cart:
+ * If item has cartItemId, use it.
+ * Otherwise, if item has variantId, format as `${item.id}_${item.variantId}`.
+ * Otherwise fall back to `item.id`.
+ */
+export function getCartItemKey(item) {
+  if (!item) return '';
+  return item.cartItemId || (item.variantId ? `${item.id}_${item.variantId}` : String(item.id));
+}
+
+/**
  * Adds a product to the cart.
  * If product with same id & variant already exists, increments quantity.
  * Otherwise prepends new item.
@@ -43,6 +104,9 @@ export function saveCartItems(items) {
  * @returns {Array} Updated cart items
  */
 export function addToCart(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace()) {
+    return getCartItems();
+  }
   if (!product) return getCartItems();
 
   const currentItems = getCartItems();
@@ -57,16 +121,28 @@ export function addToCart(product, quantity = 1, options = {}) {
     product.sku ||
     'Standard Lot';
 
-  const cartItemId = options.variantId
-    ? `${targetId}_${options.variantId}`
+  const rawVariantId =
+    options.variantId ??
+    (options.sku && options.sku !== product.sku ? options.sku : null);
+  const variantId =
+    rawVariantId != null && String(rawVariantId).trim() !== ''
+      ? String(rawVariantId).trim()
+      : null;
+
+  const cartItemId = variantId
+    ? `${targetId}_${variantId}`
     : targetId;
 
+  // Matching existing item MUST be by specific variant (cartItemId / itemKey), NOT solely product.id
   const existingIndex = currentItems.findIndex(
-    (item) => item.cartItemId === cartItemId || item.id === targetId
+    (item) => getCartItemKey(item) === cartItemId
   );
 
   let updatedItems;
   const numQuantity = Math.max(1, Number(quantity) || 1);
+  const effectivePrice = parseFloat(
+    options.price ?? product.display_price ?? product.price ?? 0
+  );
 
   if (existingIndex >= 0) {
     updatedItems = currentItems.map((item, idx) => {
@@ -75,27 +151,39 @@ export function addToCart(product, quantity = 1, options = {}) {
           ...item,
           quantity: item.quantity + numQuantity,
           variantDescription: variantDescription || item.variantDescription,
+          price: !isNaN(effectivePrice) && effectivePrice > 0 ? effectivePrice : item.price,
         };
       }
       return item;
     });
   } else {
+    const rawThumb =
+      options.thumbnail ||
+      product.thumbnail ||
+      (Array.isArray(product.images) &&
+        (product.images[0]?.url ||
+          product.images[0]?.imageUrl ||
+          product.images[0]?.image_url ||
+          product.images[0])) ||
+      DEFAULT_CART_FALLBACK_IMAGE;
+
     const newItem = {
       id: targetId,
       cartItemId,
+      variantId,
       name: product.name || 'Nexus Product',
-      thumbnail:
-        options.thumbnail ||
-        product.thumbnail ||
-        (Array.isArray(product.images) && product.images[0]?.image_url) ||
-        'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
-      price: parseFloat(product.display_price ?? product.price ?? 0),
+      thumbnail: sanitizeCartThumbnail(rawThumb),
+      price: effectivePrice,
       currency: product.currency || 'VND',
       quantity: numQuantity,
       isAuction: Boolean(product.is_auction_enabled),
       badge: product.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
-      sku: product.sku || (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
+      sku:
+        options.sku ||
+        product.sku ||
+        (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
       variantDescription,
+      variantName: options.variantName || variantDescription,
       sellerId: product.seller_id || product.sellerId || null,
       addedAt: new Date().toISOString(),
     };
@@ -103,6 +191,55 @@ export function addToCart(product, quantity = 1, options = {}) {
   }
 
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
+
+  // Non-blocking background sync to commerce-service (/api/v1/cart/items) when authenticated
+  if (getAccessToken() && isValidUuid(targetId)) {
+    const itemToSync = updatedItems.find(
+      (i) => String(i.id) === targetId && (!variantId || String(i.variantId) === String(variantId))
+    ) || {
+      id: targetId,
+      sku: options.sku || product.sku,
+      variantId,
+    };
+
+    Promise.resolve(resolveItemSku(itemToSync))
+      .then((resolvedSku) => {
+        if (resolvedSku) {
+          return addCartItem({ productId: targetId, sku: resolvedSku, quantity: numQuantity });
+        }
+        return null;
+      })
+      .catch(() => {
+        // Ignore background sync failure; checkout sync will reconcile
+      });
+  }
+
+  return updatedItems;
+}
+
+/**
+ * Direct purchase helper for a single specific product:
+ * Automatically adds the product to cart, syncs to backend cart (/api/v1/cart),
+ * clears stale checkout idempotency keys, and resolves when ready to navigate to /checkout.
+ */
+export async function buyNowSingleProduct(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace() || !product) return getCartItems();
+
+  clearCachedCheckoutIdempotencyKey();
+  const updatedItems = addToCart(product, quantity, options);
+
+  if (getAccessToken()) {
+    try {
+      await Promise.race([
+        syncLocalCartToBackend(updatedItems),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    } catch {
+      // Fallback to checkout page's own sync
+    }
+  }
+
   return updatedItems;
 }
 
@@ -120,13 +257,27 @@ export function updateCartQuantity(itemId, quantity) {
     return removeCartItem(itemId);
   }
 
-  const updatedItems = currentItems.map((item) =>
-    item.cartItemId === itemId || item.id === itemId
-      ? { ...item, quantity: numQty }
-      : item
-  );
+  let matchedItem = null;
+  const updatedItems = currentItems.map((item) => {
+    const key = getCartItemKey(item);
+    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    if (matches) {
+      matchedItem = item;
+      return { ...item, quantity: numQty };
+    }
+    return item;
+  });
 
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
+
+  const serverCartItemId =
+    matchedItem?.serverCartItemId ||
+    (isValidUuid(matchedItem?.cartItemId) ? matchedItem.cartItemId : null);
+  if (getAccessToken() && serverCartItemId) {
+    updateCartItem(serverCartItemId, numQty).catch(() => {});
+  }
+
   return updatedItems;
 }
 
@@ -137,10 +288,54 @@ export function updateCartQuantity(itemId, quantity) {
  */
 export function removeCartItem(itemId) {
   const currentItems = getCartItems();
-  const updatedItems = currentItems.filter(
-    (item) => item.cartItemId !== itemId && item.id !== itemId
-  );
+  let removedItem = null;
+  const updatedItems = currentItems.filter((item) => {
+    const key = getCartItemKey(item);
+    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    if (matches) removedItem = item;
+    return !matches;
+  });
   saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
+
+  const serverCartItemId =
+    removedItem?.serverCartItemId ||
+    (isValidUuid(removedItem?.cartItemId) ? removedItem.cartItemId : null);
+  if (getAccessToken() && serverCartItemId) {
+    removeCartItemApi(serverCartItemId).catch(() => {});
+  }
+
+  return updatedItems;
+}
+
+/**
+ * Removes multiple items from the cart by their ids or cartItemIds
+ * @param {Array<string>} itemIds
+ * @returns {Array} Updated cart items
+ */
+export function removeCartItems(itemIds = []) {
+  if (!Array.isArray(itemIds) || itemIds.length === 0) return getCartItems();
+  const idSet = new Set(itemIds.map((id) => String(id)));
+  const currentItems = getCartItems();
+  const removedServerIds = [];
+  const updatedItems = currentItems.filter((item) => {
+    const key = getCartItemKey(item);
+    const matches = idSet.has(key) || (!item.variantId && idSet.has(String(item.id)));
+    if (matches) {
+      const serverCartItemId =
+        item?.serverCartItemId ||
+        (isValidUuid(item?.cartItemId) ? item.cartItemId : null);
+      if (serverCartItemId) removedServerIds.push(serverCartItemId);
+    }
+    return !matches;
+  });
+  saveCartItems(updatedItems);
+  clearCachedCheckoutIdempotencyKey();
+
+  if (getAccessToken() && removedServerIds.length > 0) {
+    removedServerIds.forEach((sid) => removeCartItemApi(sid).catch(() => {}));
+  }
+
   return updatedItems;
 }
 
@@ -148,7 +343,21 @@ export function removeCartItem(itemId) {
  * Clears all items in the cart
  */
 export function clearCart() {
+  const currentItems = getCartItems();
   saveCartItems([]);
+  clearCachedCheckoutIdempotencyKey();
+
+  if (getAccessToken()) {
+    currentItems.forEach((item) => {
+      const serverCartItemId =
+        item?.serverCartItemId ||
+        (isValidUuid(item?.cartItemId) ? item.cartItemId : null);
+      if (serverCartItemId) {
+        removeCartItemApi(serverCartItemId).catch(() => {});
+      }
+    });
+  }
+
   return [];
 }
 
@@ -159,4 +368,94 @@ export function clearCart() {
 export function getCartCount() {
   const items = getCartItems();
   return items.reduce((total, item) => total + (Number(item.quantity) || 1), 0);
+}
+
+/**
+ * Builds a UI cart item for a server cart line that has no local counterpart
+ * (e.g. the item was added from another device).
+ * commerce-service only returns productId / qty / price, so the display fields
+ * (name, thumbnail, sku, seller) are resolved from catalog-service.
+ */
+async function buildCartItemFromServerLine(serverItem) {
+  let product = null;
+  try {
+    product = await getProductById(serverItem.productId);
+  } catch {
+    // leave product as null
+  }
+
+  const unitPrice =
+    Number(serverItem.price) > 0
+      ? Number(serverItem.price)
+      : Number(product?.display_price ?? product?.price) || 0;
+
+  return {
+    id: serverItem.productId,
+    cartItemId: serverItem.cartItemId,
+    serverCartItemId: serverItem.cartItemId,
+    variantId: null,
+    name: product?.name || 'Sản phẩm',
+    thumbnail: sanitizeCartThumbnail(product?.thumbnail),
+    price: unitPrice,
+    currency: serverItem.currency || product?.currency || 'VND',
+    quantity: serverItem.quantity,
+    isAuction: Boolean(product?.is_auction_enabled),
+    badge: product?.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
+    sku: product?.sku || '',
+    variantDescription: product?.sku ? `SKU: ${product.sku}` : '',
+    sellerId: product?.seller_id || null,
+  };
+}
+
+/**
+ * Loads the authenticated buyer's cart from commerce-service (GET /api/v1/cart) and
+ * mirrors it into local storage, making the database the source of truth.
+ *
+ * 1. Any items added while signed out are pushed to the server first.
+ * 2. The server cart is then read back; local display data (name, image, variant) is reused
+ *    where the product matches, otherwise resolved from catalog-service.
+ * 3. Local storage is replaced with the server result so the header badge, cart page and
+ *    checkout all agree.
+ *
+ * Falls back to the locally cached cart when signed out or when the backend is unreachable,
+ * so a network failure never wipes the cart.
+ *
+ * @returns {Promise<Array>} Cart items
+ */
+export async function loadCartFromServer() {
+  const localItems = getCartItems();
+  if (!getAccessToken()) return localItems;
+
+  let serverCart;
+  try {
+    await syncLocalCartToBackend(localItems);
+    serverCart = await getCart();
+  } catch {
+    return localItems;
+  }
+
+  const localByProduct = new Map();
+  localItems.forEach((item) => {
+    const key = String(item.id || '').toLowerCase();
+    if (!localByProduct.has(key)) localByProduct.set(key, []);
+    localByProduct.get(key).push(item);
+  });
+
+  const items = await Promise.all(
+    serverCart.items.map(async (serverItem) => {
+      const key = String(serverItem.productId || '').toLowerCase();
+      const localMatch = localByProduct.get(key)?.shift();
+      if (!localMatch) return buildCartItemFromServerLine(serverItem);
+
+      return {
+        ...localMatch,
+        serverCartItemId: serverItem.cartItemId,
+        quantity: serverItem.quantity,
+        price: Number(serverItem.price) > 0 ? Number(serverItem.price) : localMatch.price,
+      };
+    })
+  );
+
+  saveCartItems(items);
+  return items;
 }

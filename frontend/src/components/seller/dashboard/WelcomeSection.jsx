@@ -3,18 +3,18 @@ import Icon from '../../common/Icon'
 import { getStoredAuthUser } from '../../../api/user'
 
 const DEFAULT_STATS = {
-  storeHealth: '100% Good',
+  storeHealth: '100% Tốt',
   slaFulfillment: '100%',
   nextPayout: '0 đ',
 }
 
 function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, currentUser: propUser }) {
-  const verifiedTitle = 'Verified Merchant'
+  const verifiedTitle = 'Nhà bán hàng xác thực'
   const stats = DEFAULT_STATS
   const [syncedUser, setSyncedUser] = useState(null)
 
   const currentUser = propUser || syncedUser || getStoredAuthUser()
-  const greetingName = currentUser?.name || 'Partner'
+  const greetingName = currentUser?.name || 'Đối tác'
 
   useEffect(() => {
     const handleUserUpdate = (e) => {
@@ -44,30 +44,30 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
       <div>
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-[#222222] tracking-tight">
-            Good morning, {greetingName}
+            Xin chào, {greetingName}
           </h1>
           <span
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800"
-            title="Verified Tier-1 Merchant"
+            title="Nhà bán hàng xác thực cấp 1"
           >
             <Icon name="verified" className="size-3.5 text-emerald-600" fill />
             {verifiedTitle}
           </span>
         </div>
         <p className="text-sm text-[#434343] mt-1">
-          Here's what's happening with your store today across direct sales and live auctions.
+          Tổng quan hoạt động gian hàng của bạn hôm nay trên kênh bán trực tiếp và đấu giá trực tuyến.
         </p>
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#737373] mt-2">
           <span className="inline-flex items-center gap-1 font-medium text-[#434343]">
-            Store Health: <span className="text-emerald-700 font-semibold">{stats.storeHealth}</span>
+            Tình trạng gian hàng: <span className="text-emerald-700 font-semibold">{stats.storeHealth}</span>
           </span>
           <span>•</span>
           <span className="inline-flex items-center gap-1 font-medium text-[#434343]">
-            SLA Fulfillment: <span className="text-emerald-700 font-semibold">{stats.slaFulfillment}</span>
+            Cam kết SLA: <span className="text-emerald-700 font-semibold">{stats.slaFulfillment}</span>
           </span>
           <span>•</span>
           <span className="inline-flex items-center gap-1 font-medium text-[#434343]">
-            Next Payout: <span className="text-[#222222] font-semibold">{stats.nextPayout}</span>
+            Kỳ đối soát tiếp theo: <span className="text-[#222222] font-semibold">{stats.nextPayout}</span>
           </span>
         </div>
       </div>
@@ -77,12 +77,12 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
         {/* Export Report outline button */}
         <button
           className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white text-[#222222] border border-[#E5E2DA] rounded-lg text-xs font-semibold hover:bg-neutral-50 transition shadow-sm cursor-pointer"
-          title="Export Daily Report"
+          title="Xuất báo cáo hằng ngày"
           type="button"
           onClick={onExportReport}
         >
           <Icon name="description" className="size-4 text-[#434343]" />
-          Export Report
+          Xuất báo cáo
         </button>
 
         {/* Secondary Button: Create Auction */}
@@ -92,7 +92,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
           onClick={onCreateAuction}
         >
           <Icon name="gavel" className="size-4 text-[#E46E2E]" />
-          Create Auction
+          Tạo đấu giá
         </button>
 
         {/* Primary Button: Add Product */}
@@ -102,7 +102,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
           onClick={onAddProduct}
         >
           <Icon name="add" className="size-4" />
-          + Add Product
+          + Thêm sản phẩm
         </button>
       </div>
     </section>
@@ -110,5 +110,3 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
 }
 
 export default WelcomeSection
-
-

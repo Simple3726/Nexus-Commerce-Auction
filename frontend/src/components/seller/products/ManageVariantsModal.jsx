@@ -1,0 +1,585 @@
+import { useState, useEffect } from 'react'
+import Icon from '../../common/Icon'
+import { formatVND, formatPriceInput, parsePriceTyping } from '../../../utils/currency'
+import {
+  getProductVariants,
+  createProductVariant,
+  updateProductVariant,
+  deleteProductVariant,
+} from '../../../api/seller/products'
+
+export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated }) {
+  const [variants, setVariants] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState(null)
+  const [successMessage, setSuccessMessage] = useState(null)
+
+  // New variant form state
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [newSku, setNewSku] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newPrice, setNewPrice] = useState('')
+  const [newStock, setNewStock] = useState('')
+  const [newAttrValue, setNewAttrValue] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  // Inline edit price state
+  const [editingPriceId, setEditingPriceId] = useState(null)
+  const [editingPriceVal, setEditingPriceVal] = useState('')
+
+  useEffect(() => {
+    if (!isOpen || !product?.id) return
+
+    let cancelled = false
+
+    const fetchVariants = async () => {
+      setErrorMessage(null)
+      setSuccessMessage(null)
+
+      // Seed from product.variants if present
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        setVariants(product.variants)
+      }
+
+      setLoading(true)
+      try {
+        const data = await getProductVariants(product.id)
+        if (!cancelled) {
+          if (Array.isArray(data) && data.length > 0) {
+            setVariants(data)
+          } else if (Array.isArray(product.variants) && product.variants.length > 0) {
+            setVariants(product.variants)
+          } else {
+            // Default initial variant from product
+            setVariants([
+              {
+                id: `var-${product.id}-default`,
+                sku: product.sku || `NX-${product.id.slice(0, 8).toUpperCase()}`,
+                variantName: 'Standard Edition',
+                price: product.displayPrice || 0,
+                stock: product.stock || 10,
+                status: product.status || 'ACTIVE',
+                attributes: [{ name: 'Option', value: 'Standard' }],
+              },
+            ])
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to load variants in modal:', err)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    fetchVariants()
+
+    return () => {
+      cancelled = true
+    }
+  }, [isOpen, product])
+
+  if (!isOpen || !product) return null
+
+  const showSuccess = (msg) => {
+    setSuccessMessage(msg)
+    setTimeout(() => setSuccessMessage(null), 3000)
+  }
+
+  const showError = (msg) => {
+    setErrorMessage(msg)
+    setTimeout(() => setErrorMessage(null), 3500)
+  }
+
+  // Handle Add New Variant
+  const handleAddVariant = async (e) => {
+    e.preventDefault()
+    if (!newSku.trim()) {
+      showError('Please enter SKU for the new variant!')
+      return
+    }
+    if (!newName.trim()) {
+      showError('Please enter Variant Name!')
+      return
+    }
+    const cleanedDigits = String(newPrice).replace(/\D/g, '')
+    const parsedPrice = parseInt(cleanedDigits, 10)
+    if (!cleanedDigits || isNaN(parsedPrice) || parsedPrice < 0) {
+      showError('Please enter a valid Price!')
+      return
+    }
+
+    // Check duplicate SKU
+    const targetSku = newSku.trim().toUpperCase()
+    if (variants.some((v) => (v.sku || '').toUpperCase() === targetSku)) {
+      showError(`SKU "${targetSku}" already exists! Please choose a different SKU.`)
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const payload = {
+        sku: newSku.trim(),
+        variantName: newName.trim(),
+        variant_name: newName.trim(),
+        price: parsedPrice,
+        stock: parseInt(newStock, 10) || 0,
+        initialStock: parseInt(newStock, 10) || 0,
+        status: 'ACTIVE',
+        attributes: newAttrValue.trim()
+          ? [{ name: 'Option', value: newAttrValue.trim() }]
+          : [],
+      }
+
+      const res = await createProductVariant(product.id, payload)
+      const added = res?.data || res || { ...payload, id: `var-${Date.now()}` }
+
+      setVariants((prev) => [...prev, added])
+      showSuccess(`Variant "${newName.trim()}" added successfully!`)
+      setShowAddForm(false)
+      setNewSku('')
+      setNewName('')
+      setNewPrice('')
+      setNewStock('')
+      setNewAttrValue('')
+
+      if (onVariantUpdated) onVariantUpdated()
+    } catch (err) {
+      showError(`Failed to add variant: ${err?.message || 'Could not save variant'}`)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // Toggle Variant Status (ACTIVE / INACTIVE)
+  const handleToggleStatus = async (variantId, currentStatus) => {
+    const nextStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
+
+    // Optimistic UI update
+    setVariants((prev) =>
+      prev.map((v) => (v.id === variantId ? { ...v, status: nextStatus } : v))
+    )
+
+    try {
+      await updateProductVariant(product.id, variantId, { status: nextStatus })
+      showSuccess(`Status updated to ${nextStatus}`)
+      if (onVariantUpdated) onVariantUpdated()
+    } catch (err) {
+      // Revert on error
+      setVariants((prev) =>
+        prev.map((v) => (v.id === variantId ? { ...v, status: currentStatus } : v))
+      )
+      showError(`Failed to update status: ${err?.message || 'Server error'}`)
+    }
+  }
+
+  // Save Inline Price
+  const handleSavePrice = async (variantId) => {
+    const cleanedDigits = String(editingPriceVal).replace(/\D/g, '')
+    const parsed = parseInt(cleanedDigits, 10)
+    if (!cleanedDigits || isNaN(parsed) || parsed < 0) {
+      showError('Price must be a number greater than or equal to 0!')
+      return
+    }
+
+    const previousVariant = variants.find((v) => v.id === variantId)
+    const prevPrice = previousVariant?.price
+
+    setVariants((prev) =>
+      prev.map((v) => (v.id === variantId ? { ...v, price: parsed } : v))
+    )
+    setEditingPriceId(null)
+
+    try {
+      await updateProductVariant(product.id, variantId, { price: parsed })
+      showSuccess('Variant price updated successfully!')
+      if (onVariantUpdated) onVariantUpdated()
+    } catch (err) {
+      setVariants((prev) =>
+        prev.map((v) => (v.id === variantId ? { ...v, price: prevPrice } : v))
+      )
+      showError(`Failed to update price: ${err?.message || 'Could not save price'}`)
+    }
+  }
+
+  // Delete Variant
+  const handleDeleteVariant = async (variantId, variantName) => {
+    let ok = true
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Delete Variant',
+        message: `Are you sure you want to delete variant "${variantName}"?`,
+        confirmText: 'Delete Variant',
+        variant: 'danger',
+      })
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Are you sure you want to delete variant "${variantName}"?`)
+    }
+    if (!ok) {
+      return
+    }
+
+    const prevList = [...variants]
+    setVariants((prev) => prev.filter((v) => v.id !== variantId))
+
+    try {
+      await deleteProductVariant(product.id, variantId)
+      showSuccess(`Variant "${variantName}" deleted successfully`)
+      if (onVariantUpdated) onVariantUpdated()
+    } catch (err) {
+      setVariants(prevList)
+      showError(`Failed to delete variant: ${err?.message || 'Could not delete'}`)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="relative bg-white rounded-2xl border border-[#E5E2DA] max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in fade-in duration-200 overflow-hidden">
+        {/* Modal Header */}
+        <div className="p-5 border-b border-[#E5E2DA] flex items-center justify-between bg-[#FAF9F5]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center text-[#E46E2E] shrink-0">
+              <Icon name="tune" className="size-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-[#222222] truncate">
+                  Manage Product Variants
+                </h3>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0">
+                  {variants.length} {variants.length === 1 ? 'variant' : 'variants'}
+                </span>
+              </div>
+              <p className="text-xs text-[#737373] truncate mt-0.5">
+                Product: <span className="font-semibold text-[#222222]">{product.name}</span> •{' '}
+                <span className="font-mono">{product.sku}</span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-[#737373] hover:text-[#222222] hover:bg-[#E5E2DA]/60 rounded-lg transition-colors cursor-pointer"
+          >
+            <Icon name="close" className="size-5" />
+          </button>
+        </div>
+
+        {/* Alerts */}
+        {successMessage && (
+          <div className="mx-6 mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs text-emerald-800 font-medium animate-in fade-in">
+            <Icon name="check_circle" className="size-4 text-emerald-600 shrink-0" />
+            <span>{successMessage}</span>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-800 font-medium animate-in fade-in">
+            <Icon name="error" className="size-4 text-red-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Modal Body */}
+        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+          {/* Top Action & Sub-heading */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-bold text-[#222222]">Variant List</h4>
+              <p className="text-xs text-[#737373] mt-0.5">
+                Toggle active status, edit pricing quickly, or add new variants
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#E46E2E] hover:bg-[#d05d1f] text-white rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer"
+            >
+              <Icon name={showAddForm ? 'close' : 'add'} className="size-4" />
+              <span>{showAddForm ? 'Close form' : 'Add New Variant'}</span>
+            </button>
+          </div>
+
+          {/* Collapsible Add New Variant Form */}
+          {showAddForm && (
+            <form
+              onSubmit={handleAddVariant}
+              className="p-4 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-3 animate-in fade-in duration-150"
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-[#E5E2DA]">
+                <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
+                  <Icon name="add_circle" className="size-4 text-[#E46E2E]" />
+                  Add New Variant Details
+                </span>
+                <span className="text-[11px] text-[#737373]">Endpoint: POST /api/v1/products/{product.id}/variants</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* SKU */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+                    SKU <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., NX-VAR-NEW"
+                    value={newSku}
+                    onChange={(e) => setNewSku(e.target.value)}
+                    className="w-full text-xs font-mono uppercase bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                  />
+                </div>
+
+                {/* Variant Name */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+                    Variant Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., Silver - 128GB"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    className="w-full text-xs bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                  />
+                </div>
+
+                {/* Price */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+                    Price (VND) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., 4.650.000"
+                    value={newPrice}
+                    onChange={(e) => {
+                      const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                      setNewPrice(displayStr)
+                    }}
+                    className="w-full text-xs font-semibold bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                  />
+                </div>
+
+                {/* Initial Stock */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+                    Initial Stock <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    placeholder="0"
+                    value={newStock}
+                    onChange={(e) => setNewStock(e.target.value)}
+                    className="w-full text-xs font-semibold bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                  />
+                </div>
+              </div>
+
+              {/* Attribute text */}
+              <div>
+                <label className="block text-[11px] font-semibold text-[#222222] mb-1">
+                  Attributes / Options (Color, Storage, Size...)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g., Silver, 128GB"
+                  value={newAttrValue}
+                  onChange={(e) => setNewAttrValue(e.target.value)}
+                  className="w-full text-xs bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-3 py-1.5 text-xs text-[#737373] hover:text-[#222222] hover:bg-neutral-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-1.5 bg-[#E46E2E] hover:bg-[#d05d1f] text-white text-xs font-bold rounded-lg shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {submitting ? 'Saving...' : 'Save New Variant'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Variants Table */}
+          <div className="border border-[#E5E2DA] rounded-xl overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
+                  <th className="py-3 px-4">SKU</th>
+                  <th className="py-3 px-3">Variant Name & Attributes</th>
+                  <th className="py-3 px-3">Price (VND)</th>
+                  <th className="py-3 px-3">Initial Stock</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#EFECE6]">
+                {loading ? (
+                  <tr>
+                    <td colSpan="6" className="py-8 text-center text-xs text-[#737373]">
+                      Loading variant list...
+                    </td>
+                  </tr>
+                ) : variants.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="py-8 text-center text-xs text-[#737373]">
+                      No variants configured for this product yet.
+                    </td>
+                  </tr>
+                ) : (
+                  variants.map((v) => {
+                    const isEditingPrice = editingPriceId === v.id
+                    const attrText = (v.attributes || [])
+                      .map((a) => (a.name ? `${a.name}: ${a.value}` : a.value))
+                      .filter(Boolean)
+                      .join(' • ')
+
+                    return (
+                      <tr key={v.id || v.sku} className="hover:bg-[#FAF9F5]/70 transition-colors">
+                        {/* SKU */}
+                        <td className="py-3 px-4 font-mono font-semibold text-[#222222]">
+                          {v.sku}
+                        </td>
+
+                        {/* Name & Attributes */}
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-[#222222]">
+                            {v.variantName || v.variant_name || 'Variant'}
+                          </div>
+                          {attrText && (
+                            <div className="text-[11px] text-[#737373] mt-0.5">{attrText}</div>
+                          )}
+                        </td>
+
+                        {/* Price & Quick Edit */}
+                        <td className="py-3 px-3">
+                          {isEditingPrice ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingPriceVal}
+                                onChange={(e) => {
+                                  const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                                  setEditingPriceVal(displayStr)
+                                }}
+                                className="w-28 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSavePrice(v.id)}
+                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer"
+                                title="Save price"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingPriceId(null)}
+                                className="p-1 text-[#737373] hover:text-[#222222] cursor-pointer"
+                                title="Cancel"
+                              >
+                                <Icon name="close" className="size-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 group">
+                              <span className="font-bold text-[#222222]">
+                                {formatVND(v.price)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPriceId(v.id)
+                                  setEditingPriceVal(formatPriceInput(v.price, 'VND'))
+                                }}
+                                className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
+                                title="Quick edit price (PATCH)"
+                              >
+                                <Icon name="edit" className="size-3" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Initial Stock */}
+                        <td className="py-3 px-3 font-semibold text-[#444444]">
+                          {v.stock ?? v.initialStock ?? 10} units
+                        </td>
+
+                        {/* Status Toggle */}
+                        <td className="py-3 px-3">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(v.id, v.status)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+                              v.status === 'ACTIVE'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
+                            }`}
+                            title="Click to toggle status (ACTIVE / INACTIVE)"
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                v.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-gray-500'
+                              }`}
+                            />
+                            <span>{v.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span>
+                          </button>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteVariant(
+                                v.id,
+                                v.variantName || v.variant_name || v.sku
+                              )
+                            }
+                            className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                            title="Delete variant (DELETE)"
+                          >
+                            <Icon name="delete" className="size-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Modal Footer */}
+        <div className="p-4 border-t border-[#E5E2DA] flex justify-end bg-[#FAF9F5]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2 bg-[#222222] hover:bg-[#333333] text-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default ManageVariantsModal

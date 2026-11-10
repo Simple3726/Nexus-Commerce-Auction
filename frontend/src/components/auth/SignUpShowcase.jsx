@@ -3,18 +3,18 @@ import Icon from '../common/Icon'
 const TRUST_POINTS = [
   {
     icon: 'gavel',
-    title: 'Anti-Sniping Technology',
-    desc: 'Ensures fair, transparent bidding.',
+    title: 'Chống trả giá phút chót',
+    desc: 'Đảm bảo đấu giá công bằng, minh bạch tuyệt đối.',
   },
   {
     icon: 'verified_user',
-    title: '100% Verified Authenticity',
-    desc: 'Strict provenance and origin inspection.',
+    title: 'Xác thực chính hãng 100%',
+    desc: 'Kiểm định nghiêm ngặt nguồn gốc và xuất xứ vật phẩm.',
   },
   {
     icon: 'shield_with_heart',
-    title: 'NEXUS Escrow Protection',
-    desc: 'Secure fund release upon verified delivery.',
+    title: 'Bảo vệ bởi Ký quỹ NEXUS',
+    desc: 'Chỉ giải ngân khi người mua xác nhận hàng đúng mô tả.',
   },
 ]
 
@@ -30,18 +30,18 @@ function SignUpShowcase() {
         <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full border border-[#E5E2DA]/80 bg-white px-3 py-1 shadow-sm">
           <span className="size-2 animate-pulse rounded-full bg-[#E46E2E]" />
           <span className="text-xs font-semibold tracking-wide text-[#222222]">
-            Live Auction &amp; Marketplace
+            Đấu Giá Trực Tuyến &amp; Mua Sắm
           </span>
         </div>
 
         {/* Headline */}
         <h2 className="text-xl font-bold leading-snug tracking-tight text-[#222222] sm:text-2xl">
-          Discover exclusive deals &amp; live auctions
+          Khám phá ưu đãi độc quyền &amp; phiên đấu giá sôi động
         </h2>
 
         {/* Subtitle */}
         <p className="mt-2.5 text-xs leading-relaxed text-[#434343] sm:text-sm">
-          Create your free NEXUS account to bid on authenticated rare collectibles, premium items, and access exclusive member privileges.
+          Tạo tài khoản NEXUS miễn phí để tham gia đấu giá vật phẩm quý hiếm đã kiểm định, mua sắm hàng cao cấp và nhận đặc quyền thành viên.
         </p>
 
         {/* Trust Points List */}
@@ -69,26 +69,25 @@ function SignUpShowcase() {
           <div className="flex items-center gap-2">
             <div className="flex -space-x-1.5">
               <div className="flex size-6 items-center justify-center rounded-full bg-[#E5E2DA] text-[10px] font-bold text-[#222222] ring-2 ring-white">
-                JD
+                VN
               </div>
               <div className="flex size-6 items-center justify-center rounded-full bg-[#EAE8E2] text-[10px] font-bold text-[#222222] ring-2 ring-white">
-                MC
+                NX
               </div>
-              <div className="flex size-6 items-center justify-center rounded-full bg-[#E46E2E] text-[10px] font-bold text-white ring-2 ring-white">
-                +5k
+              <div className="flex size-6 items-center justify-center rounded-full bg-[#E46E2E] text-[9px] font-bold text-white ring-2 ring-white">
+                VIP
               </div>
             </div>
-            <div className="text-[11px] font-medium text-[#222222]">5,000+ collectors</div>
+            <div className="text-[11px] font-medium text-[#222222]">Cộng đồng nhà sưu tầm uy tín</div>
           </div>
           <div className="flex items-center text-[#E46E2E]">
-            <Icon name="star" className="size-4" />
-            <span className="ml-1 text-xs font-bold text-[#222222]">4.9</span>
+            <Icon name="verified_user" className="size-4" />
           </div>
         </div>
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#434343]">
           <Icon name="verified" className="size-[15px] text-[#E46E2E]" />
-          <span>NEXUS Live Guarantee</span>
+          <span>Cam Kết Bảo Chứng NEXUS</span>
         </div>
       </div>
     </div>

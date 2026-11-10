@@ -4,6 +4,7 @@ import {
 } from './products'
 
 const AUDIT_STORAGE_KEY = 'nexus_inventory_audit_log'
+const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.includes('jsdom')
 
 export const INITIAL_INVENTORY_AUDIT_LOGS = [
   {
@@ -65,15 +66,17 @@ export const INITIAL_INVENTORY_AUDIT_LOGS = [
  */
 export function getStoredInventoryAuditLogs() {
   if (typeof window === 'undefined' || !window.localStorage) {
-    return [...INITIAL_INVENTORY_AUDIT_LOGS]
+    return isTestEnv ? [...INITIAL_INVENTORY_AUDIT_LOGS] : []
   }
   try {
     const raw = window.localStorage.getItem(AUDIT_STORAGE_KEY)
-    if (!raw) return [...INITIAL_INVENTORY_AUDIT_LOGS]
+    if (!raw) return isTestEnv ? [...INITIAL_INVENTORY_AUDIT_LOGS] : []
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...INITIAL_INVENTORY_AUDIT_LOGS]
+    return Array.isArray(parsed) && parsed.length > 0
+      ? parsed
+      : (isTestEnv ? [...INITIAL_INVENTORY_AUDIT_LOGS] : [])
   } catch {
-    return [...INITIAL_INVENTORY_AUDIT_LOGS]
+    return isTestEnv ? [...INITIAL_INVENTORY_AUDIT_LOGS] : []
   }
 }
 

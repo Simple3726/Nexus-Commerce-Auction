@@ -10,7 +10,7 @@ function ResetPasswordForm({
   isSubmitting = false,
   error = null,
   success = null,
-  accountEmail = 'c***r@nexus-marketplace.com',
+  accountEmail = 'tai-khoan@nexus.vn',
   onPasswordChange = () => { },
 }) {
   const [newPassword, setNewPassword] = useState('')
@@ -37,18 +37,18 @@ function ResetPasswordForm({
 
   const getStrengthInfo = () => {
     if (newPassword.length === 0) {
-      return { label: 'Not entered', color: 'text-secondary', activeBars: 0, barColor: '' }
+      return { label: 'Chưa nhập', color: 'text-secondary', activeBars: 0, barColor: '' }
     }
     if (strengthScore <= 1) {
-      return { label: 'Weak', color: 'text-error', activeBars: 1, barColor: 'bg-error' }
+      return { label: 'Yếu', color: 'text-error', activeBars: 1, barColor: 'bg-error' }
     }
     if (strengthScore === 2) {
-      return { label: 'Fair', color: 'text-amber-600', activeBars: 2, barColor: 'bg-amber-500' }
+      return { label: 'Trung bình', color: 'text-amber-600', activeBars: 2, barColor: 'bg-amber-500' }
     }
     if (strengthScore === 3) {
-      return { label: 'Good', color: 'text-brand', activeBars: 3, barColor: 'bg-brand' }
+      return { label: 'Khá tốt', color: 'text-brand', activeBars: 3, barColor: 'bg-brand' }
     }
-    return { label: 'Strong & Secure', color: 'text-emerald-700', activeBars: 4, barColor: 'bg-emerald-600' }
+    return { label: 'Mạnh & An toàn', color: 'text-emerald-700', activeBars: 4, barColor: 'bg-emerald-600' }
   }
 
   const strength = getStrengthInfo()
@@ -71,11 +71,11 @@ function ResetPasswordForm({
     if (isSubmitting) return
 
     if (!lenValid) {
-      setValidationError('Password must be at least 8 characters.')
+      setValidationError('Mật khẩu phải có ít nhất 8 ký tự.')
       return
     }
     if (newPassword !== confirmPassword) {
-      setValidationError('Passwords do not match. Please verify.')
+      setValidationError('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.')
       return
     }
 
@@ -88,17 +88,17 @@ function ResetPasswordForm({
         {/* Form Header */}
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-ink">
-            Reset Password
+            Đặt lại mật khẩu
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Please enter and confirm a new security password for your account.
+            Vui lòng nhập và xác nhận mật khẩu bảo mật mới cho tài khoản của bạn.
           </p>
         </div>
 
         {/* Verified Account Chip */}
         <div className="mt-5 inline-flex items-center gap-2 rounded-xl bg-surface-container-low px-3.5 py-2 text-ink">
           <Icon name="check_circle" className="size-[18px] text-emerald-600" />
-          <span className="text-xs font-medium">Account:</span>
+          <span className="text-xs font-medium">Tài khoản:</span>
           <span className="text-xs font-semibold tracking-wide">
             {accountEmail}
           </span>
@@ -127,7 +127,7 @@ function ResetPasswordForm({
                 htmlFor="new-password"
                 className="block text-xs font-semibold text-ink"
               >
-                New Password
+                Mật khẩu mới
               </label>
               <span className={`text-xs font-semibold ${strength.color}`}>
                 {strength.label}
@@ -146,14 +146,14 @@ function ResetPasswordForm({
                 required
                 value={newPassword}
                 onChange={handleNewPasswordChange}
-                placeholder="Enter new password"
+                placeholder="Nhập mật khẩu mới"
                 className="w-full rounded-xl bg-surface-container-low py-3 pr-12 pl-11 text-sm text-on-surface transition-all placeholder:text-neutral-400 focus:bg-white focus:shadow-md focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPassword((prev) => !prev)}
                 className="absolute right-3.5 p-1 text-muted transition-colors hover:text-ink focus:outline-none"
-                aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                aria-label={showNewPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               >
                 <Icon
                   name={showNewPassword ? 'visibility_off' : 'visibility'}
@@ -184,7 +184,7 @@ function ResetPasswordForm({
                 htmlFor="confirm-password"
                 className="block text-xs font-semibold text-ink"
               >
-                Confirm New Password
+                Xác nhận mật khẩu mới
               </label>
               {confirmPassword.length > 0 && (
                 <span
@@ -196,7 +196,7 @@ function ResetPasswordForm({
                     name={passwordsMatch ? 'check_circle' : 'close'}
                     className="size-3.5"
                   />
-                  <span>{passwordsMatch ? 'Passwords match' : 'Do not match'}</span>
+                  <span>{passwordsMatch ? 'Mật khẩu trùng khớp' : 'Chưa trùng khớp'}</span>
                 </span>
               )}
             </div>
@@ -213,14 +213,14 @@ function ResetPasswordForm({
                 required
                 value={confirmPassword}
                 onChange={handleConfirmPasswordChange}
-                placeholder="Re-enter new password"
+                placeholder="Nhập lại mật khẩu mới"
                 className="w-full rounded-xl bg-surface-container-low py-3 pr-12 pl-11 text-sm text-on-surface transition-all placeholder:text-neutral-400 focus:bg-white focus:shadow-md focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 className="absolute right-3.5 p-1 text-muted transition-colors hover:text-ink focus:outline-none"
-                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                aria-label={showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               >
                 <Icon
                   name={showConfirmPassword ? 'visibility_off' : 'visibility'}
@@ -240,7 +240,7 @@ function ResetPasswordForm({
             disabled={isSubmitting}
             className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-sm font-semibold tracking-wide text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-90"
           >
-            <span>{isSubmitting ? 'Updating password...' : 'Update Password & Sign In'}</span>
+            <span>{isSubmitting ? 'Đang cập nhật mật khẩu...' : 'Cập nhật mật khẩu & Đăng nhập'}</span>
             <Icon
               name="arrow_forward"
               className="size-5 transition-transform group-hover:translate-x-1"
@@ -251,12 +251,12 @@ function ResetPasswordForm({
 
       {/* Support Footer Inside Panel */}
       <div className="mt-8 flex items-center justify-center gap-1.5 pt-6 text-center text-xs">
-        <span className="text-muted">Need security assistance?</span>
+        <span className="text-muted">Cần hỗ trợ bảo mật?</span>
         <a
           href="/support"
           className="inline-flex items-center gap-0.5 font-semibold text-brand hover:underline"
         >
-          <span>Contact NEXUS Support</span>
+          <span>Liên hệ Hỗ trợ NEXUS</span>
           <Icon name="open_in_new" className="size-3.5" />
         </a>
       </div>

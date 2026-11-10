@@ -152,16 +152,16 @@ export default function TicketListTable({
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-[#222222]">
-                            {t.customer.name}
+                            {t.customer?.name || t.user?.name || 'Customer User'}
                           </span>
                           <span
-                            className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${t.customer.roleColor}`}
+                            className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${t.customer?.roleColor || 'bg-[#efeeea] text-[#434343]'}`}
                           >
-                            {t.customer.roleBadge}
+                            {t.customer?.roleBadge || 'User'}
                           </span>
                         </div>
                         <span className="text-[#434343] text-[11px]">
-                          {t.customer.id} • {t.customer.email}
+                          {t.customer?.id || t.id} • {t.customer?.email || t.user?.email || 'N/A'}
                         </span>
                       </div>
                     </td>
@@ -169,27 +169,27 @@ export default function TicketListTable({
                     {/* Priority */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${t.priorityClass}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${t.priorityClass || 'bg-[#FFF7ED] text-[#EA580C]'}`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${t.dotColor}`}
+                          className={`w-1.5 h-1.5 rounded-full ${t.dotColor || 'bg-[#EA580C]'}`}
                         ></span>
-                        {t.priority}
+                        {t.priority || 'Medium'}
                       </span>
                     </td>
 
                     {/* Status */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${t.statusClass}`}
+                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${t.statusClass || 'bg-[#efeeea] text-[#434343]'}`}
                       >
-                        {t.status}
+                        {t.status || 'OPEN'}
                       </span>
                     </td>
 
                     {/* Assigned Agent */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      {t.assignedAgent.isUnassigned ? (
+                      {(!t.assignedAgent || t.assignedAgent.isUnassigned) ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#efeeea] text-[#434343] text-[11px] font-medium">
                           <span className="material-symbols-outlined text-[14px]">
                             person_off
@@ -199,10 +199,10 @@ export default function TicketListTable({
                       ) : (
                         <div className="flex items-center gap-2">
                           <div className="w-6 h-6 rounded-full bg-[#e3e2df] flex items-center justify-center font-bold text-[10px] text-[#222222]">
-                            {t.assignedAgent.initials}
+                            {t.assignedAgent?.initials || 'AG'}
                           </div>
                           <span className="text-[#222222] font-medium">
-                            {t.assignedAgent.name}
+                            {t.assignedAgent?.name || t.assignedTo || 'Assigned'}
                           </span>
                         </div>
                       )}

@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { getAdminUserDetail, updateAdminUser } from '../../api/user'
-import { MOCK_ADMIN_USERS } from '../../data/mockAdminUsers'
 
 function normalizeAdminUserDetail(u) {
   if (!u) return null
@@ -61,8 +60,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
     } catch {
       // ignore
     }
-    const fallback = MOCK_ADMIN_USERS.find((u) => u.id === userId) || MOCK_ADMIN_USERS[0]
-    return normalizeAdminUserDetail(fallback || { id: userId })
+    return normalizeAdminUserDetail(userId ? { id: userId } : null)
   })
 
   useEffect(() => {
@@ -76,11 +74,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
           setUser(normalized)
         }
       } catch (err) {
-        console.warn('Could not load user details from backend, falling back to Supabase mock data:', err?.message || err)
-        if (isMounted) {
-          const fallback = MOCK_ADMIN_USERS.find((u) => u.id === userId) || MOCK_ADMIN_USERS[0]
-          if (fallback) setUser(normalizeAdminUserDetail(fallback))
-        }
+        console.warn('Could not load user details from backend:', err?.message || err)
       }
     }
 
