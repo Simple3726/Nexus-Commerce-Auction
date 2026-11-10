@@ -4,6 +4,7 @@ import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
+import { saveRecentSearch } from '../../utils/recentSearchHistory';
 
 const SORT_OPTIONS = [
   { value: 'relevance', label: 'Sắp xếp: Phù hợp nhất', icon: 'auto_awesome' },
@@ -95,6 +96,9 @@ export const ProductListPage = () => {
         });
         if (!isCancelled && res?.success && res.data) {
           const newItems = res.data.items || [];
+          if (submittedSearch?.trim()) {
+            saveRecentSearch(submittedSearch.trim(), newItems.length > 0);
+          }
           if (page > 1 && !isSpecificSearchOrCategory) {
             setProducts((prev) => {
               const existingIds = new Set(prev.map((p) => p.id));

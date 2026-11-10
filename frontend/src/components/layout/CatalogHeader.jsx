@@ -5,6 +5,16 @@ import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { getSearchAutocomplete } from '../../api/catalog';
+import {
+  getRecentSearches,
+  removeRecentSearch,
+  clearRecentSearches,
+  getRecentViews,
+  removeRecentView,
+  clearRecentViews,
+} from '../../utils/recentSearchHistory';
+import { formatVND } from '../../utils/currency';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -47,6 +57,13 @@ export const CatalogHeader = ({
   const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
+  const [recentViews, setRecentViews] = useState(() => getRecentViews());
+  const [autocompleteData, setAutocompleteData] = useState({ keywords: [], products: [] });
+  const [isAutocompleteLoading, setIsAutocompleteLoading] = useState(false);
 
   // Sync state during render when prop changes (avoids cascading renders from useEffect)
   if (searchTerm !== prevSearchTerm) {
@@ -54,15 +71,64 @@ export const CatalogHeader = ({
     setLocalSearch(searchTerm || '');
   }
 
+  // Refresh recent searches & views when storage updates
+  useEffect(() => {
+    const handleSearchesUpdate = () => setRecentSearches(getRecentSearches());
+    const handleViewsUpdate = () => setRecentViews(getRecentViews());
+    window.addEventListener('nexus_recent_searches_updated', handleSearchesUpdate);
+    window.addEventListener('nexus_recent_views_updated', handleViewsUpdate);
+    return () => {
+      window.removeEventListener('nexus_recent_searches_updated', handleSearchesUpdate);
+      window.removeEventListener('nexus_recent_views_updated', handleViewsUpdate);
+    };
+  }, []);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Debounced Autocomplete
+  useEffect(() => {
+    const q = (localSearch || '').trim();
+    if (!q) {
+      const resetTimer = setTimeout(() => {
+        setAutocompleteData({ keywords: [], products: [] });
+        setIsAutocompleteLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const timer = setTimeout(async () => {
+      setIsAutocompleteLoading(true);
+      try {
+        const data = await getSearchAutocomplete(q);
+        setAutocompleteData(data || { keywords: [], products: [] });
+      } catch {
+        setAutocompleteData({ keywords: [], products: [] });
+      } finally {
+        setIsAutocompleteLoading(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [localSearch]);
+
   const handleSearchChange = (e) => {
     const value = e.target.value;
     setLocalSearch(value);
     onSearchChange?.(value);
   };
 
-  const handleSearchSubmit = (e) => {
-    if (e) e.preventDefault();
-    const query = (localSearch || '').trim();
+  const executeSearch = (targetQuery) => {
+    const query = (targetQuery ?? localSearch ?? '').trim();
+    setIsSearchFocused(false);
     if (onSearchSubmit) {
       onSearchSubmit(query);
     } else if (onSearchChange) {
@@ -76,6 +142,11 @@ export const CatalogHeader = ({
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     }
+  };
+
+  const handleSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    executeSearch();
   };
 
   const handleSearchKeyDown = (e) => {
@@ -277,8 +348,9 @@ export const CatalogHeader = ({
             <span className="w-2 h-2 rounded-full bg-primary inline-block mb-1"></span>
           </a>
 
-          {/* Search Bar with Shortcut */}
+          {/* Search Bar with Shortcut & Autocomplete / Recent Dropdown */}
           <form
+            ref={searchContainerRef}
             onSubmit={handleSearchSubmit}
             className="relative max-w-md w-full hidden sm:block"
             role="search"
@@ -295,6 +367,7 @@ export const CatalogHeader = ({
               type="text"
               value={localSearch}
               onChange={handleSearchChange}
+              onFocus={() => setIsSearchFocused(true)}
               onKeyDown={handleSearchKeyDown}
               placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập... ⌘K"
               className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
@@ -308,6 +381,233 @@ export const CatalogHeader = ({
                 ↵
               </button>
             </div>
+
+            {/* Quick Search Overlay / Autocomplete Dropdown */}
+            {isSearchFocused && (
+              <div
+                data-testid="search-autocomplete-dropdown"
+                className="absolute top-full left-0 right-0 mt-2 bg-surface border border-surface-container-high rounded-2xl shadow-xl z-50 overflow-hidden text-left animate-in fade-in zoom-in-95 duration-150"
+              >
+                {!localSearch.trim() ? (
+                  /* 1. KHI CHƯA GÕ: TỪ KHÓA VỪA TÌM & SẢN PHẨM VỪA XEM */
+                  <div className="p-4 space-y-4 max-h-[480px] overflow-y-auto">
+                    {/* Từ khóa vừa tìm (Tags / Chips) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[15px]">history</span>
+                          Từ khóa vừa tìm
+                        </span>
+                        {recentSearches.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              clearRecentSearches();
+                              setRecentSearches([]);
+                            }}
+                            className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            Xóa tất cả
+                          </button>
+                        )}
+                      </div>
+                      {recentSearches.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {recentSearches.map((keyword, idx) => (
+                            <div
+                              key={`${keyword}-${idx}`}
+                              onClick={() => {
+                                setLocalSearch(keyword);
+                                executeSearch(keyword);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-full text-xs font-medium border border-line/60 cursor-pointer transition-colors group"
+                            >
+                              <span>{keyword}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeRecentSearch(keyword);
+                                  setRecentSearches((prev) => prev.filter((k) => k !== keyword));
+                                }}
+                                className="text-secondary hover:text-rose-600 rounded-full p-0.5"
+                                title="Xóa từ khóa này"
+                              >
+                                <span className="material-symbols-outlined text-[12px]">close</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-secondary italic">Chưa có lịch sử tìm kiếm</p>
+                      )}
+                    </div>
+
+                    {/* Sản phẩm vừa xem */}
+                    <div className="pt-3 border-t border-line/60">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[15px]">visibility</span>
+                          Sản phẩm vừa xem
+                        </span>
+                        {recentViews.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              clearRecentViews();
+                              setRecentViews([]);
+                            }}
+                            className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            Xóa lịch sử
+                          </button>
+                        )}
+                      </div>
+                      {recentViews.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {recentViews.slice(0, 4).map((prod) => (
+                            <div
+                              key={prod.id}
+                              onClick={() => {
+                                setIsSearchFocused(false);
+                                const targetUrl = `/products/${prod.id}`;
+                                if (window.nexusNavigate) window.nexusNavigate(targetUrl);
+                                else {
+                                  window.history.pushState({}, '', targetUrl);
+                                  window.dispatchEvent(new PopStateEvent('popstate'));
+                                }
+                              }}
+                              className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
+                            >
+                              <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
+                                {prod.thumbnail ? (
+                                  <img src={prod.thumbnail} alt={prod.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-secondary">
+                                    <span className="material-symbols-outlined text-[16px]">image</span>
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                                  {prod.name}
+                                </h4>
+                                <p className="text-xs font-bold text-primary tabular-nums">
+                                  {formatVND(prod.displayPrice)}
+                                </p>
+                              </div>
+                              {prod.isAuction && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
+                                  Đấu giá
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeRecentView(prod.id);
+                                  setRecentViews((prev) => prev.filter((p) => p.id !== prod.id));
+                                }}
+                                className="text-secondary hover:text-rose-600 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Xóa khỏi lịch sử xem"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">close</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-secondary italic">Chưa xem sản phẩm nào gần đây</p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  /* 2. KHI ĐANG GÕ: AUTOCOMPLETE TỨC THÌ (5 TỪ KHÓA + 3-5 SẢN PHẨM TIÊU BIỂU) */
+                  <div className="p-3 max-h-[480px] overflow-y-auto space-y-3">
+                    {/* Từ khóa gợi ý */}
+                    {autocompleteData.keywords.length > 0 && (
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1 block">
+                          Gợi ý từ khóa
+                        </span>
+                        <div className="space-y-0.5">
+                          {autocompleteData.keywords.map((kw, idx) => (
+                            <div
+                              key={`${kw}-${idx}`}
+                              onClick={() => {
+                                setLocalSearch(kw);
+                                executeSearch(kw);
+                              }}
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-surface-container-low text-xs text-on-surface font-medium cursor-pointer transition-colors"
+                            >
+                              <span className="material-symbols-outlined text-[16px] text-secondary">search</span>
+                              <span className="truncate">{kw}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Sản phẩm tiêu biểu */}
+                    {autocompleteData.products.length > 0 && (
+                      <div className="pt-2 border-t border-line/60">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1.5 block">
+                          Sản phẩm tiêu biểu
+                        </span>
+                        <div className="space-y-1.5">
+                          {autocompleteData.products.map((p) => (
+                            <div
+                              key={p.id}
+                              onClick={() => {
+                                setIsSearchFocused(false);
+                                const targetUrl = `/products/${p.id}`;
+                                if (window.nexusNavigate) window.nexusNavigate(targetUrl);
+                                else {
+                                  window.history.pushState({}, '', targetUrl);
+                                  window.dispatchEvent(new PopStateEvent('popstate'));
+                                }
+                              }}
+                              className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
+                            >
+                              <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
+                                {p.thumbnail ? (
+                                  <img src={p.thumbnail} alt={p.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-secondary">
+                                    <span className="material-symbols-outlined text-[16px]">image</span>
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                                  {p.name}
+                                </h4>
+                                <p className="text-xs font-bold text-primary tabular-nums">
+                                  {formatVND(p.displayPrice)}
+                                </p>
+                              </div>
+                              {p.isAuction && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
+                                  Đấu giá
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {autocompleteData.keywords.length === 0 && autocompleteData.products.length === 0 && (
+                      <div className="py-6 text-center text-secondary text-xs">
+                        {isAutocompleteLoading ? 'Đang tìm kiếm gợi ý...' : 'Không có gợi ý phù hợp'}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </form>
         </div>
 
