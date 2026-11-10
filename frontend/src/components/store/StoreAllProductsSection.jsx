@@ -41,17 +41,29 @@ export const StoreAllProductsSection = ({
     }
   };
 
-  // Find the selected category definition if one is active
+  // Find the selected category definition if one is active (checks both root and nested child categories)
   const selectedCategoryObj = useMemo(() => {
     if (!activeCategory || activeCategory === 'all') return null;
     const norm = String(activeCategory).trim().toLowerCase();
-    return (
-      categories.find(
-        (c) =>
-          String(c.id).trim().toLowerCase() === norm ||
-          String(c.name).trim().toLowerCase() === norm
-      ) || null
-    );
+    for (const c of categories) {
+      if (
+        String(c.id).trim().toLowerCase() === norm ||
+        String(c.name).trim().toLowerCase() === norm
+      ) {
+        return c;
+      }
+      if (Array.isArray(c.children)) {
+        for (const sub of c.children) {
+          if (
+            String(sub.id).trim().toLowerCase() === norm ||
+            String(sub.name).trim().toLowerCase() === norm
+          ) {
+            return sub;
+          }
+        }
+      }
+    }
+    return null;
   }, [categories, activeCategory]);
 
   // Filter products by selected category
@@ -72,6 +84,14 @@ export const StoreAllProductsSection = ({
     const descendantCatIds = new Set([targetCatId]);
     const descendantCatNames = new Set(targetCatName ? [targetCatName] : []);
 
+    // If selected category is a PARENT with children, add all child IDs and names
+    if (selectedCategoryObj && Array.isArray(selectedCategoryObj.children)) {
+      selectedCategoryObj.children.forEach((child) => {
+        if (child.id) descendantCatIds.add(String(child.id).trim().toLowerCase());
+        if (child.name) descendantCatNames.add(String(child.name).trim().toLowerCase());
+      });
+    }
+
     categories.forEach((c) => {
       const parent = String(c.parentId || c.parent_id || '').trim().toLowerCase();
       if (parent && descendantCatIds.has(parent)) {
@@ -81,6 +101,13 @@ export const StoreAllProductsSection = ({
     });
 
     return allProducts.filter((p) => {
+      // 0. Pre-indexed productIds check if available from grouping
+      if (selectedCategoryObj?.productIds instanceof Set && selectedCategoryObj.productIds.size > 0) {
+        if (selectedCategoryObj.productIds.has(p.id)) {
+          return true;
+        }
+      }
+
       const pCatId = String(
         p.category_id || p.categoryId || p.category?.id || p.category?.categoryId || ''
       ).trim().toLowerCase();
@@ -90,6 +117,17 @@ export const StoreAllProductsSection = ({
       ).trim().toLowerCase();
 
       const pName = String(p.name || '').trim().toLowerCase();
+
+      // Subcategory matchKeywords check
+      if (Array.isArray(selectedCategoryObj?.matchKeywords)) {
+        if (
+          selectedCategoryObj.matchKeywords.some(
+            (kw) => pName.includes(kw.toLowerCase()) || pCatName.includes(kw.toLowerCase())
+          )
+        ) {
+          return true;
+        }
+      }
 
       // 1. Direct ID match or hierarchy descendant ID match
       if (pCatId && (pCatId === targetCatId || descendantCatIds.has(pCatId))) {

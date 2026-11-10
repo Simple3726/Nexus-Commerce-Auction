@@ -232,4 +232,59 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
       expect(screen.queryByText(/Đang lọc theo:/i)).not.toBeInTheDocument();
     });
   });
+
+  it('only displays categories the shop is selling (count > 0) in Parent - Child structure and excludes empty/corrupt categories', async () => {
+    // Mock getCategories with empty categories, corrupted names, and valid categories
+    vi.spyOn(catalogApi, 'getCategories').mockImplementation(async (params) => {
+      if (params?.parentId === 'cat-parent-kb') {
+        return {
+          data: [
+            { id: 'cat-switch', name: 'Switch', parentId: 'cat-parent-kb', level: 2 },
+            { id: 'cat-kit', name: 'Kit Bàn Phím', parentId: 'cat-parent-kb', level: 2 },
+            { id: 'cat-empty-sub', name: 'Chuột không dây', parentId: 'cat-parent-kb', level: 2 },
+          ],
+        };
+      }
+      return {
+        data: [
+          { id: 'cat-parent-kb', name: 'Bespoke Keyboards & Peripherals', level: 1 },
+          { id: 'cat-empty-watch', name: 'Haute Horology & Timepieces', level: 1 },
+          { id: 'cat-empty-audio', name: 'Precision Audio & Studio Gear', level: 1 },
+          { id: 'cat-corrupt', name: 'Thi?t b? ?i?n t? & Cng ngh?', level: 1 },
+          { id: 'cat-ai', name: 'Test Category AI', level: 1 },
+        ],
+      };
+    });
+
+    render(<SellerStorePage sellerId={mockSellerId} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i }));
+
+    // 1. Valid parent category should be visible
+    expect(screen.getAllByText('Bespoke Keyboards & Peripherals').length).toBeGreaterThan(0);
+
+    // 2. Valid children with products (count > 0) should be visible under parent
+    expect(screen.getAllByText('Switch').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Kit Bàn Phím').length).toBeGreaterThan(0);
+
+    // 3. Categories with 0 products or corrupt names must NOT be rendered in the document
+    expect(screen.queryByText('Haute Horology & Timepieces')).not.toBeInTheDocument();
+    expect(screen.queryByText('Precision Audio & Studio Gear')).not.toBeInTheDocument();
+    expect(screen.queryByText('Test Category AI')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chuột không dây')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Thi\?t b\?/i)).not.toBeInTheDocument();
+
+    // 4. Clicking a child category filters products specifically for that child
+    const switchSubBtn = screen.getAllByRole('button', { name: /Switch/i })[0];
+    fireEvent.click(switchSubBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Switch MMD Princess/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Bộ kit bàn phím cơ MonsGeek/i)).not.toBeInTheDocument();
+    });
+  });
 });

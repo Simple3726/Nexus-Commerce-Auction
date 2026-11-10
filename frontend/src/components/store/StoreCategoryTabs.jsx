@@ -47,7 +47,13 @@ export const StoreCategoryTabs = ({
     return moreCategories.some(
       (c) =>
         String(c.id).trim().toLowerCase() === normSelectedId ||
-        String(c.name).trim().toLowerCase() === normSelectedId
+        String(c.name).trim().toLowerCase() === normSelectedId ||
+        (Array.isArray(c.children) &&
+          c.children.some(
+            (sub) =>
+              String(sub.id).trim().toLowerCase() === normSelectedId ||
+              String(sub.name).trim().toLowerCase() === normSelectedId
+          ))
     );
   }, [activeTab, normSelectedId, moreCategories]);
 
@@ -108,7 +114,13 @@ export const StoreCategoryTabs = ({
             activeTab === 'all' &&
             normSelectedId !== '' &&
             (String(cat.id).trim().toLowerCase() === normSelectedId ||
-              String(cat.name).trim().toLowerCase() === normSelectedId);
+              String(cat.name).trim().toLowerCase() === normSelectedId ||
+              (Array.isArray(cat.children) &&
+                cat.children.some(
+                  (sub) =>
+                    String(sub.id).trim().toLowerCase() === normSelectedId ||
+                    String(sub.name).trim().toLowerCase() === normSelectedId
+                )));
 
           return (
             <button

@@ -11,6 +11,10 @@ import { StoreAllProductsSection } from '../../components/store/StoreAllProducts
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories } from '../../api/catalog';
 import { fetchStorePromotions } from '../../api/sellerPromotions';
+import {
+  buildStoreCategoryHierarchy,
+  isInvalidCategoryName,
+} from '../../utils/storeCategoryHierarchy';
 
 /**
  * Skeleton Loader for Seller Store Page
@@ -108,12 +112,13 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         }
 
         // Fetch live store data concurrently from backend APIs
-        const [profileRes, reputationRes, productsRes, categoriesRes, promosRes] =
+        const [profileRes, reputationRes, productsRes, storeCatRes, globalCatRes, promosRes] =
           await Promise.all([
             getPublicUserProfile(targetSellerId).catch(() => null),
             getUserReputation(targetSellerId).catch(() => null),
             searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
-            getCategories({ scope: 'STORE', sellerId: targetSellerId }).catch(() => null),
+            getCategories({ scope: 'STORE', sellerId: targetSellerId, limit: 100 }).catch(() => null),
+            getCategories({ scope: 'GLOBAL', limit: 100 }).catch(() => null),
             fetchStorePromotions(targetSellerId).catch(() => []),
           ]);
 
@@ -149,45 +154,42 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           .slice(0, 6);
         setNewArrivals(naList);
 
-        // 2. Process Categories
-        const apiCategories = categoriesRes?.data || categoriesRes?.items || [];
-        if (Array.isArray(apiCategories) && apiCategories.length > 0) {
-          const countMap = new Map();
-          items.forEach((p) => {
-            const cid = String(p.category_id || p.categoryId || p.category?.id || '').toLowerCase();
-            const cname = String(p.category_name || p.category?.name || '').toLowerCase();
-            if (cid) countMap.set(cid, (countMap.get(cid) || 0) + 1);
-            if (cname) countMap.set(cname, (countMap.get(cname) || 0) + 1);
-          });
+        // 2. Process Categories (Parent - Child, only active categories of the shop with count > 0)
+        const storeCats = storeCatRes?.data || storeCatRes?.items || [];
+        const globalCats = globalCatRes?.data || globalCatRes?.items || [];
 
-          setCategories([
-            { id: 'all', name: 'Sản Phẩm', count: items.length },
-            ...apiCategories.map((cat) => ({
-              ...cat,
-              count:
-                cat.count ??
-                countMap.get(String(cat.id).toLowerCase()) ??
-                countMap.get(String(cat.name).toLowerCase()) ??
-                0,
-            })),
-          ]);
-        } else {
-          // Derive category hierarchy dynamically from real products
-          const catMap = new Map();
-          items.forEach((p) => {
-            const catId = p.category?.id || p.category_id || p.categoryId || 'other';
-            const catName = p.category?.name || p.category_name || 'Khác';
-            if (!catMap.has(catId)) {
-              catMap.set(catId, { id: catId, name: catName, count: 0 });
-            }
-            catMap.get(catId).count += 1;
-          });
+        // Check if root categories have children in backend
+        const rootsToExpand = [...storeCats, ...globalCats].filter(
+          (c) => c && !c.parentId && !c.parent_id && !isInvalidCategoryName(c.name)
+        );
 
-          setCategories([
-            { id: 'all', name: 'Sản Phẩm', count: items.length },
-            ...Array.from(catMap.values()),
-          ]);
+        let childCats = [];
+        if (rootsToExpand.length > 0) {
+          try {
+            const childResults = await Promise.allSettled(
+              rootsToExpand.map((r) =>
+                getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
+              )
+            );
+            childResults.forEach((cr) => {
+              if (cr.status === 'fulfilled' && cr.value) {
+                const childItems = cr.value?.data || cr.value?.items || [];
+                if (Array.isArray(childItems)) {
+                  childCats.push(...childItems);
+                }
+              }
+            });
+          } catch {
+            // graceful fallback
+          }
         }
+
+        const hierarchy = buildStoreCategoryHierarchy(
+          items,
+          [...storeCats, ...childCats],
+          [...globalCats, ...childCats]
+        );
+        setCategories(hierarchy);
 
         // 3. Process Store Profile & Metrics
         const rawStoreName =
