@@ -5,7 +5,6 @@ import * as paymentsApi from '../../api/payments';
 import * as commerceApi from '../../api/commerce';
 import * as userApi from '../../api/user';
 import * as shippingApi from '../../api/shipping';
-import { DELIVERY_OPTIONS } from '../../constants/checkout';
 
 vi.mock('../../api/payments', () => ({
   initiatePayment: vi.fn(),
@@ -88,16 +87,14 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     // TopNav
-    expect(screen.getByText('1. Thông tin đặt hàng')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin đặt hàng')).toBeInTheDocument();
     expect(screen.getByText('Quay lại giỏ hàng')).toBeInTheDocument();
     expect(screen.getByText('Thanh toán bảo mật 100%')).toBeInTheDocument();
 
     // Shipping & Delivery
     expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
-    expect(screen.getByText(/Họ và tên người nhận/i)).toBeInTheDocument();
-    if (DELIVERY_OPTIONS[0]?.name) {
-      expect(screen.getByText(DELIVERY_OPTIONS[0].name)).toBeInTheDocument();
-    }
+    expect(screen.getByText(/Địa chỉ đã lưu \(\d+\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Phương thức vận chuyển')).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
@@ -240,7 +237,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Phiên #8ae5566d/i)).toBeInTheDocument();
+      expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
       expect(
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
@@ -308,7 +305,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Phiên #e402356e/i)).toBeInTheDocument();
+      expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
     });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');

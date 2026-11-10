@@ -4,7 +4,7 @@ import {
 } from '../../utils/profileValidation';
 import * as vietnamProvincesApi from '../../api/vietnamProvinces';
 import { InteractiveAddressMapPicker } from '../profile/InteractiveAddressMapPicker';
-import { addAddress } from '../../api/user';
+import { addAddress, updateAddress } from '../../api/user';
 import {
   Button,
   Input,
@@ -142,15 +142,19 @@ export const CheckoutAddAddressModal = ({
   isOpen,
   onClose,
   onAddressAdded,
+  onAddressUpdated,
+  addressToEdit = null,
   defaultRecipient = '',
   defaultPhone = '',
   defaultCity = '',
   defaultAddressLine = '',
 }) => {
+  const isEditMode = Boolean(addressToEdit?.id);
   const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
   const [selectedProvinceCode, setSelectedProvinceCode] = useState(() => {
     const initialProvinces = vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || [];
-    const matched = defaultCity ? findMatchingProvince(defaultCity, initialProvinces) : null;
+    const targetCity = addressToEdit?.city || addressToEdit?.province || defaultCity;
+    const matched = targetCity ? findMatchingProvince(targetCity, initialProvinces) : null;
     return matched ? String(matched.code) : '';
   });
   const [wards, setWards] = useState([]);
@@ -160,41 +164,100 @@ export const CheckoutAddAddressModal = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
-  const [newAddr, setNewAddr] = useState(() =>
-    buildInitialAddrState({
+  const [newAddr, setNewAddr] = useState(() => {
+    if (addressToEdit) {
+      return {
+        id: addressToEdit.id,
+        label: addressToEdit.tag || addressToEdit.label || 'Nhà riêng',
+        recipientName: addressToEdit.fullName || addressToEdit.recipientName || '',
+        phone: addressToEdit.phone || addressToEdit.phoneNumber || '',
+        addressLine: addressToEdit.street || addressToEdit.addressLine || '',
+        ward: addressToEdit.ward || '',
+        city: addressToEdit.city || addressToEdit.province || '',
+        country: addressToEdit.country || 'Vietnam',
+        fullAddress: addressToEdit.fullAddress || composeFullAddress({
+          addressLine: addressToEdit.street || addressToEdit.addressLine || '',
+          ward: addressToEdit.ward || '',
+          city: addressToEdit.city || addressToEdit.province || '',
+          country: addressToEdit.country || 'Vietnam',
+        }),
+        deliveryNotes: addressToEdit.deliveryNotes || '',
+        latitude: addressToEdit.latitude || null,
+        longitude: addressToEdit.longitude || null,
+        providerPlaceId: addressToEdit.providerPlaceId || null,
+        mapProvider: addressToEdit.mapProvider || 'GOONG',
+        isDefault: Boolean(addressToEdit.isDefault),
+      };
+    }
+    return buildInitialAddrState({
       defaultRecipient,
       defaultPhone,
       defaultCity,
       defaultAddressLine,
-    })
+    });
+  });
+  const [suggestedPlaceLabel, setSuggestedPlaceLabel] = useState(
+    () => (addressToEdit ? (addressToEdit.street || addressToEdit.addressLine || '') : '')
   );
-  const [suggestedPlaceLabel, setSuggestedPlaceLabel] = useState('');
   const hasManualLabelEditRef = useRef(false);
   const hasManualFullAddressEditRef = useRef(false);
 
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
 
-  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
-  if (isOpen !== prevIsOpen) {
-    setPrevIsOpen(isOpen);
+  const [prevSyncState, setPrevSyncState] = useState({ isOpen, addressToEdit });
+  if (prevSyncState.isOpen !== isOpen || prevSyncState.addressToEdit !== addressToEdit) {
+    setPrevSyncState({ isOpen, addressToEdit });
     if (isOpen) {
-      const nextInitial = buildInitialAddrState({
-        defaultRecipient,
-        defaultPhone,
-        defaultCity,
-        defaultAddressLine,
-      });
-      setNewAddr(nextInitial);
-      setErrors({});
-      setTouched({});
-      setErrorMessage(null);
-      setSuggestedPlaceLabel('');
-      setIsManualLocation(false);
-      const matched = nextInitial.city ? findMatchingProvince(nextInitial.city, provinces) : null;
-      setSelectedProvinceCode(matched ? String(matched.code) : '');
-      if (!matched) {
-        setWards([]);
+      if (addressToEdit) {
+        const editInitial = {
+          id: addressToEdit.id,
+          label: addressToEdit.tag || addressToEdit.label || 'Nhà riêng',
+          recipientName: addressToEdit.fullName || addressToEdit.recipientName || '',
+          phone: addressToEdit.phone || addressToEdit.phoneNumber || '',
+          addressLine: addressToEdit.street || addressToEdit.addressLine || '',
+          ward: addressToEdit.ward || '',
+          city: addressToEdit.city || addressToEdit.province || '',
+          country: addressToEdit.country || 'Vietnam',
+          fullAddress: addressToEdit.fullAddress || composeFullAddress({
+            addressLine: addressToEdit.street || addressToEdit.addressLine || '',
+            ward: addressToEdit.ward || '',
+            city: addressToEdit.city || addressToEdit.province || '',
+            country: addressToEdit.country || 'Vietnam',
+          }),
+          deliveryNotes: addressToEdit.deliveryNotes || '',
+          latitude: addressToEdit.latitude || null,
+          longitude: addressToEdit.longitude || null,
+          providerPlaceId: addressToEdit.providerPlaceId || null,
+          mapProvider: addressToEdit.mapProvider || 'GOONG',
+          isDefault: Boolean(addressToEdit.isDefault),
+        };
+        setNewAddr(editInitial);
+        setErrors({});
+        setTouched({});
+        setErrorMessage(null);
+        setSuggestedPlaceLabel(editInitial.addressLine || '');
+        setIsManualLocation(false);
+        const matched = editInitial.city ? findMatchingProvince(editInitial.city, provinces) : null;
+        setSelectedProvinceCode(matched ? String(matched.code) : '');
+      } else {
+        const nextInitial = buildInitialAddrState({
+          defaultRecipient,
+          defaultPhone,
+          defaultCity,
+          defaultAddressLine,
+        });
+        setNewAddr(nextInitial);
+        setErrors({});
+        setTouched({});
+        setErrorMessage(null);
+        setSuggestedPlaceLabel('');
+        setIsManualLocation(false);
+        const matched = nextInitial.city ? findMatchingProvince(nextInitial.city, provinces) : null;
+        setSelectedProvinceCode(matched ? String(matched.code) : '');
+        if (!matched) {
+          setWards([]);
+        }
       }
     }
   }
@@ -205,7 +268,8 @@ export const CheckoutAddAddressModal = ({
     hasManualFullAddressEditRef.current = false;
 
     let active = true;
-    const matched = defaultCity ? findMatchingProvince(defaultCity, provinces) : null;
+    const targetCity = addressToEdit?.city || addressToEdit?.province || defaultCity;
+    const matched = targetCity ? findMatchingProvince(targetCity, provinces) : null;
     if (matched) {
       vietnamProvincesApi.fetchWardsByProvince(matched.code).then((w) => {
         if (active) {
@@ -216,7 +280,7 @@ export const CheckoutAddAddressModal = ({
     return () => {
       active = false;
     };
-  }, [isOpen, defaultCity, provinces]);
+  }, [isOpen, addressToEdit, defaultCity, provinces]);
 
   useEffect(() => {
     let isMounted = true;
@@ -481,9 +545,16 @@ export const CheckoutAddAddressModal = ({
     setErrorMessage(null);
 
     try {
-      const created = await addAddress(payload);
-      if (onAddressAdded) {
-        onAddressAdded(created);
+      if (isEditMode) {
+        const updated = await updateAddress(addressToEdit.id, payload);
+        if (onAddressUpdated) {
+          onAddressUpdated(updated);
+        }
+      } else {
+        const created = await addAddress(payload);
+        if (onAddressAdded) {
+          onAddressAdded(created);
+        }
       }
       onClose();
     } catch (err) {
@@ -499,10 +570,12 @@ export const CheckoutAddAddressModal = ({
       <DialogContent onClose={onClose} size="3xl" className="max-w-6xl xl:max-w-7xl p-5 sm:p-6 md:p-7 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
         <DialogHeader className="pb-3 pr-8 space-y-0.5">
           <DialogTitle className="text-base sm:text-lg">
-            Thêm địa chỉ giao hàng mới
+            {isEditMode ? 'Chỉnh sửa địa chỉ giao hàng' : 'Thêm địa chỉ giao hàng mới'}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Tìm kiếm địa điểm trên bản đồ hoặc chọn Tỉnh/Thành phố & Phường/Xã để định vị giao hàng chính xác.
+            {isEditMode
+              ? 'Cập nhật thông tin người nhận và vị trí giao hàng chính xác.'
+              : 'Tìm kiếm địa điểm trên bản đồ hoặc chọn Tỉnh/Thành phố & Phường/Xã để định vị giao hàng chính xác.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -807,7 +880,9 @@ export const CheckoutAddAddressModal = ({
               disabled={isSubmitting}
               className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold shadow-sm cursor-pointer"
             >
-              {isSubmitting ? 'Đang lưu địa chỉ...' : 'Lưu & Sử dụng địa chỉ này'}
+              {isSubmitting
+                ? (isEditMode ? 'Đang lưu thay đổi...' : 'Đang lưu địa chỉ...')
+                : (isEditMode ? 'Lưu thay đổi' : 'Lưu & Sử dụng địa chỉ này')}
             </Button>
           </DialogFooter>
         </form>

@@ -287,26 +287,6 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
                         .carrierCost(BigDecimal.valueOf(25000))
                         .estimatedDeliveryDays(2)
                         .estimatedDeliveryAt(now.plus(2, ChronoUnit.DAYS))
-                        .build(),
-                CarrierShippingQuote.builder()
-                        .quoteId("QUOTE-GHTK-" + UUID.randomUUID())
-                        .carrierCode("GHTK")
-                        .carrierName("Giao Hàng Tiết Kiệm")
-                        .serviceTypeCode("ECONOMY")
-                        .serviceTypeName("Giao hàng tiết kiệm")
-                        .carrierCost(BigDecimal.valueOf(22000))
-                        .estimatedDeliveryDays(3)
-                        .estimatedDeliveryAt(now.plus(3, ChronoUnit.DAYS))
-                        .build(),
-                CarrierShippingQuote.builder()
-                        .quoteId("QUOTE-VTPOST-" + UUID.randomUUID())
-                        .carrierCode("VIETTELPOST")
-                        .carrierName("Viettel Post")
-                        .serviceTypeCode("FAST")
-                        .serviceTypeName("Chuyển phát nhanh")
-                        .carrierCost(BigDecimal.valueOf(28000))
-                        .estimatedDeliveryDays(2)
-                        .estimatedDeliveryAt(now.plus(2, ChronoUnit.DAYS))
                         .build()
         );
     }

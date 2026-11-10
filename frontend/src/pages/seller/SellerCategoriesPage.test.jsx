@@ -84,27 +84,27 @@ describe('SellerCategoriesPage Component', () => {
     render(<SellerCategoriesPage />)
 
     // Header & breadcrumbs
-    expect(screen.getAllByText('Store Categories').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Danh mục cửa hàng').length).toBeGreaterThan(0)
     expect(
-      screen.getByText(/Organize store products, map to global catalog taxonomy/i)
+      screen.getByText(/Tổ chức sản phẩm trong cửa hàng, liên kết với danh mục hệ thống/i)
     ).toBeInTheDocument()
 
     // Metrics cards
-    expect(screen.getByText(/Storefront Nodes/i)).toBeInTheDocument()
-    expect(screen.getByText(/Nexus Catalog Alignment/i)).toBeInTheDocument()
+    expect(screen.getByText(/Nhánh danh mục đang hoạt động/i)).toBeInTheDocument()
+    expect(screen.getByText(/Đồng bộ danh mục Nexus/i)).toBeInTheDocument()
 
     // Table rows from seed
     expect(screen.getByText('Studio Reference Headphones')).toBeInTheDocument()
     expect(screen.getByText('Custom Mechanical Keyboards')).toBeInTheDocument()
 
     // Primary CTA
-    expect(screen.getByText('+ Add Category')).toBeInTheDocument()
+    expect(screen.getByText('+ Thêm danh mục')).toBeInTheDocument()
   })
 
   it('filters store categories when typing in search input', () => {
     render(<SellerCategoriesPage />)
 
-    const searchInput = screen.getByPlaceholderText('Search categories...')
+    const searchInput = screen.getByPlaceholderText('Tìm kiếm danh mục...')
     fireEvent.change(searchInput, { target: { value: 'Mechanical' } })
 
     expect(screen.getByText('Custom Mechanical Keyboards')).toBeInTheDocument()
@@ -125,28 +125,28 @@ describe('SellerCategoriesPage Component', () => {
   it('opens Add Category modal when clicking + Add Category button', () => {
     render(<SellerCategoriesPage />)
 
-    const addBtn = screen.getByRole('button', { name: /\+ Add Category/i })
+    const addBtn = screen.getByRole('button', { name: /\+ Thêm danh mục/i })
     fireEvent.click(addBtn)
 
-    expect(screen.getByText('Add New Category')).toBeInTheDocument()
+    expect(screen.getByText('Thêm danh mục mới')).toBeInTheDocument()
     expect(
-      screen.getByPlaceholderText(/e\.g\. Vintage Planar Headphones/i)
+      screen.getByPlaceholderText(/VD: Tai nghe từ phẳng cổ điển/i)
     ).toBeInTheDocument()
-    expect(screen.getByText('Create Category')).toBeInTheDocument()
+    expect(screen.getByText('Tạo danh mục')).toBeInTheDocument()
   })
 
   it('creates a new category and displays it in the categories list', async () => {
     render(<SellerCategoriesPage />)
 
     // Open modal
-    const addBtn = screen.getByRole('button', { name: /\+ Add Category/i })
+    const addBtn = screen.getByRole('button', { name: /\+ Thêm danh mục/i })
     fireEvent.click(addBtn)
 
     // Fill form
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Vintage Planar Headphones/i)
+    const nameInput = screen.getByPlaceholderText(/VD: Tai nghe từ phẳng cổ điển/i)
     fireEvent.change(nameInput, { target: { value: 'Rare Vinyl Records' } })
 
-    const submitBtn = screen.getByRole('button', { name: /Create Category/i })
+    const submitBtn = screen.getByRole('button', { name: /Tạo danh mục/i })
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
@@ -160,12 +160,12 @@ describe('SellerCategoriesPage Component', () => {
     expect(screen.getByText('Studio Reference Headphones')).toBeInTheDocument()
 
     // Find delete button for the first row
-    const deleteButtons = screen.getAllByTitle('Delete Category')
+    const deleteButtons = screen.getAllByTitle('Xóa danh mục')
     fireEvent.click(deleteButtons[0])
 
-    expect(screen.getByText('Delete Store Category?')).toBeInTheDocument()
+    expect(screen.getByText('Xóa danh mục cửa hàng?')).toBeInTheDocument()
 
-    const confirmBtn = screen.getByRole('button', { name: /Confirm Delete/i })
+    const confirmBtn = screen.getByRole('button', { name: /Xác nhận xóa/i })
     fireEvent.click(confirmBtn)
 
     await waitFor(() => {
