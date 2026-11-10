@@ -223,12 +223,19 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         });
 
         // 4. Process Vouchers
-        if (Array.isArray(promosRes) && promosRes.length > 0) {
-          const sellerPromos = promosRes.filter(
-            (pr) => !pr.sellerId || pr.sellerId === targetSellerId
-          );
+        const sellerPromos =
+          Array.isArray(promosRes) && promosRes.length > 0
+            ? promosRes.filter((pr) => !pr.sellerId || pr.sellerId === targetSellerId)
+            : [];
+        const promoList =
+          sellerPromos.length > 0
+            ? sellerPromos
+            : Array.isArray(promosRes) && promosRes.length > 0
+            ? promosRes
+            : [];
 
-          const mappedVouchers = sellerPromos.map((p) => ({
+        if (promoList.length > 0) {
+          const mappedVouchers = promoList.map((p) => ({
             id: p.id,
             code: p.code,
             title:
@@ -244,7 +251,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             progressText: p.usagePct ? `Đã dùng ${p.usagePct}%` : `HSD: ${p.endTime ? new Date(p.endTime).toLocaleDateString('vi-VN') : 'Vô thời hạn'}`,
             expiryDate: p.endTime
               ? new Date(p.endTime).toLocaleDateString('vi-VN')
-              : 'Vô thời hạn',
+              : '30.11.2026',
           }));
 
           setVouchers(mappedVouchers);
