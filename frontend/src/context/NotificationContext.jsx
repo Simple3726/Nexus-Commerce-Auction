@@ -6,14 +6,50 @@ import { normalizeNotification } from '../api/notification'
 
 const NotificationContext = createContext(null)
 
+const DELETED_IDS_STORAGE_KEY = 'nexus_deleted_notification_ids'
+
+function getDeletedIds() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(DELETED_IDS_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) return new Set(parsed.map(String))
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return new Set()
+}
+
+function addDeletedIds(idsToAdd) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const current = getDeletedIds()
+      idsToAdd.forEach((id) => {
+        if (id != null) current.add(String(id))
+      })
+      window.localStorage.setItem(DELETED_IDS_STORAGE_KEY, JSON.stringify(Array.from(current)))
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function NotificationProvider({ children }) {
   const [notifications, setNotifications] = useState(() => {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
+        const deletedIds = getDeletedIds()
         const saved = window.localStorage.getItem('nexus_user_notifications')
         if (saved) {
           const parsed = JSON.parse(saved)
-          if (Array.isArray(parsed)) return parsed.filter((n) => !n?.id?.startsWith('notif-0'))
+          if (Array.isArray(parsed)) {
+            return parsed.filter(
+              (n) => !n?.id?.startsWith('notif-0') && !deletedIds.has(String(n?.id))
+            )
+          }
         }
       }
     } catch {
@@ -55,6 +91,26 @@ export function NotificationProvider({ children }) {
     }
   }, [])
 
+  // Dismiss current floating toast
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+      toastTimerRef.current = null
+    }
+    setLatestToast(null)
+  }, [])
+
+  // Show a toast with auto-dismiss after 6s
+  const showToast = useCallback((notification) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+    }
+    setLatestToast(notification)
+    toastTimerRef.current = setTimeout(() => {
+      setLatestToast(null)
+    }, 6000)
+  }, [])
+
   // Fetch recent notifications from real backend API
   const fetchNotifications = useCallback(async (page = 0, size = 50) => {
     const token = getAccessToken()
@@ -68,8 +124,28 @@ export function NotificationProvider({ children }) {
       const list = Array.isArray(res)
         ? res
         : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
-      const mapped = (list || []).map(normalizeNotification).filter(Boolean)
-      setNotifications(mapped)
+      const deletedIds = getDeletedIds()
+      const mapped = (list || [])
+        .map(normalizeNotification)
+        .filter((item) => item && !deletedIds.has(String(item.id)))
+
+      setNotifications((prev) => {
+        const prevMap = new Map((prev || []).map((n) => [String(n.id), n]))
+        const merged = mapped.map((item) => {
+          const existing = prevMap.get(String(item.id))
+          if (existing && existing.isRead && !item.isRead) {
+            return { ...item, isRead: true, readAt: existing.readAt || item.readAt }
+          }
+          return item
+        })
+        const remoteIdSet = new Set(merged.map((n) => String(n.id)))
+        const localOnly = (prev || []).filter(
+          (n) => !remoteIdSet.has(String(n.id)) && !deletedIds.has(String(n.id))
+        )
+        return [...localOnly, ...merged].sort(
+          (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+        )
+      })
     } catch (err) {
       console.warn('Unable to load live notifications from backend API:', err)
     } finally {
@@ -101,63 +177,57 @@ export function NotificationProvider({ children }) {
     )
   }, [])
 
-  // Delete a single notification
+  // Delete a single notification (calls Backend API + persists deleted ID locally)
   const deleteNotification = useCallback(async (id) => {
+    if (!id) return
+    addDeletedIds([id])
+    setNotifications((prev) => prev.filter((n) => String(n.id) !== String(id)))
     try {
       await notificationApi.deleteNotification(id)
     } catch (err) {
       console.warn('Failed to delete notification on server:', err)
     }
-    setNotifications((prev) => prev.filter((n) => n.id !== id))
   }, [])
 
-  // Clear all read notifications
+  // Clear all read notifications (calls Backend API + persists deleted IDs locally)
   const clearAllRead = useCallback(async () => {
+    setNotifications((prev) => {
+      const readIds = prev.filter((n) => n.isRead).map((n) => n.id)
+      if (readIds.length > 0) {
+        addDeletedIds(readIds)
+      }
+      return prev.filter((n) => !n.isRead)
+    })
     try {
       await notificationApi.deleteAllRead()
     } catch (err) {
       console.warn('Failed to clear read notifications on server:', err)
     }
-    setNotifications((prev) => prev.filter((n) => !n.isRead))
   }, [])
 
-  // Add a new notification locally
-  const addNotification = useCallback((notif) => {
-    if (!notif) return
-    const formatted = {
-      id: notif.id || `notif-user-${Date.now()}`,
-      type: notif.type || 'SYSTEM',
-      category: notif.category || 'SYSTEM',
-      title: notif.title || 'Thông báo mới',
-      content: notif.content || '',
-      isRead: false,
-      createdAt: notif.createdAt || new Date().toISOString(),
-      targetUrl: notif.targetUrl || null,
-      targetLabel: notif.targetLabel || null,
-      meta: notif.meta || {},
-    }
-    setNotifications((prev) => [formatted, ...prev])
-  }, [])
-
-  // Dismiss current floating toast
-  const dismissToast = useCallback(() => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current)
-      toastTimerRef.current = null
-    }
-    setLatestToast(null)
-  }, [])
-
-  // Show a toast with auto-dismiss after 6s
-  const showToast = useCallback((notification) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current)
-    }
-    setLatestToast(notification)
-    toastTimerRef.current = setTimeout(() => {
-      setLatestToast(null)
-    }, 6000)
-  }, [])
+  // Add a new notification locally and optionally trigger floating toast
+  const addNotification = useCallback(
+    (notif) => {
+      if (!notif) return
+      const formatted = normalizeNotification({
+        id: notif.id || `notif-user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: notif.type || 'SYSTEM',
+        category: notif.category || 'SYSTEM',
+        title: notif.title || 'Thông báo mới',
+        content: notif.content || '',
+        isRead: Boolean(notif.isRead),
+        createdAt: notif.createdAt || new Date().toISOString(),
+        targetUrl: notif.targetUrl || null,
+        targetLabel: notif.targetLabel || null,
+        meta: notif.meta || {},
+      })
+      setNotifications((prev) => [formatted, ...prev])
+      if (!notif.silent) {
+        showToast(formatted)
+      }
+    },
+    [showToast]
+  )
 
   // Setup WebSocket connection
   useEffect(() => {

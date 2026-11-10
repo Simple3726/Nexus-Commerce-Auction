@@ -152,14 +152,31 @@ function Start-Services {
 
         foreach ($svc in $selected) {
             $svcPath = "$Root\services\$($svc.Dir)"
-            $javaEnvInit = if ($activeJdk21) { "`$env:JAVA_HOME = '$activeJdk21'; `$env:Path = '$activeJdk21\bin;' + `$env:Path; " } else { "" }
-            $cmd = "$javaEnvInit`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
+            $scriptBody = @"
+if ('$activeJdk21') {
+    `$env:JAVA_HOME = '$activeJdk21'
+    `$env:Path = '$activeJdk21\bin;' + `$env:Path
+}
+`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
+cd "$svcPath"
+`$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'
+Write-Host '===================================================' -ForegroundColor $($svc.Color)
+Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
+Write-Host '===================================================' -ForegroundColor $($svc.Color)
+if (Test-Path '..\mvnw.cmd') {
+    ..\mvnw.cmd spring-boot:run
+} else {
+    mvn spring-boot:run
+}
+"@
+            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
+            $encodedCmd = [System.Convert]::ToBase64String($bytes)
 
             if ($first) {
-                $wtArgs += @("-w", "nexus-run", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-Command", $cmd)
+                $wtArgs += @("-w", "nexus-run", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
                 $first = $false
             } else {
-                $wtArgs += @(";", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-Command", $cmd)
+                $wtArgs += @(";", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
             }
         }
 
@@ -169,11 +186,28 @@ function Start-Services {
 
         foreach ($svc in $selected) {
             $svcPath = "$Root\services\$($svc.Dir)"
-            $javaEnvInit = if ($activeJdk21) { "`$env:JAVA_HOME = '$activeJdk21'; `$env:Path = '$activeJdk21\bin;' + `$env:Path; " } else { "" }
-            $cmd = "$javaEnvInit`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; `$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
+            $scriptBody = @"
+if ('$activeJdk21') {
+    `$env:JAVA_HOME = '$activeJdk21'
+    `$env:Path = '$activeJdk21\bin;' + `$env:Path
+}
+`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
+cd "$svcPath"
+`$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'
+Write-Host '===================================================' -ForegroundColor $($svc.Color)
+Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
+Write-Host '===================================================' -ForegroundColor $($svc.Color)
+if (Test-Path '..\mvnw.cmd') {
+    ..\mvnw.cmd spring-boot:run
+} else {
+    mvn spring-boot:run
+}
+"@
+            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
+            $encodedCmd = [System.Convert]::ToBase64String($bytes)
             
             Write-Host "  Launching $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
-            Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd
+            Start-Process powershell -ArgumentList "-NoExit", "-EncodedCommand", $encodedCmd
             Start-Sleep -Milliseconds 600
         }
     }

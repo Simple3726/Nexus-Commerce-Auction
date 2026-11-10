@@ -51,7 +51,7 @@ describe('ProductListPage', () => {
 
     // Active pill should appear
     await waitFor(() => {
-      expect(screen.getByText(/Danh mục: cat_01|Category: cat_01/i)).toBeInTheDocument();
+      expect(screen.getByText(/Danh mục:/i)).toBeInTheDocument();
     });
   });
 

@@ -13,8 +13,10 @@ import {
 } from '../../api/seller/products'
 import { getStoredSellerCategories, getSellerStoreCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
+import { useNotifications } from '../../context/NotificationContext'
 
 export function SellerProductsPage() {
+  const { addNotification } = useNotifications()
   const [products, setProducts] = useState(() => {
     try {
       const initial = getStoredSellerProducts?.()
@@ -200,6 +202,14 @@ export function SellerProductsPage() {
         newStatus === 'ACTIVE' ? 'Active' : 'Draft'
       }`
     )
+    addNotification?.({
+      type: 'PRODUCT_UPDATED',
+      category: 'SYSTEM',
+      title: `Cập nhật trạng thái sản phẩm`,
+      content: `Sản phẩm "${item.name}" đã được chuyển sang trạng thái ${newStatus === 'ACTIVE' ? 'Đang bán (Active)' : 'Bản nháp (Draft)'}.`,
+      targetUrl: '/seller/products',
+      targetLabel: 'Quản lý sản phẩm →',
+    })
 
     try {
       await updateStoredSellerProduct(id, { status: newStatus })
@@ -226,6 +236,14 @@ export function SellerProductsPage() {
       )
       setSelectedIds([])
       showToast(`Successfully deleted ${targets.length} products!`)
+      addNotification?.({
+        type: 'PRODUCT_DELETED',
+        category: 'SYSTEM',
+        title: `Đã xóa ${targets.length} sản phẩm`,
+        content: `Đã xóa hàng loạt ${targets.length} sản phẩm khỏi danh mục gian hàng của bạn.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -239,6 +257,14 @@ export function SellerProductsPage() {
       setProducts((prev) => prev.filter((p) => p.id !== target.id))
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
       showToast(`Successfully deleted "${target.name}"!`)
+      addNotification?.({
+        type: 'PRODUCT_DELETED',
+        category: 'SYSTEM',
+        title: `Đã xóa sản phẩm`,
+        content: `Sản phẩm "${target.name}" đã được xóa khỏi gian hàng.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -260,11 +286,17 @@ export function SellerProductsPage() {
       })
     )
     setSelectedIds([])
-    showToast(
-      `Updated ${ids.length} products to ${
-        targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
-      }!`
-    )
+    const statusLabel =
+      targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
+    showToast(`Updated ${ids.length} products to ${statusLabel}!`)
+    addNotification?.({
+      type: 'PRODUCT_UPDATED',
+      category: 'SYSTEM',
+      title: `Cập nhật hàng loạt ${ids.length} sản phẩm`,
+      content: `Đã chuyển trạng thái ${ids.length} sản phẩm sang ${statusLabel}.`,
+      targetUrl: '/seller/products',
+      targetLabel: 'Quản lý sản phẩm →',
+    })
 
     for (const id of ids) {
       try {

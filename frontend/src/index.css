@@ -53,18 +53,19 @@
 }
 
 :root {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 *,
 *::before,
 *::after {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 html,
 body,
 #root,
+h1, h2, h3, h4, h5, h6,
 button,
 input,
 select,
@@ -76,12 +77,12 @@ textarea,
 [data-slot="input"],
 [data-slot="label"],
 [data-slot="tabs-trigger"] {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @theme {
-  --font-sans: 'Nimbus Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
-  --font-nimbus: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-nimbus: 'Nimbus Sans', 'Plus Jakarta Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;
 
   --color-brand: #e46e2e;
   --color-brand-dark: #ce5e20;
@@ -124,12 +125,12 @@ textarea,
 html, body {
   background-color: #faf9f5;
   color: #1b1c1a;
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 input, button, select, textarea, optgroup {
-  font-family: 'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .material-symbols-outlined,

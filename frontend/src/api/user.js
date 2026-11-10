@@ -5,8 +5,28 @@ import { request } from './client';
  * Fully integrated with backend user-service endpoints (/api/v1/users).
  */
 
-export const DEFAULT_USER_AVATAR =
+export const LEGACY_DEFAULT_AVATAR =
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+
+export function isLegacyDefaultAvatar(url) {
+  return typeof url === 'string' && url.includes('photo-1507003211169-0a1dd7228f2d');
+}
+
+export function getDefaultAvatar(name = 'User') {
+  const clean = (name || 'User').trim();
+  const initial = clean.charAt(0).toUpperCase() || 'U';
+  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="64" fill="%23E46E2E"/><text x="50%" y="54%" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="%23ffffff" dominant-baseline="middle" text-anchor="middle">${initial}</text></svg>`;
+}
+
+export function getValidAvatar(avatar, fallbackName = 'User') {
+  if (avatar && typeof avatar === 'string' && !isLegacyDefaultAvatar(avatar)) {
+    return avatar;
+  }
+  return getDefaultAvatar(fallbackName);
+}
+
+export const DEFAULT_USER_AVATAR =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="64" fill="%23E46E2E"/><circle cx="64" cy="46" r="22" fill="%23ffffff"/><path d="M30 106c0-22 18-36 34-36s34 14 34 36" fill="%23ffffff"/></svg>';
 
 /**
  * Safely decode a Base64URL-encoded JWT payload with proper padding and UTF-8 support.
@@ -151,20 +171,27 @@ export function getStoredAuthUser() {
     role = 'ADMIN';
   }
 
-  const displayName = activeUser?.alias || savedProfile?.alias || activeUser?.displayName || payload.alias || activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User');
-  const legalName = activeUser?.fullName || savedProfile?.fullName || payload.fullName || activeUser?.name || displayName;
+  const buyerDisplayName = activeUser?.alias || savedProfile?.alias || activeUser?.displayName || payload.alias || activeUser?.name || payload.name || payload.fullName || (rawEmail ? rawEmail.split('@')[0] : 'User');
+  const legalName = activeUser?.fullName || savedProfile?.fullName || payload.fullName || activeUser?.name || buyerDisplayName;
+  const effectiveStoreName = activeUser?.storeName || savedProfile?.storeName || payload.storeName || (role === 'SELLER' ? 'Seller Partner' : null);
   const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
+
+  let rawUserAvatar = activeUser?.avatar || savedProfile?.avatar || payload.avatar;
+  if (isLegacyDefaultAvatar(rawUserAvatar)) {
+    rawUserAvatar = null;
+  }
+  const effectiveUserAvatar = rawUserAvatar || getDefaultAvatar(buyerDisplayName);
 
   const userResult = {
     id: tokenUserId || activeUser?.id || savedProfile?.id || 'usr-default',
-    name: displayName,
-    alias: activeUser?.alias || savedProfile?.alias || displayName,
-    displayName,
+    name: buyerDisplayName,
+    alias: activeUser?.alias || savedProfile?.alias || buyerDisplayName,
+    displayName: buyerDisplayName,
     fullName: legalName,
     email: userEmail,
     role,
-    storeName: activeUser?.storeName || savedProfile?.storeName || (role === 'SELLER' ? 'Seller Partner' : null),
-    avatar: activeUser?.avatar || savedProfile?.avatar || payload.avatar || DEFAULT_USER_AVATAR,
+    storeName: effectiveStoreName,
+    avatar: effectiveUserAvatar,
   };
 
   if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user') && (userResult.id || userResult.email)) {
@@ -243,14 +270,14 @@ export async function getUserProfile() {
     try {
       const sess = window.sessionStorage?.getItem('nexus_user');
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
-      if (saved.avatar) savedLocalAvatar = saved.avatar;
+      if (saved.avatar && !isLegacyDefaultAvatar(saved.avatar)) savedLocalAvatar = saved.avatar;
     } catch {
       // ignore
     }
   }
 
   const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
-  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias !== undefined ? localSavedProfile.alias : (fullName || ''));
+  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || fullName || '');
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
   const defaultInitialResidence = '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh';
   let residences = localSavedProfile.residences || localSavedProfile.address || data?.address || data?.residences || defaultInitialResidence;
@@ -275,7 +302,11 @@ export async function getUserProfile() {
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
   const email = data?.email || localSavedProfile.email || '';
-  const avatar = data?.avatar_url || data?.avatarUrl || data?.avatar || localSavedProfile.avatar || savedLocalAvatar || DEFAULT_USER_AVATAR;
+  let cleanAvatar = data?.avatar_url || data?.avatarUrl || data?.avatar || localSavedProfile.avatar || savedLocalAvatar;
+  if (isLegacyDefaultAvatar(cleanAvatar)) {
+    cleanAvatar = null;
+  }
+  const avatar = cleanAvatar || getDefaultAvatar(alias || fullName || 'User');
 
   let savedLocalUser = null;
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -344,10 +375,12 @@ export async function getUserProfile() {
   }
 
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
+  const storeName = data?.store_name || data?.storeName || localSavedProfile.storeName || savedLocalUser?.storeName || '';
   const profile = {
     id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
     fullName,
     alias,
+    storeName,
     role: resolvedRole,
     email: userEmail,
     phone,
@@ -421,16 +454,21 @@ export async function getUserProfile() {
     try {
       const sess = window.sessionStorage?.getItem('nexus_user');
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
+      let cleanProfileAvatar = profile.avatar;
+      if (isLegacyDefaultAvatar(cleanProfileAvatar)) {
+        cleanProfileAvatar = null;
+      }
       const updatedUser = {
         ...saved,
         id: profile.id || saved.id,
-        name: profile.alias || profile.fullName || saved.name,
-        alias: profile.alias,
-        displayName: profile.alias,
-        fullName: profile.fullName,
+        name: profile.alias || saved.name || profile.fullName,
+        alias: profile.alias || saved.alias,
+        displayName: profile.alias || saved.name || profile.fullName,
+        fullName: profile.fullName || saved.fullName || saved.name,
+        storeName: profile.storeName || saved.storeName,
         email: profile.email || saved.email,
         role: profile.role || saved.role,
-        avatar: profile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+        avatar: cleanProfileAvatar || getDefaultAvatar(profile.alias || profile.fullName || saved.name),
       };
       if (window.sessionStorage) {
         window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
@@ -472,11 +510,29 @@ export async function updateUserProfile(updateData) {
 
   const residences = updateData.residences || updateData.address || savedProfile.residences || 'Hanoi, Vietnam';
 
+  // Only update avatar if explicitly passed in updateData
+  const sess = typeof window !== 'undefined' ? window.sessionStorage?.getItem('nexus_user') : null;
+  const saved = sess ? JSON.parse(sess) : (typeof window !== 'undefined' && window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
+
+  let resolvedAvatar = null;
+  if (updateData.avatar !== undefined) {
+    resolvedAvatar = isLegacyDefaultAvatar(updateData.avatar) ? null : updateData.avatar;
+  } else if (savedProfile.avatar && !isLegacyDefaultAvatar(savedProfile.avatar)) {
+    resolvedAvatar = savedProfile.avatar;
+  } else if (saved.avatar && !isLegacyDefaultAvatar(saved.avatar)) {
+    resolvedAvatar = saved.avatar;
+  } else {
+    resolvedAvatar = null;
+  }
+
+  const effectiveAvatar = resolvedAvatar || getDefaultAvatar(updateData.alias || updateData.fullName || savedProfile.alias || savedProfile.fullName || saved.name || 'User');
+
   const mergedProfile = {
     ...savedProfile,
     ...updateData,
     fullName: updateData.fullName || updateData.full_name || savedProfile.fullName || '',
     alias: updateData.alias !== undefined ? updateData.alias : (savedProfile.alias || updateData.fullName || ''),
+    storeName: updateData.storeName !== undefined ? updateData.storeName : (savedProfile.storeName || saved.storeName || ''),
     phone: updateData.phone !== undefined ? updateData.phone : (savedProfile.phone || ''),
     residences,
     address: residences,
@@ -485,7 +541,7 @@ export async function updateUserProfile(updateData) {
     gender: updateData.gender !== undefined ? updateData.gender : savedProfile.gender,
     email: updateData.email !== undefined ? updateData.email : savedProfile.email,
     idCardNumber: updateData.idCardNumber !== undefined ? updateData.idCardNumber : (savedProfile.idCardNumber || '001092******'),
-    avatar: updateData.avatar || savedProfile.avatar || DEFAULT_USER_AVATAR,
+    avatar: effectiveAvatar,
   };
 
   // Sync with sessionStorage, localStorage & custom event immediately
@@ -497,16 +553,15 @@ export async function updateUserProfile(updateData) {
       if (window.localStorage) {
         window.localStorage.setItem('nexus_user_profile', JSON.stringify(mergedProfile));
       }
-      const sess = window.sessionStorage?.getItem('nexus_user');
-      const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
       const updatedUser = {
         ...saved,
         name: mergedProfile.alias || mergedProfile.fullName || saved.name,
         alias: mergedProfile.alias,
         displayName: mergedProfile.alias,
         fullName: mergedProfile.fullName,
+        storeName: mergedProfile.storeName || saved.storeName,
         email: mergedProfile.email || saved.email,
-        avatar: mergedProfile.avatar || saved.avatar || DEFAULT_USER_AVATAR,
+        avatar: effectiveAvatar,
         phone: mergedProfile.phone,
       };
       if (window.sessionStorage) {
@@ -528,12 +583,13 @@ export async function updateUserProfile(updateData) {
   const backendPayload = {
     full_name: mergedProfile.fullName,
     alias: mergedProfile.alias,
+    store_name: mergedProfile.storeName || undefined,
     gender: mergedProfile.gender,
     address: residences,
     dob: mergedProfile.dob,
     email: mergedProfile.email,
     phone: cleanPhone,
-    avatar_url: mergedProfile.avatar,
+    avatar_url: resolvedAvatar,
     bio: mergedProfile.bio,
   };
 

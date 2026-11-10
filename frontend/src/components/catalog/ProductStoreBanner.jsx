@@ -44,6 +44,7 @@ export const ProductStoreBanner = ({ product }) => {
           const realName =
             profile?.store_name ||
             profile?.storeName ||
+            profile?.alias ||
             profile?.full_name ||
             profile?.fullName ||
             baseSeller.name;

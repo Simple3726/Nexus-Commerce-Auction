@@ -27,16 +27,29 @@ function getTypeBadge(type) {
         color: 'text-amber-600 bg-amber-50 border-amber-200',
       }
     case 'AUCTION_WON':
+    case 'STORE_APPROVED':
       return {
         icon: 'emoji_events',
         color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
       }
     case 'AUCTION_CANCELLED':
+    case 'STORE_REJECTED':
+    case 'PRODUCT_DELETED':
+    case 'VOUCHER_DELETED':
+    case 'CATEGORY_DELETED':
+    case 'ADDRESS_DELETED':
       return {
-        icon: 'cancel',
-        color: 'text-slate-600 bg-slate-50 border-slate-200',
+        icon: 'delete',
+        color: 'text-rose-600 bg-rose-50 border-rose-200',
       }
     case 'ORDER_PAID':
+    case 'PRODUCT_CREATED':
+    case 'PRODUCT_UPDATED':
+    case 'VOUCHER_CREATED':
+    case 'VOUCHER_UPDATED':
+    case 'CATEGORY_UPDATED':
+    case 'PROFILE_UPDATED':
+    case 'ADDRESS_UPDATED':
       return {
         icon: 'check_circle',
         color: 'text-blue-600 bg-blue-50 border-blue-200',
@@ -67,6 +80,7 @@ export function NotificationBell() {
     loading,
     markAsRead,
     markAllAsRead,
+    deleteNotification,
     fetchNotifications,
   } = useNotifications()
 
@@ -104,22 +118,21 @@ export function NotificationBell() {
     }
     setIsOpen(false)
 
-    // Route navigation
-    if (
-      notification.type === 'OUTBID' ||
+    const targetPath =
+      notification.targetUrl ||
+      (notification.type === 'OUTBID' ||
       notification.type === 'AUCTION_WON' ||
       notification.type === 'AUCTION_CANCELLED'
-    ) {
+        ? '/auctions'
+        : notification.type === 'ORDER_PAID'
+          ? '/profile'
+          : null)
+
+    if (targetPath) {
       if (window.nexusNavigate) {
-        window.nexusNavigate('/auctions')
+        window.nexusNavigate(targetPath)
       } else {
-        window.location.assign('/auctions')
-      }
-    } else if (notification.type === 'ORDER_PAID') {
-      if (window.nexusNavigate) {
-        window.nexusNavigate('/profile')
-      } else {
-        window.location.assign('/profile')
+        window.location.assign(targetPath)
       }
     }
   }
@@ -258,12 +271,28 @@ export function NotificationBell() {
                       </p>
                     </div>
 
-                    {!notif.isRead && (
-                      <span
-                        className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5"
-                        title="Chưa đọc"
-                      ></span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0 mt-1">
+                      {!notif.isRead && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-primary shrink-0"
+                          title="Chưa đọc"
+                        ></span>
+                      )}
+                      {typeof deleteNotification === 'function' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            deleteNotification(notif.id)
+                          }}
+                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Xóa thông báo"
+                          aria-label="Xóa thông báo"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">delete</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )
               })

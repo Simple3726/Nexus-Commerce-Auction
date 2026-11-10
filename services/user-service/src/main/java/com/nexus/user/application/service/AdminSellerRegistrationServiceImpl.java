@@ -84,6 +84,9 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
             User user = userRepository.findById(reg.getUserId())
                     .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
             user.setRole(UserRole.SELLER.name());
+            if (user.getAlias() == null || user.getAlias().isBlank()) {
+                user.setAlias(reg.getStoreName());
+            }
             userRepository.save(user);
 
             // 3. Create Store entity

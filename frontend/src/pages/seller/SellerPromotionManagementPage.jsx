@@ -13,8 +13,10 @@ import {
   deleteSellerPromotion,
   toggleSellerPromotionStatus,
 } from '../../api/sellerPromotions'
+import { useNotifications } from '../../context/NotificationContext'
 
 export default function SellerPromotionManagementPage() {
+  const { addNotification } = useNotifications()
   const [promotions, setPromotions] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -61,6 +63,14 @@ export default function SellerPromotionManagementPage() {
       }
       setPromotions((prev) => prev.map((p) => (p.id === promoData.id ? { ...p, ...saved } : p)))
       showToast(`Đã cập nhật voucher: ${saved.code}`)
+      addNotification?.({
+        type: 'VOUCHER_UPDATED',
+        category: 'SYSTEM',
+        title: `Đã cập nhật mã voucher ${saved.code}`,
+        content: `Chương trình khuyến mãi "${saved.name || saved.code}" của gian hàng đã được cập nhật.`,
+        targetUrl: '/seller/promotions',
+        targetLabel: 'Quản lý khuyến mãi →',
+      })
     } else {
       try {
         saved = await createSellerPromotion(promoData)
@@ -69,6 +79,14 @@ export default function SellerPromotionManagementPage() {
       }
       setPromotions((prev) => [saved, ...prev])
       showToast(`Đã tạo mới voucher: ${saved.code}`)
+      addNotification?.({
+        type: 'VOUCHER_CREATED',
+        category: 'SYSTEM',
+        title: `Đã tạo mã voucher ${saved.code}`,
+        content: `Mã giảm giá "${saved.name || saved.code}" đã được kích hoạt trên gian hàng của bạn.`,
+        targetUrl: '/seller/promotions',
+        targetLabel: 'Quản lý khuyến mãi →',
+      })
     }
     setPromoToEdit(null)
     setIsModalOpen(false)
@@ -76,6 +94,7 @@ export default function SellerPromotionManagementPage() {
 
   // Toggle status (Active <-> Paused)
   const handleToggleStatus = async (id, newStatus) => {
+    const targetPromo = promotions.find((p) => p.id === id)
     try {
       await toggleSellerPromotionStatus(id, newStatus)
     } catch (err) {
@@ -87,7 +106,16 @@ export default function SellerPromotionManagementPage() {
     if (selectedPromoForDetail && selectedPromoForDetail.id === id) {
       setSelectedPromoForDetail((prev) => ({ ...prev, status: newStatus }))
     }
-    showToast(`Đã chuyển trạng thái voucher sang: ${newStatus === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng'}`)
+    const statusLabel = newStatus === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng'
+    showToast(`Đã chuyển trạng thái voucher sang: ${statusLabel}`)
+    addNotification?.({
+      type: 'VOUCHER_UPDATED',
+      category: 'SYSTEM',
+      title: `Cập nhật trạng thái voucher ${targetPromo?.code || ''}`,
+      content: `Mã giảm giá ${targetPromo?.code || ''} đã được chuyển sang trạng thái ${statusLabel}.`,
+      targetUrl: '/seller/promotions',
+      targetLabel: 'Quản lý khuyến mãi →',
+    })
   }
 
   // Delete promotion
@@ -95,6 +123,7 @@ export default function SellerPromotionManagementPage() {
     if (!window.confirm('Bạn có chắc chắn muốn xóa mã voucher này khỏi gian hàng?')) {
       return
     }
+    const targetPromo = promotions.find((p) => p.id === id)
     try {
       await deleteSellerPromotion(id)
     } catch (err) {
@@ -105,6 +134,14 @@ export default function SellerPromotionManagementPage() {
       setSelectedPromoForDetail(null)
     }
     showToast('Đã xóa voucher thành công')
+    addNotification?.({
+      type: 'VOUCHER_DELETED',
+      category: 'SYSTEM',
+      title: `Đã xóa mã voucher ${targetPromo?.code || ''}`,
+      content: `Mã giảm giá "${targetPromo?.name || targetPromo?.code || id}" đã được xóa khỏi gian hàng.`,
+      targetUrl: '/seller/promotions',
+      targetLabel: 'Quản lý khuyến mãi →',
+    })
   }
 
   return (

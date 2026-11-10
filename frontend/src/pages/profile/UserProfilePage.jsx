@@ -28,7 +28,11 @@ import {
   deleteAddress as apiDeleteAddress,
   setDefaultAddress as apiSetDefaultAddress,
   persistAddressesToLocalProfile,
+  isLegacyDefaultAvatar,
+  getDefaultAvatar,
+  getValidAvatar,
 } from '../../api/user';
+import { useNotifications } from '../../context/NotificationContext';
 
 function mapOrderToProfileTransaction(order) {
   if (!order) return null;
@@ -78,6 +82,7 @@ function mapOrderToProfileTransaction(order) {
 }
 
 export const UserProfilePage = () => {
+  const { addNotification } = useNotifications();
   const isSellerMode = isSellerWorkspace();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -120,11 +125,12 @@ export const UserProfilePage = () => {
           if (typeof window !== 'undefined' && window.localStorage) {
             try {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+              const cleanAvatar = getValidAvatar(res.data.avatar || saved.avatar, res.data.alias || res.data.fullName || saved.name);
               const updated = {
                 ...saved,
                 name: res.data.alias || res.data.fullName || saved.name,
                 alias: res.data.alias || saved.alias,
-                avatar: res.data.avatar || saved.avatar,
+                avatar: cleanAvatar,
                 email: res.data.email || saved.email,
               };
               window.localStorage.setItem('nexus_user', JSON.stringify(updated));
@@ -152,7 +158,8 @@ export const UserProfilePage = () => {
         const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
         const updated = {
           ...saved,
-          name: profile.alias || profile.fullName || saved.name,
+          name: profile.fullName || saved.name || profile.alias,
+          fullName: profile.fullName || saved.fullName || saved.name,
           alias: profile.alias || saved.alias,
           avatar: newAvatarUrl,
           email: profile.email || saved.email,
@@ -163,23 +170,40 @@ export const UserProfilePage = () => {
         // ignore
       }
     }
+    addNotification?.({
+      type: 'PROFILE_UPDATED',
+      category: 'SYSTEM',
+      title: 'Cập nhật ảnh đại diện thành công',
+      content: 'Ảnh đại diện mới của bạn đã được cập nhật trên toàn hệ thống.',
+      targetUrl: '/profile',
+      targetLabel: 'Xem hồ sơ cá nhân →',
+    });
   };
 
   const handleSavePersonalInfo = async (formData) => {
-    const res = await updateUserProfile(formData);
+    // Preserve custom avatar if present, do not overwrite with random default avatar
+    const payload = {
+      ...formData,
+      avatar: profile?.avatar && !isLegacyDefaultAvatar(profile.avatar)
+        ? profile.avatar
+        : undefined,
+    };
+    const res = await updateUserProfile(payload);
     if (res.success && res.data) {
       setProfile((prev) => ({ ...prev, ...res.data }));
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
           const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+          const cleanAvatar = getValidAvatar(res.data.avatar || saved.avatar, res.data.alias || res.data.fullName || saved.name);
           const updated = {
             ...saved,
             name: res.data.alias || res.data.fullName || saved.name,
             alias: res.data.alias || saved.alias,
             displayName: res.data.alias || saved.alias,
             fullName: res.data.fullName || saved.fullName,
+            storeName: res.data.storeName || saved.storeName,
             email: res.data.email || saved.email,
-            avatar: res.data.avatar || saved.avatar,
+            avatar: cleanAvatar,
           };
           window.localStorage.setItem('nexus_user', JSON.stringify(updated));
           if (window.sessionStorage) {
@@ -190,11 +214,30 @@ export const UserProfilePage = () => {
           // ignore
         }
       }
+      addNotification?.({
+        type: 'PROFILE_UPDATED',
+        category: 'SYSTEM',
+        title: 'Đã cập nhật thông tin hồ sơ cá nhân',
+        content: `Hồ sơ của "${res.data.alias || res.data.fullName || 'bạn'}" đã được cập nhật thành công.`,
+        targetUrl: '/profile',
+        targetLabel: 'Xem hồ sơ cá nhân →',
+      });
     }
   };
 
   const handleChangePassword = async (passwords) => {
-    return changePassword(passwords);
+    const result = await changePassword(passwords);
+    if (result?.success !== false) {
+      addNotification?.({
+        type: 'PASSWORD_CHANGED',
+        category: 'SYSTEM',
+        title: 'Mật khẩu tài khoản đã được thay đổi',
+        content: 'Mật khẩu đăng nhập của bạn vừa được cập nhật. Nếu không phải bạn thực hiện, vui lòng liên hệ hỗ trợ khẩn cấp.',
+        targetUrl: '/profile?tab=security',
+        targetLabel: 'Kiểm tra bảo mật →',
+      });
+    }
+    return result;
   };
 
   const handleRevokeSession = async (sessionId) => {
@@ -232,6 +275,14 @@ export const UserProfilePage = () => {
         addresses,
       };
     });
+    addNotification?.({
+      type: 'ADDRESS_UPDATED',
+      category: 'SYSTEM',
+      title: 'Đã thêm địa chỉ giao hàng mới',
+      content: `Địa chỉ "${savedItem.fullAddress || savedItem.street || 'mới'}" đã được lưu vào sổ địa chỉ.`,
+      targetUrl: '/profile?tab=addresses',
+      targetLabel: 'Quản lý sổ địa chỉ →',
+    });
     return { success: true, data: savedItem };
   };
 
@@ -263,10 +314,19 @@ export const UserProfilePage = () => {
         addresses,
       };
     });
+    addNotification?.({
+      type: 'ADDRESS_UPDATED',
+      category: 'SYSTEM',
+      title: 'Đã cập nhật địa chỉ giao hàng',
+      content: `Địa chỉ "${savedItem.fullAddress || savedItem.street || ''}" đã được cập nhật.`,
+      targetUrl: '/profile?tab=addresses',
+      targetLabel: 'Quản lý sổ địa chỉ →',
+    });
     return { success: true, data: savedItem };
   };
 
   const handleDeleteAddress = async (addressId) => {
+    const removedAddr = profile?.addresses?.find((a) => a.id === addressId);
     if (isUuid(addressId)) {
       await apiDeleteAddress(addressId);
     }
@@ -278,6 +338,14 @@ export const UserProfilePage = () => {
         ...prev,
         addresses,
       };
+    });
+    addNotification?.({
+      type: 'ADDRESS_DELETED',
+      category: 'SYSTEM',
+      title: 'Đã xóa địa chỉ giao hàng',
+      content: `Địa chỉ "${removedAddr?.fullAddress || removedAddr?.street || addressId}" đã được xóa khỏi sổ địa chỉ.`,
+      targetUrl: '/profile?tab=addresses',
+      targetLabel: 'Quản lý sổ địa chỉ →',
     });
     return { success: true, message: 'Đã xóa địa chỉ thành công' };
   };
@@ -338,8 +406,9 @@ export const UserProfilePage = () => {
             ...profile,
             name: profile.alias || profile.fullName,
             alias: profile.alias,
-            displayName: profile.alias,
+            displayName: profile.alias || profile.fullName,
             fullName: profile.fullName,
+            storeName: profile.storeName,
             email: profile.email,
             avatar: profile.avatar,
             role: profile.role,

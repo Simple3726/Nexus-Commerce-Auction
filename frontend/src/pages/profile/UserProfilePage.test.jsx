@@ -71,6 +71,12 @@ const { testUserProfile } = vi.hoisted(() => ({
 vi.mock('../../api/user', () => ({
   DEFAULT_USER_AVATAR:
     'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+  getDefaultAvatar: (name = 'User') => `data:image/svg+xml;utf8,<svg>${name}</svg>`,
+  isLegacyDefaultAvatar: (url) => typeof url === 'string' && url.includes('photo-1507003211169-0a1dd7228f2d'),
+  getValidAvatar: (avatar, name = 'User') => {
+    if (avatar && typeof avatar === 'string' && !avatar.includes('photo-1507003211169-0a1dd7228f2d')) return avatar;
+    return `data:image/svg+xml;utf8,<svg>${name}</svg>`;
+  },
   getUserProfile: vi.fn().mockResolvedValue({
     success: true,
     data: testUserProfile,

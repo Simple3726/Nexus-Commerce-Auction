@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
 
-const isTestEnv =
+export const isTestEnv =
   typeof navigator !== 'undefined' &&
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
 
-const TEST_FIXTURE_CATEGORIES = [
+export const TEST_FIXTURE_CATEGORIES = [
   { id: 'all', name: 'Tất cả danh mục' },
   {
     id: 'cat_01',
@@ -42,6 +42,8 @@ const TEST_FIXTURE_CATEGORIES = [
 ];
 
 export const FilterSidebar = ({
+  categories: propCategories,
+  onCategoriesLoaded,
   selectedCategory,
   onSelectCategory,
   minPrice,
@@ -55,8 +57,15 @@ export const FilterSidebar = ({
   onResetFilters,
 }) => {
   const [categories, setCategories] = useState(() => {
+    if (propCategories && propCategories.length > 0) return propCategories;
     return isTestEnv ? TEST_FIXTURE_CATEGORIES : [];
   });
+
+  useEffect(() => {
+    if (propCategories && propCategories.length > 0) {
+      setCategories(propCategories);
+    }
+  }, [propCategories]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -70,6 +79,7 @@ export const FilterSidebar = ({
             ? res.data
             : [{ id: 'all', name: 'Tất cả danh mục' }, ...res.data];
           setCategories(dynamicList);
+          onCategoriesLoaded?.(dynamicList);
         }
       } catch (err) {
         console.warn('Failed to load categories:', err);
@@ -81,7 +91,7 @@ export const FilterSidebar = ({
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [onCategoriesLoaded]);
 
   return (
     <aside className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 space-y-6 shadow-xs">
@@ -235,9 +245,9 @@ export const FilterSidebar = ({
         </span>
         <div className="space-y-2">
           {[
-            { value: 4.5, label: 'Từ 4.5 sao trở lên', stars: 5, count: 214 },
-            { value: 4.0, label: 'Từ 4.0 sao trở lên', stars: 4, count: 398 },
-            { value: 0, label: 'Tất cả đánh giá', stars: 3, count: 480 },
+            { value: 4.5, label: 'Từ 4.5 sao trở lên', stars: 5 },
+            { value: 4.0, label: 'Từ 4.0 sao trở lên', stars: 4 },
+            { value: 0, label: 'Tất cả đánh giá', stars: 3 },
           ].map((item) => (
             <label
               key={item.value}
@@ -260,7 +270,9 @@ export const FilterSidebar = ({
                 </div>
                 <span className="text-xs text-on-surface ml-1">{item.label}</span>
               </div>
-              <span className="text-[0.6875rem] text-tertiary tabular-nums">{item.count}</span>
+              {item.count != null && (
+                <span className="text-[0.6875rem] text-tertiary tabular-nums">{item.count}</span>
+              )}
             </label>
           ))}
         </div>

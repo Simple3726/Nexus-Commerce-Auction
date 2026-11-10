@@ -28,6 +28,7 @@ import {
   extractVariantImagesFromProductImages,
 } from '../../api/seller/products'
 import { getProductById } from '../../api/catalog'
+import { useNotifications } from '../../context/NotificationContext'
 import { getStoredSellerCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
@@ -202,6 +203,7 @@ const INITIAL_FORM = {
 }
 
 function SellerCreateProductPage() {
+  const { addNotification } = useNotifications()
   const [activeTab, setActiveTab] = useState('products')
 
   const searchParams =
@@ -934,6 +936,14 @@ function SellerCreateProductPage() {
       }
 
       showToast('Draft saved successfully! Redirecting to products list...')
+      addNotification?.({
+        type: isEditMode ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED',
+        category: 'SYSTEM',
+        title: isEditMode ? 'Cập nhật bản nháp sản phẩm' : 'Đã lưu bản nháp sản phẩm',
+        content: `Sản phẩm "${formData.name.trim()}" đã được lưu ở trạng thái bản nháp (Draft).`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setTimeout(() => {
         navigate('/seller/products')
       }, 1000)
@@ -1073,6 +1083,16 @@ function SellerCreateProductPage() {
           ? 'Product changes saved successfully! Redirecting...'
           : 'Product saved and published successfully! Redirecting...'
       )
+      addNotification?.({
+        type: isEditMode ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED',
+        category: 'SYSTEM',
+        title: isEditMode ? 'Đã cập nhật sản phẩm thành công' : 'Đã đăng bán sản phẩm mới',
+        content: isEditMode
+          ? `Thông tin sản phẩm "${formData.name.trim()}" đã được cập nhật lên gian hàng.`
+          : `Sản phẩm "${formData.name.trim()}" đã được tạo và hiển thị trên sàn.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setTimeout(() => {
         navigate('/seller/products')
       }, 1000)

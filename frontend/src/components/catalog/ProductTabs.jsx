@@ -1,8 +1,22 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { ProductBuyerReviews } from './ProductBuyerReviews';
 
 export const ProductTabs = ({ product }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
+
+  const reviewCount = useMemo(() => {
+    let count = Number(product?.review_count ?? (Array.isArray(product?.reviews) ? product.reviews.length : 0));
+    if (typeof window !== 'undefined' && product?.id) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+        const matching = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+        count = Math.max(count, matching.length);
+      } catch {
+        // ignore
+      }
+    }
+    return count;
+  }, [product?.review_count, product?.reviews, product?.id]);
 
   const defaultSpecs = [
     {
@@ -73,7 +87,7 @@ export const ProductTabs = ({ product }) => {
         >
           <span>Đánh giá từ người mua</span>
           <span className="bg-surface border border-line text-secondary text-[11px] px-2 py-0.5 rounded-full font-semibold">
-            {product?.review_count ?? (Array.isArray(product?.reviews) ? product.reviews.length : 0)}
+            {reviewCount}
           </span>
         </button>
       </div>

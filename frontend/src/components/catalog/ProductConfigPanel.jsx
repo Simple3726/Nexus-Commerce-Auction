@@ -645,16 +645,31 @@ export const ProductConfigPanel = ({
     }
   };
 
+  const realReviews = useMemo(() => {
+    if (typeof window === 'undefined' || !product?.id) return [];
+    try {
+      const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+      return stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+    } catch {
+      return [];
+    }
+  }, [product?.id]);
+
   const reviewCount = useMemo(() => {
-    return Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
-  }, [product]);
+    const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
+    return Math.max(raw, realReviews.length);
+  }, [product, realReviews]);
 
   const ratingNum = useMemo(() => {
-    if (reviewCount > 0 && product?.rating !== undefined && product?.rating !== null) {
-      return Number(product.rating) || 0;
+    if (product?.rating !== undefined && product?.rating !== null && Number(product.rating) > 0) {
+      return Number(product.rating);
+    }
+    if (realReviews.length > 0) {
+      const sum = realReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+      return sum / realReviews.length;
     }
     return 0;
-  }, [product, reviewCount]);
+  }, [product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
     return ratingNum.toFixed(1);
@@ -679,45 +694,52 @@ export const ProductConfigPanel = ({
 
         {/* Rating, Reviews & Sold Count - Positioned directly above Price */}
         <div className="flex flex-wrap items-center gap-2 mt-2.5">
-          <div className="flex items-center gap-1">
-            <span className="text-sm font-bold text-ink underline decoration-1 underline-offset-2">
-              {ratingDisplay}
-            </span>
-            <div className="flex items-center gap-0.5 text-[#FFB800]">
-              {[1, 2, 3, 4, 5].map((starIdx) => {
-                if (starIdx <= Math.floor(ratingNum)) {
-                  return (
-                    <span key={starIdx} className="material-symbols-outlined text-[16px] fill">
-                      star
-                    </span>
-                  );
-                } else if (starIdx === Math.ceil(ratingNum) && ratingNum % 1 !== 0) {
-                  return (
-                    <span key={starIdx} className="material-symbols-outlined text-[16px] fill">
-                      star_half
-                    </span>
-                  );
-                } else {
-                  return (
-                    <span key={starIdx} className="material-symbols-outlined text-[16px] text-neutral-300">
-                      star
-                    </span>
-                  );
-                }
-              })}
+          {reviewCount > 0 ? (
+            <div className="flex items-center gap-1">
+              <span className="text-sm font-bold text-ink underline decoration-1 underline-offset-2">
+                {ratingDisplay}
+              </span>
+              <div className="flex items-center gap-0.5 text-[#FFB800]">
+                {[1, 2, 3, 4, 5].map((starIdx) => {
+                  if (starIdx <= Math.floor(ratingNum)) {
+                    return (
+                      <span key={starIdx} className="material-symbols-outlined text-[16px] fill">
+                        star
+                      </span>
+                    );
+                  } else if (starIdx === Math.ceil(ratingNum) && ratingNum % 1 !== 0) {
+                    return (
+                      <span key={starIdx} className="material-symbols-outlined text-[16px] fill">
+                        star_half
+                      </span>
+                    );
+                  } else {
+                    return (
+                      <span key={starIdx} className="material-symbols-outlined text-[16px] text-neutral-300">
+                        star
+                      </span>
+                    );
+                  }
+                })}
+              </div>
+              <a
+                href="#reviews"
+                className="text-xs sm:text-sm text-secondary hover:text-ink transition-colors ml-0.5"
+              >
+                ({reviewCount})
+              </a>
             </div>
-            <a
-              href="#reviews"
-              className="text-xs sm:text-sm text-secondary hover:text-ink transition-colors ml-0.5"
-            >
-              ({reviewCount})
-            </a>
-          </div>
+          ) : (
+            <div className="flex items-center gap-1 text-xs text-secondary">
+              <span className="material-symbols-outlined text-[15px] text-neutral-400">rate_review</span>
+              <span>Chưa có đánh giá</span>
+            </div>
+          )}
 
           <span className="text-neutral-300">|</span>
 
           <span className="text-xs sm:text-sm text-secondary font-medium">
-            Đã bán {soldCount}
+            {soldCount > 0 ? `Đã bán ${soldCount}` : 'Sản phẩm mới'}
           </span>
 
           {product?.badge && (

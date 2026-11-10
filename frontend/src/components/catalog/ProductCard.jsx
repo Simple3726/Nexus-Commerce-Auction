@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { isSellerWorkspace } from '../../utils/auth';
 
 export const ProductCard = ({ product }) => {
@@ -10,9 +11,41 @@ export const ProductCard = ({ product }) => {
     is_auction_enabled,
     category,
     condition,
-    rating = 4.9,
-    review_count = 12,
+    rating,
+    review_count,
   } = product;
+
+  // Real review counts and average rating from server or submitted user reviews
+  const effectiveReviewCount = useMemo(() => {
+    if (review_count != null && review_count > 0) return review_count;
+    if (typeof window !== 'undefined' && product?.id) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+        const count = stored.filter((r) => r.productId === product.id || r.product_id === product.id).length;
+        if (count > 0) return count;
+      } catch {
+        // ignore
+      }
+    }
+    return 0;
+  }, [review_count, product?.id]);
+
+  const effectiveRating = useMemo(() => {
+    if (rating != null && rating > 0) return Number(rating).toFixed(1);
+    if (typeof window !== 'undefined' && product?.id) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+        const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+        if (matched.length > 0) {
+          const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+          return (sum / matched.length).toFixed(1);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }, [rating, product?.id]);
 
   const handleNavigate = (e) => {
     e.preventDefault();
@@ -170,17 +203,17 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          {rating ? (
+          {effectiveRating && effectiveReviewCount > 0 ? (
             <div className="flex items-center gap-1.5 text-xs pt-0.5">
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-              <span className="font-bold text-on-surface tabular-nums">{rating}</span>
+              <span className="font-bold text-on-surface tabular-nums">{effectiveRating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'ứng viên' : 'đánh giá'})
+                ({effectiveReviewCount} {isJob ? 'ứng viên' : 'đánh giá'})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Xác thực chính hãng</span>
+              <span className="text-[0.75rem]">Chưa có đánh giá</span>
             </div>
           )}
         </div>

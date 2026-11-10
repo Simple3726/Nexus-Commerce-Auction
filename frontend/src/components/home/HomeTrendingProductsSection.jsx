@@ -87,7 +87,7 @@ export const HomeTrendingProductsSection = () => {
                 item.primaryImageUrl ||
                 (Array.isArray(item.images) && (item.images[0]?.url || item.images[0]?.imageUrl)) ||
                 'https://placehold.co/600x600?text=NEXUS',
-              rating: item.rating || 4.9,
+              rating: item.rating ?? item.averageRating ?? null,
               reviews: item.review_count ?? item.reviewCount ?? 0,
               badge: translateBadge(item.badge),
               condition: translateCondition(item.condition),

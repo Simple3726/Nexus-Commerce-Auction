@@ -1756,8 +1756,8 @@ export function normalizeProductCardItem(item) {
       item.variantCount ??
       (Array.isArray(item.variants) ? item.variants.length : 0),
     default_variant_id: item.default_variant_id || item.defaultVariantId,
-    rating: item.rating || 4.9,
-    review_count: item.review_count ?? item.reviewCount ?? 12,
+    rating: item.rating ?? item.averageRating ?? null,
+    review_count: item.review_count ?? item.reviewCount ?? item.totalReviews ?? 0,
   };
 }
 
