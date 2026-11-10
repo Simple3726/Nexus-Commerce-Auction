@@ -17,9 +17,9 @@ const TOOLBAR_BUTTONS = [
 const MAX_WORDS = 10000
 
 const CONDITION_OPTIONS = [
-  { value: 'NEW', label: 'New' },
-  { value: 'USED', label: 'Used' },
-  { value: 'LIKE_NEW', label: 'Refurbished' },
+  { value: 'NEW', label: 'Mới 100%' },
+  { value: 'USED', label: 'Đã qua sử dụng' },
+  { value: 'LIKE_NEW', label: 'Tân trang (Like New)' },
 ]
 
 function countWords(htmlOrText) {
@@ -147,19 +147,19 @@ function BasicInfoCard({ formData, onChange }) {
     <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5">
-        <h2 className="text-lg font-semibold text-[#222222]">Basic Information</h2>
-        <p className="text-xs text-[#434343] mt-0.5">Provide essential identity details for your product listing</p>
+        <h2 className="text-lg font-semibold text-[#222222]">Thông tin cơ bản</h2>
+        <p className="text-xs text-[#434343] mt-0.5">Cung cấp thông tin định danh và mô tả chi tiết cho sản phẩm của bạn</p>
       </div>
 
       <div className="space-y-4">
         {/* Product Name */}
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Product Name <span className="text-red-500">*</span>
+            Tên sản phẩm <span className="text-red-500">*</span>
           </label>
           <input
             className="w-full text-sm text-[#222222] bg-white border border-[#E5E2DA] rounded px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all placeholder:text-[#9ca3af]"
-            placeholder="e.g., Sony WH-1000XM5 Wireless Noise Cancelling Headphones"
+            placeholder="VD: Tai nghe chống ồn không dây Sony WH-1000XM5"
             type="text"
             value={formData.name || ''}
             onChange={(e) => onChange('name', e.target.value)}
@@ -169,7 +169,7 @@ function BasicInfoCard({ formData, onChange }) {
         {/* Condition */}
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Condition <span className="text-red-500">*</span>
+            Tình trạng <span className="text-red-500">*</span>
           </label>
           <div className="flex items-center gap-2">
             {CONDITION_OPTIONS.map((opt) => {
@@ -199,10 +199,10 @@ function BasicInfoCard({ formData, onChange }) {
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-[#222222]">
-              Product Description <span className="text-red-500">*</span>
+              Mô tả sản phẩm <span className="text-red-500">*</span>
             </label>
             <span className="text-[11px] text-[#737373]">
-              Rich formatting enabled • Max {MAX_WORDS.toLocaleString()} words
+              Hỗ trợ định dạng văn bản • Tối đa {MAX_WORDS.toLocaleString('vi-VN')} từ
             </span>
           </div>
 
@@ -252,7 +252,7 @@ function BasicInfoCard({ formData, onChange }) {
               <div className="flex items-center gap-1.5">
                 {wordCount >= MAX_WORDS && (
                   <span className="text-[10px] text-red-600 font-semibold bg-red-50 border border-red-200 px-1.5 py-0.5 rounded leading-none">
-                    Limit reached
+                    Đã đạt giới hạn
                   </span>
                 )}
                 <span
@@ -263,13 +263,13 @@ function BasicInfoCard({ formData, onChange }) {
                       ? 'text-amber-600 font-semibold'
                       : 'text-[#434343]'
                   }`}
-                  title={`${wordCount.toLocaleString()} out of ${MAX_WORDS.toLocaleString()} words limit`}
+                  title={`${wordCount.toLocaleString('vi-VN')} / ${MAX_WORDS.toLocaleString('vi-VN')} từ`}
                 >
                   <strong className={wordCount >= MAX_WORDS ? 'text-red-600' : 'text-[#222222]'}>
-                    {wordCount.toLocaleString()}
+                    {wordCount.toLocaleString('vi-VN')}
                   </strong>
                   {' / '}
-                  {MAX_WORDS.toLocaleString()} words
+                  {MAX_WORDS.toLocaleString('vi-VN')} từ
                 </span>
               </div>
             </div>

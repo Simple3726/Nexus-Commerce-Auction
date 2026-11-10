@@ -1,27 +1,27 @@
 import Icon from '../../common/Icon'
 
 function ProductStatusCard({ formData, onChange }) {
-  const cardTitle = 'Product Status'
+  const cardTitle = 'Trạng thái sản phẩm'
 
   const statusOptions = [
     {
       value: 'ACTIVE',
-      label: 'Active',
-      hint: 'Live in catalog — visible to buyers',
+      label: 'Đang bán',
+      hint: 'Hiển thị trên sàn — người mua có thể đặt hàng',
       color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
       dot: 'bg-emerald-500',
     },
     {
       value: 'DRAFT',
-      label: 'Draft',
-      hint: 'Internal only — not visible to buyers',
+      label: 'Bản nháp',
+      hint: 'Lưu nội bộ — ẩn với người mua',
       color: 'text-amber-700 bg-amber-50 border-amber-200',
       dot: 'bg-amber-500',
     },
     {
       value: 'INACTIVE',
-      label: 'Inactive',
-      hint: 'Archived — removed from all listings',
+      label: 'Ngừng bán',
+      hint: 'Đã lưu trữ — tạm ẩn khỏi danh mục gian hàng',
       color: 'text-[#434343] bg-[#FAF9F5] border-[#E5E2DA]',
       dot: 'bg-[#737373]',
     },
