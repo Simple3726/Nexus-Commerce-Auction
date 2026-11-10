@@ -123,7 +123,7 @@ describe('ProductStoreBanner Component', () => {
     expect(pushStateSpy).toHaveBeenCalledWith(
       {},
       '',
-      expect.stringContaining('/products?sellerId=usr-1234')
+      expect.stringContaining('/stores/usr-1234')
     );
   });
 });

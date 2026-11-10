@@ -91,7 +91,7 @@ export const ProductStoreBanner = ({ product }) => {
 
   const handleVisitStore = () => {
     const targetUrl = seller.sellerId
-      ? `/products?sellerId=${encodeURIComponent(seller.sellerId)}`
+      ? `/stores/${encodeURIComponent(seller.sellerId)}`
       : `/products?search=${encodeURIComponent(seller.name)}`;
 
     if (typeof window !== 'undefined') {
