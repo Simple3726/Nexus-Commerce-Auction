@@ -62,4 +62,107 @@ describe('user API profile persistence', () => {
       expect(user.role).toBe('SELLER');
     });
   });
+
+  describe('shipping address persistence APIs', () => {
+    it('calls POST /users/addresses with normalized coordinates and payload when adding address', async () => {
+      const { addAddress } = await import('./user');
+      const client = await import('./client');
+      const mockSaved = {
+        id: '11111111-1111-1111-1111-111111111111',
+        label: 'Home (Hanoi)',
+        recipient_name: 'Nguyen Van A',
+        phone_number: '0987654321',
+        province: 'Hà Nội',
+        ward: 'Cửa Nam',
+        street_address: '123 Tran Hung Dao',
+        full_address: '123 Tran Hung Dao, Cửa Nam, Hà Nội',
+        country: 'Vietnam',
+        latitude: 21.028511,
+        longitude: 105.854444,
+        is_default: true,
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockSaved);
+
+      const result = await addAddress({
+        label: 'Home (Hanoi)',
+        recipientName: 'Nguyen Van A',
+        phone: '0987 654 321',
+        city: 'Hà Nội',
+        ward: 'Cửa Nam',
+        addressLine: '123 Tran Hung Dao',
+        latitude: 21.028511,
+        longitude: 105.854444,
+        isDefault: true,
+      });
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses', expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('123 Tran Hung Dao'),
+      }));
+      expect(result.id).toBe('11111111-1111-1111-1111-111111111111');
+      expect(result.recipientName).toBe('Nguyen Van A');
+      expect(result.phone).toBe('0987654321');
+      expect(result.latitude).toBe(21.028511);
+      expect(result.longitude).toBe(105.854444);
+    });
+
+    it('calls PUT /users/addresses/:id when updating address', async () => {
+      const { updateAddress } = await import('./user');
+      const client = await import('./client');
+      const mockUpdated = {
+        id: '22222222-2222-2222-2222-222222222222',
+        label: 'Office',
+        recipient_name: 'Le Thi B',
+        phone_number: '0912345678',
+        province: 'Đà Nẵng',
+        street_address: '456 Le Duan',
+        full_address: '456 Le Duan, Đà Nẵng',
+        is_default: false,
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockUpdated);
+
+      const result = await updateAddress('22222222-2222-2222-2222-222222222222', {
+        label: 'Office',
+        recipientName: 'Le Thi B',
+        phone: '0912345678',
+        city: 'Đà Nẵng',
+        addressLine: '456 Le Duan',
+      });
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/22222222-2222-2222-2222-222222222222', expect.objectContaining({
+        method: 'PUT',
+      }));
+      expect(result.id).toBe('22222222-2222-2222-2222-222222222222');
+      expect(result.city).toBe('Đà Nẵng');
+    });
+
+    it('calls PUT /users/addresses/:id/default when setting default address', async () => {
+      const { setDefaultAddress } = await import('./user');
+      const client = await import('./client');
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({
+        id: '33333333-3333-3333-3333-333333333333',
+        is_default: true,
+      });
+
+      await setDefaultAddress('33333333-3333-3333-3333-333333333333');
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/33333333-3333-3333-3333-333333333333/default', {
+        method: 'PUT',
+      });
+    });
+
+    it('calls DELETE /users/addresses/:id when deleting address', async () => {
+      const { deleteAddress } = await import('./user');
+      const client = await import('./client');
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ success: true });
+
+      await deleteAddress('44444444-4444-4444-4444-444444444444');
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/44444444-4444-4444-4444-444444444444', {
+        method: 'DELETE',
+      });
+    });
+  });
 });

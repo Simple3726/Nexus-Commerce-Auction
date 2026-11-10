@@ -43,4 +43,36 @@ management:
       probes:
         enabled: true
 
+nexus:
+  internal:
+    token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}
+  services:
+    commerce:
+      url: ${COMMERCE_SERVICE_URL:http://localhost:8083}
 
+# GHN (Giao Hang Nhanh). Default = Dev/Staging gateway. Production: https://online-gateway.ghn.vn/shiip/public-api
+# Secrets come from .env (GHN_TOKEN, GHN_SHOP_ID) - never commit them.
+ghn:
+  base-url: ${GHN_BASE_URL:https://dev-online-gateway.ghn.vn/shiip/public-api}
+  token: ${GHN_TOKEN:}
+  shop-id: ${GHN_SHOP_ID:0}
+  connect-timeout-ms: ${SHIPPING_API_CONNECT_TIMEOUT_MS:3000}
+  read-timeout-ms: ${SHIPPING_API_TIMEOUT_MS:8000}
+  retry-limit: ${SHIPPING_RETRY_LIMIT:1}
+  webhook-token: ${GHN_WEBHOOK_TOKEN:}
+  required-note: ${GHN_REQUIRED_NOTE:CHOXEMHANGKHONGTHU}
+  parcel:
+    default-item-weight-grams: ${GHN_DEFAULT_ITEM_WEIGHT_GRAMS:500}
+    length-cm: ${GHN_DEFAULT_PARCEL_LENGTH_CM:20}
+    width-cm: ${GHN_DEFAULT_PARCEL_WIDTH_CM:15}
+    height-cm: ${GHN_DEFAULT_PARCEL_HEIGHT_CM:10}
+  sender:   # pickup address, 2-level: ward + province exactly as GHN master data names
+    name: ${GHN_SENDER_NAME:Nexus Store}
+    phone: ${GHN_SENDER_PHONE:0967567061}
+    address: ${GHN_SENDER_ADDRESS:72 Le Thanh Ton, Phuong Sai Gon, Ho Chi Minh}
+    ward-name: ${GHN_SENDER_WARD_NAME:Phường Sài Gòn}
+    province-name: ${GHN_SENDER_PROVINCE_NAME:Hồ Chí Minh}
+  sync:
+    enabled: ${GHN_SYNC_ENABLED:true}
+    interval-ms: ${GHN_SYNC_INTERVAL_MS:300000}
+    batch-size: 50

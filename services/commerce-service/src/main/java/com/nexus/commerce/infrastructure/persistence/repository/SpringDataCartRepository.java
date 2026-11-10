@@ -20,6 +20,9 @@ public interface SpringDataCartRepository extends JpaRepository<CartJpaEntity, U
     Optional<CartJpaEntity> findActiveByUserIdWithLock(@Param("userId") UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CartJpaEntity c WHERE c.cartId = :cartId")
+    Optional<CartJpaEntity> findByIdWithLock(@Param("cartId") UUID cartId);
+
     @Query("SELECT c FROM CartJpaEntity c JOIN c.items i WHERE i.cartItemId = :cartItemId AND c.status = 'ACTIVE'")
     Optional<CartJpaEntity> findActiveCartByItemId(@Param("cartItemId") UUID cartItemId);
 }

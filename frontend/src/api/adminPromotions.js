@@ -1,5 +1,5 @@
 import { request } from './client'
-import { formatVND } from '../utils/currency'
+import { formatVND, parseVNDAmount } from '../utils/currency'
 
 const PROMOTIONS_STORAGE_KEY = 'nexus_admin_promotions_v1'
 
@@ -73,7 +73,7 @@ export function normalizeAdminPromotion(p) {
     ? p.minSpend
     : typeof p.min_spend === 'number'
       ? p.min_spend
-      : parseFloat(String(p.minSpend || p.min_spend || '0').replace(/[^\d.]/g, '')) || 0
+      : parseVNDAmount(p.minSpend || p.min_spend || 0)
 
   const maxCapNum = typeof p.maxCap === 'number'
     ? p.maxCap
@@ -81,7 +81,7 @@ export function normalizeAdminPromotion(p) {
       ? p.max_cap
       : p.maxCap && (String(p.maxCap).toLowerCase().includes('không') || String(p.maxCap).toLowerCase().includes('no'))
         ? null
-        : parseFloat(String(p.maxCap || p.max_cap || '0').replace(/[^\d.]/g, '')) || null
+        : parseVNDAmount(p.maxCap || p.max_cap || 0) || null
 
   const used = Number(p.used ?? p.used_count ?? 0)
   const limit = Number(p.limit ?? p.total_limit ?? 500)

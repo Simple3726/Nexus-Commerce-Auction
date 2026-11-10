@@ -3,62 +3,100 @@ package com.nexus.auction.application.service;
 import com.nexus.auction.application.dto.BidResult;
 import com.nexus.auction.application.dto.PlaceBidCommand;
 import com.nexus.auction.application.port.in.PlaceBidUseCase;
-import com.nexus.auction.application.port.out.*;
-import com.nexus.auction.domain.event.BidPlaced;
+import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.BidRepository;
+import com.nexus.auction.application.port.out.DomainEventPublisher;
+import com.nexus.auction.application.port.out.HighestBidCache;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
 import com.nexus.auction.domain.model.Bid;
 import com.nexus.common.exception.BusinessException;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlaceBidService implements PlaceBidUseCase {
+
+    public static final int MAX_CAS_RETRIES = 2;
+
     private final AuctionRepository auctions;
     private final BidRepository bids;
-    private final HighestBidCache cache;
-    private final DomainEventPublisher events;
+    private final PlaceBidTxExecutor txExecutor;
     private final Clock clock;
+    private final boolean antiSnipingEnabled;
 
-    public PlaceBidService(AuctionRepository auctions, BidRepository bids, HighestBidCache cache,
-                           DomainEventPublisher events, Clock clock) {
-        this.auctions = auctions; this.bids = bids; this.cache = cache; this.events = events; this.clock = clock;
+    @Autowired
+    public PlaceBidService(
+            AuctionRepository auctions,
+            BidRepository bids,
+            PlaceBidTxExecutor txExecutor,
+            Clock clock,
+            @Value("${nexus.auction.anti-sniping-enabled:${ANTI_SNIPING_ENABLED:true}}") boolean antiSnipingEnabled
+    ) {
+        this.auctions = auctions;
+        this.bids = bids;
+        this.txExecutor = txExecutor;
+        this.clock = clock;
+        this.antiSnipingEnabled = antiSnipingEnabled;
+    }
+
+    public PlaceBidService(
+            AuctionRepository auctions,
+            BidRepository bids,
+            HighestBidCache cache,
+            DomainEventPublisher events,
+            Clock clock,
+            boolean antiSnipingEnabled
+    ) {
+        this(auctions, bids, new PlaceBidTxExecutor(auctions, bids, cache, events), clock, antiSnipingEnabled);
+    }
+
+    public PlaceBidService(
+            AuctionRepository auctions,
+            BidRepository bids,
+            HighestBidCache cache,
+            DomainEventPublisher events,
+            Clock clock
+    ) {
+        this(auctions, bids, cache, events, clock, true);
     }
 
     @Override
-    @Transactional
     public BidResult placeBid(PlaceBidCommand cmd) {
-        // 1) Idempotency (SRS 5.3): cùng Idempotency-Key -> trả lại kết quả cũ
-        var existing = bids.findByAuctionIdAndIdempotencyKey(cmd.auctionId(), cmd.idempotencyKey());
+        if (cmd.idempotencyKey() == null || cmd.idempotencyKey().isBlank() || cmd.idempotencyKey().length() > 100) {
+            throw new BusinessException(AuctionErrorCode.INVALID_IDEMPOTENCY_KEY);
+        }
+
+        // 1) Idempotency (BR-11 / E5): cùng Idempotency-Key -> trả lại kết quả cũ mà không cộng bước giá lần 2
+        Optional<Bid> existing = bids.findByAuctionIdAndBidderIdAndIdempotencyKey(
+                cmd.auctionId(), cmd.bidderId(), cmd.idempotencyKey()
+        );
         if (existing.isPresent()) {
             Bid b = existing.get();
-            return new BidResult(b.id(), b.auctionId(), b.amount(), b.amount(), b.placedAt());
+            BigDecimal currentPrice = auctions.findById(cmd.auctionId())
+                    .map(Auction::getCurrentPrice)
+                    .orElse(b.amount());
+            return new BidResult(b.id(), b.auctionId(), b.amount(), currentPrice, b.placedAt());
         }
 
-        Auction auction = auctions.findById(cmd.auctionId())
-                .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
-
-        // 2) Luật nghiệp vụ nằm trong domain
+        // 2) CAS Retry loop với từng transaction độc lập (REQUIRES_NEW)
         Instant now = clock.instant();
-        BidPlaced event = auction.placeBid(cmd.bidderId(), cmd.amount(), now);
-
-        // 3) Optimistic locking: 2 bid đồng thời -> 1 bên thua, báo retry
-        try {
-            auctions.save(auction);
-        } catch (OptimisticLockingFailureException e) {
-            throw new BusinessException(AuctionErrorCode.CONCURRENT_BID);
+        for (int attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
+            try {
+                return txExecutor.executeBidAttempt(cmd, now, antiSnipingEnabled);
+            } catch (OptimisticLockingFailureException e) {
+                if (attempt >= MAX_CAS_RETRIES) {
+                    throw new BusinessException(AuctionErrorCode.CONCURRENT_BID);
+                }
+            }
         }
-        Bid bid = bids.save(new Bid(UUID.randomUUID(), auction.getId(), cmd.bidderId(), cmd.amount(),
-                cmd.idempotencyKey(), now));
 
-        // 4) Cache + outbox (cùng transaction DB -> không mất bid khi restart)
-        cache.put(auction.getId(), cmd.amount(), cmd.bidderId());
-        events.publish("Auction", auction.getId().toString(), BidPlaced.TYPE, event);
-
-        return new BidResult(bid.id(), auction.getId(), bid.amount(), auction.getCurrentPrice(), now);
+        throw new BusinessException(AuctionErrorCode.CONCURRENT_BID);
     }
 }

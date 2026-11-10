@@ -1,3 +1,4 @@
+import { setWorkspaceMode } from '../../utils/auth'
 import { useState, useEffect } from 'react'
 import AuthShowcase from '../../components/auth/AuthShowcase'
 import LoginForm from '../../components/auth/LoginForm'
@@ -5,6 +6,7 @@ import AuthFooter from '../../components/layout/AuthFooter'
 import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies, clearAuthCookies } from '../../api/auth'
+import { getUserProfile } from '../../api/user'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -32,7 +34,7 @@ function LoginPage() {
       const token = result.accessToken || result.access_token
       let userRole = 'BUYER'
       let userEmail = (identifier || email || '').trim()
-      let userName = userEmail ? userEmail.split('@')[0] : 'User'
+      let userName = userEmail ? userEmail.split('@')[0] : 'Người dùng'
       let userId = result.id || 'usr-default'
       if (token) {
         try {
@@ -61,7 +63,7 @@ function LoginPage() {
               id: userId,
               email: userEmail || identifier || '',
               role: userRole,
-              name: userName || identifier?.split('@')[0] || 'User',
+              name: userName || identifier?.split('@')[0] || 'Người dùng',
             }
             if (typeof window !== 'undefined' && window.sessionStorage) {
               window.sessionStorage.setItem('nexus_user', JSON.stringify(userObj))
@@ -84,11 +86,14 @@ function LoginPage() {
           email: userEmail,
           role: userRole,
           name: userName,
-          storeName: userRole === 'SELLER' ? 'Seller Partner' : null,
+          storeName: userRole === 'SELLER' ? 'Đối tác bán hàng' : null,
         }
         window.localStorage.setItem('nexus_user', JSON.stringify(storedUser))
         window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: storedUser }))
       }
+
+      // Immediately sync full profile name & avatar from user-service
+      getUserProfile().catch(() => {})
 
       // Notify global auth listeners
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: { role: userRole } }))
@@ -97,11 +102,12 @@ function LoginPage() {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
 
+      // Hướng 1: Mặc định vào Marketplace mua sắm (/products), chuyển đổi qua Header mượt mà
       let targetPath = '/'
       if (userRole === 'ADMIN') {
         targetPath = '/admin/users'
       } else if (userRole === 'SELLER') {
-        targetPath = '/seller/dashboard'
+        targetPath = '/products'
       }
 
       if (redirectUrl) {
@@ -116,6 +122,17 @@ function LoginPage() {
         }
       }
 
+      // Sync workspace mode based on destination
+      if (userRole === 'SELLER') {
+        if (targetPath.startsWith('/seller')) {
+          setWorkspaceMode('SELLER')
+        } else {
+          setWorkspaceMode('BUYER')
+        }
+      } else {
+        setWorkspaceMode(userRole === 'ADMIN' ? 'ADMIN' : 'BUYER')
+      }
+
       setTimeout(() => {
         if (window.nexusNavigate) {
           window.nexusNavigate(targetPath)
@@ -124,14 +141,16 @@ function LoginPage() {
         }
       }, 250)
     } catch (err) {
-      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401) {
-        setErrorMessage('Invalid email/phone or password. Please try again.')
+      if (err.code === 'USR_INVALID_CREDENTIALS' || err.status === 401 || err.status === 400) {
+        setErrorMessage('Email/số điện thoại hoặc mật khẩu không chính xác. Vui lòng thử lại.')
       } else if (err.code === 'USR_ACCOUNT_LOCKED' || err.status === 423) {
-        setErrorMessage('Your account is temporarily locked due to too many failed attempts. Please try again in 15 minutes.')
-      } else if (err.code === 'USR_ACCOUNT_INACTIVE') {
-        setErrorMessage('Your account has been deactivated. Please contact support.')
+        setErrorMessage('Tài khoản của bạn tạm thời bị khóa do nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.')
+      } else if (err.code === 'USR_ACCOUNT_INACTIVE' || err.status === 403) {
+        setErrorMessage('Tài khoản của bạn đã bị vô hiệu hóa. Vui lòng liên hệ bộ phận hỗ trợ.')
+      } else if (err.status === 0 || err.code === 'NETWORK_ERROR' || err.status >= 500) {
+        setErrorMessage('Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau giây lát.')
       } else {
-        setErrorMessage(err.message || 'Login failed. Please check your credentials.')
+        setErrorMessage(err.message || 'Email/số điện thoại hoặc mật khẩu không chính xác. Vui lòng thử lại.')
       }
     } finally {
       setIsSubmitting(false)

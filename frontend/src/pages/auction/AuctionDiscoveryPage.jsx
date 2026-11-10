@@ -162,7 +162,7 @@ export function AuctionDiscoveryPage() {
       <main className="w-full flex-grow pt-24 pb-16">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 flex flex-col gap-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="flex items-center space-x-2 text-xs text-[#737373]">
+          <nav aria-label="Điều hướng phân cấp" className="flex items-center space-x-2 text-xs text-[#737373]">
             <a
               href="/"
               onClick={(e) => {
@@ -182,13 +182,13 @@ export function AuctionDiscoveryPage() {
             <div className="relative z-10 max-w-2xl space-y-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-[#E46E2E]">
                 <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse"></span>
-                <span>NEXUS Competitive Auction Exchange</span>
+                <span>Sàn đấu giá cạnh tranh NEXUS</span>
               </div>
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-tight">
                 Khám Phá Các Phiên Đấu Giá Trực Tuyến
               </h1>
               <p className="text-sm sm:text-base text-neutral-300 leading-relaxed">
-                Tham gia trả giá thời gian thực cho các kiệt tác đồng hồ, thời trang xa xỉ và tác phẩm sưu tầm hiếm có với cơ chế bảo chứng khép kín Multi-Sig Escrow.
+                Tham gia trả giá thời gian thực cho các kiệt tác đồng hồ, thời trang xa xỉ và tác phẩm sưu tầm hiếm có với cơ chế ký quỹ bảo chứng khép kín của NEXUS.
               </p>
             </div>
 
@@ -214,7 +214,7 @@ export function AuctionDiscoveryPage() {
                   <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${activeTab === 'LIVE' ? 'bg-white opacity-75' : 'bg-emerald-400'}`}></span>
                   <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${activeTab === 'LIVE' ? 'bg-white' : 'bg-emerald-500'}`}></span>
                 </span>
-                <span>Đang diễn ra (Live Now)</span>
+                <span>Đang diễn ra</span>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${activeTab === 'LIVE' ? 'bg-white/20 text-white' : 'bg-[#FAF9F5] text-[#737373]'}`}>
                   {tabCounts.LIVE}
                 </span>
@@ -231,7 +231,7 @@ export function AuctionDiscoveryPage() {
                 }`}
               >
                 <span className="material-symbols-outlined text-[18px]">schedule</span>
-                <span>Sắp mở (Upcoming)</span>
+                <span>Sắp mở</span>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${activeTab === 'UPCOMING' ? 'bg-white/20 text-white' : 'bg-[#FAF9F5] text-[#737373]'}`}>
                   {tabCounts.UPCOMING}
                 </span>
@@ -248,7 +248,7 @@ export function AuctionDiscoveryPage() {
                 }`}
               >
                 <span className="material-symbols-outlined text-[18px]">history</span>
-                <span>Đã kết thúc (Ended)</span>
+                <span>Đã kết thúc</span>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${activeTab === 'ENDED' ? 'bg-white/20 text-white' : 'bg-[#FAF9F5] text-[#737373]'}`}>
                   {tabCounts.ENDED}
                 </span>
@@ -303,7 +303,7 @@ export function AuctionDiscoveryPage() {
                 >
                   <option value="ALL">Mọi mức giá</option>
                   <option value="UNDER_50M">Dưới 50 triệu đ</option>
-                  <option value="50M_100M">50M – 100 triệu đ</option>
+                  <option value="50M_100M">50 – 100 triệu đ</option>
                   <option value="ABOVE_100M">Trên 100 triệu đ</option>
                 </select>
               </div>
@@ -437,10 +437,10 @@ export function AuctionDiscoveryPage() {
                         <div className="flex items-center justify-between text-xs text-[#737373]">
                           <span>
                             {isEnded
-                              ? `Người thắng: ${lot.winningBidder || 'Verified Collector'}`
+                              ? `Người thắng: ${lot.winningBidder || 'Nhà sưu tầm đã xác thực'}`
                               : `${lot.bidCount || 0} lượt đặt thầu`}
                           </span>
-                          <span className="text-[11px] font-semibold text-[#E46E2E]">Escrow 100%</span>
+                          <span className="text-[11px] font-semibold text-[#E46E2E]">Bảo chứng ký quỹ 100%</span>
                         </div>
 
                         {/* CTA Button */}
@@ -460,7 +460,7 @@ export function AuctionDiscoveryPage() {
                           </span>
                           <span>
                             {isLive
-                              ? 'Vào phòng đấu giá (Live)'
+                              ? 'Vào phòng đấu giá'
                               : isUpcoming
                               ? 'Xem chi tiết & Đặt hẹn'
                               : 'Xem biên bản đấu giá'}

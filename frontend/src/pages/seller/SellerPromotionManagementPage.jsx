@@ -115,7 +115,7 @@ export default function SellerPromotionManagementPage() {
       <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Toast Alert */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-medium border border-gray-700 animate-in fade-in duration-150">
+          <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-sm font-medium border border-gray-700 animate-in fade-in duration-150">
             <Icon name="check_circle" className="size-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
@@ -124,18 +124,18 @@ export default function SellerPromotionManagementPage() {
         {/* Page Heading & Action Button */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#737373] mb-1">
+            <div className="flex items-center gap-2 text-sm text-[#737373] mb-1">
               <span>Kênh Người Bán</span>
               <span>/</span>
               <span className="text-[#222222] font-semibold">Khuyến Mãi &amp; Voucher</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
               <span>Quản Lý Voucher Gian Hàng</span>
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-[#CE5E20] border border-orange-200">
-                Store Vouchers
+              <span className="text-base font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-[#CE5E20] border border-orange-200">
+                Voucher gian hàng
               </span>
             </h1>
-            <p className="text-xs text-[#737373] mt-0.5">
+            <p className="text-sm text-[#737373] mt-0.5">
               Tạo và quản lý các mã giảm giá cho toàn bộ Shop hoặc cho sản phẩm cụ thể, do Shop tự tài trợ
             </p>
           </div>
@@ -146,7 +146,7 @@ export default function SellerPromotionManagementPage() {
               setPromoToEdit(null)
               setIsModalOpen(true)
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-base font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
           >
             <Icon name="add" className="size-4" />
             <span>Tạo Voucher Mới</span>
@@ -158,7 +158,7 @@ export default function SellerPromotionManagementPage() {
 
         {/* Promotion Table */}
         {isLoading ? (
-          <div className="bg-white border border-[#E5E2DA] rounded-2xl p-12 text-center text-xs text-[#737373]">
+          <div className="bg-white border border-[#E5E2DA] rounded-2xl p-12 text-center text-sm text-[#737373]">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#E46E2E] border-t-transparent mb-3" />
             <p className="font-semibold text-[#222222]">Đang tải danh sách voucher gian hàng...</p>
           </div>

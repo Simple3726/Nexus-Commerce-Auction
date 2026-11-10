@@ -14,14 +14,14 @@ describe('AccessDeniedPage (403 Forbidden)', () => {
       />
     )
 
-    expect(screen.getByText(/403 Forbidden/i)).toBeInTheDocument()
-    expect(screen.getByText('Restricted System Area')).toBeInTheDocument()
+    expect(screen.getByText(/403 Từ chối truy cập/i)).toBeInTheDocument()
+    expect(screen.getByText('Khu vực hạn chế quyền truy cập')).toBeInTheDocument()
     expect(screen.getByText('/admin/roles')).toBeInTheDocument()
     expect(screen.getByText('BUYER')).toBeInTheDocument()
     expect(screen.getByText('ADMIN')).toBeInTheDocument()
     expect(screen.getByText('buyer@example.com')).toBeInTheDocument()
-    expect(screen.getByText('Return to Marketplace')).toBeInTheDocument()
-    expect(screen.getByText('Switch Account')).toBeInTheDocument()
+    expect(screen.getByText('Quay lại Sàn giao dịch')).toBeInTheDocument()
+    expect(screen.getByText('Đổi tài khoản khác')).toBeInTheDocument()
   })
 
   it('navigates to appropriate home when Return button is clicked', async () => {
@@ -37,7 +37,7 @@ describe('AccessDeniedPage (403 Forbidden)', () => {
       />
     )
 
-    const returnBtn = screen.getByRole('button', { name: /Return to Seller Hub/i })
+    const returnBtn = screen.getByRole('button', { name: /Quay lại Kênh người bán/i })
     await user.click(returnBtn)
 
     expect(navigateMock).toHaveBeenCalledWith('/seller/dashboard')

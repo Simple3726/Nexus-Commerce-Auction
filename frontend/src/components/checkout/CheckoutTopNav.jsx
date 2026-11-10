@@ -2,9 +2,9 @@ import { navigate } from '../../utils/navigation';
 
 export const CheckoutTopNav = ({ currentStep = 1 }) => {
   const steps = [
-    { number: 1, label: '1. Checkout Details' },
-    { number: 2, label: '2. QR Payment' },
-    { number: 3, label: '3. Order Confirmed' },
+    { number: 1, label: '1. Thông tin đặt hàng' },
+    { number: 2, label: '2. Thanh toán' },
+    { number: 3, label: '3. Hoàn tất đơn hàng' },
   ];
 
   return (
@@ -16,7 +16,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
             type="button"
             onClick={() => navigate('/')}
             className="flex items-center gap-2 group text-left cursor-pointer"
-            aria-label="NEXUS Home"
+            aria-label="Trang chủ NEXUS"
           >
             <div className="w-10 h-10 rounded-xl bg-[#222222] text-white flex items-center justify-center font-bold text-lg tracking-wider group-hover:bg-[#E46E2E] transition-colors shadow-xs">
               N
@@ -26,7 +26,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
                 NEXUS
               </span>
               <span className="text-[10px] uppercase tracking-wider text-[#71717A] font-medium block mt-0.5">
-                Commerce & Escrow
+                Thương mại & Ký quỹ
               </span>
             </div>
           </button>
@@ -41,12 +41,12 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
             <span className="material-symbols-outlined text-[18px] group-hover:-translate-x-0.5 transition-transform">
               arrow_back
             </span>
-            <span>Back to Cart</span>
+            <span>Quay lại giỏ hàng</span>
           </button>
         </div>
 
         {/* Center: 3-Step Progress Indicator */}
-        <nav aria-label="Checkout Progress" className="hidden md:flex items-center gap-2 lg:gap-3">
+        <nav aria-label="Tiến trình thanh toán" className="hidden md:flex items-center gap-2 lg:gap-3">
           {steps.map((step, idx) => {
             const isCompleted = step.number < currentStep;
             const isActive = step.number === currentStep;
@@ -97,7 +97,7 @@ export const CheckoutTopNav = ({ currentStep = 1 }) => {
           <span className="material-symbols-outlined text-[16px] text-emerald-600">
             lock
           </span>
-          <span className="hidden sm:inline">100% Secure Checkout</span>
+          <span className="hidden sm:inline">Thanh toán bảo mật 100%</span>
         </div>
       </div>
     </header>

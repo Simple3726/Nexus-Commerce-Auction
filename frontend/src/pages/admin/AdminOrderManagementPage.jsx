@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import OrderMetricsOverview from '../../components/admin/orders/OrderMetricsOverview'
@@ -6,8 +6,130 @@ import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
 import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
 import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
+import { fetchAdminOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+
+function normalizeAdminOrder(raw) {
+  if (!raw) return null;
+  const id = raw.id || raw.orderId || 'NX-ORDER';
+  const orderNumber = raw.orderNumber || (String(id).startsWith('#') ? id : `#${id}`);
+
+  let buyerName = 'Khách hàng';
+  let buyerPhone = '0901234567';
+  let buyerAddress = 'Địa chỉ giao hàng';
+
+  if (raw.receiver) {
+    buyerName = raw.receiver.fullName || raw.receiver.name || buyerName;
+    buyerPhone = raw.receiver.phone || buyerPhone;
+    buyerAddress =
+      [raw.receiver.address || raw.receiver.street, raw.receiver.ward, raw.receiver.city]
+        .filter(Boolean)
+        .join(', ') || buyerAddress;
+  } else if (raw.destination) {
+    buyerName = raw.destination.recipientName || buyerName;
+    buyerPhone = raw.destination.phone || buyerPhone;
+    buyerAddress = raw.destination.address || buyerAddress;
+  } else if (raw.shippingAddress) {
+    try {
+      const parsed = typeof raw.shippingAddress === 'string' ? JSON.parse(raw.shippingAddress) : raw.shippingAddress;
+      buyerName = parsed.fullName || parsed.recipientName || buyerName;
+      buyerPhone = parsed.phone || buyerPhone;
+      buyerAddress = parsed.street || parsed.fullAddress || [parsed.ward, parsed.city].filter(Boolean).join(', ') || buyerAddress;
+    } catch {
+      buyerAddress = String(raw.shippingAddress);
+    }
+  }
+
+  const items = Array.isArray(raw.items) && raw.items.length > 0
+    ? raw.items.map((it, idx) => ({
+        id: it.orderItemId || it.id || `item-${idx}`,
+        title: it.productName || it.title || 'Sản phẩm Nexus',
+        sku: it.skuCode || it.sku || `SKU-${idx}`,
+        quantity: it.quantity || 1,
+        unitPrice: Number(it.unitPrice || it.price || 0),
+        image: it.productImageUrl || it.imageUrl || it.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+        condition: it.condition || 'Chính hãng',
+      }))
+    : [
+        {
+          id: `item-${id}`,
+          title: raw.title || 'Sản phẩm giao dịch',
+          sku: 'SKU-NEXUS',
+          quantity: 1,
+          unitPrice: Number(raw.totalAmount || 0),
+          image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+          condition: 'Chính hãng',
+        },
+      ];
+
+  const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
+
+  return {
+    id: String(id),
+    orderId: String(id),
+    orderNumber,
+    createdAt: raw.createdAt || raw.placedAt || new Date().toISOString(),
+    displayTime: raw.createdAt
+      ? new Date(raw.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+      : (raw.placedAt || 'Vừa xong'),
+    type: raw.source === 'AUCTION' ? 'auction' : 'retail',
+    status: raw.status || 'PAID',
+    statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[raw.status] || raw.status,
+    statusLockedByAdmin: Boolean(raw.statusLockedByAdmin),
+    statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
+    buyer: {
+      name: buyerName,
+      phone: buyerPhone,
+      email: raw.buyer?.email || raw.email || '',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+      address: buyerAddress,
+    },
+    seller: {
+      name: raw.sellerReview?.sellerName || raw.seller?.name || 'Nexus Verified Merchant',
+      tier: 'Diamond Merchant',
+    },
+    items,
+    financials: {
+      escrowTotal: totalAmount,
+      totalAmount,
+      currency: raw.currency || 'VND',
+    },
+    fulfillment: {
+      carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN Express)',
+      trackingNumber: raw.trackingNumber || raw.trackingCode || (raw.fulfillment?.trackingNumber) || 'Chưa tạo vận đơn',
+    },
+  };
+}
+
 export default function AdminOrderManagementPage() {
   const [orders, setOrders] = useState([])
+  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
+  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
+  const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
+  const [isEscrowModalOpen, setIsEscrowModalOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState(null)
+
+  const loadOrders = useCallback(async () => {
+    try {
+      const data = await fetchAdminOrders()
+      const list = Array.isArray(data) ? data : []
+      const normalized = list.map(normalizeAdminOrder).filter(Boolean)
+      setOrders(normalized)
+      setSelectedOrderForDetail((prev) => {
+        if (!prev) return null
+        return normalized.find((o) => o.id === prev.id) || prev
+      })
+    } catch (err) {
+      console.warn('Cannot load admin orders:', err?.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadOrders()
+    })
+    return () => { active = false }
+  }, [loadOrders])
 
   const metrics = useMemo(() => {
     const totalCount = orders.length
@@ -47,13 +169,6 @@ export default function AdminOrderManagementPage() {
 
   // Selection State
   const [selectedOrderIds, setSelectedOrderIds] = useState([])
-
-  // Modal / Drawer State
-  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
-  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
-  const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
-  const [isEscrowModalOpen, setIsEscrowModalOpen] = useState(false)
-  const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = (message, icon = 'check_circle') => {
     setToastMessage({ message, icon })
@@ -357,6 +472,7 @@ export default function AdminOrderManagementPage() {
         }}
         onCopyTracking={handleCopyTracking}
         onShowToast={showToast}
+        onStatusChanged={loadOrders}
       />
 
       {/* Escrow Settlement & Arbitration Modal */}

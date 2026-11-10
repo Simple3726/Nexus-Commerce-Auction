@@ -206,6 +206,21 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("isAuction", query.isAuction());
         }
 
+        if (query.brand() != null && !query.brand().isBlank()) {
+            filterBuilder.append("""
+              AND (
+                  p.name ILIKE '%%' || :brand || '%%'
+                  OR EXISTS (
+                      SELECT 1
+                      FROM catalog_svc.product_attribute_values pav
+                      WHERE pav.product_id = p.id
+                        AND pav.value ILIKE '%%' || :brand || '%%'
+                  )
+              )
+            """);
+            parameters.put("brand", query.brand().trim());
+        }
+
         if (hasCategory) {
             filterBuilder.append("""
               AND EXISTS (
@@ -231,6 +246,8 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                  + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
                  + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
                  + extensions.similarity(catalog_svc.f_unaccent(coalesce(p.description, '')), catalog_svc.f_unaccent(:q))
+                 + (CASE WHEN p.is_auction_enabled THEN 4.0 ELSE 0.0 END)
+                 + (CASE WHEN EXISTS (SELECT 1 FROM catalog_svc.product_variants pv WHERE pv.product_id = p.id AND pv.status = 'ACTIVE' AND pv.deleted_at IS NULL) THEN 2.0 ELSE 0.0 END)
               DESC,
             """);
         } else if ("POPULAR".equals(sortOption)) {
@@ -299,6 +316,109 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                         (String) row[2]
                 ))
                 .toList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<String> findSuggestedKeywords(String query, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                SELECT DISTINCT p.name
+                FROM catalog_svc.products p
+                JOIN effective_public_products visible ON visible.product_id = p.id
+                WHERE catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
+                ORDER BY p.name ASC
+                LIMIT :limit
+                """;
+        Query nativeQuery = entityManager.createNativeQuery(sql);
+        nativeQuery.setParameter("q", query.trim());
+        nativeQuery.setParameter("limit", limit);
+        return nativeQuery.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<ProductJpaEntity> findAutocompleteProducts(String query, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                SELECT p.*
+                FROM catalog_svc.products p
+                JOIN effective_public_products visible ON visible.product_id = p.id
+                WHERE (catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
+                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.3)
+                ORDER BY (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
+                         + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
+                         + (CASE WHEN p.is_auction_enabled THEN 2.0 ELSE 0.0 END) DESC,
+                         p.created_at DESC
+                LIMIT :limit
+                """;
+        Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
+        nativeQuery.setParameter("q", query.trim());
+        nativeQuery.setParameter("limit", limit);
+        return nativeQuery.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<ProductJpaEntity> findSimilarProducts(UUID productId, int limit) {
+        String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                , target_product AS (
+                    SELECT p.id, p.category_id, p.display_price, p.condition
+                    FROM catalog_svc.products p
+                    WHERE p.id = :productId
+                )
+                SELECT p.*
+                FROM catalog_svc.products p
+                JOIN effective_public_products visible ON visible.product_id = p.id
+                JOIN target_product t ON (
+                    p.id <> t.id
+                    AND p.category_id = t.category_id
+                    AND p.condition = t.condition
+                )
+                ORDER BY
+                    (CASE WHEN p.display_price BETWEEN 0.7 * t.display_price AND 1.3 * t.display_price THEN 100.0 ELSE 0.0 END)
+                    - ABS(p.display_price - t.display_price) DESC,
+                    p.created_at DESC
+                LIMIT :limit
+                """;
+        Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
+        nativeQuery.setParameter("productId", productId);
+        nativeQuery.setParameter("limit", limit);
+        return nativeQuery.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<ProductJpaEntity> findCompatibleProducts(UUID productId, int limit) {
+        String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+                , target_product AS (
+                    SELECT p.id, p.category_id, p.display_price
+                    FROM catalog_svc.products p
+                    WHERE p.id = :productId
+                )
+                SELECT p.*
+                FROM catalog_svc.products p
+                JOIN effective_public_products visible ON visible.product_id = p.id
+                JOIN target_product t ON (
+                    p.id <> t.id
+                    AND p.category_id <> t.category_id
+                )
+                ORDER BY
+                    (CASE WHEN catalog_svc.f_unaccent(p.name) ~* '(op|bao da|sac|cap|day|strap|hop|case|phu kien|lot|cover|dock|stand|mouse|clean)' THEN 20.0 ELSE 0.0 END)
+                    + (CASE WHEN p.display_price <= t.display_price THEN 10.0 ELSE 0.0 END)
+                    + (CASE WHEN p.is_auction_enabled THEN 2.0 ELSE 0.0 END) DESC,
+                    p.created_at DESC
+                LIMIT :limit
+                """;
+        Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
+        nativeQuery.setParameter("productId", productId);
+        nativeQuery.setParameter("limit", limit);
+        return nativeQuery.getResultList();
     }
 
     private void bind(Query query, Map<String, Object> parameters) {

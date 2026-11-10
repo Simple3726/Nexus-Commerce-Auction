@@ -18,4 +18,8 @@ public interface NotificationSpringDataRepository extends JpaRepository<Notifica
     @Modifying
     @Query("UPDATE NotificationJpaEntity n SET n.isRead = true, n.readAt = :now WHERE n.userId = :userId AND n.isRead = false")
     int markAllAsReadByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("DELETE FROM NotificationJpaEntity n WHERE n.userId = :userId AND n.isRead = true")
+    int deleteAllReadByUserId(@Param("userId") UUID userId);
 }

@@ -1,29 +1,37 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import Icon from '../../common/Icon'
-import { fetchSellerEligibleProducts } from '../../../api/sellerPromotions'
-import { formatVND } from '../../../utils/currency'
+import { formatVND, formatPriceInput, parsePriceTyping, parseVNDAmount } from '../../../utils/currency'
+import { formatToDDMMYYYY } from '../../../utils/date'
+import VietnameseDateInput from '../../common/VietnameseDateInput'
 
 function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
   const isEdit = Boolean(promoToEdit)
 
-  // Initialize form state directly from props (no setState in effect)
   const [name, setName] = useState(promoToEdit?.name || '')
   const [code, setCode] = useState(promoToEdit?.code || '')
   const [description, setDescription] = useState(promoToEdit?.description || '')
-  const [scopeType, setScopeType] = useState(promoToEdit?.scopeType || 'SHOP_ALL')
   const [discountType, setDiscountType] = useState(promoToEdit?.discountType || 'PERCENTAGE')
-  const [discountValue, setDiscountValue] = useState(
-    String(promoToEdit?.discountValue ?? (promoToEdit?.discountType === 'FIXED_AMOUNT' ? 50000 : 15))
-  )
-  const [minOrderValue, setMinOrderValue] = useState(String(promoToEdit?.minOrderValue ?? 200000))
-  const [maxDiscountAmount, setMaxDiscountAmount] = useState(
-    promoToEdit?.maxDiscountAmount ? String(promoToEdit.maxDiscountAmount) : ''
-  )
+  const [discountValue, setDiscountValue] = useState(() => {
+    if (promoToEdit?.discountValue !== undefined && promoToEdit?.discountValue !== null) {
+      return promoToEdit.discountType === 'FIXED_AMOUNT'
+        ? formatPriceInput(promoToEdit.discountValue, 'VND')
+        : String(promoToEdit.discountValue)
+    }
+    return promoToEdit?.discountType === 'FIXED_AMOUNT' ? '50.000' : '15'
+  })
+  const [minOrderValue, setMinOrderValue] = useState(() => {
+    const val = promoToEdit?.minOrderValue ?? 200000
+    return formatPriceInput(val, 'VND')
+  })
+  const [maxDiscountAmount, setMaxDiscountAmount] = useState(() => {
+    if (promoToEdit?.maxDiscountAmount) {
+      return formatPriceInput(promoToEdit.maxDiscountAmount, 'VND')
+    }
+    return ''
+  })
   const [usageLimitTotal, setUsageLimitTotal] = useState(
     String(promoToEdit?.usageLimitTotal ?? promoToEdit?.limit ?? 200)
   )
-  const [usageLimitPerUser, setUsageLimitPerUser] = useState(String(promoToEdit?.usageLimitPerUser ?? 1))
-  const [isPublic, setIsPublic] = useState(Boolean(promoToEdit?.isPublic ?? true))
   const [startDate, setStartDate] = useState(
     promoToEdit?.startTime?.slice(0, 10) || new Date().toISOString().slice(0, 10)
   )
@@ -33,74 +41,33 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
     endD.setDate(endD.getDate() + 30)
     return endD.toISOString().slice(0, 10)
   })
-
-  // Products selection
-  const [availableProducts, setAvailableProducts] = useState([])
-  const [selectedProducts, setSelectedProducts] = useState(
-    Array.isArray(promoToEdit?.targetProducts) ? promoToEdit.targetProducts : []
-  )
-  const [productSearch, setProductSearch] = useState('')
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
 
-  // Load eligible products
-  useEffect(() => {
-    let isMounted = true
-    fetchSellerEligibleProducts()
-      .then((items) => {
-        if (isMounted && Array.isArray(items)) {
-          setAvailableProducts(items)
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (isMounted) setIsLoadingProducts(false)
-      })
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  // Generate random promotion code
+  // Generate random promotion code (e.g. SHOPA1B2)
   const handleGenerateCode = () => {
     const prefix = 'SHOP'
     const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
     setCode(`${prefix}${rand}`)
   }
 
-  // Toggle product selection
-  const handleToggleProduct = (product) => {
-    const exists = selectedProducts.some((p) => p.id === product.id)
-    if (exists) {
-      setSelectedProducts((prev) => prev.filter((p) => p.id !== product.id))
-    } else {
-      setSelectedProducts((prev) => [...prev, product])
-    }
-  }
-
-  // Remove single product chip
-  const handleRemoveProduct = (productId) => {
-    setSelectedProducts((prev) => prev.filter((p) => p.id !== productId))
-  }
-
-  // Safety warning calculation (>50% discount)
-  const numVal = parseFloat(discountValue) || 0
+  const numVal = discountType === 'PERCENTAGE'
+    ? parseFloat(discountValue) || 0
+    : parseVNDAmount(discountValue)
   const isHighDiscountWarning = discountType === 'PERCENTAGE' && numVal > 50
+
+  const numericMinOrder = parseVNDAmount(minOrderValue)
+  const numericMaxCap = maxDiscountAmount ? parseVNDAmount(maxDiscountAmount) : null
 
   const handleSubmit = (e) => {
     e.preventDefault()
     setErrorMsg('')
 
     if (!name.trim()) {
-      setErrorMsg('Vui lòng nhập tên chương trình voucher.')
+      setErrorMsg('Vui lòng nhập tên voucher.')
       return
     }
     if (!code.trim()) {
       setErrorMsg('Vui lòng nhập hoặc tạo mã voucher.')
-      return
-    }
-    if (scopeType === 'SHOP_PRODUCT' && selectedProducts.length === 0) {
-      setErrorMsg('Vui lòng chọn ít nhất 1 sản phẩm áp dụng cho voucher này.')
       return
     }
 
@@ -108,35 +75,27 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
       id: promoToEdit?.id,
       name: name.trim(),
       code: code.trim().toUpperCase(),
-      description: description.trim(),
-      scopeType,
+      description: description.trim() || 'Voucher ưu đãi mua sắm tại gian hàng.',
+      scopeType: 'SHOP_ALL',
       discountType,
       discountValue: numVal,
-      minOrderValue: parseFloat(minOrderValue) || 0,
-      maxDiscountAmount: discountType === 'PERCENTAGE' && maxDiscountAmount ? parseFloat(maxDiscountAmount) : null,
-      usageLimitTotal: parseInt(usageLimitTotal, 10) || 100,
-      usageLimitPerUser: parseInt(usageLimitPerUser, 10) || 1,
-      isPublic,
+      minOrderValue: numericMinOrder,
+      maxDiscountAmount: discountType === 'PERCENTAGE' && numericMaxCap ? numericMaxCap : null,
+      usageLimitTotal: parseInt(String(usageLimitTotal).replace(/\D/g, ''), 10) || 100,
+      usageLimitPerUser: 1,
+      isPublic: true,
       status: promoToEdit?.status || 'ACTIVE',
       startTime: `${startDate}T00:00:00Z`,
       endTime: `${endDate}T23:59:59Z`,
-      dateRange: `${startDate} đến ${endDate}`,
-      targetProducts: selectedProducts,
+      dateRange: `${formatToDDMMYYYY(startDate)} đến ${formatToDDMMYYYY(endDate)}`,
+      targetProducts: [],
     }
 
     onSavePromotion(payload, isEdit)
   }
 
-  const filteredAvailableProducts = availableProducts.filter((p) => {
-    if (!productSearch.trim()) return true
-    return (
-      p.name?.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.sku?.toLowerCase().includes(productSearch.toLowerCase())
-    )
-  })
-
   return (
-    <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-[#E5E2DA] overflow-hidden">
+    <div className="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-[#E5E2DA] overflow-hidden">
       {/* Header */}
       <div className="px-6 py-4 border-b border-[#E5E2DA] flex items-center justify-between bg-[#FAF9F5]">
         <div className="flex items-center gap-2.5">
@@ -145,10 +104,10 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
           </div>
           <div>
             <h2 className="text-base font-bold text-[#222222]">
-              {isEdit ? 'Chỉnh Sửa Voucher Gian Hàng' : 'Tạo Voucher Khuyến Mãi Mới'}
+              {isEdit ? 'Chỉnh Sửa Voucher Gian Hàng' : 'Tạo Voucher Khuyến Mãi Gian Hàng'}
             </h2>
             <p className="text-xs text-[#737373]">
-              Voucher do Shop tự tài trợ, giúp tăng trưởng doanh thu và tri ân khách hàng
+              Áp dụng giảm trực tiếp theo mã trên tổng đơn hàng của Shop
             </p>
           </div>
         </div>
@@ -162,7 +121,7 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
       </div>
 
       {/* Form Body */}
-      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
         {errorMsg && (
           <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-center gap-2">
             <Icon name="error" className="size-4 shrink-0 text-red-600" />
@@ -170,406 +129,249 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
           </div>
         )}
 
-        {/* 1. Basic Info */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
-            1. Thông Tin Chiến Dịch
-          </h3>
-          <div>
-            <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Tên chương trình voucher *
-            </label>
+        {/* 1. Tên & Mã voucher */}
+        <div>
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
+            Tên chương trình voucher *
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="VD: Tri ân khách hàng - Giảm 15%"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
+            Mã voucher *
+          </label>
+          <div className="flex gap-2">
             <input
               type="text"
               required
-              placeholder="VD: Tri ân khách hàng - Giảm 15% mùa hè"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+              placeholder="VD: SHOP50K"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase().trim())}
+              className="flex-1 px-3.5 py-2 text-xs font-mono font-bold tracking-wider uppercase bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#E46E2E]"
             />
+            <button
+              type="button"
+              onClick={handleGenerateCode}
+              className="px-3 py-2 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-[#F4F1EA] hover:bg-[#E5E2DA] border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+              title="Tự động tạo mã ngẫu nhiên"
+            >
+              <Icon name="autorenew" className="size-4" />
+              <span>Tạo mã</span>
+            </button>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Mã Voucher (Code) *
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="VD: SHOPWELCOME"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().trim())}
-                  className="flex-1 px-3.5 py-2 text-xs font-mono font-bold tracking-wider uppercase bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#E46E2E]"
-                />
-                <button
-                  type="button"
-                  onClick={handleGenerateCode}
-                  className="px-2.5 py-2 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-[#F4F1EA] hover:bg-[#E5E2DA] border border-[#DDD8CE] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                  title="Tự động tạo mã ngẫu nhiên"
-                >
-                  <Icon name="autorenew" className="size-4" />
-                  <span className="hidden sm:inline">Tạo mã</span>
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Chế độ hiển thị
-              </label>
-              <select
-                value={isPublic ? 'true' : 'false'}
-                onChange={(e) => setIsPublic(e.target.value === 'true')}
-                className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
-              >
-                <option value="true">🌐 Công khai (Hiển thị trên Store &amp; Trang sản phẩm)</option>
-                <option value="false">🔒 Riêng tư (Chỉ khách nhập đúng mã mới áp dụng)</option>
-              </select>
-            </div>
+        {/* 2. Loại giảm giá & Mức giảm */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E5E2DA]">
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Hình thức giảm giá *
+            </label>
+            <select
+              value={discountType}
+              onChange={(e) => {
+                const nextType = e.target.value
+                setDiscountType(nextType)
+                if (nextType === 'FIXED_AMOUNT') {
+                  setDiscountValue('50.000')
+                } else {
+                  setDiscountValue('15')
+                }
+              }}
+              className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+            >
+              <option value="PERCENTAGE">Giảm theo phần trăm (%)</option>
+              <option value="FIXED_AMOUNT">Giảm số tiền cố định (VNĐ)</option>
+            </select>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Mô tả điều kiện (Tùy chọn)
+              Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(VNĐ)'} *
             </label>
-            <textarea
-              rows={2}
-              placeholder="Mô tả tóm tắt điều kiện để hiển thị cho người mua..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
-            />
-          </div>
-        </div>
-
-        {/* 2. Scope Configuration (SHOP_ALL vs SHOP_PRODUCT) */}
-        <div className="space-y-3 pt-2 border-t border-[#E5E2DA]">
-          <h3 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
-            2. Phạm Vi Áp Dụng
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label
-              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                scopeType === 'SHOP_ALL'
-                  ? 'border-[#E46E2E] bg-orange-50/50 shadow-xs'
-                  : 'border-[#E5E2DA] hover:border-[#D1CDC3] bg-white'
-              }`}
-            >
-              <input
-                type="radio"
-                name="scopeType"
-                value="SHOP_ALL"
-                checked={scopeType === 'SHOP_ALL'}
-                onChange={() => setScopeType('SHOP_ALL')}
-                className="mt-0.5 accent-[#E46E2E]"
-              />
-              <div>
-                <div className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-                  <Icon name="storefront" className="size-4 text-[#E46E2E]" />
-                  <span>Toàn bộ Cửa hàng</span>
-                </div>
-                <p className="text-[11px] text-[#737373] mt-0.5">
-                  Áp dụng cho mọi sản phẩm đang được bày bán trong gian hàng của bạn.
-                </p>
-              </div>
-            </label>
-
-            <label
-              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                scopeType === 'SHOP_PRODUCT'
-                  ? 'border-[#E46E2E] bg-orange-50/50 shadow-xs'
-                  : 'border-[#E5E2DA] hover:border-[#D1CDC3] bg-white'
-              }`}
-            >
-              <input
-                type="radio"
-                name="scopeType"
-                value="SHOP_PRODUCT"
-                checked={scopeType === 'SHOP_PRODUCT'}
-                onChange={() => setScopeType('SHOP_PRODUCT')}
-                className="mt-0.5 accent-[#E46E2E]"
-              />
-              <div>
-                <div className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
-                  <Icon name="inventory_2" className="size-4 text-[#E46E2E]" />
-                  <span>Sản phẩm cụ thể</span>
-                </div>
-                <p className="text-[11px] text-[#737373] mt-0.5">
-                  Chỉ áp dụng cho các sản phẩm mục tiêu do bạn lựa chọn.
-                </p>
-              </div>
-            </label>
-          </div>
-
-          {/* Product Selector when SHOP_PRODUCT */}
-          {scopeType === 'SHOP_PRODUCT' && (
-            <div className="p-3.5 bg-orange-50/30 border border-orange-200 rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-orange-950">
-                  Chọn sản phẩm áp dụng ({selectedProducts.length} đã chọn)
-                </span>
-                <span className="text-[11px] text-[#737373]">
-                  {availableProducts.length} sản phẩm khả dụng
-                </span>
-              </div>
-
-              {/* Selected Products Chips */}
-              {selectedProducts.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1 bg-white border border-orange-200 rounded-lg">
-                  {selectedProducts.map((p) => (
-                    <span
-                      key={p.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-orange-100 text-[#CE5E20] rounded-md"
-                    >
-                      <span className="truncate max-w-[180px]">{p.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveProduct(p.id)}
-                        className="hover:text-red-700 transition-colors cursor-pointer"
-                      >
-                        <Icon name="close" className="size-3.5" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Search input for products */}
-              <div className="relative">
-                <Icon name="search" className="size-4 absolute left-3 top-2.5 text-[#737373]" />
-                <input
-                  type="text"
-                  placeholder="Tìm theo tên sản phẩm hoặc SKU..."
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-                />
-              </div>
-
-              {/* Product List Picker */}
-              <div className="max-h-40 overflow-y-auto border border-[#E5E2DA] rounded-lg bg-white divide-y divide-gray-100">
-                {isLoadingProducts ? (
-                  <div className="p-4 text-center text-xs text-[#737373]">Đang tải danh sách sản phẩm...</div>
-                ) : filteredAvailableProducts.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-[#737373]">Không tìm thấy sản phẩm phù hợp.</div>
-                ) : (
-                  filteredAvailableProducts.map((prod) => {
-                    const isSelected = selectedProducts.some((p) => p.id === prod.id)
-                    return (
-                      <div
-                        key={prod.id}
-                        onClick={() => handleToggleProduct(prod)}
-                        className={`flex items-center justify-between p-2.5 text-xs hover:bg-orange-50/50 cursor-pointer transition-colors ${
-                          isSelected ? 'bg-orange-50/80' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => {}}
-                            className="accent-[#E46E2E] rounded cursor-pointer"
-                          />
-                          <img
-                            src={prod.image}
-                            alt={prod.name}
-                            className="w-7 h-7 rounded object-cover border border-gray-200"
-                          />
-                          <div className="truncate">
-                            <p className="font-medium text-[#222222] truncate">{prod.name}</p>
-                            <p className="text-[10px] text-[#737373]">{prod.sku} • Kho: {prod.stock}</p>
-                          </div>
-                        </div>
-                        <span className="font-semibold text-[#E46E2E] shrink-0 ml-2">
-                          {formatVND(prod.price)}
-                        </span>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3. Discount Setup & Safety Guardrail */}
-        <div className="space-y-3 pt-2 border-t border-[#E5E2DA]">
-          <h3 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
-            3. Thiết Lập Mức Giảm &amp; Ngưỡng Đơn Hàng (VNĐ)
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Hình thức giảm giá *
-              </label>
-              <select
-                value={discountType}
-                onChange={(e) => {
-                  const nextType = e.target.value
-                  setDiscountType(nextType)
-                  if (nextType === 'FIXED_AMOUNT' && discountValue === '15') {
-                    setDiscountValue('50000')
-                  } else if (nextType === 'PERCENTAGE' && discountValue === '50000') {
-                    setDiscountValue('15')
-                  }
-                }}
-                className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
-              >
-                <option value="PERCENTAGE">Giảm theo phần trăm (% OFF)</option>
-                <option value="FIXED_AMOUNT">Giảm số tiền cố định (VNĐ Flat OFF)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(VNĐ)'} *
-              </label>
+            {discountType === 'PERCENTAGE' ? (
               <input
                 type="number"
                 min="1"
+                max="100"
                 required
-                placeholder={discountType === 'PERCENTAGE' ? 'e.g. 15' : 'e.g. 50000'}
+                placeholder="Ví dụ: 15"
                 value={discountValue}
                 onChange={(e) => setDiscountValue(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs font-bold text-[#E46E2E] bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
               />
-            </div>
-          </div>
-
-          {/* High discount safety alert */}
-          {isHighDiscountWarning && (
-            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs flex items-center gap-2">
-              <Icon name="warning" className="size-4 shrink-0 text-amber-600" />
-              <span>
-                <strong>Cảnh báo an toàn:</strong> Mức giảm vượt quá <strong>50%</strong>. Hãy đảm bảo bạn đã tính toán kỹ để tránh rủi ro lỗ chi phí hàng bán!
-              </span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Đơn tối thiểu (Min Spend VNĐ)
-              </label>
+            ) : (
               <input
-                type="number"
-                min="0"
-                step="1000"
-                placeholder="e.g. 200000"
-                value={minOrderValue}
-                onChange={(e) => setMinOrderValue(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="Ví dụ: 50.000"
+                value={discountValue}
+                onChange={(e) => {
+                  const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                  setDiscountValue(displayStr)
+                }}
+                className="w-full px-3.5 py-2 text-xs font-bold text-[#E46E2E] bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
               />
-            </div>
-
-            {discountType === 'PERCENTAGE' && (
-              <div>
-                <label className="block text-xs font-semibold text-[#222222] mb-1">
-                  Giảm tối đa (Max Cap VNĐ)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1000"
-                  placeholder="e.g. 100000 (Để trống nếu không giới hạn)"
-                  value={maxDiscountAmount}
-                  onChange={(e) => setMaxDiscountAmount(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-                />
-              </div>
+            )}
+            {discountType === 'FIXED_AMOUNT' && numVal > 0 && (
+              <p className="text-[10px] text-[#737373] mt-0.5">Giảm trực tiếp: {formatVND(numVal)}</p>
             )}
           </div>
         </div>
 
-        {/* 4. Limits & Validity Period */}
-        <div className="space-y-3 pt-2 border-t border-[#E5E2DA]">
-          <h3 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
-            4. Giới Hạn &amp; Thời Hạn Hiệu Lực
-          </h3>
+        {/* Cảnh báo giảm giá sâu */}
+        {isHighDiscountWarning && (
+          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs flex items-center gap-2">
+            <Icon name="warning" className="size-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>Lưu ý:</strong> Mức giảm vượt quá <strong>50%</strong>. Hãy đảm bảo bạn đã tính toán chi phí hợp lý.
+            </span>
+          </div>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Tổng lượt dùng tối đa *
-              </label>
-              <input
-                type="number"
-                min="1"
-                required
-                placeholder="e.g. 200"
-                value={usageLimitTotal}
-                onChange={(e) => setUsageLimitTotal(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Lượt dùng tối đa mỗi khách *
-              </label>
-              <input
-                type="number"
-                min="1"
-                required
-                placeholder="e.g. 1"
-                value={usageLimitPerUser}
-                onChange={(e) => setUsageLimitPerUser(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-              />
-            </div>
+        {/* 3. Đơn tối thiểu & Mức trần tối đa */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Đơn tối thiểu (VNĐ)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="VD: 200.000"
+              value={minOrderValue}
+              onChange={(e) => {
+                const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                setMinOrderValue(displayStr)
+              }}
+              className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            />
+            {numericMinOrder > 0 && (
+              <p className="text-[10px] text-[#737373] mt-0.5">Áp dụng từ: {formatVND(numericMinOrder)}</p>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {discountType === 'PERCENTAGE' ? (
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Ngày bắt đầu *
+                Giảm tối đa (VNĐ)
               </label>
               <input
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                type="text"
+                inputMode="numeric"
+                placeholder="VD: 80.000 (Để trống nếu không giới hạn)"
+                value={maxDiscountAmount}
+                onChange={(e) => {
+                  const { displayStr } = parsePriceTyping(e.target.value, 'VND')
+                  setMaxDiscountAmount(displayStr)
+                }}
                 className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
               />
+              {numericMaxCap > 0 && (
+                <p className="text-[10px] text-[#737373] mt-0.5">Tối đa: {formatVND(numericMaxCap)}</p>
+              )}
             </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-[#222222] mb-1">
+                Phạm vi áp dụng
+              </label>
+              <div className="px-3.5 py-2 text-xs bg-gray-50 border border-[#E5E2DA] rounded-lg text-[#555] flex items-center gap-1.5">
+                <Icon name="storefront" className="size-4 text-[#E46E2E]" />
+                <span>Toàn bộ sản phẩm của Shop</span>
+              </div>
+            </div>
+          )}
+        </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Ngày kết thúc *
-              </label>
-              <input
-                type="date"
-                required
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
-              />
-            </div>
+        {/* 4. Thời hạn hiệu lực & Lượt dùng */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#E5E2DA]">
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Ngày bắt đầu *
+            </label>
+            <VietnameseDateInput
+              required
+              value={startDate}
+              onChange={setStartDate}
+            />
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Ngày kết thúc *
+            </label>
+            <VietnameseDateInput
+              required
+              min={startDate}
+              value={endDate}
+              onChange={setEndDate}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#222222] mb-1">
+              Tổng lượt phát hành *
+            </label>
+            <input
+              type="number"
+              min="1"
+              required
+              placeholder="VD: 200"
+              value={usageLimitTotal}
+              onChange={(e) => setUsageLimitTotal(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E]"
+            />
+          </div>
+        </div>
+
+        {/* Mô tả tóm tắt */}
+        <div>
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
+            Ghi chú điều kiện (Tùy chọn)
+          </label>
+          <input
+            type="text"
+            placeholder="VD: Áp dụng cho mọi đơn hàng mua tại Shop"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full px-3.5 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+          />
         </div>
       </form>
 
       {/* Footer actions */}
-      <div className="px-6 py-4 border-t border-[#E5E2DA] bg-[#FAF9F5] flex items-center justify-end gap-3">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-4 py-2 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl transition-colors cursor-pointer"
-        >
-          Hủy Bỏ
-        </button>
-        <button
-          type="button"
-          onClick={handleSubmit}
-          className="px-5 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-        >
-          <Icon name="check" className="size-4" />
-          <span>{isEdit ? 'Lưu Thay Đổi' : 'Xác Nhận Tạo Voucher'}</span>
-        </button>
+      <div className="px-6 py-4 border-t border-[#E5E2DA] bg-[#FAF9F5] flex items-center justify-between">
+        <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+          <Icon name="check_circle" className="size-3.5" />
+          <span>Tạo xong kích hoạt ngay (không cần chờ duyệt)</span>
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl transition-colors cursor-pointer"
+          >
+            Hủy Bỏ
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            className="px-5 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <Icon name="check" className="size-4" />
+            <span>{isEdit ? 'Lưu Thay Đổi' : 'Xác Nhận Tạo Voucher'}</span>
+          </button>
+        </div>
       </div>
     </div>
   )

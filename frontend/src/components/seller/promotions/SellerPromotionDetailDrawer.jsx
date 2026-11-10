@@ -43,8 +43,8 @@ export default function SellerPromotionDetailDrawer({
                 <Icon name="local_offer" className="size-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#222222]">Chi Tiết Voucher Gian Hàng</h3>
-                <p className="text-[11px] text-[#737373] font-mono">{promotion.id}</p>
+                <h3 className="text-base font-bold text-[#222222]">Chi Tiết Voucher Gian Hàng</h3>
+                <p className="text-[13px] text-[#737373] font-mono">{promotion.id}</p>
               </div>
             </div>
             <button
@@ -62,7 +62,7 @@ export default function SellerPromotionDetailDrawer({
             <div className="p-4 rounded-xl border border-dashed border-[#E46E2E] bg-orange-50/40 relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[#CE5E20] tracking-wider">
+                  <span className="text-sm uppercase font-bold text-[#CE5E20] tracking-wider">
                     Mã Khuyến Mãi
                   </span>
                   <div className="text-xl font-black font-mono text-[#E46E2E] tracking-wider">
@@ -72,19 +72,19 @@ export default function SellerPromotionDetailDrawer({
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-orange-200 hover:border-[#E46E2E] text-[#E46E2E] rounded-lg shadow-2xs transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-base font-semibold bg-white border border-orange-200 hover:border-[#E46E2E] text-[#E46E2E] rounded-lg shadow-2xs transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   <Icon name={copied ? 'check' : 'content_copy'} className="size-3.5" />
                   <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
                 </button>
               </div>
 
-              <div className="mt-2 text-xs font-semibold text-[#222222]">{promotion.name}</div>
+              <div className="mt-2 text-base font-semibold text-[#222222]">{promotion.name}</div>
               {promotion.description && (
-                <div className="mt-1 text-xs text-[#737373]">{promotion.description}</div>
+                <div className="mt-1 text-sm text-[#737373]">{promotion.description}</div>
               )}
 
-              <div className="mt-3 pt-3 border-t border-orange-200/60 flex items-center justify-between text-xs">
+              <div className="mt-3 pt-3 border-t border-orange-200/60 flex items-center justify-between text-sm">
                 <span className="font-bold text-[#E46E2E]">{promotion.discountLabel}</span>
                 <span className="text-[#737373]">
                   Đơn từ: <strong>{promotion.minSpend || formatVND(promotion.minOrderValue)}</strong>
@@ -95,8 +95,8 @@ export default function SellerPromotionDetailDrawer({
             {/* Status & Scope */}
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl">
-                <span className="text-[10px] text-[#737373] uppercase font-bold">Trạng Thái</span>
-                <div className="mt-1 flex items-center gap-1.5 text-xs font-bold">
+                <span className="text-sm text-[#737373] uppercase font-bold">Trạng Thái</span>
+                <div className="mt-1 flex items-center gap-1.5 text-base font-bold">
                   {promotion.status === 'ACTIVE' ? (
                     <span className="text-emerald-700 flex items-center gap-1">
                       <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
@@ -117,8 +117,8 @@ export default function SellerPromotionDetailDrawer({
               </div>
 
               <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl">
-                <span className="text-[10px] text-[#737373] uppercase font-bold">Phạm Vi Áp Dụng</span>
-                <div className="mt-1 text-xs font-bold text-[#222222]">
+                <span className="text-sm text-[#737373] uppercase font-bold">Phạm Vi Áp Dụng</span>
+                <div className="mt-1 text-base font-bold text-[#222222]">
                   {promotion.scopeType === 'SHOP_PRODUCT' ? '📦 Sản phẩm cụ thể' : '🏪 Toàn bộ Shop'}
                 </div>
               </div>
@@ -126,10 +126,10 @@ export default function SellerPromotionDetailDrawer({
 
             {/* Financial Parameters */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
+              <h4 className="text-base font-bold text-[#737373] uppercase tracking-wider">
                 Quy Tắc Tài Chính (VNĐ)
               </h4>
-              <div className="p-3.5 bg-white border border-[#E5E2DA] rounded-xl space-y-2 text-xs">
+              <div className="p-3.5 bg-white border border-[#E5E2DA] rounded-xl space-y-2 text-sm">
                 <div className="flex justify-between py-1 border-b border-gray-100">
                   <span className="text-[#737373]">Hình thức giảm:</span>
                   <span className="font-semibold text-[#222222]">
@@ -141,13 +141,13 @@ export default function SellerPromotionDetailDrawer({
                   <span className="font-bold text-[#E46E2E]">{promotion.discountLabel}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-100">
-                  <span className="text-[#737373]">Đơn tối thiểu (Min Spend):</span>
+                  <span className="text-[#737373]">Đơn tối thiểu:</span>
                   <span className="font-semibold text-[#222222]">
                     {promotion.minSpend || formatVND(promotion.minOrderValue)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-[#737373]">Giảm tối đa (Max Cap):</span>
+                  <span className="text-[#737373]">Giảm tối đa:</span>
                   <span className="font-semibold text-[#222222]">
                     {promotion.maxCap || (promotion.maxDiscountAmount ? formatVND(promotion.maxDiscountAmount) : 'Không giới hạn')}
                   </span>
@@ -157,11 +157,11 @@ export default function SellerPromotionDetailDrawer({
 
             {/* Usage & Redemptions */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
+              <h4 className="text-base font-bold text-[#737373] uppercase tracking-wider">
                 Hiệu Suất Sử Dụng
               </h4>
               <div className="p-3.5 bg-white border border-[#E5E2DA] rounded-xl space-y-3">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-sm">
                   <span className="text-[#737373]">Đã sử dụng</span>
                   <span className="font-bold text-[#222222]">
                     {used} / {limit} lượt ({pct}%)
@@ -173,7 +173,7 @@ export default function SellerPromotionDetailDrawer({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-[#737373]">
+                <div className="flex justify-between text-[13px] text-[#737373]">
                   <span>Giới hạn mỗi khách hàng:</span>
                   <span className="font-medium text-[#222222]">
                     {promotion.usageLimitPerUser || 1} lượt
@@ -185,20 +185,20 @@ export default function SellerPromotionDetailDrawer({
             {/* Target Products (If SHOP_PRODUCT) */}
             {promotion.scopeType === 'SHOP_PRODUCT' && (
               <div className="space-y-2">
-                <h4 className="text-xs font-bold text-[#737373] uppercase tracking-wider">
+                <h4 className="text-base font-bold text-[#737373] uppercase tracking-wider">
                   Sản Phẩm Áp Dụng ({promotion.targetProducts?.length || 0})
                 </h4>
                 <div className="p-2 border border-[#E5E2DA] rounded-xl bg-white max-h-48 overflow-y-auto divide-y divide-gray-100">
                   {!promotion.targetProducts || promotion.targetProducts.length === 0 ? (
-                    <div className="p-3 text-center text-xs text-[#737373]">Chưa có sản phẩm liên kết</div>
+                    <div className="p-3 text-center text-sm text-[#737373]">Chưa có sản phẩm liên kết</div>
                   ) : (
                     promotion.targetProducts.map((prod, idx) => (
-                      <div key={prod.id || idx} className="p-2 flex items-center justify-between text-xs">
+                      <div key={prod.id || idx} className="p-2 flex items-center justify-between text-sm">
                         <span className="font-medium text-[#222222] truncate max-w-[200px]">
                           {prod.name}
                         </span>
                         {prod.price && (
-                          <span className="text-[11px] font-semibold text-[#E46E2E]">
+                          <span className="text-[13px] font-semibold text-[#E46E2E]">
                             {formatVND(prod.price)}
                           </span>
                         )}
@@ -210,12 +210,12 @@ export default function SellerPromotionDetailDrawer({
             )}
 
             {/* Dates & Validity */}
-            <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs space-y-1.5">
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-sm space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-[#737373]">Thời gian áp dụng:</span>
                 <span className="font-semibold text-[#222222]">{promotion.dateRange}</span>
               </div>
-              <div className="flex justify-between text-[11px]">
+              <div className="flex justify-between text-[13px]">
                 <span className="text-[#737373]">Hiển thị công khai:</span>
                 <span className="font-medium text-[#222222]">
                   {promotion.isPublic ? 'Có (Hiện trên Shop)' : 'Không (Mã bí mật)'}
@@ -232,7 +232,7 @@ export default function SellerPromotionDetailDrawer({
                 onDelete(promotion.id)
                 onClose()
               }}
-              className="px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 border border-red-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1"
+              className="px-3 py-2 text-base font-semibold text-red-600 hover:bg-red-50 border border-red-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1"
             >
               <Icon name="delete" className="size-3.5" />
               <span>Xóa</span>
@@ -244,7 +244,7 @@ export default function SellerPromotionDetailDrawer({
                 onClick={() => {
                   onToggleStatus(promotion.id, promotion.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')
                 }}
-                className="px-3.5 py-2 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl transition-colors cursor-pointer flex items-center gap-1"
+                className="px-3.5 py-2 text-base font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Icon name={promotion.status === 'ACTIVE' ? 'pause' : 'play_arrow'} className="size-3.5" />
                 <span>{promotion.status === 'ACTIVE' ? 'Tạm Dừng' : 'Bật Lại'}</span>
@@ -256,7 +256,7 @@ export default function SellerPromotionDetailDrawer({
                   onClose()
                   onEdit(promotion)
                 }}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-2xs transition-colors cursor-pointer flex items-center gap-1"
+                className="px-4 py-2 text-base font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-2xs transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Icon name="edit" className="size-3.5" />
                 <span>Chỉnh Sửa</span>

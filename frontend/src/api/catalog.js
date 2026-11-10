@@ -1,4 +1,5 @@
 import { request } from './client';
+import { getProductVariants as getSellerProductVariants } from './seller/products';
 
 export const MOCK_PRODUCT_LIST = {
   success: true,
@@ -1702,6 +1703,64 @@ const isTestEnv =
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
 
+export function normalizeProductCardItem(item) {
+  if (!item) return null;
+  const displayPrice = Number(item.display_price ?? item.displayPrice ?? item.price ?? 0);
+  const originalPrice =
+    item.original_price != null || item.originalPrice != null
+      ? Number(item.original_price ?? item.originalPrice)
+      : null;
+  const isAuction = Boolean(item.is_auction_enabled ?? item.isAuctionEnabled);
+
+  const thumbnail =
+    item.thumbnail ||
+    item.primary_image_url ||
+    item.primaryImageUrl ||
+    (Array.isArray(item.images) && (
+      item.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+      item.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+      item.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+      item.images[0]?.imageUrl ||
+      item.images[0]?.image_url ||
+      item.images[0]?.url
+    )) ||
+    'https://placehold.co/600x600?text=Nexus+Product';
+
+  return {
+    ...item,
+    id: item.id,
+    name: item.name || 'Product',
+    description: item.description || '',
+    display_price: displayPrice,
+    displayPrice: displayPrice,
+    price: displayPrice,
+    original_price: originalPrice,
+    originalPrice: originalPrice,
+    currency: item.currency || 'VND',
+    condition: item.condition || 'NEW',
+    status: item.status || 'ACTIVE',
+    is_auction_enabled: isAuction,
+    isAuctionEnabled: isAuction,
+    badge: isAuction ? 'AUCTION' : 'DIRECT BUY',
+    thumbnail,
+    category:
+      typeof item.category === 'object' && item.category !== null
+        ? item.category
+        : {
+            id: item.categoryId || item.category_id || 'cat_general',
+            name: typeof item.category === 'string' ? item.category : 'General',
+          },
+    seller_id: item.seller_id || item.sellerId,
+    variant_count:
+      item.variant_count ??
+      item.variantCount ??
+      (Array.isArray(item.variants) ? item.variants.length : 0),
+    default_variant_id: item.default_variant_id || item.defaultVariantId,
+    rating: item.rating || 4.9,
+    review_count: item.review_count ?? item.reviewCount ?? 12,
+  };
+}
+
 /**
  * Unified Search API
  * Connects directly to Backend catalog-service: GET /api/v1/search
@@ -1734,6 +1793,9 @@ export const searchProducts = async (params = {}) => {
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
     }
+    if (params.brand) {
+      queryParams.append('brand', params.brand.trim());
+    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
@@ -1758,7 +1820,7 @@ export const searchProducts = async (params = {}) => {
         success: true,
         message: 'Request processed successfully',
         data: {
-          items,
+          items: items.map(normalizeProductCardItem),
           pagination: pagination || {
             page: Number(params.page) || 1,
             limit: Number(params.limit) || 20,
@@ -1796,8 +1858,57 @@ export const searchProducts = async (params = {}) => {
   };
 };
 
+/**
+ * Public Products Listing API
+ * Primary endpoint for catalog listing: GET /api/v1/products
+ * If search filters are passed, routes to searchProducts (GET /api/v1/search).
+ */
 export const getProducts = async (params = {}) => {
-  return searchProducts(params);
+  const hasSearchFilters = Boolean(
+    params.q ||
+    params.minPrice != null ||
+    params.maxPrice != null ||
+    params.condition ||
+    params.isAuction !== undefined ||
+    params.categoryId
+  );
+
+  if (hasSearchFilters) {
+    return await searchProducts(params);
+  }
+
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page);
+    if (params.limit) queryParams.append('limit', params.limit || 20);
+    if (params.sort) queryParams.append('sort', params.sort);
+
+    const qs = queryParams.toString();
+    const res = await request(`/products${qs ? `?${qs}` : ''}`, { method: 'GET' });
+
+    const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
+    const pagination = res?.pagination || res?.data?.pagination;
+
+    if (Array.isArray(items)) {
+      return {
+        success: true,
+        message: 'Request processed successfully',
+        data: {
+          items: items.map(normalizeProductCardItem),
+          pagination: pagination || {
+            page: Number(params.page) || 1,
+            limit: Number(params.limit) || 20,
+            total: items.length,
+            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          },
+        },
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products error, trying /search fallback:', err?.message || err);
+  }
+
+  return await searchProducts(params);
 };
 
 /**
@@ -1953,6 +2064,7 @@ export const getProductById = async (id) => {
         original_price: comparePrice,
         cost_per_item: costPrice,
         costPerItem: costPrice,
+        stock: productData.stock ?? cachedPricing?.stock ?? undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
@@ -2000,6 +2112,23 @@ export const getProductById = async (id) => {
         job_details: productData.job_details,
         seller_info: productData.seller_info,
         company_info: productData.company_info,
+        address:
+          productData.address ||
+          productData.location ||
+          productData.warehouse_address ||
+          productData.warehouseAddress ||
+          productData.seller_address ||
+          productData.sellerAddress ||
+          productData.seller_info?.address ||
+          productData.seller_info?.location ||
+          productData.property_details?.address ||
+          productData.origin ||
+          null,
+        location:
+          productData.location ||
+          productData.address ||
+          productData.seller_info?.location ||
+          null,
       };
     }
   } catch (err) {
@@ -2010,4 +2139,133 @@ export const getProductById = async (id) => {
   }
 
   return isTestEnv ? MOCK_PRODUCT_LIST.data.items[0] : null;
+};
+
+/**
+ * Public Product Variants API
+ * GET /api/v1/products/{id}/variants
+ * Connects directly to backend catalog-service to retrieve variant options for the given product.
+ */
+export const getProductVariants = async (productId, params = {}) => {
+  if (!productId) return [];
+  return await getSellerProductVariants(productId, params);
+};
+
+/**
+ * Fast Autocomplete Suggestions API
+ * GET /api/v1/search/autocomplete?q=...
+ * Returns 5 keyword suggestions and 3-5 featured products
+ */
+export const getSearchAutocomplete = async (query = '') => {
+  const q = (query || '').trim();
+  if (!q) {
+    return { keywords: [], products: [] };
+  }
+
+  try {
+    const res = await request(`/search/autocomplete?q=${encodeURIComponent(q)}`, { method: 'GET' });
+    const data = res?.data || res;
+    if (data && (Array.isArray(data.keywords) || Array.isArray(data.products))) {
+      return {
+        keywords: Array.isArray(data.keywords) ? data.keywords.slice(0, 5) : [],
+        products: Array.isArray(data.products)
+          ? data.products.slice(0, 5).map((p) => ({
+              id: p.id,
+              name: p.name,
+              thumbnail: p.thumbnail,
+              displayPrice: Number(p.displayPrice || p.display_price || 0),
+              currency: p.currency || 'VND',
+              isAuction: Boolean(p.isAuction || p.isAuctionEnabled || p.is_auction_enabled),
+            }))
+          : [],
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/search/autocomplete error:', err?.message || err);
+  }
+
+  // Fallback for mock or test environment
+  const qLower = q.toLowerCase();
+  const mockMatches = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) => item.name?.toLowerCase().includes(qLower) || item.sku?.toLowerCase().includes(qLower)
+  );
+
+  const keywords = Array.from(
+    new Set(mockMatches.map((m) => m.name).concat(mockMatches.map((m) => m.category?.name).filter(Boolean)))
+  ).slice(0, 5);
+
+  const products = mockMatches.slice(0, 4).map((p) => ({
+    id: p.id,
+    name: p.name,
+    thumbnail: p.thumbnail,
+    displayPrice: p.display_price,
+    currency: p.currency || 'VND',
+    isAuction: Boolean(p.is_auction_enabled),
+  }));
+
+  return { keywords, products };
+};
+
+/**
+ * Similar Products (Alternative Replacement) API
+ * GET /api/v1/products/{id}/similar?limit=6
+ * Retrieves alternative products in same subcategory with price +-30%
+ */
+export const getSimilarProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/similar?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/similar error:', err?.message || err);
+  }
+
+  // Fallback for mock / test env
+  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+  if (!base) return MOCK_PRODUCT_LIST.data.items.slice(0, limit).map(normalizeProductCardItem);
+
+  const price = base.display_price || 0;
+  const similar = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) =>
+      item.id !== productId &&
+      item.display_price >= 0.5 * price &&
+      item.display_price <= 1.5 * price
+  );
+
+  return (similar.length > 0 ? similar : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+    .slice(0, limit)
+    .map(normalizeProductCardItem);
+};
+
+/**
+ * Compatible / Cross-sell Products API
+ * GET /api/v1/products/{id}/compatible?limit=6
+ * Retrieves complementary accessories and cross-sell items outside main category
+ */
+export const getCompatibleProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/compatible?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/compatible error:', err?.message || err);
+  }
+
+  // Fallback for mock / test env
+  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+  const others = MOCK_PRODUCT_LIST.data.items.filter(
+    (item) => item.id !== productId && item.category?.id !== base?.category?.id
+  );
+
+  return (others.length > 0 ? others : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+    .slice(0, limit)
+    .map(normalizeProductCardItem);
 };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatVND } from '../../utils/currency';
 
 export const CartItemsList = ({
   items = [],
@@ -55,13 +56,13 @@ export const CartItemsList = ({
             <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#222222]">Review Reserved Items</h2>
+            <h2 className="text-base sm:text-lg font-bold text-[#222222]">Danh sách sản phẩm trong giỏ</h2>
             <p className="text-xs text-[#71717A]">
-              Inspected authenticity certificates and insured escrow custody.
+              Được kiểm định chính hãng và bảo vệ thanh toán ký quỹ.
             </p>
           </div>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A] font-semibold">
-            {items.length} Lots Reserved
+            {items.length} sản phẩm
           </span>
         </div>
 
@@ -78,7 +79,7 @@ export const CartItemsList = ({
                 className="text-xs font-semibold text-[#71717A] hover:text-rose-600 transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-3 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-200"
               >
                 <span className="material-symbols-outlined text-[16px]">delete_sweep</span>
-                <span>Clear Cart</span>
+                <span>Xóa giỏ hàng</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 animate-fadeIn flex-wrap">
@@ -96,7 +97,7 @@ export const CartItemsList = ({
                   >
                     <span className="material-symbols-outlined text-[12px]">check</span>
                   </span>
-                  <span>Select All</span>
+                  <span>Chọn tất cả</span>
                 </button>
 
                 <button
@@ -104,10 +105,10 @@ export const CartItemsList = ({
                   disabled={selectedIds.length === 0}
                   onClick={handleDeleteSelected}
                   className="text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
-                  aria-label={`Remove Selected (${selectedIds.length})`}
+                  aria-label={`Xóa mục đã chọn (${selectedIds.length})`}
                 >
                   <span className="material-symbols-outlined text-[16px]">delete</span>
-                  <span>Remove ({selectedIds.length})</span>
+                  <span>Xóa ({selectedIds.length})</span>
                 </button>
 
                 <button
@@ -115,7 +116,7 @@ export const CartItemsList = ({
                   onClick={handleCancelSelectMode}
                   className="text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-[#E5E5E0] text-[#71717A] hover:text-[#222222] hover:bg-neutral-50 transition-colors cursor-pointer"
                 >
-                  Cancel
+                  Hủy
                 </button>
               </div>
             )}
@@ -146,7 +147,7 @@ export const CartItemsList = ({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => handleToggleSelect(itemKey)}
-                        aria-label={`Select ${item.name}`}
+                        aria-label={`Chọn ${item.name}`}
                         className="w-5 h-5 rounded-md border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
                       />
                     </label>
@@ -155,9 +156,15 @@ export const CartItemsList = ({
 
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
                   <img
-                    src={item.thumbnail}
+                    src={item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                     alt={item.name}
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                      if (e.target.src !== placeholder) {
+                        e.target.src = placeholder;
+                      }
+                    }}
                   />
                   <span
                     className={`absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded ${
@@ -166,7 +173,7 @@ export const CartItemsList = ({
                         : 'bg-[#222222] text-white'
                     }`}
                   >
-                    {item.badge || (item.isAuction ? 'AUCTION WIN' : 'RETAIL')}
+                    {item.badge || (item.isAuction ? 'THẮNG ĐẤU GIÁ' : 'MUA NGAY')}
                   </span>
                 </div>
 
@@ -178,7 +185,7 @@ export const CartItemsList = ({
                     {item.name}
                   </a>
                   <p className="text-xs text-[#71717A] leading-relaxed truncate">
-                    {item.variantDescription || `SKU: ${item.sku || 'NX-ITEM-01'}`}
+                    {item.variantDescription || `Mã SKU: ${item.sku || 'NX-ITEM-01'}`}
                   </p>
 
                   <div className="flex items-center gap-2 pt-0.5 flex-wrap">
@@ -186,27 +193,27 @@ export const CartItemsList = ({
                       <>
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E46E2E] bg-[#FFF8F5] px-2.5 py-0.5 rounded-full border border-[#E46E2E]/30">
                           <span className="material-symbols-outlined text-[14px]">lock</span>
-                          Escrow Vault Transit Required
+                          Vận chuyển qua kho ký quỹ
                         </span>
                         <span className="text-[11px] text-[#71717A]">
-                          Hammer Closed: {item.hammerDate || 'Nov 14'}
+                          Kết thúc đấu giá: {item.hammerDate || '14/11'}
                         </span>
                       </>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                        In Central Vault (Ships 24h)
+                        Sẵn hàng tại kho trung tâm (Giao trong 24h)
                       </span>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Right: Quantity Stepper & Line Price (NO individual remove button) */}
+              {/* Right: Quantity Stepper & Line Price */}
               <div className="flex items-center justify-between w-full sm:w-auto sm:justify-end gap-6 pt-2 sm:pt-0 shrink-0">
                 {item.isAuction ? (
                   <div className="text-center px-3 py-1.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl">
-                    <span className="text-xs font-semibold text-[#71717A]">Lot Qty: {item.quantity}</span>
+                    <span className="text-xs font-semibold text-[#71717A]">SL lô: {item.quantity}</span>
                   </div>
                 ) : (
                   <div className="flex items-center border border-[#E5E5E0] rounded-xl bg-white shadow-2xs overflow-hidden">
@@ -214,7 +221,7 @@ export const CartItemsList = ({
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, Math.max(1, item.quantity - 1))}
                       disabled={item.quantity <= 1}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-30"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-30 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       −
                     </button>
@@ -224,7 +231,7 @@ export const CartItemsList = ({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity?.(itemKey, item.quantity + 1)}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-50 transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       +
                     </button>
@@ -233,11 +240,11 @@ export const CartItemsList = ({
 
                 <div className="text-right shrink-0 min-w-[90px]">
                   <div className="text-base sm:text-lg font-bold text-[#222222] tabular-nums">
-                    ${(item.price * item.quantity).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatVND(item.price)}
                   </div>
                   {item.isAuction && (
                     <span className="text-[11px] font-semibold text-[#71717A] block mt-0.5">
-                      Winning Bid Total
+                      Tổng giá thắng thầu
                     </span>
                   )}
                 </div>
@@ -251,12 +258,12 @@ export const CartItemsList = ({
             <span className="material-symbols-outlined text-4xl text-[#71717A]">
               shopping_bag
             </span>
-            <p className="text-sm font-semibold text-[#222222]">Your cart is currently empty.</p>
+            <p className="text-sm font-semibold text-[#222222]">Giỏ hàng của bạn đang trống.</p>
             <a
               href="/products"
               className="text-xs font-semibold text-[#E46E2E] hover:underline inline-block pt-1"
             >
-              Discover Curated Lots & Direct Buy Products →
+              Khám phá sản phẩm mua ngay →
             </a>
           </div>
         )}

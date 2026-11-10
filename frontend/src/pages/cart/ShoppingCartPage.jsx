@@ -1,19 +1,27 @@
-import { useState, useMemo, useEffect } from 'react';
+import { isSellerWorkspace } from '../../utils/auth';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { CheckoutStepper } from '../../components/cart/CheckoutStepper';
 import { CartItemsList } from '../../components/cart/CartItemsList';
-import { ShippingAddressForm } from '../../components/cart/ShippingAddressForm';
-import { CarrierSelection } from '../../components/cart/CarrierSelection';
-import { PaymentEscrowSection } from '../../components/cart/PaymentEscrowSection';
-import { OrderSummaryCard } from '../../components/cart/OrderSummaryCard';
-import { CheckoutStepQrPayment } from '../../components/checkout/CheckoutStepQrPayment';
-import { getCartItems, updateCartQuantity, removeCartItem, removeCartItems, clearCart } from '../../utils/cart';
-import { getAuthUser } from '../../utils/auth';
+import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
+import {
+  getCartItems,
+  loadCartFromServer,
+  updateCartQuantity,
+  removeCartItem,
+  removeCartItems,
+  clearCart,
+} from '../../utils/cart';
+import { getAccessToken } from '../../api/client';
+import { syncLocalCartToBackend } from '../../api/commerce';
+import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
-  // Cart Items State initialized from persistent storage
+  const isSeller = isSellerWorkspace();
+  // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
+  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -28,148 +36,178 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
-  // Address Form State
-  const [addressData, setAddressData] = useState(() => {
-    const user = getAuthUser();
-    return {
-      fullName: user?.fullName || user?.username || 'Alexander Vance',
-      phone: user?.phone || '+1 (555) 234-5678',
-      street: user?.address || '742 Evergreen Terrace',
-      apartment: user?.apartment || 'Apt 4B',
-      city: user?.city || 'Springfield',
-      state: user?.state || 'OR',
-      zipCode: user?.zipCode || '97477',
-      country: user?.country || 'United States',
-      saveToProfile: true,
+  // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
+  useEffect(() => {
+    let active = true;
+    if (!getAccessToken()) return () => { active = false; };
+
+    loadCartFromServer()
+      .then((serverItems) => {
+        if (active) setItems(serverItems);
+      })
+      .catch(() => {
+        // Keep the locally cached cart if the backend cannot be reached
+      })
+      .finally(() => {
+        if (active) setIsLoadingCart(false);
+      });
+
+    return () => {
+      active = false;
     };
+  }, []);
+
+  // Voucher State
+  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_voucher');
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.code?.toUpperCase() === 'MYSHOP30') {
+        const healed = {
+          ...parsed,
+          percent: 30,
+          rate: 0.3,
+          maxDiscount: 80000,
+          minOrder: 200000,
+          type: 'percentage',
+        };
+        try {
+          sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(healed));
+        } catch {
+          // ignore
+        }
+        return healed;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
   });
-  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState('addr-1');
-  const [isManualAddress, setIsManualAddress] = useState(false);
-
-  // Carrier State
-  const [selectedCarrierId, setSelectedCarrierId] = useState('ghtk-priority');
-  const [deliveryNotes, setDeliveryNotes] = useState('');
-
-  // Payment State
-  const [paymentMethod, setPaymentMethod] = useState('qr_pay');
-
-  // Coupon State
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
-
-  // Order Flow State
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [orderCompleted, setOrderCompleted] = useState(false);
-  const [escrowCertificate, setEscrowCertificate] = useState(null);
-  const [isShowingQr, setIsShowingQr] = useState(false);
-  const [isQrVerified, setIsQrVerified] = useState(false);
-  const [orderId, setOrderId] = useState('#ORD-2026-8829');
-
-  // Shipping Fee Calculation
-  const shippingFee = selectedCarrierId === 'ghtk-priority' ? 25.0 : 12.0;
 
   // Subtotal Calculation
   const subtotal = useMemo(() => {
-    return items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+    return items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
   }, [items]);
+
+  // Discount Calculation
+  const discountAmount = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    const fullVoucher = findVoucherByCode(appliedVoucher.code);
+    const merged = {
+      ...appliedVoucher,
+      ...(fullVoucher || {}),
+      maxDiscount: fullVoucher?.maxDiscount ?? appliedVoucher.maxDiscount ?? null,
+      minOrder: fullVoucher?.minOrder ?? appliedVoucher.minOrder ?? 0,
+      type: fullVoucher?.type || appliedVoucher.type || 'fixed',
+      rate: (fullVoucher?.percent ? fullVoucher.percent / 100 : fullVoucher?.rate) || appliedVoucher.rate || 0,
+      percent: fullVoucher?.percent ?? appliedVoucher.percent,
+    };
+    if (appliedVoucher.code?.toUpperCase() === 'MYSHOP30') {
+      merged.percent = 30;
+      merged.rate = 0.3;
+      merged.maxDiscount = 80000;
+      merged.minOrder = 200000;
+      merged.type = 'percentage';
+    }
+    const calculated = calculateVoucherDiscount(merged, subtotal);
+    return Math.min(calculated, subtotal);
+  }, [appliedVoucher, subtotal]);
+
+  // Total Payment Calculation
+  const totalAmount = useMemo(() => {
+    return Math.max(0, subtotal - discountAmount);
+  }, [subtotal, discountAmount]);
+
+  // Debounced synchronization to backend when quantity is incremented/decremented rapidly
+  const syncDebounceTimerRef = useRef(null);
+
+  const debouncedSyncCart = useCallback((cartSnapshot) => {
+    if (!getAccessToken()) return;
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+    }
+    syncDebounceTimerRef.current = setTimeout(() => {
+      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (syncDebounceTimerRef.current) {
+        clearTimeout(syncDebounceTimerRef.current);
+      }
+    };
+  }, []);
 
   // Handlers for cart actions
   const handleUpdateQuantity = (itemId, newQty) => {
     const updated = updateCartQuantity(itemId, newQty);
     setItems(updated);
+    debouncedSyncCart(updated);
   };
 
   const handleRemoveItem = (itemId) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItem(itemId);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleRemoveSelected = (itemIds) => {
+    if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    if (getAccessToken()) {
+      syncLocalCartToBackend(updated).catch(() => {});
+    }
   };
 
   const handleClearCart = async () => {
     let ok = true;
     if (window.nexusConfirm) {
       ok = await window.nexusConfirm({
-        title: 'Clear Shopping Bag',
-        message: 'Are you sure you want to clear all reserved lots and items from your bag?',
-        confirmText: 'Clear Bag',
+        title: 'Xóa toàn bộ giỏ hàng',
+        message: 'Bạn có chắc chắn muốn xóa tất cả sản phẩm khỏi giỏ hàng không?',
+        confirmText: 'Xóa giỏ hàng',
         variant: 'danger',
       });
     } else if (typeof window !== 'undefined' && window.confirm) {
-      ok = window.confirm('Are you sure you want to clear your reserved items?');
+      ok = window.confirm('Bạn có chắc chắn muốn xóa tất cả sản phẩm khỏi giỏ hàng không?');
     }
     if (ok) {
+      if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
       const updated = clearCart();
       setItems(updated);
-    }
-  };
-
-  const handleCompleteOrder = () => {
-    if (items.length === 0) {
-      if (window.nexusToast) {
-        window.nexusToast.warning('Your cart is empty. Please add lots or products before checking out.');
-      } else {
-        alert('Your cart is empty. Please add lots or products before checking out.');
+      if (getAccessToken()) {
+        syncLocalCartToBackend(updated).catch(() => {});
       }
-      return;
     }
-
-    if (paymentMethod === 'qr_pay') {
-      const randomOrderNum = Math.floor(1000 + Math.random() * 9000);
-      setOrderId(`#ORD-2026-${randomOrderNum}`);
-      setIsShowingQr(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
-      setOrderCompleted(true);
-      clearCart();
-      setItems([]);
-      setEscrowCertificate({
-        orderId: `NX-ORD-${Math.floor(100000 + Math.random() * 900000)}`,
-        escrowContractHash: `0x${Array.from({ length: 32 }, () =>
-          Math.floor(Math.random() * 16).toString(16)
-        ).join('')}`,
-        totalLocked:
-          subtotal -
-          (appliedCoupon ? appliedCoupon.discount : 0) +
-          shippingFee +
-          (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
-        timestamp: new Date().toUTCString(),
-        inspectionDeadline: '7 Business Days Post-Delivery',
-      });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 1200);
   };
 
-  const handleQrPaymentVerified = () => {
-    setIsQrVerified(true);
-    setTimeout(() => {
-      setIsQrVerified(false);
-      setIsShowingQr(false);
-      setOrderCompleted(true);
-      clearCart();
-      setItems([]);
-      setEscrowCertificate({
-        orderId: orderId.replace('#', 'NX-'),
-        escrowContractHash: `0x${Array.from({ length: 32 }, () =>
-          Math.floor(Math.random() * 16).toString(16)
-        ).join('')}`,
-        totalLocked:
-          subtotal -
-          (appliedCoupon ? appliedCoupon.discount : 0) +
-          shippingFee +
-          (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
-        timestamp: new Date().toUTCString(),
-        inspectionDeadline: '7 Business Days Post-Delivery',
-      });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 1500);
+  // Voucher handlers
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    try {
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
+    }
+  };
+
+  // Navigation to checkout page
+  const handleProceedToCheckout = () => {
+    if (isSeller) return;
+    if (items.length === 0) return;
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/checkout');
+    } else {
+      window.history.pushState({}, '', '/checkout');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   return (
@@ -177,104 +215,61 @@ export const ShoppingCartPage = () => {
       {/* Top App Bar Header */}
       <CatalogHeader disableCartAnimation />
 
-      {/* Stepper Banner - only display when checkout has items and is not completed */}
-      {items.length > 0 && !orderCompleted && <CheckoutStepper currentStep={2} />}
-
-      {/* Main Checkout Workspace */}
+      {/* Main Cart Workspace */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
         {/* Breadcrumb Context */}
         <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
           <a href="/products" className="hover:text-[#E46E2E] transition-colors">
-            Catalog & Auctions
+            Danh mục & Sản phẩm
           </a>
           <span>/</span>
           <span className="font-semibold text-[#222222]">
-            {isShowingQr ? 'VietQR Payment' : 'Shopping Cart & Escrow Checkout'}
+            Giỏ hàng
           </span>
         </div>
 
-        {isShowingQr ? (
-          <CheckoutStepQrPayment
-            pricing={{
-              totalAmount:
-                subtotal -
-                (appliedCoupon ? appliedCoupon.discount : 0) +
-                shippingFee +
-                (subtotal - (appliedCoupon ? appliedCoupon.discount : 0)) * 0.08,
-            }}
-            onBackToCheckout={() => setIsShowingQr(false)}
-            onPaymentVerified={handleQrPaymentVerified}
-            isVerified={isQrVerified}
-            orderRef={`NEXUS ${orderId.replace('#', '')}`}
-          />
-        ) : orderCompleted && escrowCertificate ? (
-          /* Order Confirmation / Escrow Vault State */
-          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-8 sm:p-10 shadow-sm text-center space-y-6 animate-fadeIn">
-            <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
-              <span className="material-symbols-outlined text-3xl font-bold">verified_user</span>
+        {isSeller && (
+          <div className="mb-6 bg-[#FFF8F5] border border-[#E46E2E]/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[22px]">storefront</span>
             </div>
-
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-[#222222]">
-                Escrow Vault Successfully Funded
-              </h2>
-              <p className="text-sm text-[#71717A] leading-relaxed">
-                Your payment of{' '}
-                <strong className="text-[#222222]">
-                  ${escrowCertificate.totalLocked.toFixed(2)} USD
-                </strong>{' '}
-                has been locked in the Nexus Escrow Smart Vault. Consignors have been notified for white-glove armored dispatch.
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
+                  Chế độ Đối tác Bán hàng
+                </span>
+                <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
+                  Tạm khóa mua hàng
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#71717A] mt-1 leading-relaxed">
+                Bạn đang đăng nhập bằng tài khoản Người bán. Tính năng mua hàng tạm khóa đối với tài khoản Người bán. Để đặt mua sản phẩm, vui lòng đăng nhập bằng tài khoản Người mua.
               </p>
-            </div>
-
-            {/* Escrow Certificate Badge */}
-            <div className="p-5 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-left space-y-2.5 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#E5E5E0]">
-                <span className="font-bold text-[#222222]">Order Reference</span>
-                <span className="font-mono font-bold text-[#E46E2E]">
-                  {escrowCertificate.orderId}
-                </span>
+              <div className="pt-2">
+                <a
+                  href="/seller/products"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E46E2E] hover:underline"
+                >
+                  <span className="material-symbols-outlined text-[15px]">arrow_back</span>
+                  Quay lại Kênh người bán
+                </a>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[#71717A]">Escrow Vault Contract</span>
-                <span className="font-mono text-[#71717A] truncate max-w-[200px]" title={escrowCertificate.escrowContractHash}>
-                  {escrowCertificate.escrowContractHash.substring(0, 16)}...
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[#71717A]">Inspection Guarantee Window</span>
-                <span className="font-semibold text-emerald-700">
-                  {escrowCertificate.inspectionDeadline}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[#71717A]">Settlement Timestamp</span>
-                <span className="text-[#71717A]">{escrowCertificate.timestamp}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  window.history.pushState({}, '', '/order-tracking');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }}
-                className="px-6 h-11 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-sm">local_shipping</span>
-                <span>Track Order & Shipment</span>
-              </button>
-              <a
-                href="/products"
-                className="px-6 h-11 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-xs font-bold text-[#222222] transition-colors cursor-pointer flex items-center justify-center"
-              >
-                Browse More Catalog Lots
-              </a>
             </div>
           </div>
+        )}
+
+        {isLoadingCart && items.length === 0 ? (
+          /* Loading state while the database cart is fetched */
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
+          >
+            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
+            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
+          </div>
         ) : items.length === 0 ? (
-          /* Empty Cart State - Only show empty cart notice, hide checkout forms & summary */
+          /* Empty Cart State */
           <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
             <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
               <span className="material-symbols-outlined text-4xl text-[#71717A]">
@@ -284,13 +279,13 @@ export const ShoppingCartPage = () => {
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
-                <span>0 Lots Reserved</span>
+                <span>0 sản phẩm trong giỏ</span>
               </div>
               <h2 className="text-2xl font-bold text-[#222222]">
-                Your cart is currently empty.
+                Giỏ hàng của bạn đang trống.
               </h2>
               <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
-                Looks like you haven&apos;t added any items to your cart yet. Browse verified lots and authentic direct purchases with escrow clearance.
+                Bạn chưa thêm sản phẩm nào vào giỏ hàng. Khám phá ngay các sản phẩm chính hãng và phiên đấu giá trực tiếp được bảo vệ ký quỹ.
               </p>
             </div>
 
@@ -306,7 +301,7 @@ export const ShoppingCartPage = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
-                <span>Discover Curated Lots & Direct Buy Products →</span>
+                <span>Khám phá sản phẩm mua ngay →</span>
               </a>
               <a
                 href="/auctions"
@@ -319,16 +314,15 @@ export const ShoppingCartPage = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
               >
                 <span className="material-symbols-outlined text-[18px]">gavel</span>
-                <span>Explore Live Auctions</span>
+                <span>Khám phá đấu giá trực tiếp</span>
               </a>
             </div>
           </div>
         ) : (
-          /* Normal 12-Column Checkout Layout */
+          /* Separate Standalone Shopping Cart Page: Left 8 Cols (Items) + Right 4 Cols (Summary & Checkout CTA) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left 8 Columns: Form & Item Sections */}
-            <div className="lg:col-span-8 space-y-8">
-              {/* Section 1: Cart Items */}
+            {/* Left 8 Columns: Items List Only */}
+            <div className="lg:col-span-8 space-y-6">
               <CartItemsList
                 items={items}
                 onUpdateQuantity={handleUpdateQuantity}
@@ -336,45 +330,111 @@ export const ShoppingCartPage = () => {
                 onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
               />
-
-              {/* Section 2: Consignee & Shipping Address */}
-              <ShippingAddressForm
-                formData={addressData}
-                onChange={setAddressData}
-                selectedSavedId={selectedSavedAddressId}
-                onSelectSavedAddress={setSelectedSavedAddressId}
-                isEditingManual={isManualAddress}
-                onToggleManualEdit={setIsManualAddress}
-              />
-
-              {/* Section 3: Carrier Logistics */}
-              <CarrierSelection
-                selectedCarrierId={selectedCarrierId}
-                onSelectCarrier={setSelectedCarrierId}
-                deliveryNotes={deliveryNotes}
-                onChangeDeliveryNotes={setDeliveryNotes}
-              />
-
-              {/* Section 4: Settlement & Escrow Engine */}
-              <PaymentEscrowSection
-                selectedMethod={paymentMethod}
-                onSelectMethod={setPaymentMethod}
-              />
             </div>
 
-            {/* Right 4 Columns: Sticky Order Summary */}
+            {/* Right 4 Columns: Sticky Summary, Voucher Code, and Confirm Order Button */}
             <div className="lg:col-span-4 sticky top-28 space-y-6">
-              <OrderSummaryCard
-                subtotal={subtotal}
-                shippingFee={items.length > 0 ? shippingFee : 0}
-                escrowFee={0.0}
-                taxRate={0.08}
-                appliedCoupon={appliedCoupon}
-                onApplyCoupon={setAppliedCoupon}
-                onRemoveCoupon={() => setAppliedCoupon(null)}
-                onCheckout={handleCompleteOrder}
-                isProcessing={isProcessing}
-              />
+              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">
+                {/* Header */}
+                <div className="pb-4 border-b border-[#E5E5E0]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                      {items.length} sản phẩm
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#71717A] mt-0.5">
+                    Kiểm tra lại sản phẩm và tiến hành giao hàng & thanh toán.
+                  </p>
+                </div>
+
+                {/* Subtotal & Discount Breakdown */}
+                <div className="space-y-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Tạm tính</span>
+                    <span className="font-bold text-[#222222] tabular-nums text-sm">
+                      {formatVND(subtotal)}
+                    </span>
+                  </div>
+
+                  {appliedVoucher && (
+                    <div className="flex items-center justify-between text-emerald-600 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
+                      <div className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[16px]">sell</span>
+                        <span className="font-bold">{appliedVoucher.code}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold tabular-nums text-rose-600">
+                          -{formatVND(discountAmount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRemoveVoucher}
+                          className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer"
+                          title="Xóa mã giảm giá"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Phí vận chuyển</span>
+                    <span className="font-medium text-[#71717A] italic">
+                      Tính ở bước thanh toán
+                    </span>
+                  </div>
+                </div>
+
+                {/* Voucher Dropdown Selector */}
+                <div className="pt-4 border-t border-[#E5E5E0]">
+                  <VoucherDropdownSelector
+                    subtotal={subtotal}
+                    appliedVoucher={appliedVoucher}
+                    onApplyVoucher={(v) => setAppliedVoucher(v)}
+                    onRemoveVoucher={handleRemoveVoucher}
+                    showAppliedPill={false}
+                  />
+                </div>
+
+                {/* Total Payment Due */}
+                <div className="pt-4 border-t border-[#E5E5E0] flex items-baseline justify-between">
+                  <div>
+                    <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+                      Tổng thanh toán
+                    </span>
+                    <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                      {formatVND(totalAmount)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Confirm Order / Proceed to Checkout CTA Button */}
+                <div>
+                  {isSeller ? (
+                    <a
+                      href="/seller/products"
+                      className="w-full h-12 rounded-xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">storefront</span>
+                      <span>Quay lại Kênh người bán</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleProceedToCheckout}
+                      className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <span>Tiến hành thanh toán</span>
+                      <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

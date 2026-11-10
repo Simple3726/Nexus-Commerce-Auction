@@ -18,11 +18,12 @@ import {
 } from '../../api/seller/inventory'
 import { navigate } from '../../utils/navigation'
 
+export const ALL_INVENTORY_CATEGORIES = 'ALL_CATEGORIES'
+
 export function SellerInventoryPage() {
   const [products, setProducts] = useState(() => getStoredSellerProducts())
   const [auditLogs, setAuditLogs] = useState(() => getStoredInventoryAuditLogs())
 
-  // Initial tab from query parameter if present (e.g. /seller/inventory?tab=LOW_STOCK)
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
@@ -35,7 +36,7 @@ export function SellerInventoryPage() {
   })
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('All Categories')
+  const [selectedCategory, setSelectedCategory] = useState(ALL_INVENTORY_CATEGORIES)
   const [sortBy, setSortBy] = useState('LOWEST_STOCK')
   const [selectedIds, setSelectedIds] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
@@ -52,7 +53,6 @@ export function SellerInventoryPage() {
     }, 3200)
   }
 
-  // Live backend sync on mount & real-time updates
   useEffect(() => {
     let isCancelled = false
 
@@ -153,7 +153,7 @@ export function SellerInventoryPage() {
         if (activeTab === 'OUT_OF_STOCK' && stock !== 0) return false
 
         // Category filter
-        if (selectedCategory !== 'All Categories' && p.category !== selectedCategory) {
+        if (selectedCategory !== ALL_INVENTORY_CATEGORIES && p.category !== selectedCategory) {
           return false
         }
 
@@ -213,12 +213,12 @@ export function SellerInventoryPage() {
       )
       await adjustProductStock(productId, {
         newStock,
-        reason: 'Quick Stepper Stock Adjustment',
-        notes: `Adjusted stock for ${product?.sku || productId}`,
+        reason: 'Điều chỉnh nhanh trực tiếp trên bảng',
+        notes: `Cập nhật tồn kho cho mã ${product?.sku || productId}`,
       })
-      showToast(`Stock for ${product?.name || 'product'} updated to ${newStock} units`)
+      showToast(`Đã cập nhật tồn kho "${product?.name || 'sản phẩm'}" thành ${newStock} sản phẩm`)
     } catch (err) {
-      showToast(err?.message || 'Failed to update stock')
+      showToast(err?.message || 'Không thể cập nhật tồn kho')
     }
   }
 
@@ -241,10 +241,10 @@ export function SellerInventoryPage() {
         )
       )
       showToast(
-        `Stock for ${result.product.name} updated: ${result.previousStock} → ${result.newStock} units`
+        `Đã cập nhật tồn kho "${result.product.name}": ${result.previousStock} → ${result.newStock} sản phẩm`
       )
     } catch (err) {
-      showToast(err?.message || 'Failed to adjust stock')
+      showToast(err?.message || 'Không thể điều chỉnh tồn kho')
     }
   }
 
@@ -253,10 +253,10 @@ export function SellerInventoryPage() {
     if (selectedIds.length === 0) return
     try {
       await batchAdjustProductStock(selectedIds, { delta, newThreshold, reason, notes })
-      showToast(`Successfully applied stock adjustments to ${selectedIds.length} SKUs`)
+      showToast(`Đã áp dụng điều chỉnh tồn kho cho ${selectedIds.length} mã SKU`)
       setSelectedIds([])
     } catch (err) {
-      showToast(err?.message || 'Failed to apply batch adjustment')
+      showToast(err?.message || 'Không thể áp dụng điều chỉnh hàng loạt')
     }
   }
 
@@ -266,33 +266,33 @@ export function SellerInventoryPage() {
     try {
       await batchAdjustProductStock(selectedIds, {
         delta,
-        reason: `Quick +${delta} Units Restock`,
-        notes: 'Bulk stock injection from toolbar',
+        reason: `Nhập nhanh +${delta} đơn vị`,
+        notes: 'Bổ sung tồn kho hàng loạt từ thanh công cụ',
       })
-      showToast(`Added +${delta} units to ${selectedIds.length} selected SKUs`)
+      showToast(`Đã cộng +${delta} đơn vị cho ${selectedIds.length} mã SKU đã chọn`)
       setSelectedIds([])
     } catch (err) {
-      showToast(err?.message || 'Failed to add stock')
+      showToast(err?.message || 'Không thể bổ sung tồn kho')
     }
   }
 
   // Export CSV
   const handleExportCsv = () => {
     if (products.length === 0) {
-      showToast('No inventory records to export')
+      showToast('Chưa có dữ liệu tồn kho để xuất tệp')
       return
     }
 
-    const headers = ['SKU', 'Product Name', 'Category', 'Unit Price (VND)', 'Available Stock', 'Low Stock Threshold', 'Status', 'Valuation (VND)']
+    const headers = ['Mã SKU', 'Tên sản phẩm', 'Danh mục', 'Đơn giá (VNĐ)', 'Tồn kho khả dụng', 'Ngưỡng cảnh báo', 'Trạng thái', 'Giá trị tồn kho (VNĐ)']
     const rows = products.map((p) => {
       const stock = Number(p.stock) || 0
       const threshold = Number(p.lowStockThreshold) || 5
       const price = Number(p.displayPrice || p.price) || 0
-      const status = stock === 0 ? 'OUT_OF_STOCK' : stock <= threshold ? 'LOW_STOCK' : 'IN_STOCK'
+      const status = stock === 0 ? 'Hết hàng' : stock <= threshold ? 'Sắp hết hàng' : 'Còn hàng'
       return [
         `"${p.sku || ''}"`,
         `"${(p.name || '').replace(/"/g, '""')}"`,
-        `"${p.category || 'General'}"`,
+        `"${p.category || 'Chung'}"`,
         price,
         stock,
         threshold,
@@ -305,11 +305,11 @@ export function SellerInventoryPage() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `nexus_inventory_report_${new Date().toISOString().slice(0, 10)}.csv`)
+    link.setAttribute('download', `bao_cao_ton_kho_nexus_${new Date().toISOString().slice(0, 10)}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Inventory CSV exported successfully')
+    showToast('Đã xuất báo cáo tồn kho CSV thành công')
   }
 
   const selectedProducts = useMemo(() => {
@@ -347,12 +347,11 @@ export function SellerInventoryPage() {
           onRefresh={() => {
             setProducts(getStoredSellerProducts())
             setAuditLogs(getStoredInventoryAuditLogs())
-            showToast('Inventory counts refreshed')
+            showToast('Đã làm mới số liệu tồn kho')
           }}
           onOpenAuditLogs={() => setIsAuditModalOpen(true)}
           onOpenBatchRestock={() => {
             if (selectedIds.length === 0) {
-              // Select all low stock or out of stock items by default if none selected
               const needy = products.filter(
                 (p) => Number(p.stock) <= (Number(p.lowStockThreshold) || 5)
               )
@@ -393,7 +392,7 @@ export function SellerInventoryPage() {
           onClearFilters={() => {
             setActiveTab('ALL')
             setSearchQuery('')
-            setSelectedCategory('All Categories')
+            setSelectedCategory(ALL_INVENTORY_CATEGORIES)
             setSortBy('LOWEST_STOCK')
           }}
         />

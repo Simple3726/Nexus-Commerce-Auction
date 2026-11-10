@@ -6,27 +6,36 @@ import ProductDetailModal from '../../components/admin/products/ProductDetailMod
 import CreateProductModal from '../../components/admin/products/CreateProductModal'
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import { request } from '../../api/client'
+import { Badge } from '../../components/ui/badge'
+import { Button } from '../../components/ui/button'
+
+const STATUS_DISPLAY = {
+  active: 'ĐANG BÁN',
+  draft: 'BẢN NHÁP',
+  pending: 'CHỜ DUYỆT',
+  inactive: 'TẠM NGƯNG',
+}
 
 function normalizeAdminProduct(p) {
   const isAuction = Boolean(p.is_auction_enabled ?? p.isAuctionEnabled)
   const priceVal = parseFloat(p.display_price ?? p.displayPrice ?? p.price ?? 0)
   const categoryName = typeof p.category === 'object' && p.category?.name
     ? p.category.name
-    : (typeof p.category === 'string' ? p.category : 'Store Category')
+    : (typeof p.category === 'string' ? p.category : 'Danh mục gian hàng')
   const statusLower = (p.status || 'draft').toLowerCase()
 
   return {
     id: p.id,
-    title: p.title || p.name || 'Untitled Product',
+    title: p.title || p.name || 'Sản phẩm chưa đặt tên',
     sku: p.sku || `NX-${(p.id || '').slice(0, 8).toUpperCase()}`,
     image:
       p.image ||
       p.thumbnail ||
       'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
     seller: p.seller || {
-      name: p.seller_id ? `Seller #${p.seller_id.slice(0, 8)}` : 'Platform Seller',
-      handle: p.seller_id ? `@${p.seller_id.slice(0, 8)}` : '@seller',
-      tier: 'Standard',
+      name: p.seller_id ? `Người bán #${p.seller_id.slice(0, 8)}` : 'Gian hàng trên sàn',
+      handle: p.seller_id ? `@${p.seller_id.slice(0, 8)}` : '@gian_hang',
+      tier: 'Tiêu chuẩn',
       verified: true,
     },
     category: categoryName,
@@ -35,13 +44,13 @@ function normalizeAdminProduct(p) {
       style: 'currency',
       currency: p.currency || 'VND',
     }).format(priceVal),
-    lotLabel: isAuction ? '(Auction Lot)' : null,
-    priceSubText: isAuction ? 'Auction Listing' : 'Direct Purchase',
+    lotLabel: isAuction ? '(Lô đấu giá)' : null,
+    priceSubText: isAuction ? 'Niêm yết đấu giá' : 'Mua ngay trực tiếp',
     status: statusLower,
-    statusLabel: statusLower.toUpperCase(),
+    statusLabel: STATUS_DISPLAY[statusLower] || statusLower.toUpperCase(),
     type: isAuction ? 'auction' : 'fixed',
-    typeLabel: isAuction ? 'Auction' : 'Fixed Price',
-    stock: p.stock ?? 10,
+    typeLabel: isAuction ? 'Đấu giá' : 'Giá cố định',
+    stock: p.stock ?? 0,
     description: p.description || '',
   }
 }
@@ -49,7 +58,6 @@ function normalizeAdminProduct(p) {
 export default function AdminProductManagementPage() {
   const [products, setProducts] = useState([])
 
-  // Dynamic live catalog metrics
   const metrics = useMemo(() => {
     const totalCount = products.length
     const activeCount = products.filter((p) => p.status === 'active').length
@@ -61,37 +69,36 @@ export default function AdminProductManagementPage() {
 
     return {
       totalCatalog: {
-        count: totalCount.toLocaleString(),
-        growth: '+0.0%',
-        activeCount: `${activeCount.toLocaleString()} Active in market`,
-        subText: 'Catalog items',
+        count: totalCount.toLocaleString('vi-VN'),
+        growth: '0%',
+        activeCount: `${activeCount.toLocaleString('vi-VN')} đang niêm yết`,
+        subText: 'Sản phẩm toàn sàn',
         progress: totalCount > 0 ? `${Math.round((activeCount / totalCount) * 100)}%` : '0%',
       },
       liveAuctions: {
-        count: auctionCount.toLocaleString(),
-        lotsLive: 'Lots live',
-        escrowReserve: 'Live Escrow Reserve',
-        validatedRate: '100% Validated',
+        count: auctionCount.toLocaleString('vi-VN'),
+        lotsLive: 'lô đấu giá',
+        escrowReserve: 'Bảo chứng ký quỹ',
+        validatedRate: 'Đã thẩm định 100%',
         progress: totalCount > 0 ? `${Math.round((auctionCount / totalCount) * 100)}%` : '0%',
       },
       fixedPrice: {
-        count: fixedCount.toLocaleString(),
-        itemsCount: 'Items',
-        coverage: totalCount > 0 ? `${Math.round((fixedCount / totalCount) * 100)}% Instant Buy` : '0% Instant Buy',
-        syncTime: 'Live synced',
+        count: fixedCount.toLocaleString('vi-VN'),
+        itemsCount: 'mặt hàng',
+        coverage: totalCount > 0 ? `${Math.round((fixedCount / totalCount) * 100)}% mua ngay` : '0% mua ngay',
+        syncTime: 'Đồng bộ trực tuyến',
         progress: totalCount > 0 ? `${Math.round((fixedCount / totalCount) * 100)}%` : '0%',
       },
       moderationQueue: {
-        count: pendingCount.toLocaleString(),
-        flaggedLots: 'Pending / Draft',
-        actionRequired: pendingCount > 0 ? 'Requires Admin Action' : 'All clear',
-        sla: 'Live queue',
+        count: pendingCount.toLocaleString('vi-VN'),
+        flaggedLots: 'Chờ duyệt / Nháp',
+        actionRequired: pendingCount > 0 ? 'Cần quản trị viên xét duyệt' : 'Hàng đợi sạch',
+        sla: 'Cập nhật tức thì',
         progress: totalCount > 0 ? `${Math.round((pendingCount / totalCount) * 100)}%` : '0%',
       },
     }
   }, [products])
 
-  // Live backend sync on mount & real-time update listeners
   useEffect(() => {
     let isMounted = true
     const loadProducts = async () => {
@@ -125,15 +132,13 @@ export default function AdminProductManagementPage() {
     }
   }, [])
 
-  // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('All Categories')
-  const [statusFilter, setStatusFilter] = useState('All Statuses')
-  const [typeFilter, setTypeFilter] = useState('All Types')
+  const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [typeFilter, setTypeFilter] = useState('ALL')
   const [selectedIds, setSelectedIds] = useState([])
   const [rowsPerPage, setRowsPerPage] = useState(10)
 
-  // Modals & Drawers state
   const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -144,7 +149,6 @@ export default function AdminProductManagementPage() {
 
   const searchInputRef = useRef(null)
 
-  // Global Keyboard Shortcut: ⌘K / Ctrl+K focuses search
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -166,44 +170,36 @@ export default function AdminProductManagementPage() {
     }, 3200)
   }
 
-  // Filter products logic
   const filteredProducts = useMemo(() => {
     return products.filter((item) => {
-      // Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
         const matchTitle = item.title.toLowerCase().includes(q)
         const matchSku = item.sku.toLowerCase().includes(q)
-        const matchSeller = item.seller?.name.toLowerCase().includes(q) || item.seller?.handle.toLowerCase().includes(q)
+        const matchSeller = item.seller?.name?.toLowerCase().includes(q) || item.seller?.handle?.toLowerCase().includes(q)
         if (!matchTitle && !matchSku && !matchSeller) return false
       }
 
-      // Category
-      if (categoryFilter !== 'All Categories') {
+      if (categoryFilter !== 'ALL') {
         if (!item.category.toLowerCase().includes(categoryFilter.toLowerCase())) {
           return false
         }
       }
 
-      // Status
-      if (statusFilter !== 'All Statuses') {
-        if (statusFilter === 'Active' && item.status !== 'active') return false
-        if (statusFilter === 'Draft' && item.status !== 'draft') return false
-        if (statusFilter === 'Inactive / Suspended' && item.status !== 'inactive')
-          return false
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'active' && item.status !== 'active') return false
+        if (statusFilter === 'draft' && item.status !== 'draft') return false
+        if (statusFilter === 'inactive' && item.status !== 'inactive') return false
       }
 
-      // Type
-      if (typeFilter !== 'All Types') {
-        if (typeFilter === 'Fixed Price' && item.type !== 'fixed') return false
-        if (typeFilter === 'Auction Lot' && item.type !== 'auction') return false
+      if (typeFilter !== 'ALL') {
+        if (item.type !== typeFilter) return false
       }
 
       return true
     })
   }, [products, searchQuery, categoryFilter, statusFilter, typeFilter])
 
-  // Selection handlers
   const handleToggleSelectAll = () => {
     if (selectedIds.length === filteredProducts.length) {
       setSelectedIds([])
@@ -218,7 +214,6 @@ export default function AdminProductManagementPage() {
     )
   }
 
-  // Actions
   const handleViewDetails = (product) => {
     setSelectedProductForDetail(product)
     setIsDetailModalOpen(true)
@@ -232,7 +227,7 @@ export default function AdminProductManagementPage() {
   const handleToggleSuspend = (product) => {
     const isNowInactive = product.status === 'active' || product.status === 'draft'
     const newStatus = isNowInactive ? 'inactive' : 'active'
-    const newStatusLabel = isNowInactive ? 'INACTIVE' : 'ACTIVE'
+    const newStatusLabel = isNowInactive ? 'TẠM NGƯNG' : 'ĐANG BÁN'
 
     setProducts((prev) =>
       prev.map((p) =>
@@ -244,8 +239,8 @@ export default function AdminProductManagementPage() {
 
     showToast(
       isNowInactive
-        ? `Suspended listing ${product.sku} for catalog review`
-        : `Reactivated listing ${product.sku}`,
+        ? `Đã tạm ngưng hiển thị mã ${product.sku} để rà soát danh mục`
+        : `Đã kích hoạt mở bán lại sản phẩm ${product.sku}`,
       isNowInactive ? 'block' : 'check_circle'
     )
   }
@@ -255,15 +250,15 @@ export default function AdminProductManagementPage() {
       prev.map((p) =>
         p.id === product.id
           ? {
-              ...p,
-              status: 'active',
-              statusLabel: 'ACTIVE',
-              statusNotice: null,
-            }
+            ...p,
+            status: 'active',
+            statusLabel: 'ĐANG BÁN',
+            statusNotice: null,
+          }
           : p
       )
     )
-    showToast(`Authenticated & Verified Lot ${product.sku}`, 'verified_user')
+    showToast(`Đã thẩm định và phê duyệt sản phẩm ${product.sku}`, 'verified_user')
   }
 
   const handleSaveProduct = (savedProduct, isEdit) => {
@@ -278,8 +273,8 @@ export default function AdminProductManagementPage() {
     })
     showToast(
       isEdit
-        ? `Updated specifications for "${savedProduct.title}"`
-        : `Registered new product: ${savedProduct.title}`,
+        ? `Đã cập nhật thông số sản phẩm "${savedProduct.title}"`
+        : `Đã thêm sản phẩm mới vào danh mục: ${savedProduct.title}`,
       isEdit ? 'edit' : 'add_circle'
     )
     setProductToEdit(null)
@@ -299,11 +294,11 @@ export default function AdminProductManagementPage() {
       return updated
     })
     setSelectedIds((prev) => prev.filter((id) => id !== productId))
-    showToast(`Purged product ${productToDelete?.title || productId} from catalog`, 'delete')
+    showToast(`Đã xóa vĩnh viễn sản phẩm ${productToDelete?.title || productId} khỏi danh mục`, 'delete')
   }
 
   const handleExportCsv = () => {
-    const headers = ['ID', 'Title', 'SKU', 'Seller', 'Category', 'Price', 'Type', 'Status', 'Stock']
+    const headers = ['Mã ID', 'Tên sản phẩm', 'SKU', 'Gian hàng', 'Danh mục', 'Giá bán', 'Hình thức', 'Trạng thái', 'Tồn kho']
     const rows = filteredProducts.map((p) => [
       p.id,
       `"${p.title.replace(/"/g, '""')}"`,
@@ -311,8 +306,8 @@ export default function AdminProductManagementPage() {
       `"${p.seller?.name || ''}"`,
       `"${p.category}"`,
       p.price,
-      p.type,
-      p.status,
+      p.typeLabel,
+      p.statusLabel,
       p.stock,
     ])
 
@@ -327,21 +322,18 @@ export default function AdminProductManagementPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Catalog exported to CSV successfully', 'download')
+    showToast('Đã xuất danh mục sản phẩm ra tệp CSV thành công', 'download')
   }
 
   return (
     <div className="bg-[#FAF9F5] font-sans text-[#1b1c1a] min-h-screen flex flex-col antialiased">
-      {/* Global Admin Header */}
       <AdminHeader activeNav="products" />
 
-      {/* Floating Action Confirmation Toast */}
       <div
         id="actionToast"
         aria-live="polite"
-        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${
-          toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
-        }`}
+        className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
+          }`}
       >
         <span className="material-symbols-outlined text-[20px] text-emerald-400">
           {toast?.icon || 'check_circle'}
@@ -353,7 +345,6 @@ export default function AdminProductManagementPage() {
 
       <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex-1 bg-[#FAF9F5]">
         <div className="flex flex-col w-full space-y-6">
-          {/* 1. Breadcrumbs & Top Section */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <nav className="flex items-center gap-1.5 text-xs text-[#434343]">
@@ -361,63 +352,60 @@ export default function AdminProductManagementPage() {
                   onClick={() => window.nexusNavigate && window.nexusNavigate('/admin')}
                   className="hover:text-[#222222] transition-colors cursor-pointer"
                 >
-                  Admin Portal
+                  Cổng Quản Trị
                 </span>
                 <span className="material-symbols-outlined text-[14px] text-[#434343]/60">
                   chevron_right
                 </span>
                 <span className="hover:text-[#222222] transition-colors cursor-pointer">
-                  Catalog Governance
+                  Quản Trị Danh Mục
                 </span>
                 <span className="material-symbols-outlined text-[14px] text-[#434343]/60">
                   chevron_right
                 </span>
                 <span className="text-[#222222] font-semibold">
-                  Product Management
+                  Quản Lý Sản Phẩm
                 </span>
               </nav>
 
               <div className="flex items-baseline gap-2.5 pt-0.5">
                 <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
-                  Product Management
+                  Quản Lý Sản Phẩm Toàn Sàn
                 </h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#efeeea] text-[#434343]">
-                  Global Registry
-                </span>
+                <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343]">
+                  Danh mục trung tâm
+                </Badge>
               </div>
 
               <p className="text-xs text-[#434343] leading-relaxed">
-                Platform-wide product catalog moderation, status control, and inventory governance.
+                Kiểm duyệt sản phẩm niêm yết trên toàn nền tảng, kiểm soát trạng thái hiển thị và quản trị tồn kho.
               </p>
             </div>
 
-            {/* Quick Action Stats Badges */}
             <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
                 <span className="w-2 h-2 rounded-full bg-[#16a34a]"></span>
-                <span className="text-[12px] text-[#434343]">Total Listed:</span>
+                <span className="text-[12px] text-[#434343]">Tổng niêm yết:</span>
                 <span className="text-[12px] font-semibold text-[#222222]">
-                  {products.length} Products
+                  {products.length} sản phẩm
                 </span>
               </div>
 
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
                 <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse"></span>
-                <span className="text-[12px] text-[#434343]">Pending Review:</span>
+                <span className="text-[12px] text-[#434343]">Chờ kiểm duyệt:</span>
                 <span className="text-[12px] font-bold text-[#E46E2E]">
-                  {products.filter((p) => p.status === 'draft' || p.status === 'inactive').length} Items
+                  {products.filter((p) => p.status === 'draft' || p.status === 'inactive').length} mặt hàng
                 </span>
               </div>
             </div>
           </div>
 
-          {/* 2. Top Summary Metric Cards (4-column grid) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            {/* Card 1: Total Catalog Items */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#434343] font-medium">
-                  Total Catalog Items
+                  Tổng Danh Mục Sản Phẩm
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]">
                   <span className="material-symbols-outlined text-[18px]">
@@ -450,11 +438,10 @@ export default function AdminProductManagementPage() {
               </div>
             </div>
 
-            {/* Card 2: Live Auction Lots */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#434343] font-medium">
-                  Live Auction Lots
+                  Sản Phẩm Đấu Giá
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E]">
                   <span className="material-symbols-outlined text-[18px]">
@@ -488,11 +475,10 @@ export default function AdminProductManagementPage() {
               </div>
             </div>
 
-            {/* Card 3: Fixed-Price Listings */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#434343] font-medium">
-                  Fixed-Price Listings
+                  Niêm Yết Giá Cố Định
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]">
                   <span className="material-symbols-outlined text-[18px]">
@@ -522,11 +508,10 @@ export default function AdminProductManagementPage() {
               </div>
             </div>
 
-            {/* Card 4: Moderation Queue */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#434343] font-medium">
-                  Moderation Queue
+                  Hàng Đợi Kiểm Duyệt
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-[#ffdad6] flex items-center justify-center text-[#ba1a1a]">
                   <span className="material-symbols-outlined text-[18px]">
@@ -559,9 +544,7 @@ export default function AdminProductManagementPage() {
             </div>
           </div>
 
-          {/* 3. Main Toolbar & Search Filter Bar */}
           <div className="bg-white rounded-2xl p-3 border border-[#E5E5E0] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-xs">
-            {/* Search Input */}
             <div className="relative flex-1 min-w-[280px]">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[#434343]/70 pointer-events-none">
                 search
@@ -572,7 +555,7 @@ export default function AdminProductManagementPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search products by name, SKU, or seller ID..."
+                placeholder="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng..."
                 className="w-full pl-9 pr-14 py-2 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl text-xs text-[#222222] placeholder-[#434343]/60 focus:outline-none focus:border-[#222222] transition-colors"
               />
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
@@ -582,99 +565,101 @@ export default function AdminProductManagementPage() {
               </div>
             </div>
 
-            {/* Filters Group */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Category Filter */}
               <div className="relative">
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
                 >
-                  <option>All Categories</option>
-                  <option>Electronics</option>
-                  <option>Horology &amp; Luxury Watches</option>
-                  <option>Collectibles</option>
-                  <option>Fashion &amp; Leather Goods</option>
-                  <option>Computing &amp; Peripherals</option>
+                  <option value="ALL">Tất cả danh mục</option>
+                  <option value="Điện tử">Điện tử &amp; Công nghệ</option>
+                  <option value="Đồng hồ">Đồng hồ cao cấp</option>
+                  <option value="Sưu tầm">Đồ sưu tầm</option>
+                  <option value="Thời trang">Thời trang &amp; Đồ da</option>
+                  <option value="Phụ kiện">Máy tính &amp; Phụ kiện</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
                 </span>
               </div>
 
-              {/* Status Filter */}
               <div className="relative">
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
                 >
-                  <option>All Statuses</option>
-                  <option>Active</option>
-                  <option>Draft</option>
-                  <option>Inactive / Suspended</option>
+                  <option value="ALL">Tất cả trạng thái</option>
+                  <option value="active">Đang bán</option>
+                  <option value="draft">Bản nháp</option>
+                  <option value="inactive">Tạm ngưng / Khóa</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
                 </span>
               </div>
 
-              {/* Listing Type Filter */}
               <div className="relative">
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
                   className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
                 >
-                  <option>All Types</option>
-                  <option>Fixed Price</option>
-                  <option>Auction Lot</option>
+                  <option value="ALL">Tất cả hình thức</option>
+                  <option value="fixed">Giá cố định</option>
+                  <option value="auction">Lô đấu giá</option>
                 </select>
                 <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
                   expand_more
                 </span>
               </div>
 
-              {/* More Filters button */}
-              <button
-                type="button"
-                onClick={() => showToast('Advanced catalog filters opened', 'tune')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:border-[#222222] text-xs rounded-xl transition-colors cursor-pointer"
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery('')
+                  setCategoryFilter('ALL')
+                  setStatusFilter('ALL')
+                  setTypeFilter('ALL')
+                  showToast('Đã đặt lại bộ lọc danh mục sản phẩm', 'tune')
+                }}
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">tune</span>
-                <span>More Filters</span>
-              </button>
+                <span>Đặt lại lọc</span>
+              </Button>
             </div>
 
-            {/* Actions Right */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:border-[#222222] text-xs font-medium rounded-xl transition-colors cursor-pointer"
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   download
                 </span>
-                <span>Export CSV</span>
-              </button>
+                <span>Xuất CSV</span>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="brand"
+                size="sm"
                 onClick={() => {
                   setProductToEdit(null)
                   setIsCreateModalOpen(true)
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
+                className="gap-1.5"
               >
                 <span className="material-symbols-outlined text-[18px]">add</span>
-                <span>Add Product</span>
-              </button>
+                <span>Thêm Sản Phẩm</span>
+              </Button>
             </div>
           </div>
 
-          {/* 4. High-Density Product Data Table */}
           <AdminProductTable
             products={filteredProducts}
             selectedIds={selectedIds}
@@ -689,60 +674,9 @@ export default function AdminProductManagementPage() {
             rowsPerPage={rowsPerPage}
             onRowsPerPageChange={setRowsPerPage}
           />
-
-          {/* 6. Quick Catalog Governance Notice / Protocol Footnote */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#efeeea] text-[#222222] flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]">
-                  policy
-                </span>
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-[13px] font-bold text-[#222222] tracking-wide uppercase">
-                    NEXUS Catalog Integrity Guidelines &amp; Protocol v4.18
-                  </h2>
-                  <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#e7f7ed] text-[#15803d] rounded-full">
-                    Active Enforcement
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-[#434343] max-w-4xl">
-                  Escrow release triggers strictly enforce verified carrier tracking and 48-hour buyer inspection acceptance. Any lot flagged for counterfeit or unverified authenticity will automatically forfeit seller performance bond and incur a 72-hour freeze on pending payout distributions.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 shrink-0 self-end md:self-center">
-              <a
-                href="#escalation-sla"
-                onClick={(e) => {
-                  e.preventDefault()
-                  showToast('Viewing Escalation SLA Terms', 'description')
-                }}
-                className="text-xs text-[#434343] hover:text-[#222222] underline underline-offset-2 transition-colors cursor-pointer"
-              >
-                View Escalation SLA
-              </a>
-              <a
-                href="#policy-docs"
-                onClick={(e) => {
-                  e.preventDefault()
-                  showToast('Opening Compliance & Audit Policy Dossier', 'menu_book')
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E46E2E] hover:underline cursor-pointer"
-              >
-                <span>Audit Policy Docs</span>
-                <span className="material-symbols-outlined text-[14px]">
-                  arrow_forward
-                </span>
-              </a>
-            </div>
-          </div>
         </div>
       </main>
 
-      {/* Product Detail Modal */}
       <ProductDetailModal
         product={selectedProductForDetail}
         isOpen={isDetailModalOpen}
@@ -751,7 +685,6 @@ export default function AdminProductManagementPage() {
         onDelete={handleDeleteProduct}
       />
 
-      {/* Create / Edit Product Modal */}
       <CreateProductModal
         key={productToEdit ? `edit-${productToEdit.id}` : 'create-new-product'}
         productToEdit={productToEdit}
@@ -763,7 +696,6 @@ export default function AdminProductManagementPage() {
         onSave={handleSaveProduct}
       />
 
-      {/* Delete Product Modal */}
       <DeleteProductModal
         product={productToDelete}
         isOpen={isDeleteModalOpen}
@@ -774,7 +706,6 @@ export default function AdminProductManagementPage() {
         onConfirmDelete={handleConfirmDelete}
       />
 
-      {/* Global Admin Footer */}
       <AdminFooter />
     </div>
   )

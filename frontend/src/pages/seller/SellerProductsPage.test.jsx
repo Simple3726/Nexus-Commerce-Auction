@@ -197,28 +197,28 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Variant count badges should be rendered
-    const variantBadges = screen.getAllByText(/phân loại/i)
+    const variantBadges = screen.getAllByText(/variant/i)
     expect(variantBadges.length).toBeGreaterThan(0)
 
     // Click "Xem biến thể" button
-    const toggleButtons = screen.getAllByRole('button', { name: /Xem biến thể/i })
+    const toggleButtons = screen.getAllByRole('button', { name: /View variants/i })
     expect(toggleButtons.length).toBeGreaterThan(0)
     fireEvent.click(toggleButtons[0])
 
     // Accordion should expand and show sub-table
-    expect(screen.getByText(/Danh sách biến thể của/i)).toBeInTheDocument()
-    expect(screen.getByText('Tồn kho ban đầu')).toBeInTheDocument()
+    expect(screen.getByText(/Variants for/i)).toBeInTheDocument()
+    expect(screen.getByText('Initial Stock')).toBeInTheDocument()
 
     // Clicking again collapses
-    const collapseButton = screen.getByRole('button', { name: /Thu gọn/i })
+    const collapseButton = screen.getByRole('button', { name: /Collapse/i })
     fireEvent.click(collapseButton)
-    expect(screen.queryByText(/Danh sách biến thể của/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Variants for/i)).not.toBeInTheDocument()
   })
 
   it('opens manage variants modal when clicking tune icon button', () => {
     render(<SellerProductsPage />)
 
-    const manageButtons = screen.getAllByTitle('Quản lý biến thể (Variants)')
+    const manageButtons = screen.getAllByTitle('Manage Variants')
     expect(manageButtons.length).toBeGreaterThan(0)
 
     fireEvent.click(manageButtons[0])

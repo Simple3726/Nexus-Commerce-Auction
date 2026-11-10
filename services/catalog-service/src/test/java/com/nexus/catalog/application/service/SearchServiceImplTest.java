@@ -53,7 +53,7 @@ class SearchServiceImplTest {
     @Test
     void searchProductsReturnsEmptyWhenNoPublicProductsFound() {
         SearchProductQuery query = new SearchProductQuery(
-                "nonexistent", null, null, null, null, null, "newest", 1, 20
+                "nonexistent", null, null, null, null, null, null, "newest", 1, 20
         );
         when(productRepository.searchPublicProducts(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(Page.empty());
@@ -109,7 +109,7 @@ class SearchServiceImplTest {
 
         ProductListEnvelope envelope = searchService.searchProducts(new SearchProductQuery(
                 "keyboard", null, new BigDecimal("1000000"), new BigDecimal("3000000"),
-                ProductCondition.NEW, false, "price_asc", 1, 20
+                ProductCondition.NEW, false, null, "price_asc", 1, 20
         ));
 
         assertThat(envelope.data().items()).singleElement().satisfies(card -> {
@@ -124,7 +124,7 @@ class SearchServiceImplTest {
     void searchProductsDelegatesCategoryDescendantAndAncestorEligibilityToPublicQuery() {
         UUID categoryId = UUID.randomUUID();
         SearchProductQuery query = new SearchProductQuery(
-                null, categoryId, null, null, null, null, "newest", 1, 20
+                null, categoryId, null, null, null, null, null, "newest", 1, 20
         );
         when(productRepository.searchPublicProducts(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(Page.empty());
@@ -139,7 +139,7 @@ class SearchServiceImplTest {
     @Test
     void searchProductsRejectsInvalidPriceBounds() {
         SearchProductQuery query = new SearchProductQuery(
-                null, null, new BigDecimal("500000"), new BigDecimal("100000"), null, null, "newest", 1, 20
+                null, null, new BigDecimal("500000"), new BigDecimal("100000"), null, null, null, "newest", 1, 20
         );
 
         assertThatThrownBy(() -> searchService.searchProducts(query))
@@ -151,7 +151,7 @@ class SearchServiceImplTest {
     @Test
     void searchProductsRejectsUnsupportedSortBeforeQueryingDatabase() {
         SearchProductQuery query = new SearchProductQuery(
-                null, null, null, null, null, null, "unsupported_order", 1, 20
+                null, null, null, null, null, null, null, "unsupported_order", 1, 20
         );
 
         assertThatThrownBy(() -> searchService.searchProducts(query))
@@ -163,7 +163,7 @@ class SearchServiceImplTest {
 
     @Test
     void searchProductsNeverWrites() {
-        SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, "newest", 1, 20);
+        SearchProductQuery query = new SearchProductQuery(null, null, null, null, null, null, null, "newest", 1, 20);
         when(productRepository.searchPublicProducts(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(Page.empty());
 
@@ -176,7 +176,7 @@ class SearchServiceImplTest {
     @Test
     void searchProductQuery_normalizesMultipleWhitespaceAndTrims() {
         SearchProductQuery query = new SearchProductQuery(
-                "   vintage     chronograph   seiko   ", null, null, null, null, null, "newest", 1, 20
+                "   vintage     chronograph   seiko   ", null, null, null, null, null, null, "newest", 1, 20
         );
         assertThat(query.q()).isEqualTo("vintage chronograph seiko");
     }
@@ -184,7 +184,7 @@ class SearchServiceImplTest {
     @Test
     void searchProductQuery_convertsBlankToNull() {
         SearchProductQuery query = new SearchProductQuery(
-                "     ", null, null, null, null, null, "newest", 1, 20
+                "     ", null, null, null, null, null, null, "newest", 1, 20
         );
         assertThat(query.q()).isNull();
     }
@@ -192,7 +192,7 @@ class SearchServiceImplTest {
     @Test
     void searchProducts_forwardsNormalizedQueryToRepository() {
         SearchProductQuery query = new SearchProductQuery(
-                "  vin   tage  ", null, null, null, null, null, "newest", 1, 20
+                "  vin   tage  ", null, null, null, null, null, null, "newest", 1, 20
         );
         when(productRepository.searchPublicProducts(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(Page.empty());

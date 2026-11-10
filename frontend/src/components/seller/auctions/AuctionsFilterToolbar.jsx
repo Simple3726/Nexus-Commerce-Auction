@@ -1,5 +1,5 @@
 import Icon from '../../common/Icon'
-import { AUCTION_CATEGORIES } from '../../../api/seller/auctions'
+import { AUCTION_CATEGORIES, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 
 export function AuctionsFilterToolbar({
   activeTab,
@@ -13,10 +13,10 @@ export function AuctionsFilterToolbar({
   onSortChange,
 }) {
   const tabs = [
-    { id: 'ALL', label: 'All Lots', count: counts.total },
-    { id: 'LIVE', label: 'Live Now', count: counts.live, hasLiveDot: true },
-    { id: 'UPCOMING', label: 'Upcoming', count: counts.upcoming },
-    { id: 'ENDED', label: 'Ended', count: counts.ended },
+    { id: 'ALL', label: 'Tất cả phiên', count: counts.total },
+    { id: 'LIVE', label: 'Đang diễn ra', count: counts.live, hasLiveDot: true },
+    { id: 'UPCOMING', label: 'Sắp diễn ra', count: counts.upcoming },
+    { id: 'ENDED', label: 'Đã kết thúc', count: counts.ended },
   ]
 
   return (
@@ -68,7 +68,7 @@ export function AuctionsFilterToolbar({
           >
             {AUCTION_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
-                {cat}
+                {formatAuctionCategoryVi(cat)}
               </option>
             ))}
           </select>
@@ -79,11 +79,11 @@ export function AuctionsFilterToolbar({
             onChange={(e) => onSortChange(e.target.value)}
             className="text-xs bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 text-[#222222] font-medium focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] cursor-pointer"
           >
-            <option value="ending_soon">Ending Soonest</option>
-            <option value="highest_bid">Highest Current Bid</option>
-            <option value="most_bids">Most Bids Placed</option>
-            <option value="price_low">Starting Price: Low to High</option>
-            <option value="newest">Newly Listed</option>
+            <option value="ending_soon">Sắp kết thúc nhất</option>
+            <option value="highest_bid">Giá đặt hiện tại cao nhất</option>
+            <option value="most_bids">Nhiều lượt đặt giá nhất</option>
+            <option value="price_low">Giá khởi điểm: Thấp đến cao</option>
+            <option value="newest">Mới đăng nhất</option>
           </select>
         </div>
       </div>
@@ -97,7 +97,7 @@ export function AuctionsFilterToolbar({
           type="text"
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search by lot number, title, SKU, or top bidder..."
+          placeholder="Tìm theo mã lô, tiêu đề, mã SKU hoặc người dẫn đầu..."
           className="w-full pl-9 pr-10 py-2 text-xs bg-[#FAF9F5] hover:bg-white focus:bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder-[#737373] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
         />
         {searchTerm && (
@@ -105,7 +105,7 @@ export function AuctionsFilterToolbar({
             type="button"
             onClick={() => onSearchChange('')}
             className="absolute inset-y-0 right-0 pr-3 flex items-center text-[#737373] hover:text-[#222222] cursor-pointer"
-            title="Clear search"
+            title="Xóa tìm kiếm"
           >
             <Icon name="close" className="size-4" />
           </button>

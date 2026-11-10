@@ -1,4 +1,4 @@
-import { TICKET_FILTER_OPTIONS } from '../../../data/mockSupportTicketList'
+import { TICKET_FILTER_OPTIONS } from '../../../constants/supportTickets'
 
 export default function TicketListToolbar({
   searchQuery,

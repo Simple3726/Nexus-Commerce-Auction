@@ -54,39 +54,47 @@ class CartPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegration
 
         int threadCount = 2;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount);
-        List<Future<AddToCartResponse>> futures = new ArrayList<>();
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount);
+            List<Future<AddToCartResponse>> futures = new ArrayList<>();
 
-        for (int i = 0; i < threadCount; i++) {
-            futures.add(executor.submit(() -> {
-                startLatch.await();
-                return cartApplicationService.addToCart(newUserId, new AddToCartRequest(productId, sku, 1));
-            }));
+            for (int i = 0; i < threadCount; i++) {
+                futures.add(executor.submit(() -> {
+                    startLatch.await();
+                    try {
+                        return cartApplicationService.addToCart(newUserId, new AddToCartRequest(productId, sku, 1));
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                }));
+            }
+
+            // Trigger both threads simultaneously
+            startLatch.countDown();
+            boolean completedInTime = doneLatch.await(5, TimeUnit.SECONDS);
+            assertThat(completedInTime).as("Both concurrent threads should complete within 5 seconds").isTrue();
+
+            // Verify both threads completed without exception
+            for (Future<AddToCartResponse> future : futures) {
+                AddToCartResponse response = future.get(5, TimeUnit.SECONDS);
+                assertThat(response).isNotNull();
+            }
+
+            // Verify real PostgreSQL state: Exactly ONE active cart exists for this new user with eager items
+            Optional<CartJpaEntity> activeCartOpt = cartRepository.findActiveByUserId(newUserId);
+            assertThat(activeCartOpt).isPresent();
+            CartJpaEntity savedCart = activeCartOpt.get();
+
+            // Both quantities were aggregated safely into the single variant item
+            assertThat(savedCart.getItems()).hasSize(1);
+            assertThat(savedCart.getItems().get(0).getQuantity()).isEqualTo(2);
+            assertThat(savedCart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(200000));
+
+            // Cleanup
+            cartRepository.delete(savedCart);
+        } finally {
+            executor.shutdownNow();
         }
-
-        // Trigger both threads simultaneously
-        startLatch.countDown();
-        boolean completedInTime = doneLatch.await(5, TimeUnit.SECONDS);
-        executor.shutdown();
-
-        // Verify both threads completed without exception
-        for (Future<AddToCartResponse> future : futures) {
-            AddToCartResponse response = future.get(5, TimeUnit.SECONDS);
-            assertThat(response).isNotNull();
-        }
-
-        // Verify real PostgreSQL state: Exactly ONE active cart exists for this new user with eager items
-        Optional<CartJpaEntity> activeCartOpt = cartRepository.findActiveByUserId(newUserId);
-        assertThat(activeCartOpt).isPresent();
-        CartJpaEntity savedCart = activeCartOpt.get();
-
-        // Both quantities were aggregated safely into the single variant item
-        assertThat(savedCart.getItems()).hasSize(1);
-        assertThat(savedCart.getItems().get(0).getQuantity()).isEqualTo(2);
-        assertThat(savedCart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(200000));
-
-        // Cleanup
-        cartRepository.delete(savedCart);
     }
 }

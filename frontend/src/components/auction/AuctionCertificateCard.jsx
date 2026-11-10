@@ -13,22 +13,22 @@ export const AuctionCertificateCard = ({ certificate }) => {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h4 className="text-base sm:text-lg font-bold text-on-surface">
-                {certificate?.title || 'Independent Horological Condition Report'}
+                {certificate?.title || 'Báo cáo kiểm định tình trạng độc lập'}
               </h4>
               <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
-                {certificate?.statusBadge || 'Inspection Passed'}
+                {certificate?.statusBadge || 'Đạt chuẩn kiểm định'}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-secondary mt-0.5">
-              Report Ref:{' '}
+              Mã hồ sơ:{' '}
               <span className="font-mono text-on-surface font-semibold">
-                {certificate?.certificateCode || 'NX-HORO-4092B'}
+                {certificate?.certificateCode || 'NX-CERT'}
               </span>{' '}
-              • Inspected by:{' '}
+              • Chuyên gia kiểm định:{' '}
               <strong className="text-on-surface font-medium">
-                {certificate?.inspector || 'Marcus Thorne'}
+                {certificate?.inspector || 'Hội đồng giám định NEXUS'}
               </strong>{' '}
-              ({certificate?.inspectorRole || 'WOSTEP Swiss Certified'})
+              ({certificate?.inspectorRole || 'Chứng nhận quốc tế'})
             </p>
           </div>
         </div>
@@ -38,14 +38,14 @@ export const AuctionCertificateCard = ({ certificate }) => {
           onClick={() => setShowModal(true)}
           className="text-xs sm:text-sm text-brand hover:text-brand-dark font-semibold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer group"
         >
-          <span>View Condition Report</span>
+          <span>Xem báo cáo kiểm định</span>
           <span className="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform">
             arrow_forward
           </span>
         </button>
       </div>
 
-      {/* Realistic Inspection Report Modal */}
+      {/* Inspection Report Modal */}
       {showModal && (
         <div
           onClick={() => setShowModal(false)}
@@ -68,38 +68,38 @@ export const AuctionCertificateCard = ({ certificate }) => {
                 <span className="material-symbols-outlined text-[24px]">verified</span>
               </div>
               <div>
-                <h3 className="text-lg font-bold text-on-surface">Horological Condition Report</h3>
-                <p className="text-xs text-secondary">NEXUS Precision Horology Verification Chamber</p>
+                <h3 className="text-lg font-bold text-on-surface">Báo cáo kiểm định tình trạng</h3>
+                <p className="text-xs text-secondary">Trung tâm giám định &amp; Xác thực độc lập NEXUS</p>
               </div>
             </div>
 
             <div className="space-y-3 py-3 border-y border-surface-container-high text-xs sm:text-sm">
               <div className="flex justify-between py-1 border-b border-surface-container-high/60">
-                <span className="text-secondary">Report Reference:</span>
+                <span className="text-secondary">Mã tham chiếu hồ sơ:</span>
                 <span className="font-mono font-semibold text-on-surface">
-                  {certificate?.certificateCode || 'NX-HORO-4092B'}
+                  {certificate?.certificateCode || 'NX-CERT'}
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-surface-container-high/60">
-                <span className="text-secondary">Inspection Date:</span>
-                <span className="font-medium text-on-surface">{certificate?.inspectionDate || 'October 12, 2026'}</span>
+                <span className="text-secondary">Ngày kiểm định:</span>
+                <span className="font-medium text-on-surface">{certificate?.inspectionDate || 'Đang cập nhật'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-surface-container-high/60">
-                <span className="text-secondary">Timegrapher Accuracy Rate:</span>
-                <span className="font-semibold text-emerald-700">{certificate?.accuracy || '+2.4 sec/day'}</span>
+                <span className="text-secondary">Sai số vận hành đo đạc:</span>
+                <span className="font-semibold text-emerald-700">{certificate?.accuracy || 'Đạt chuẩn nhà sản xuất'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-surface-container-high/60">
-                <span className="text-secondary">Balance Amplitude:</span>
-                <span className="font-medium text-on-surface">{certificate?.amplitude || '292° (Optimal)'}</span>
+                <span className="text-secondary">Biên độ dao động:</span>
+                <span className="font-medium text-on-surface">{certificate?.amplitude || 'Tối ưu'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-surface-container-high/60">
-                <span className="text-secondary">Water Resistance (Tested):</span>
-                <span className="font-medium text-on-surface">{certificate?.waterResistanceTested || '10 ATM (100m)'}</span>
+                <span className="text-secondary">Khả năng kháng nước (Đã thử nghiệm):</span>
+                <span className="font-medium text-on-surface">{certificate?.waterResistanceTested || 'Đạt chuẩn'}</span>
               </div>
               <div className="flex justify-between py-1">
-                <span className="text-secondary">Casing & Bezel Finish:</span>
+                <span className="text-secondary">Tình trạng vỏ &amp; Vành bezel:</span>
                 <span className="font-medium text-on-surface text-right max-w-[240px]">
-                  {certificate?.caseCondition || 'Original factory finish, unpolished, zero dents'}
+                  {certificate?.caseCondition || 'Nguyên bản nhà sản xuất, chưa qua đánh bóng, không cấn móp'}
                 </span>
               </div>
             </div>
@@ -109,7 +109,7 @@ export const AuctionCertificateCard = ({ certificate }) => {
                 shield
               </span>
               <span>
-                <strong>100% Escrow Protection:</strong> Bidding funds are securely held in escrow. Winning bidders receive 48 hours upon physical receipt to verify authenticity before settlement release.
+                <strong>Bảo vệ ký quỹ 100%:</strong> Khoản tiền đấu giá được giữ an toàn trong tài khoản ký quỹ. Người trúng thầu có 48 giờ sau khi nhận vật phẩm thực tế để xác minh tính chính hãng trước khi giải ngân.
               </span>
             </div>
 
@@ -119,7 +119,7 @@ export const AuctionCertificateCard = ({ certificate }) => {
                 onClick={() => setShowModal(false)}
                 className="px-5 py-2.5 bg-primary hover:bg-primary-container text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                Close Report
+                Đóng báo cáo
               </button>
             </div>
           </div>

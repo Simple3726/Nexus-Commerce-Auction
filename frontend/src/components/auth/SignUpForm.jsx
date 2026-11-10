@@ -6,19 +6,19 @@ import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
 function getPasswordStrength(password) {
-  if (!password) return { score: 0, label: 'Not entered', color: 'text-gray-400', barColor: 'bg-gray-200' }
+  if (!password) return { score: 0, label: 'Chưa nhập', color: 'text-gray-400', barColor: 'bg-gray-200' }
   let score = 0
   if (password.length >= 8) score += 1
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1
   if (/[0-9]/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1
 
   if (score === 1) {
-    return { score: 1, label: 'Weak', color: 'text-red-500', barColor: 'bg-red-500' }
+    return { score: 1, label: 'Yếu', color: 'text-red-500', barColor: 'bg-red-500' }
   }
   if (score === 2) {
-    return { score: 2, label: 'Fair', color: 'text-[#E46E2E]', barColor: 'bg-[#E46E2E]' }
+    return { score: 2, label: 'Trung bình', color: 'text-[#E46E2E]', barColor: 'bg-[#E46E2E]' }
   }
-  return { score: 3, label: 'Strong', color: 'text-emerald-600', barColor: 'bg-emerald-500' }
+  return { score: 3, label: 'Mạnh', color: 'text-emerald-600', barColor: 'bg-emerald-500' }
 }
 
 function SignUpForm() {
@@ -75,24 +75,24 @@ function SignUpForm() {
     const phoneRegex = /^(0|\+84)[3|5|7|8|9][0-9]{8}$/
     if (!phoneRegex.test(cleanPhone)) {
       setErrorMessage(
-        'Invalid phone number format (e.g., 0912345678 or +84912345678).'
+        'Định dạng số điện thoại không hợp lệ (VD: 0912345678 hoặc +84912345678).'
       )
       return
     }
 
     if (formData.password.length < 8) {
-      setErrorMessage('Password must be at least 8 characters long.')
+      setErrorMessage('Mật khẩu phải có ít nhất 8 ký tự.')
       return
     }
 
     if (formData.password !== formData.confirmPassword) {
-      setErrorMessage('Passwords do not match. Please verify.')
+      setErrorMessage('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.')
       return
     }
 
     if (formData.role !== 'buyer' && !formData.terms) {
       setErrorMessage(
-        'Please accept the Terms of Service and Privacy Policy to continue.'
+        'Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách bảo mật để tiếp tục.'
       )
       return
     }
@@ -118,17 +118,17 @@ function SignUpForm() {
       setOtp('')
       setCooldown(60)
       setSuccessMessage(
-        `A 6-digit verification code has been sent to ${email}. Please check your inbox.`
+        `Mã xác thực gồm 6 chữ số đã được gửi tới ${email}. Vui lòng kiểm tra hộp thư của bạn.`
       )
     } catch (err) {
       if (err.code === 'USR_EMAIL_ALREADY_EXISTS') {
-        setErrorMessage('This email address is already in use. Please use a different email or log in.')
+        setErrorMessage('Địa chỉ email này đã được sử dụng. Vui lòng dùng email khác hoặc đăng nhập.')
       } else if (err.code === 'USR_PHONE_ALREADY_EXISTS') {
-        setErrorMessage('This phone number is already registered. Please use a different phone number.')
+        setErrorMessage('Số điện thoại này đã được đăng ký. Vui lòng sử dụng số điện thoại khác.')
       } else if (err.code === 'USR_REGISTRATION_OTP_COOLDOWN') {
-        setErrorMessage('Please wait before requesting another registration verification code.')
+        setErrorMessage('Vui lòng đợi trong giây lát trước khi yêu cầu gửi lại mã xác thực.')
       } else {
-        setErrorMessage(err.message || 'Registration failed. Please try again.')
+        setErrorMessage(err.message || 'Đăng ký không thành công. Vui lòng thử lại.')
       }
     } finally {
       setIsSubmitting(false)
@@ -143,7 +143,7 @@ function SignUpForm() {
 
     const cleanOtp = otp.trim()
     if (cleanOtp.length !== 6) {
-      setErrorMessage('Please enter a valid 6-digit verification code.')
+      setErrorMessage('Vui lòng nhập mã xác thực hợp lệ gồm 6 chữ số.')
       return
     }
 
@@ -165,20 +165,20 @@ function SignUpForm() {
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(loginResult, { remember: true })
 
-      setSuccessMessage('Account registered and verified successfully! Redirecting to marketplace...')
+      setSuccessMessage('Đăng ký và xác thực tài khoản thành công! Đang chuyển hướng vào sàn giao dịch...')
 
       setTimeout(() => {
         navigate('/marketplace')
       }, 700)
     } catch (err) {
       if (err.code === 'USR_REGISTRATION_OTP_INVALID') {
-        setErrorMessage('Invalid verification code. Please check and try again.')
+        setErrorMessage('Mã xác thực không chính xác. Vui lòng kiểm tra và thử lại.')
       } else if (err.code === 'USR_REGISTRATION_OTP_MAX_ATTEMPTS') {
-        setErrorMessage('Maximum verification attempts exceeded. Please restart registration.')
+        setErrorMessage('Đã vượt quá số lần thử tối đa. Vui lòng thực hiện đăng ký lại.')
       } else if (err.code === 'USR_REGISTRATION_OTP_EXPIRED') {
-        setErrorMessage('Verification code has expired. Please request a new code.')
+        setErrorMessage('Mã xác thực đã hết hạn. Vui lòng yêu cầu gửi mã mới.')
       } else {
-        setErrorMessage(err.message || 'Verification failed. Please try again.')
+        setErrorMessage(err.message || 'Xác thực không thành công. Vui lòng thử lại.')
       }
     } finally {
       setIsSubmitting(false)
@@ -195,12 +195,12 @@ function SignUpForm() {
     try {
       await authApi.resendRegistrationOtp({ email: registeredEmail })
       setCooldown(60)
-      setSuccessMessage(`A new 6-digit verification code has been dispatched to ${registeredEmail}.`)
+      setSuccessMessage(`Mã xác thực 6 chữ số mới đã được gửi tới ${registeredEmail}.`)
     } catch (err) {
       if (err.code === 'USR_REGISTRATION_OTP_COOLDOWN') {
-        setErrorMessage('Please wait 60 seconds before requesting another code.')
+        setErrorMessage('Vui lòng đợi 60 giây trước khi yêu cầu gửi lại mã.')
       } else {
-        setErrorMessage(err.message || 'Failed to resend verification code. Please try again.')
+        setErrorMessage(err.message || 'Không thể gửi lại mã xác thực. Vui lòng thử lại.')
       }
     } finally {
       setIsResending(false)
@@ -224,7 +224,7 @@ function SignUpForm() {
             className="group mb-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#434343] transition-colors hover:text-[#222222]"
           >
             <Icon name="arrow_back" className="size-4 transition-transform group-hover:-translate-x-0.5" />
-            <span>Edit registration details</span>
+            <span>Chỉnh sửa thông tin đăng ký</span>
           </button>
 
           {/* Title & Subtitle */}
@@ -233,11 +233,11 @@ function SignUpForm() {
               <Icon name="mark_email_read" className="size-6" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-[#222222]">
-              Verify your email
+              Xác thực địa chỉ email
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-[#434343]">
-              We have sent a 6-digit verification code to{' '}
-              <span className="font-semibold text-[#222222]">{registeredEmail}</span>. Enter the code below to complete your registration.
+              Chúng tôi đã gửi mã xác thực gồm 6 chữ số tới{' '}
+              <span className="font-semibold text-[#222222]">{registeredEmail}</span>. Nhập mã bên dưới để hoàn tất đăng ký tài khoản.
             </p>
           </div>
 
@@ -260,7 +260,7 @@ function SignUpForm() {
           <form className="space-y-4" onSubmit={handleVerifyOtp}>
             <div>
               <label className="mb-2 block text-xs font-semibold text-[#222222]" htmlFor="otp-input">
-                6-digit verification code
+                Mã xác thực 6 chữ số
               </label>
               <div className="relative">
                 <input
@@ -282,7 +282,7 @@ function SignUpForm() {
                 />
               </div>
               <p className="mt-2 text-center text-[11px] text-[#434343]/70">
-                Code expires in 10 minutes. Check your spam folder if you do not see it.
+                Mã có hiệu lực trong 10 phút. Vui lòng kiểm tra thêm hộp thư Rác (Spam) nếu chưa nhận được.
               </p>
             </div>
 
@@ -292,7 +292,7 @@ function SignUpForm() {
               disabled={isSubmitting || otp.length !== 6}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span>Verify &amp; Create Account</span>
+              <span>Xác thực &amp; Tạo tài khoản</span>
               <Icon name="arrow_forward" className="size-[18px]" />
             </button>
           </form>
@@ -300,10 +300,10 @@ function SignUpForm() {
           {/* Resend OTP Section */}
           <div className="mt-5 text-center">
             <p className="text-xs text-[#434343]">
-              Didn't receive the code?{' '}
+              Chưa nhận được mã?{' '}
               {cooldown > 0 ? (
                 <span className="font-semibold text-[#434343]/60">
-                  Resend in {cooldown}s
+                  Gửi lại sau {cooldown}s
                 </span>
               ) : (
                 <button
@@ -312,7 +312,7 @@ function SignUpForm() {
                   onClick={handleResendOtp}
                   className="font-semibold text-[#E46E2E] transition-colors hover:underline disabled:opacity-50"
                 >
-                  {isResending ? 'Sending...' : 'Resend verification code'}
+                  {isResending ? 'Đang gửi...' : 'Gửi lại mã xác thực'}
                 </button>
               )}
             </p>
@@ -324,10 +324,10 @@ function SignUpForm() {
           {/* Title & Subtitle */}
           <div className="mb-6">
             <h1 className="text-2xl font-bold tracking-tight text-[#222222]">
-              Create your NEXUS account
+              Tạo tài khoản NEXUS
             </h1>
             <p className="mt-1 text-sm text-[#434343]">
-              Start shopping and participating in live auctions today
+              Bắt đầu mua sắm và tham gia đấu giá trực tuyến ngay hôm nay
             </p>
           </div>
 
@@ -340,7 +340,7 @@ function SignUpForm() {
           <div className="relative mb-5 flex items-center justify-center">
             <div className="w-full border-t border-[#E5E2DA]" />
             <span className="absolute bg-white px-3 text-[11px] font-medium tracking-wider text-[#434343] uppercase">
-              or register with email
+              hoặc đăng ký bằng email
             </span>
           </div>
 
@@ -365,7 +365,7 @@ function SignUpForm() {
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="fullname">
-                  Full name
+                  Họ và tên
                 </label>
                 <div className="relative">
                   <input
@@ -375,7 +375,7 @@ function SignUpForm() {
                     required
                     value={formData.fullname}
                     onChange={handleChange}
-                    placeholder="John Doe"
+                    placeholder="Nguyễn Văn An"
                     className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-3 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
                   />
                   <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -386,7 +386,7 @@ function SignUpForm() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="phone">
-                  Phone number
+                  Số điện thoại
                 </label>
                 <div className="relative">
                   <input
@@ -409,7 +409,7 @@ function SignUpForm() {
             {/* Row 2: Email Address */}
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="email">
-                Email address
+                Địa chỉ email
               </label>
               <div className="relative">
                 <input
@@ -419,7 +419,7 @@ function SignUpForm() {
                   required
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="alex@example.com"
+                  placeholder="ban@email.com"
                   className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-3 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
                 />
                 <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -431,7 +431,7 @@ function SignUpForm() {
             {/* Row 3: Password with strength bar */}
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="signup-password">
-                Password
+                Mật khẩu
               </label>
               <div className="relative">
                 <input
@@ -441,7 +441,7 @@ function SignUpForm() {
                   required
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="Minimum 8 characters"
+                  placeholder="Tối thiểu 8 ký tự"
                   className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-10 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
                 />
                 <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -451,7 +451,7 @@ function SignUpForm() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#434343] transition-colors hover:text-[#222222] focus:outline-none"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
                   <Icon name={showPassword ? 'visibility_off' : 'visibility'} className="size-[18px]" />
                 </button>
@@ -475,9 +475,9 @@ function SignUpForm() {
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-[#434343]">
                   <span>
-                    Strength: <span className={`font-semibold ${strength.color}`}>{strength.label}</span>
+                    Độ mạnh: <span className={`font-semibold ${strength.color}`}>{strength.label}</span>
                   </span>
-                  <span className="text-[10px]">Uppercase, numbers &amp; symbols</span>
+                  <span className="text-[10px]">Chữ hoa, chữ số &amp; ký tự đặc biệt</span>
                 </div>
               </div>
             </div>
@@ -485,7 +485,7 @@ function SignUpForm() {
             {/* Row 4: Confirm Password */}
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#222222]" htmlFor="confirm-password">
-                Confirm password
+                Xác nhận mật khẩu
               </label>
               <div className="relative">
                 <input
@@ -495,7 +495,7 @@ function SignUpForm() {
                   required
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  placeholder="Re-enter your password"
+                  placeholder="Nhập lại mật khẩu của bạn"
                   className="w-full rounded-lg border border-[#E5E2DA] bg-white py-2 pr-10 pl-9 text-sm text-[#222222] transition-colors placeholder:text-[#434343]/50 focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] focus:outline-none"
                 />
                 <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#434343]">
@@ -505,7 +505,7 @@ function SignUpForm() {
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
                   className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#434343] transition-colors hover:text-[#222222] focus:outline-none"
-                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  aria-label={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
                 >
                   <Icon name={showConfirmPassword ? 'visibility_off' : 'visibility'} className="size-[18px]" />
                 </button>
@@ -516,22 +516,22 @@ function SignUpForm() {
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <label className="block text-xs font-semibold text-[#222222]">
-                  Primary account role
+                  Vai trò tài khoản chính
                 </label>
                 {formData.role !== 'buyer' ? (
                   <span className="text-[11px] font-medium text-[#E46E2E]">
-                    * Terms acceptance required
+                    * Bắt buộc đồng ý điều khoản
                   </span>
                 ) : (
                   <span className="text-[11px] text-[#434343]/60">
-                    Optional agreement
+                    Không bắt buộc
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { id: 'buyer', label: 'Buyer' },
-                  { id: 'seller', label: 'Seller' },
+                  { id: 'buyer', label: 'Người mua' },
+                  { id: 'seller', label: 'Người bán' },
                 ].map((role) => (
                   <label key={role.id} className="cursor-pointer">
                     <input
@@ -562,18 +562,19 @@ function SignUpForm() {
                 className="mt-0.5 cursor-pointer rounded border-[#E5E2DA] text-[#E46E2E] focus:ring-[#E46E2E]"
               />
               <label htmlFor="terms-agree" className="cursor-pointer text-xs leading-snug text-[#434343] select-none">
-                I agree to NEXUS's{' '}
+                Tôi đồng ý với{' '}
                 <a href="/terms" className="font-medium text-[#E46E2E] hover:underline">
-                  Terms of Service
+                  Điều khoản dịch vụ
                 </a>{' '}
-                and{' '}
+                và{' '}
                 <a href="/privacy" className="font-medium text-[#E46E2E] hover:underline">
-                  Privacy Policy
-                </a>
+                  Chính sách bảo mật
+                </a>{' '}
+                của NEXUS
                 {formData.role !== 'buyer' ? (
-                  <span className="ml-1 font-semibold text-[#E46E2E]">* (Required)</span>
+                  <span className="ml-1 font-semibold text-[#E46E2E]">* (Bắt buộc)</span>
                 ) : (
-                  <span className="ml-1 text-[11px] text-[#434343]/60">(Optional)</span>
+                  <span className="ml-1 text-[11px] text-[#434343]/60">(Tùy chọn)</span>
                 )}
               </label>
             </div>
@@ -584,14 +585,14 @@ function SignUpForm() {
               disabled={isSubmitting}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span>Create Account</span>
+              <span>Tạo tài khoản</span>
               <Icon name="arrow_forward" className="size-[18px]" />
             </button>
           </form>
 
           {/* Login Link */}
           <p className="mt-5 text-center text-xs text-[#434343]">
-            Already have an account?{' '}
+            Bạn đã có tài khoản?{' '}
             <a
               href="/login"
               onClick={(e) => {
@@ -600,7 +601,7 @@ function SignUpForm() {
               }}
               className="font-semibold text-[#E46E2E] hover:underline"
             >
-              Log in here
+              Đăng nhập tại đây
             </a>
           </p>
         </div>
@@ -612,8 +613,8 @@ function SignUpForm() {
           fullScreen
           text={
             isOtpStep
-              ? 'Verifying code & activating your account...'
-              : 'Creating your account & sending verification code...'
+              ? 'Đang xác thực mã & kích hoạt tài khoản...'
+              : 'Đang khởi tạo tài khoản & gửi mã xác thực...'
           }
         />
       )}

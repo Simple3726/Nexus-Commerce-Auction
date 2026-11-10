@@ -10,4 +10,6 @@ public interface CartRepositoryPort {
     Cart save(Cart cart);
     Optional<Cart> findActiveCartByItemId(UUID cartItemId);
     void deleteCartItem(UUID cartItemId);
+    Optional<Cart> findById(UUID cartId);
+    Optional<Cart> findByIdWithLock(UUID cartId);
 }

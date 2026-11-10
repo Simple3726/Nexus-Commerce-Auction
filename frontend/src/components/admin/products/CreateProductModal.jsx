@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { fetchAdminCategories } from '../../../api/adminCategories'
+import { formatVND } from '../../../utils/currency'
 
 export default function CreateProductModal({
   isOpen,
@@ -30,16 +31,16 @@ export default function CreateProductModal({
   const [formData, setFormData] = useState(() => ({
     title: productToEdit?.title || '',
     sku: productToEdit?.sku || `SKU-${Math.floor(10000 + Math.random() * 90000)}`,
-    category: productToEdit?.category || initialCategory || 'Electronics & Studio Audio',
+    category: productToEdit?.category || initialCategory || 'Điện tử & Âm thanh',
     type: productToEdit?.type || 'fixed',
     price: productToEdit?.price != null ? String(productToEdit.price) : '',
     stock: productToEdit?.stock != null ? String(productToEdit.stock) : '1',
-    sellerName: productToEdit?.seller?.name || 'Nexus Global Partner',
-    sellerHandle: productToEdit?.seller?.handle || '@nexus_partner',
-    sellerTier: productToEdit?.seller?.tier || 'Merchant',
+    sellerName: productToEdit?.seller?.name || '',
+    sellerHandle: productToEdit?.seller?.handle || '',
+    sellerTier: productToEdit?.seller?.tier || 'Đối tác',
     image:
       productToEdit?.image ||
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuAvxuxGyuYWjeIOa9QSsFsNXZ9-hxyGvwjCpt41MydRpV0U_Sjy2k5sF4aSVqcmuQCHLmjZYiyLHqnMCdhbV-DrfOUXdiOiLk_vr3KufUo5a-IZR8fi1WSmIkIJaIwDcP_9pTnPUVP7g1-PDsQ_fXBJqKOpUcYANtj8yFQ_I2GdVnqDF_a2wI3AcGgdi4Ccjiw5uJtABFV7r-fCFDrLK3pywgcNNIjEBjsB3o-lgormEkHjkoBDZzse',
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80',
     description: productToEdit?.description || '',
   }))
 
@@ -58,24 +59,24 @@ export default function CreateProductModal({
       image: formData.image,
       seller: {
         ...(productToEdit?.seller || {}),
-        name: formData.sellerName,
-        handle: formData.sellerHandle,
+        name: formData.sellerName || 'Gian hàng trên sàn',
+        handle: formData.sellerHandle || '@gian_hang',
         verified: true,
         tier: formData.sellerTier,
       },
       category: formData.category,
       price: priceNum,
-      priceFormatted: `$${priceNum.toFixed(2)}`,
+      priceFormatted: formatVND(priceNum),
       priceSubText:
         formData.type === 'auction'
-          ? (productToEdit?.lotLabel ? `Current Bid • ${productToEdit.lotLabel}` : 'Starting Bid • 1 Lot')
-          : `${formData.stock} in stock`,
+          ? (productToEdit?.lotLabel ? `Giá hiện tại • ${productToEdit.lotLabel}` : 'Giá khởi điểm • 1 lô')
+          : `Còn ${formData.stock} trong kho`,
       status: productToEdit?.status || 'active',
-      statusLabel: productToEdit?.statusLabel || 'ACTIVE',
+      statusLabel: productToEdit?.statusLabel || 'ĐANG BÁN',
       type: formData.type,
-      typeLabel: formData.type === 'auction' ? 'Auction' : 'Fixed Price',
+      typeLabel: formData.type === 'auction' ? 'Đấu giá' : 'Giá cố định',
       stock: parseInt(formData.stock, 10) || 1,
-      description: formData.description || 'Enterprise catalog listing',
+      description: formData.description || 'Sản phẩm niêm yết chính hãng trên sàn',
     }
 
     onSave(newProduct, Boolean(productToEdit))
@@ -95,12 +96,13 @@ export default function CreateProductModal({
               {productToEdit ? 'edit_note' : 'add_circle'}
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              {productToEdit ? 'Edit Catalog Product' : 'Register New Catalog Product'}
+              {productToEdit ? 'Chỉnh Sửa Sản Phẩm Trong Danh Mục' : 'Đăng Ký Sản Phẩm Mới'}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng hộp thoại"
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
@@ -110,12 +112,12 @@ export default function CreateProductModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Product Title *
+              Tên sản phẩm *
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Vintage Rangefinder 35mm Camera"
+              placeholder="VD: Máy ảnh cơ Rangefinder 35mm cổ điển"
               value={formData.title}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, title: e.target.value }))
@@ -127,7 +129,7 @@ export default function CreateProductModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                SKU Identifier
+                Mã SKU
               </label>
               <input
                 type="text"
@@ -141,7 +143,7 @@ export default function CreateProductModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Category
+                Danh mục
               </label>
               <select
                 value={formData.category}
@@ -165,7 +167,7 @@ export default function CreateProductModal({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Listing Type
+                Hình thức niêm yết
               </label>
               <select
                 value={formData.type}
@@ -174,20 +176,20 @@ export default function CreateProductModal({
                 }
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option value="fixed">Fixed Price</option>
-                <option value="auction">Auction Lot</option>
+                <option value="fixed">Giá cố định</option>
+                <option value="auction">Lô đấu giá</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Price / Bid ($) *
+                Giá bán / Khởi điểm (VNĐ) *
               </label>
               <input
                 type="number"
-                step="0.01"
+                step="1000"
                 required
-                placeholder="299.00"
+                placeholder="3500000"
                 value={formData.price}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, price: e.target.value }))
@@ -198,7 +200,7 @@ export default function CreateProductModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Stock / Units
+                Tồn kho / Số lượng
               </label>
               <input
                 type="number"
@@ -215,10 +217,11 @@ export default function CreateProductModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Seller Entity
+                Tên gian hàng
               </label>
               <input
                 type="text"
+                placeholder="Nhập tên gian hàng"
                 value={formData.sellerName}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -232,7 +235,7 @@ export default function CreateProductModal({
 
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Partner Tier
+                Hạng đối tác
               </label>
               <select
                 value={formData.sellerTier}
@@ -244,23 +247,23 @@ export default function CreateProductModal({
                 }
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option>Tier 1</option>
-                <option>Enterprise</option>
-                <option>Escrow Bonded</option>
-                <option>Merchant</option>
-                <option>Artisan</option>
-                <option>OEM</option>
+                <option>Hạng 1</option>
+                <option>Doanh nghiệp</option>
+                <option>Bảo chứng ký quỹ</option>
+                <option>Đối tác</option>
+                <option>Thủ công mỹ nghệ</option>
+                <option>Nhà sản xuất chính hãng</option>
               </select>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Description / Notes
+              Mô tả / Ghi chú thẩm định
             </label>
             <textarea
               rows={2}
-              placeholder="Add product specifications, provenance notes, or escrow conditions..."
+              placeholder="Bổ sung thông số kỹ thuật, chứng nhận xuất xứ hoặc điều kiện bảo chứng ký quỹ..."
               value={formData.description}
               onChange={(e) =>
                 setFormData((prev) => ({
@@ -278,14 +281,14 @@ export default function CreateProductModal({
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-gray-100 transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">save</span>
-              {productToEdit ? 'Save Changes' : 'Save Product'}
+              {productToEdit ? 'Lưu Thay Đổi' : 'Lưu Sản Phẩm'}
             </button>
           </div>
         </form>

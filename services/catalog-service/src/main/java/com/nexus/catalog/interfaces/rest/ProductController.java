@@ -33,6 +33,7 @@ public class ProductController {
 
     private final ProductService productService;
     private final SellerVerificationService sellerVerificationService;
+    private final com.nexus.catalog.application.service.SearchService searchService;
 
     @GetMapping
     @Operation(summary = "List all products", description = "Public or Seller scoped endpoint to list products")
@@ -106,6 +107,22 @@ public class ProductController {
                 ? productService.getProductById(id)
                 : productService.getProductById(id, currentUserId, isAdmin);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{id}/similar")
+    @Operation(summary = "Get similar products", description = "Retrieve alternative products in same category with price +/- 30%")
+    public ApiResponse<java.util.List<com.nexus.catalog.application.dto.response.ProductCardResponse>> getSimilarProducts(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "6") int limit) {
+        return ApiResponse.ok(searchService.getSimilarProducts(id, limit), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{id}/compatible")
+    @Operation(summary = "Get compatible / cross-sell products", description = "Retrieve complementary products or accessories")
+    public ApiResponse<java.util.List<com.nexus.catalog.application.dto.response.ProductCardResponse>> getCompatibleProducts(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "6") int limit) {
+        return ApiResponse.ok(searchService.getCompatibleProducts(id, limit), MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PatchMapping("/{id}")

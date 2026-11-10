@@ -2,31 +2,255 @@ package com.nexus.auction.infrastructure.persistence.adapter;
 
 import com.nexus.auction.application.port.out.AuctionRepository;
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.auction.domain.model.VisibilityType;
+import com.nexus.auction.infrastructure.persistence.entity.AuctionAllowedBidderEntity;
 import com.nexus.auction.infrastructure.persistence.entity.AuctionEntity;
+import com.nexus.auction.infrastructure.persistence.repository.AuctionAllowedBidderJpaRepository;
 import com.nexus.auction.infrastructure.persistence.repository.AuctionJpaRepository;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AuctionRepositoryAdapter implements AuctionRepository {
-    private final AuctionJpaRepository jpa;
 
-    public AuctionRepositoryAdapter(AuctionJpaRepository jpa) { this.jpa = jpa; }
+    private static final List<AuctionStatus> OPEN_STATUSES =
+            List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE);
+
+    private final AuctionJpaRepository jpa;
+    private final AuctionAllowedBidderJpaRepository allowedBidderJpa;
+
+    public AuctionRepositoryAdapter(AuctionJpaRepository jpa) {
+        this(jpa, null);
+    }
+
+    @Autowired
+    public AuctionRepositoryAdapter(
+            AuctionJpaRepository jpa,
+            AuctionAllowedBidderJpaRepository allowedBidderJpa
+    ) {
+        this.jpa = jpa;
+        this.allowedBidderJpa = allowedBidderJpa;
+    }
 
     @Override
-    public Optional<Auction> findById(UUID id) { return jpa.findById(id).map(this::toDomain); }
+    public Optional<Auction> findById(UUID id) {
+        return jpa.findById(id).map(this::toDomain);
+    }
 
     @Override
     public Auction save(Auction a) {
-        var saved = jpa.saveAndFlush(new AuctionEntity(a.getId(), a.getSellerId(), a.getStatus(), a.getStartingPrice(),
-                a.getBidIncrement(), a.getCurrentPrice(), a.getHighestBidderId(), a.getStartTime(), a.getEndTime(),
-                a.getVersion()));
-        return toDomain(saved);
+        AuctionEntity entity = toEntity(a);
+        AuctionEntity saved = jpa.saveAndFlush(entity);
+
+        if (allowedBidderJpa != null) {
+            if (a.getVisibility() == VisibilityType.RESTRICTED) {
+                replaceAllowedBidders(saved.getId(), a.getAllowedBidderIds());
+            } else {
+                allowedBidderJpa.deleteByAuctionId(saved.getId());
+            }
+        }
+        return toDomain(saved, a.getAllowedBidderIds());
     }
 
-    private Auction toDomain(AuctionEntity e) {
-        return new Auction(e.getId(), e.getSellerId(), e.getStatus(), e.getStartingPrice(), e.getBidIncrement(),
-                e.getCurrentPrice(), e.getHighestBidderId(), e.getStartTime(), e.getEndTime(), e.getVersion());
+    @Override
+    public boolean existsOpenAuctionBySkuId(UUID skuId) {
+        if (skuId == null) {
+            return false;
+        }
+        return jpa.existsBySkuIdAndStatusIn(skuId, OPEN_STATUSES);
+    }
+
+    @Override
+    public boolean existsOpenAuctionByProductId(UUID productId) {
+        if (productId == null) {
+            return false;
+        }
+        return jpa.existsByProductIdAndStatusIn(productId, OPEN_STATUSES);
+    }
+
+    @Override
+    public long countOpenAuctionsBySellerId(UUID sellerId) {
+        if (sellerId == null) {
+            return 0L;
+        }
+        return jpa.countBySellerIdAndStatusIn(sellerId, OPEN_STATUSES);
+    }
+
+    @Override
+    public boolean isAllowedBidder(UUID auctionId, UUID userId) {
+        if (allowedBidderJpa == null || auctionId == null || userId == null) {
+            return false;
+        }
+        return allowedBidderJpa.existsByAuctionIdAndUserId(auctionId, userId);
+    }
+
+    @Override
+    public Set<UUID> findAllowedBidderIds(UUID auctionId) {
+        if (allowedBidderJpa == null || auctionId == null) {
+            return Set.of();
+        }
+        List<AuctionAllowedBidderEntity> rows = allowedBidderJpa.findByAuctionId(auctionId);
+        if (rows == null || rows.isEmpty()) {
+            return Set.of();
+        }
+        return rows.stream()
+                .map(AuctionAllowedBidderEntity::getUserId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    @Override
+    public void replaceAllowedBidders(UUID auctionId, Collection<UUID> userIds) {
+        if (allowedBidderJpa == null || auctionId == null) {
+            return;
+        }
+        allowedBidderJpa.deleteByAuctionId(auctionId);
+        if (userIds != null && !userIds.isEmpty()) {
+            Instant now = Instant.now();
+            List<AuctionAllowedBidderEntity> entities = userIds.stream()
+                    .distinct()
+                    .map(uid -> new AuctionAllowedBidderEntity(auctionId, uid, now))
+                    .toList();
+            allowedBidderJpa.saveAll(entities);
+        }
+    }
+
+    @Override
+    public Page<Auction> findBySellerWithFilters(UUID sellerId, AuctionStatus status, String keyword, Pageable pageable) {
+        if (sellerId == null) {
+            return Page.empty(pageable);
+        }
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return jpa.findBySellerWithFilters(sellerId, status, cleanKeyword, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public Page<Auction> findByAdminWithFilters(AuctionStatus status, UUID sellerId, VisibilityType visibility, String keyword, Pageable pageable) {
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return jpa.findByAdminWithFilters(status, sellerId, visibility, cleanKeyword, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public List<Object[]> getSellerStatsGroupedByStatus(UUID sellerId) {
+        if (sellerId == null) {
+            return List.of();
+        }
+        return jpa.getSellerStatsGroupedByStatus(sellerId);
+    }
+
+    @Override
+    public Page<Auction> findDiscoveryAuctions(
+            Collection<AuctionStatus> statuses,
+            boolean filterByStatus,
+            String keyword,
+            UUID viewerId,
+            boolean isAdmin,
+            Pageable pageable
+    ) {
+        Collection<AuctionStatus> queryStatuses = (statuses != null && !statuses.isEmpty())
+                ? statuses
+                : List.of(AuctionStatus.ACTIVE);
+        return jpa.findDiscoveryAuctions(queryStatuses, filterByStatus, keyword, viewerId, isAdmin, pageable)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public List<Auction> findAllByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return jpa.findAllById(ids).stream().map(this::toDomain).toList();
+    }
+
+    public AuctionEntity toEntity(Auction a) {
+        return new AuctionEntity(
+                a.getId(),
+                a.getProductId(),
+                a.getSkuId(),
+                a.getSellerId(),
+                a.getProductNameSnapshot(),
+                a.getImageUrlSnapshot(),
+                a.getStartingPrice(),
+                a.getBidIncrement(),
+                a.getVisibility(),
+                a.getCurrentPrice(),
+                a.getHighestBidderId(),
+                a.getBidCount(),
+                a.getStartTime(),
+                a.getEndTime(),
+                a.getOriginalEndTime(),
+                a.getExtensionCount(),
+                a.getMaxExtensions(),
+                a.getStatus(),
+                a.getCancelledAt(),
+                a.getCancelledBy(),
+                a.getCancelReason(),
+                a.getCancelledByAdmin(),
+                a.getWinnerId(),
+                a.getFinalPrice(),
+                a.getSettledAt(),
+                a.getPaymentDeadlineAt(),
+                a.getPaymentStatus(),
+                a.getReservationId(),
+                a.getVersion(),
+                a.getCreatedAt(),
+                a.getUpdatedAt()
+        );
+    }
+
+    public Auction toDomain(AuctionEntity e) {
+        Set<UUID> allowedIds = (e.getVisibility() == VisibilityType.RESTRICTED)
+                ? findAllowedBidderIds(e.getId())
+                : Set.of();
+        return toDomain(e, allowedIds);
+    }
+
+    private Auction toDomain(AuctionEntity e, Collection<UUID> allowedIds) {
+        return new Auction(
+                e.getId(),
+                e.getProductId(),
+                e.getSkuId(),
+                e.getSellerId(),
+                e.getProductNameSnapshot(),
+                e.getImageUrlSnapshot(),
+                e.getStartingPrice(),
+                e.getBidIncrement(),
+                e.getVisibility(),
+                e.getCurrentPrice(),
+                e.getHighestBidderId(),
+                e.getBidCount(),
+                e.getStartTime(),
+                e.getEndTime(),
+                e.getOriginalEndTime(),
+                e.getExtensionCount(),
+                e.getMaxExtensions(),
+                e.getStatus(),
+                e.getCancelledAt(),
+                e.getCancelledBy(),
+                e.getCancelReason(),
+                e.getCancelledByAdmin(),
+                e.getWinnerId(),
+                e.getFinalPrice(),
+                e.getSettledAt(),
+                e.getPaymentDeadlineAt(),
+                e.getPaymentStatus(),
+                e.getReservationId(),
+                e.getVersion(),
+                e.getCreatedAt(),
+                e.getUpdatedAt(),
+                allowedIds
+        );
     }
 }
