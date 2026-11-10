@@ -2184,26 +2184,31 @@ export const getSearchAutocomplete = async (query = '') => {
     console.info('Backend /api/v1/search/autocomplete error:', err?.message || err);
   }
 
-  // Fallback for mock or test environment
-  const qLower = q.toLowerCase();
-  const mockMatches = MOCK_PRODUCT_LIST.data.items.filter(
-    (item) => item.name?.toLowerCase().includes(qLower) || item.sku?.toLowerCase().includes(qLower)
-  );
+  // Fallback for mock or test environment ONLY
+  if (isTestEnv) {
+    const qLower = q.toLowerCase();
+    const mockMatches = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) => item.name?.toLowerCase().includes(qLower) || item.sku?.toLowerCase().includes(qLower)
+    );
 
-  const keywords = Array.from(
-    new Set(mockMatches.map((m) => m.name).concat(mockMatches.map((m) => m.category?.name).filter(Boolean)))
-  ).slice(0, 5);
+    const keywords = Array.from(
+      new Set(mockMatches.map((m) => m.name).concat(mockMatches.map((m) => m.category?.name).filter(Boolean)))
+    ).slice(0, 5);
 
-  const products = mockMatches.slice(0, 4).map((p) => ({
-    id: p.id,
-    name: p.name,
-    thumbnail: p.thumbnail,
-    displayPrice: p.display_price,
-    currency: p.currency || 'VND',
-    isAuction: Boolean(p.is_auction_enabled),
-  }));
+    const products = mockMatches.slice(0, 4).map((p) => ({
+      id: p.id,
+      name: p.name,
+      thumbnail: p.thumbnail,
+      displayPrice: p.display_price,
+      currency: p.currency || 'VND',
+      isAuction: Boolean(p.is_auction_enabled),
+    }));
 
-  return { keywords, products };
+    return { keywords, products };
+  }
+
+  // In live production browser, return clean empty suggestions without mock data
+  return { keywords: [], products: [] };
 };
 
 /**
@@ -2224,21 +2229,26 @@ export const getSimilarProducts = async (productId, limit = 6) => {
     console.info('Backend /api/v1/products/{id}/similar error:', err?.message || err);
   }
 
-  // Fallback for mock / test env
-  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
-  if (!base) return MOCK_PRODUCT_LIST.data.items.slice(0, limit).map(normalizeProductCardItem);
+  // Fallback ONLY for unit test environment
+  if (isTestEnv) {
+    const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+    if (!base) return MOCK_PRODUCT_LIST.data.items.slice(0, limit).map(normalizeProductCardItem);
 
-  const price = base.display_price || 0;
-  const similar = MOCK_PRODUCT_LIST.data.items.filter(
-    (item) =>
-      item.id !== productId &&
-      item.display_price >= 0.5 * price &&
-      item.display_price <= 1.5 * price
-  );
+    const price = base.display_price || 0;
+    const similar = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) =>
+        item.id !== productId &&
+        item.display_price >= 0.5 * price &&
+        item.display_price <= 1.5 * price
+    );
 
-  return (similar.length > 0 ? similar : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
-    .slice(0, limit)
-    .map(normalizeProductCardItem);
+    return (similar.length > 0 ? similar : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+      .slice(0, limit)
+      .map(normalizeProductCardItem);
+  }
+
+  // In live production browser, return clean empty array without injecting fake products
+  return [];
 };
 
 /**
@@ -2259,13 +2269,18 @@ export const getCompatibleProducts = async (productId, limit = 6) => {
     console.info('Backend /api/v1/products/{id}/compatible error:', err?.message || err);
   }
 
-  // Fallback for mock / test env
-  const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
-  const others = MOCK_PRODUCT_LIST.data.items.filter(
-    (item) => item.id !== productId && item.category?.id !== base?.category?.id
-  );
+  // Fallback ONLY for unit test environment
+  if (isTestEnv) {
+    const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+    const others = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) => item.id !== productId && item.category?.id !== base?.category?.id
+    );
 
-  return (others.length > 0 ? others : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
-    .slice(0, limit)
-    .map(normalizeProductCardItem);
+    return (others.length > 0 ? others : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+      .slice(0, limit)
+      .map(normalizeProductCardItem);
+  }
+
+  // In live production browser, return clean empty array without injecting fake products
+  return [];
 };

@@ -1,5 +1,10 @@
 import { request } from './client'
 
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom')
+
 /**
  * Convert any string into a URL-friendly slug
  * Handles Vietnamese diacritics and special characters
@@ -152,29 +157,33 @@ export async function createAdminCategory({ name, parentId = null, scope = 'GLOB
     return backendResult?.data !== undefined ? backendResult.data : backendResult
   }
 
-  // Graceful offline mock fallback
-  const mockId =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`
+  // Graceful offline mock fallback ONLY for unit test runner
+  if (isTestEnv) {
+    const mockId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`
 
-  const mockCreatedCategory = {
-    id: mockId,
-    name: payload.name,
-    slug: `/${toSlug(payload.name)}`,
-    parentId: payload.parentId,
-    scope: payload.scope,
-    level: payload.parentId ? 2 : 1,
-    skus: 0,
-    skusFormatted: '0',
-    skusSubtext: 'empty',
-    locked: false,
-    ruleText: 'Empty • Deletable',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    const mockCreatedCategory = {
+      id: mockId,
+      name: payload.name,
+      slug: `/${toSlug(payload.name)}`,
+      parentId: payload.parentId,
+      scope: payload.scope,
+      level: payload.parentId ? 2 : 1,
+      skus: 0,
+      skusFormatted: '0',
+      skusSubtext: 'empty',
+      locked: false,
+      ruleText: 'Empty • Deletable',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+
+    return mockCreatedCategory
   }
 
-  return mockCreatedCategory
+  throw new Error('Failed to create category on backend')
 }
 
 /**

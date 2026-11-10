@@ -4,6 +4,11 @@ import { getAuthUser } from '../utils/auth';
 const STORAGE_KEY = 'nexus_store_registration';
 const ADMIN_MOCK_STORAGE_KEY = 'nexus_admin_store_registrations';
 
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
 function getLocalRegistrations() {
   if (typeof window === 'undefined') return [];
   try {
@@ -251,8 +256,8 @@ export async function adminListStoreRegistrations({ page = 1, limit = 15, keywor
   } catch (err) {
     if (err.status === 0 || err.status === 404 || err.code === 'NETWORK_ERROR') {
       let list = getLocalRegistrations();
-      if (list.length === 0) {
-        // Seed default mock pending application for testing
+      if (isTestEnv && list.length === 0) {
+        // Seed default mock pending application ONLY for headless Vitest testing
         list = [
           {
             id: 'mock-reg-1',
