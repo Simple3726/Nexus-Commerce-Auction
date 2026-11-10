@@ -113,7 +113,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             getPublicUserProfile(targetSellerId).catch(() => null),
             getUserReputation(targetSellerId).catch(() => null),
             searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
-            getCategories({ scope: 'SELLER', sellerId: targetSellerId }).catch(() => null),
+            getCategories({ scope: 'STORE', sellerId: targetSellerId }).catch(() => null),
             fetchStorePromotions(targetSellerId).catch(() => []),
           ]);
 
@@ -152,9 +152,24 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         // 2. Process Categories
         const apiCategories = categoriesRes?.data || categoriesRes?.items || [];
         if (Array.isArray(apiCategories) && apiCategories.length > 0) {
+          const countMap = new Map();
+          items.forEach((p) => {
+            const cid = String(p.category_id || p.categoryId || p.category?.id || '').toLowerCase();
+            const cname = String(p.category_name || p.category?.name || '').toLowerCase();
+            if (cid) countMap.set(cid, (countMap.get(cid) || 0) + 1);
+            if (cname) countMap.set(cname, (countMap.get(cname) || 0) + 1);
+          });
+
           setCategories([
             { id: 'all', name: 'Sản Phẩm', count: items.length },
-            ...apiCategories,
+            ...apiCategories.map((cat) => ({
+              ...cat,
+              count:
+                cat.count ??
+                countMap.get(String(cat.id).toLowerCase()) ??
+                countMap.get(String(cat.name).toLowerCase()) ??
+                0,
+            })),
           ]);
         } else {
           // Derive category hierarchy dynamically from real products
@@ -274,7 +289,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
-    if (tab === 'home') {
+    if (tab === 'home' || tab === 'all') {
       setSelectedCategoryId(null);
     }
   };

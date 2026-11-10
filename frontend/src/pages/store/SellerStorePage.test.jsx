@@ -202,4 +202,34 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
     expect(screen.getByRole('button', { name: 'Bán Chạy' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Sắp xếp theo giá/i)).toBeInTheDocument();
   });
+
+  it('filters products when clicking category tab in top bar and clears filter when clicking TẤT CẢ SẢN PHẨM', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Kit Bàn Phím').length).toBeGreaterThan(0);
+    });
+
+    // 1. Click "Kit Bàn Phím" category tab on top bar
+    const kitTab = screen.getAllByRole('button', { name: /Kit Bàn Phím/i })[0];
+    fireEvent.click(kitTab);
+
+    // Should switch to all view, display active category filter pill, and only show Kit products
+    await waitFor(() => {
+      expect(screen.getByText(/Bộ kit bàn phím cơ MonsGeek/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Switch MMD Princess/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/Đang lọc theo:/i)).toBeInTheDocument();
+    });
+
+    // 2. Click "TẤT CẢ SẢN PHẨM" tab to clear filter
+    const allTab = screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i });
+    fireEvent.click(allTab);
+
+    // Should reset and show all products again
+    await waitFor(() => {
+      expect(screen.getByText(/Switch MMD Princess/i)).toBeInTheDocument();
+      expect(screen.getByText(/Bộ kit bàn phím cơ MonsGeek/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đang lọc theo:/i)).not.toBeInTheDocument();
+    });
+  });
 });

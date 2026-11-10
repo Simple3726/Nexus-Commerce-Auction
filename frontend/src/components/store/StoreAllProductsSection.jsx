@@ -18,49 +18,150 @@ export const StoreAllProductsSection = ({
   selectedCategoryId = null,
   onSelectCategory,
 }) => {
-  const [activeCategory, setActiveCategory] = useState(selectedCategoryId || 'all');
+  const [internalCategory, setInternalCategory] = useState(null);
+  const activeCategory =
+    selectedCategoryId != null ? selectedCategoryId : (internalCategory || 'all');
+  const [prevActiveCategory, setPrevActiveCategory] = useState(activeCategory);
+
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'newest' | 'bestseller' | 'price_asc' | 'price_desc'
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 16; // 4 rows of 4 columns
 
+  // Reset pagination directly during render when category selection changes
+  if (activeCategory !== prevActiveCategory) {
+    setPrevActiveCategory(activeCategory);
+    setCurrentPage(1);
+  }
+
   const handleCategoryChange = (catId) => {
-    setActiveCategory(catId);
+    setInternalCategory(catId);
     setCurrentPage(1);
     if (onSelectCategory) {
-      onSelectCategory(catId);
+      onSelectCategory(catId === 'all' ? null : catId);
     }
   };
+
+  // Find the selected category definition if one is active
+  const selectedCategoryObj = useMemo(() => {
+    if (!activeCategory || activeCategory === 'all') return null;
+    const norm = String(activeCategory).trim().toLowerCase();
+    return (
+      categories.find(
+        (c) =>
+          String(c.id).trim().toLowerCase() === norm ||
+          String(c.name).trim().toLowerCase() === norm
+      ) || null
+    );
+  }, [categories, activeCategory]);
 
   // Filter products by selected category
   const filteredProducts = useMemo(() => {
     if (!activeCategory || activeCategory === 'all') {
       return allProducts;
     }
-    return allProducts.filter((p) => {
-      const pCat = p.category_id || p.categoryId || p.category?.id || '';
-      const pCatName = (p.category_name || p.category?.name || '').toLowerCase();
-      const pName = (p.name || '').toLowerCase();
 
-      if (pCat === activeCategory) return true;
-      if (activeCategory === 'switch') {
+    const normActive = String(activeCategory).trim().toLowerCase();
+    const targetCatId = selectedCategoryObj
+      ? String(selectedCategoryObj.id).trim().toLowerCase()
+      : normActive;
+    const targetCatName = selectedCategoryObj
+      ? String(selectedCategoryObj.name).trim().toLowerCase()
+      : normActive;
+
+    // Collect all descendant category IDs and names in the tree
+    const descendantCatIds = new Set([targetCatId]);
+    const descendantCatNames = new Set(targetCatName ? [targetCatName] : []);
+
+    categories.forEach((c) => {
+      const parent = String(c.parentId || c.parent_id || '').trim().toLowerCase();
+      if (parent && descendantCatIds.has(parent)) {
+        descendantCatIds.add(String(c.id).trim().toLowerCase());
+        if (c.name) descendantCatNames.add(String(c.name).trim().toLowerCase());
+      }
+    });
+
+    return allProducts.filter((p) => {
+      const pCatId = String(
+        p.category_id || p.categoryId || p.category?.id || p.category?.categoryId || ''
+      ).trim().toLowerCase();
+
+      const pCatName = String(
+        p.category_name || p.categoryName || p.category?.name || p.category?.categoryName || ''
+      ).trim().toLowerCase();
+
+      const pName = String(p.name || '').trim().toLowerCase();
+
+      // 1. Direct ID match or hierarchy descendant ID match
+      if (pCatId && (pCatId === targetCatId || descendantCatIds.has(pCatId))) {
+        return true;
+      }
+
+      // 2. Check within categoryIds array (multi-category products)
+      const rawCatIds = [
+        ...(Array.isArray(p.categoryIds) ? p.categoryIds : []),
+        ...(Array.isArray(p.category_ids) ? p.category_ids : []),
+        ...(Array.isArray(p.categories) ? p.categories.map((c) => c?.id || c) : []),
+      ].map((id) => String(id).trim().toLowerCase());
+
+      if (rawCatIds.some((cid) => cid === targetCatId || descendantCatIds.has(cid))) {
+        return true;
+      }
+
+      // 3. Category Name exact or substring inclusion
+      if (targetCatName) {
+        if (pCatName && (pCatName === targetCatName || descendantCatNames.has(pCatName))) {
+          return true;
+        }
+        if (pCatName && (pCatName.includes(targetCatName) || targetCatName.includes(pCatName))) {
+          return true;
+        }
+      }
+
+      // 4. Legacy quick-filter keyword matching for standard store categories
+      if (normActive === 'switch' || targetCatName.includes('switch')) {
         return pCatName.includes('switch') || pName.includes('switch');
       }
-      if (activeCategory.startsWith('switch-')) {
-        const sub = activeCategory.replace('switch-', '');
+      if (normActive.startsWith('switch-')) {
+        const sub = normActive.replace('switch-', '');
         return pName.includes(sub) || pCatName.includes(sub);
       }
-      if (activeCategory === 'kit') {
+      if (normActive === 'kit' || targetCatName.includes('kit')) {
         return pCatName.includes('kit') || pName.includes('kit');
       }
-      if (activeCategory === 'keycap') {
+      if (normActive === 'keycap' || targetCatName.includes('keycap')) {
         return pCatName.includes('keycap') || pName.includes('keycap');
       }
-      if (activeCategory === 'mod-lube') {
-        return pCatName.includes('lube') || pCatName.includes('mod') || pName.includes('puller') || pName.includes('lube');
+      if (normActive === 'mod-lube' || targetCatName.includes('lube') || targetCatName.includes('mod')) {
+        return (
+          pCatName.includes('lube') ||
+          pCatName.includes('mod') ||
+          pName.includes('puller') ||
+          pName.includes('lube')
+        );
       }
-      return pCat === activeCategory;
+
+      // 5. Keyword fallback between category name and product
+      if (targetCatName) {
+        const keywords = targetCatName
+          .split(/[\s,&/\\-]+/)
+          .map((w) => w.trim())
+          .filter((w) => w.length >= 3 && !['and', 'the', 'thiết', 'cho', 'của'].includes(w));
+
+        const matchedCount = keywords.filter(
+          (kw) => pCatName.includes(kw) || pName.includes(kw)
+        ).length;
+
+        if (matchedCount >= Math.min(2, keywords.length) && matchedCount > 0) {
+          return true;
+        }
+        if (keywords.length === 1 && matchedCount === 1) {
+          return true;
+        }
+      }
+
+      return false;
     });
-  }, [allProducts, activeCategory]);
+  }, [allProducts, activeCategory, categories, selectedCategoryObj]);
 
   // Sort products
   const sortedProducts = useMemo(() => {
@@ -121,7 +222,11 @@ export const StoreAllProductsSection = ({
           {categories
             .filter((c) => c.id !== 'all')
             .map((cat) => {
-              const isSelected = activeCategory === cat.id;
+              const normActive = String(activeCategory || '').trim().toLowerCase();
+              const isSelected =
+                normActive !== 'all' &&
+                (String(cat.id).trim().toLowerCase() === normActive ||
+                  String(cat.name).trim().toLowerCase() === normActive);
               const hasSub = Array.isArray(cat.children) && cat.children.length > 0;
 
               return (
@@ -145,7 +250,10 @@ export const StoreAllProductsSection = ({
                   {hasSub && (
                     <div className="pl-4 space-y-0.5 border-l-2 border-surface-container-high ml-2">
                       {cat.children.map((sub) => {
-                        const isSubActive = activeCategory === sub.id;
+                        const isSubActive =
+                          normActive !== 'all' &&
+                          (String(sub.id).trim().toLowerCase() === normActive ||
+                            String(sub.name).trim().toLowerCase() === normActive);
                         return (
                           <button
                             key={sub.id}
@@ -287,6 +395,29 @@ export const StoreAllProductsSection = ({
             </div>
           </div>
         </div>
+
+        {/* Active Category Filter Tag Pill */}
+        {activeCategory && activeCategory !== 'all' && (
+          <div className="flex items-center justify-between bg-primary/5 border border-primary/20 px-3.5 py-2 rounded-xl text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-secondary font-medium">Đang lọc theo:</span>
+              <span className="font-bold text-primary">
+                {selectedCategoryObj?.name || activeCategory}
+              </span>
+              <span className="text-tertiary font-normal">
+                ({filteredProducts.length} sản phẩm)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCategoryChange('all')}
+              className="text-primary hover:text-primary-container font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[15px]">close</span>
+              <span>Xóa bộ lọc</span>
+            </button>
+          </div>
+        )}
 
         {/* 4-column Product Grid using standard ProductCard */}
         {paginatedProducts.length > 0 ? (
