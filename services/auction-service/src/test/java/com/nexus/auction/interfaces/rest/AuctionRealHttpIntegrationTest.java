@@ -269,6 +269,25 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("HTTP API 3 - Đặt giá thấp hơn mức tối thiểu trả về 422 Unprocessable Entity (AUC_003)")
     void api3_placeBid_bidTooLow_returns422() {
+        UUID dedicatedAuctionId = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        UUID existingBidder = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AuctionEntity testAuction = new AuctionEntity(
+                dedicatedAuctionId,
+                seller,
+                AuctionStatus.ACTIVE,
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                new BigDecimal("11000000"),
+                existingBidder,
+                now.minus(Duration.ofMinutes(10)),
+                now.plus(Duration.ofHours(3)),
+                0
+        );
+        auctionJpaRepository.saveAndFlush(testAuction);
+
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(BUYER_TOKEN);
@@ -277,7 +296,7 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("10000000"));
 
         ResponseEntity<Map> response = restTemplate.exchange(
-                baseUrl("/api/v1/auctions/" + ACTIVE_AUCTION_ID + "/bids"),
+                baseUrl("/api/v1/auctions/" + dedicatedAuctionId + "/bids"),
                 HttpMethod.POST,
                 new HttpEntity<>(body, headers),
                 Map.class
@@ -292,6 +311,24 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("HTTP API 3 - Đặt giá vào phiên SCHEDULED trả về 409 Conflict (AUC_002)")
     void api3_placeBid_scheduledAuction_returns409() {
+        UUID dedicatedAuctionId = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AuctionEntity testAuction = new AuctionEntity(
+                dedicatedAuctionId,
+                seller,
+                AuctionStatus.SCHEDULED,
+                new BigDecimal("25000000"),
+                new BigDecimal("1000000"),
+                new BigDecimal("25000000"),
+                null,
+                now.plus(Duration.ofHours(24)),
+                now.plus(Duration.ofHours(48)),
+                0
+        );
+        auctionJpaRepository.saveAndFlush(testAuction);
+
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(BUYER_TOKEN);
@@ -299,7 +336,7 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("30000000"));
 
         ResponseEntity<Map> response = restTemplate.exchange(
-                baseUrl("/api/v1/auctions/" + SCHEDULED_AUCTION_ID + "/bids"),
+                baseUrl("/api/v1/auctions/" + dedicatedAuctionId + "/bids"),
                 HttpMethod.POST,
                 new HttpEntity<>(body, headers),
                 Map.class
@@ -421,8 +458,26 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("HTTP API 6 - Gọi Settlement khi phiên chưa quyết toán trả về 409 Conflict (AUC_019)")
     void api6_getSettlement_scheduledAuction_returns409() {
+        UUID dedicatedAuctionId = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AuctionEntity testAuction = new AuctionEntity(
+                dedicatedAuctionId,
+                seller,
+                AuctionStatus.SCHEDULED,
+                new BigDecimal("25000000"),
+                new BigDecimal("1000000"),
+                new BigDecimal("25000000"),
+                null,
+                now.plus(Duration.ofHours(24)),
+                now.plus(Duration.ofHours(48)),
+                0
+        );
+        auctionJpaRepository.saveAndFlush(testAuction);
+
         ResponseEntity<Map> response = restTemplate.getForEntity(
-                baseUrl("/api/v1/auctions/" + SCHEDULED_AUCTION_ID + "/settlement"),
+                baseUrl("/api/v1/auctions/" + dedicatedAuctionId + "/settlement"),
                 Map.class
         );
 
