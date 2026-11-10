@@ -53,6 +53,9 @@ class ProductControllerSecurityTest {
     private SellerVerificationService sellerVerificationService;
 
     @MockBean
+    private com.nexus.catalog.application.service.SearchService searchService;
+
+    @MockBean
     private JwtDecoder jwtDecoder;
 
     @Test

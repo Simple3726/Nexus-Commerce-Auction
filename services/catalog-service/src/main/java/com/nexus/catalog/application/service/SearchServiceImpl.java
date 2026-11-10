@@ -1,6 +1,7 @@
 package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.request.SearchProductQuery;
+import com.nexus.catalog.application.dto.response.AutocompleteResponse;
 import com.nexus.catalog.application.dto.response.CategoryBriefResponse;
 import com.nexus.catalog.application.dto.response.PaginationResponse;
 import com.nexus.catalog.application.dto.response.ProductCardResponse;
@@ -66,7 +67,82 @@ public class SearchServiceImpl implements SearchService {
             ));
         }
 
-        List<ProductJpaEntity> products = productPage.getContent();
+        List<ProductCardResponse> items = toProductCardList(productPage.getContent());
+
+        return ProductListEnvelope.of(new ProductListData(
+                items,
+                new PaginationResponse(query.page(), query.limit(), total, totalPages)
+        ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AutocompleteResponse autocomplete(String query) {
+        if (query == null || query.isBlank()) {
+            return new AutocompleteResponse(List.of(), List.of());
+        }
+        String cleanQuery = query.trim();
+        List<String> keywords = productRepository.findSuggestedKeywords(cleanQuery, 5);
+        List<ProductJpaEntity> products = productRepository.findAutocompleteProducts(cleanQuery, 4);
+
+        if (products.isEmpty()) {
+            return new AutocompleteResponse(keywords, List.of());
+        }
+
+        List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
+        Map<UUID, List<ProductImageJpaEntity>> imagesByProductId = imageRepository
+                .findByProductIdInOrderBySortOrderAscIdAsc(productIds).stream()
+                .collect(Collectors.groupingBy(ProductImageJpaEntity::getProductId));
+
+        List<AutocompleteResponse.AutocompleteProductResponse> productItems = products.stream()
+                .map(p -> {
+                    List<ProductImageJpaEntity> images = imagesByProductId.getOrDefault(p.getId(), List.of());
+                    String thumbnail = images.stream()
+                            .filter(ProductImageJpaEntity::isPrimary)
+                            .findFirst()
+                            .or(() -> images.stream().findFirst())
+                            .map(ProductImageJpaEntity::getImageUrl)
+                            .orElse(null);
+                    return new AutocompleteResponse.AutocompleteProductResponse(
+                            p.getId(),
+                            p.getName(),
+                            thumbnail,
+                            p.getDisplayPrice(),
+                            p.getCurrency(),
+                            p.isAuctionEnabled()
+                    );
+                })
+                .toList();
+
+        return new AutocompleteResponse(keywords, productItems);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductCardResponse> getSimilarProducts(UUID productId, int limit) {
+        if (productId == null) {
+            return List.of();
+        }
+        int effectiveLimit = (limit <= 0 || limit > 50) ? 6 : limit;
+        List<ProductJpaEntity> products = productRepository.findSimilarProducts(productId, effectiveLimit);
+        return toProductCardList(products);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductCardResponse> getCompatibleProducts(UUID productId, int limit) {
+        if (productId == null) {
+            return List.of();
+        }
+        int effectiveLimit = (limit <= 0 || limit > 50) ? 6 : limit;
+        List<ProductJpaEntity> products = productRepository.findCompatibleProducts(productId, effectiveLimit);
+        return toProductCardList(products);
+    }
+
+    private List<ProductCardResponse> toProductCardList(List<ProductJpaEntity> products) {
+        if (products.isEmpty()) {
+            return List.of();
+        }
         List<UUID> productIds = products.stream().map(ProductJpaEntity::getId).toList();
         Map<UUID, CategoryBriefResponse> categoryByProductId = productRepository
                 .findPublicCategoriesForProducts(productIds, CategoryHierarchyPolicy.maxDepth())
@@ -83,7 +159,7 @@ public class SearchServiceImpl implements SearchService {
                 .findByProductIdInOrderBySortOrderAscIdAsc(productIds).stream()
                 .collect(Collectors.groupingBy(ProductImageJpaEntity::getProductId));
 
-        List<ProductCardResponse> items = products.stream()
+        return products.stream()
                 .map(product -> toProductCard(
                         product,
                         categoryByProductId.get(product.getId()),
@@ -91,11 +167,6 @@ public class SearchServiceImpl implements SearchService {
                         imagesByProductId.getOrDefault(product.getId(), List.of())
                 ))
                 .toList();
-
-        return ProductListEnvelope.of(new ProductListData(
-                items,
-                new PaginationResponse(query.page(), query.limit(), total, totalPages)
-        ));
     }
 
     private void validateQuery(SearchProductQuery query) {
@@ -126,9 +197,6 @@ public class SearchServiceImpl implements SearchService {
                 .map(ProductImageJpaEntity::getImageUrl)
                 .orElse(null);
 
-        // Search price semantics are Catalog displayPrice/VND only. Variant
-        // values remain product configuration metadata and never influence
-        // public Search filters, sorting, or the displayed Search price.
         BigDecimal displayPrice = product.getDisplayPrice();
         return new ProductCardResponse(
                 product.getId(),
