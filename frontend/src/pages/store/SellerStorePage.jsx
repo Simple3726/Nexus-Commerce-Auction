@@ -10,7 +10,7 @@ import { StoreOutOfStockSection } from '../../components/store/StoreOutOfStockSe
 import { StoreAllProductsSection } from '../../components/store/StoreAllProductsSection';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories } from '../../api/catalog';
-import { fetchSellerPromotions } from '../../api/sellerPromotions';
+import { fetchStorePromotions } from '../../api/sellerPromotions';
 
 /**
  * Skeleton Loader for Seller Store Page
@@ -114,7 +114,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             getUserReputation(targetSellerId).catch(() => null),
             searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
             getCategories({ scope: 'SELLER', sellerId: targetSellerId }).catch(() => null),
-            fetchSellerPromotions().catch(() => null),
+            fetchStorePromotions(targetSellerId).catch(() => []),
           ]);
 
         if (isCancelled) return;
@@ -222,37 +222,35 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           },
         });
 
-        // 4. Process Vouchers
-        const sellerPromos =
-          Array.isArray(promosRes) && promosRes.length > 0
-            ? promosRes.filter((pr) => !pr.sellerId || pr.sellerId === targetSellerId)
-            : [];
-        const promoList =
-          sellerPromos.length > 0
-            ? sellerPromos
-            : Array.isArray(promosRes) && promosRes.length > 0
-            ? promosRes
-            : [];
-
+        // 4. Process Vouchers directly from Real API (100% Real API, zero mock data)
+        const promoList = Array.isArray(promosRes) ? promosRes : [];
         if (promoList.length > 0) {
-          const mappedVouchers = promoList.map((p) => ({
-            id: p.id,
-            code: p.code,
-            title:
-              p.discountLabel ||
-              (p.discountType === 'PERCENTAGE'
-                ? `Giảm ${p.discountValue}%`
-                : `Giảm ${p.discountValue}đ`),
-            subtitle: `Đơn Tối Thiểu ${p.minSpend || '100k₫'} Giảm tối đa ${p.maxCap || 'Không giới hạn'}`,
-            quotaBadge: p.limit
-              ? `x${Math.min(10, Math.max(1, Math.floor(p.limit / 20)))}`
-              : 'x5',
-            usedPercent: p.usagePct || 0,
-            progressText: p.usagePct ? `Đã dùng ${p.usagePct}%` : `HSD: ${p.endTime ? new Date(p.endTime).toLocaleDateString('vi-VN') : 'Vô thời hạn'}`,
-            expiryDate: p.endTime
-              ? new Date(p.endTime).toLocaleDateString('vi-VN')
-              : '30.11.2026',
-          }));
+          const mappedVouchers = promoList
+            .filter((p) => p && (!p.sellerId || p.sellerId === targetSellerId))
+            .map((p) => ({
+              id: p.id || p.couponId,
+              code: p.code,
+              title:
+                p.discountLabel ||
+                (p.discountType === 'PERCENTAGE'
+                  ? `Giảm ${p.discountValue}%`
+                  : `Giảm ${p.discountValue}đ`),
+              subtitle: `Đơn Tối Thiểu ${p.minSpend || '100k₫'} Giảm tối đa ${p.maxCap || 'Không giới hạn'}`,
+              quotaBadge: p.limit
+                ? `x${Math.min(10, Math.max(1, Math.floor(p.limit / 20)))}`
+                : null,
+              usedPercent: p.usagePct ?? (p.limit && p.usedCount ? Math.round((p.usedCount / p.limit) * 100) : 0),
+              progressText: p.usagePct
+                ? `Đã dùng ${p.usagePct}%`
+                : p.usedCount && p.limit
+                ? `Đã dùng ${Math.round((p.usedCount / p.limit) * 100)}%`
+                : p.endTime || p.endsAt
+                ? `HSD: ${new Date(p.endTime || p.endsAt).toLocaleDateString('vi-VN')}`
+                : null,
+              expiryDate: p.endTime || p.endsAt
+                ? new Date(p.endTime || p.endsAt).toLocaleDateString('vi-VN')
+                : '',
+            }));
 
           setVouchers(mappedVouchers);
         } else {

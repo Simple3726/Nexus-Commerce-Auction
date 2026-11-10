@@ -207,6 +207,43 @@ export function normalizeSellerPromotion(p) {
 }
 
 /**
+ * Public Buyer API: Fetch available promotions for a store from real commerce-service API.
+ * Endpoint: GET /api/v1/promotions?sellerId=:sellerId
+ * 100% Real API, returns [] if backend returns 0 promotions or fails (No Mock Data).
+ */
+export async function fetchStorePromotions(sellerId) {
+  try {
+    const query = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : ''
+    const res = await request(`/promotions${query}`, { method: 'GET' })
+    const list = Array.isArray(res?.data)
+      ? res.data
+      : Array.isArray(res)
+      ? res
+      : res?.items || res?.data?.items || []
+    if (Array.isArray(list)) {
+      return list.map(normalizeSellerPromotion).filter(Boolean)
+    }
+  } catch {
+    // If /promotions fails, try /seller/promotions endpoint
+    try {
+      const res = await request('/seller/promotions', { method: 'GET' })
+      const list = Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res)
+        ? res
+        : res?.items || res?.data?.items || []
+      if (Array.isArray(list)) {
+        return list.map(normalizeSellerPromotion).filter(Boolean)
+      }
+    } catch {
+      // 100% Real API - return empty list, never mock
+      return []
+    }
+  }
+  return []
+}
+
+/**
  * Fetch all seller promotions with backend integration & local fallback.
  * Endpoints: GET /api/v1/seller/promotions
  */

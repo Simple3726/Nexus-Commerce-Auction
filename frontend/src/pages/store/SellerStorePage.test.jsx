@@ -98,6 +98,7 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
     vi.spyOn(catalogApi, 'getCategories').mockResolvedValue({
       data: mockCategories,
     });
+    vi.spyOn(sellerPromoApi, 'fetchStorePromotions').mockResolvedValue(mockPromotions);
     vi.spyOn(sellerPromoApi, 'fetchSellerPromotions').mockResolvedValue(mockPromotions);
   });
 

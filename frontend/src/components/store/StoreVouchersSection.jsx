@@ -2,42 +2,23 @@ import { useState } from 'react';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
 
-const DEFAULT_STORE_VOUCHERS = [
-  {
-    id: 'voucher-store-1',
-    code: 'STORE10K',
-    title: 'Giảm 10%',
-    subtitle: 'Đơn Tối Thiểu 100k₫ Giảm tối đa 15k₫',
-    quotaBadge: 'x10',
-    usedPercent: 98,
-    progressText: 'Đã dùng 98%, HSD: 30.11.2026',
-    expiryDate: '30.11.2026',
-  },
-  {
-    id: 'voucher-store-2',
-    code: 'STOREX3',
-    title: 'Giảm 10%',
-    subtitle: 'Đơn Tối Thiểu 100k₫ Giảm tối đa 15k₫',
-    quotaBadge: 'x3',
-    usedPercent: 0,
-    expiryDate: '30.11.2026',
-  },
-];
-
 /**
- * StoreVouchersSection Component (Image reference)
- * Displays store promotional discount vouchers right above "GỢI Ý CHO BẠN":
+ * StoreVouchersSection Component
+ * Displays store promotional discount vouchers fetched from real promotions API:
  * - Scalloped coupon ticket styling with pink background (#fff5f5)
  * - Title "Giảm 10%", condition "Đơn Tối Thiểu 100k₫ Giảm tối đa 15k₫"
  * - Quota badge "x10", "x3"
  * - Progress bar and expiry date
  * - Action button "Lưu" (Saved / Save)
+ * - 100% Real API data (returns null if store has no active vouchers)
  */
 export const StoreVouchersSection = ({ vouchers = [] }) => {
   const [savedVouchers, setSavedVouchers] = useState(new Set());
   const [toastMessage, setToastMessage] = useState(null);
 
-  const displayVouchers = vouchers && vouchers.length > 0 ? vouchers : DEFAULT_STORE_VOUCHERS;
+  if (!vouchers || vouchers.length === 0) {
+    return null;
+  }
 
   const handleSaveVoucher = (voucherId, code) => {
     setSavedVouchers((prev) => new Set([...prev, voucherId]));
@@ -63,7 +44,7 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
       </h2>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        {displayVouchers.map((voucher) => {
+        {vouchers.map((voucher) => {
           const isSaved = savedVouchers.has(voucher.id);
           const hasProgress = voucher.usedPercent != null && voucher.usedPercent > 0;
 
