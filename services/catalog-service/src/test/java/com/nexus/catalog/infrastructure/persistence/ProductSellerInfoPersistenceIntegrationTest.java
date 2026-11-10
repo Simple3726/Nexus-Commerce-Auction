@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -22,16 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:5434/postgres?sslmode=disable&currentSchema=catalog_svc&prepareThreshold=0",
-        "spring.datasource.username=catalog_app",
-        "spring.datasource.password=local_catalog_pw",
-        "spring.datasource.driver-class-name=org.postgresql.Driver",
-        "spring.jpa.hibernate.ddl-auto=none",
-        "spring.flyway.enabled=false"
-})
 @Transactional
-class ProductSellerInfoPersistenceIntegrationTest {
+class ProductSellerInfoPersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private ProductJpaRepository productRepository;
