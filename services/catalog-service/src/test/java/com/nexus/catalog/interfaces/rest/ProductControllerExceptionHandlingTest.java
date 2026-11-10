@@ -86,4 +86,48 @@ class ProductControllerExceptionHandlingTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error.code").value("COMMON_INTERNAL"));
     }
+
+    @Test
+    void getProductSellerInfo_whenInvalidUuid_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/products/invalid-uuid/seller"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    void getProductSellerInfo_whenProductNotFound_returnsNotFound() throws Exception {
+        UUID productId = UUID.randomUUID();
+        when(productService.getProductSellerInfo(productId))
+                .thenThrow(new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/products/{productId}/seller", productId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_PRODUCT_NOT_FOUND"));
+    }
+
+    @Test
+    void getProductSellerInfo_whenStoreNotFound_returnsNotFound() throws Exception {
+        UUID productId = UUID.randomUUID();
+        when(productService.getProductSellerInfo(productId))
+                .thenThrow(new BusinessException(CatalogErrorCode.STORE_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/products/{productId}/seller", productId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_STORE_NOT_FOUND"));
+    }
+
+    @Test
+    void getProductSellerInfo_whenServiceUnavailable_returnsServiceUnavailable() throws Exception {
+        UUID productId = UUID.randomUUID();
+        when(productService.getProductSellerInfo(productId))
+                .thenThrow(new BusinessException(CatalogErrorCode.SELLER_VERIFICATION_UNAVAILABLE));
+
+        mockMvc.perform(get("/api/v1/products/{productId}/seller", productId))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_SELLER_VERIFICATION_UNAVAILABLE"));
+    }
 }

@@ -5,7 +5,9 @@ import com.nexus.catalog.application.dto.request.ProductImageRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
+import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
@@ -83,6 +85,9 @@ class ProductServiceImplTest {
 
     @Mock
     private CatalogOutboxPublisher outboxPublisher;
+
+    @Mock
+    private SellerStoreDirectoryService sellerStoreDirectoryService;
 
     @InjectMocks
     private ProductServiceImpl productService;
@@ -958,6 +963,126 @@ class ProductServiceImplTest {
                 .price(BigDecimal.TEN)
                 .status("ACTIVE")
                 .build();
+    }
+
+    @Test
+    void getProductSellerInfo_whenPublicActiveProduct_returnsExpectedResponse() {
+        ProductJpaEntity product = product();
+        product.setStatus(ProductStatus.ACTIVE);
+        UUID productId = product.getId();
+        UUID sellerId = product.getSellerId();
+        UUID storeId = UUID.randomUUID();
+
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.of(product));
+        when(productRepository.countActivePublicProductsBySellerId(sellerId))
+                .thenReturn(5L);
+
+        SellerStoreDirectoryService.SellerStoreProfile profile = new SellerStoreDirectoryService.SellerStoreProfile(
+                new SellerStoreDirectoryService.SellerStoreProfile.SellerProfile(sellerId, "Khánh Văn", "https://example.com/avatar.jpg"),
+                new SellerStoreDirectoryService.SellerStoreProfile.StoreProfile(storeId, "Khánh Văn Store", 4.8, 120L)
+        );
+        when(sellerStoreDirectoryService.getSellerStore(sellerId)).thenReturn(profile);
+
+        ProductSellerResponse response = productService.getProductSellerInfo(productId);
+
+        assertThat(response).isNotNull();
+        assertThat(response.seller().id()).isEqualTo(sellerId);
+        assertThat(response.seller().name()).isEqualTo("Khánh Văn");
+        assertThat(response.seller().avatar()).isEqualTo("https://example.com/avatar.jpg");
+        assertThat(response.store().id()).isEqualTo(storeId);
+        assertThat(response.store().name()).isEqualTo("Khánh Văn Store");
+        assertThat(response.store().totalProducts()).isEqualTo(5L);
+        assertThat(response.store().rating().averageRating()).isEqualTo(4.8);
+        assertThat(response.store().rating().totalReviews()).isEqualTo(120L);
+        assertThat(response.store().responseRate()).isNull();
+        assertThat(response.store().responseTime()).isNull();
+    }
+
+    @Test
+    void getProductSellerInfo_whenProductNotFound_throwsProductNotFound() {
+        UUID productId = UUID.randomUUID();
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productService.getProductSellerInfo(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    @Test
+    void getProductSellerInfo_whenProductDraftAndGuest_throwsProductNotFound() {
+        UUID productId = UUID.randomUUID();
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productService.getProductSellerInfo(productId, null, false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    @Test
+    void getProductSellerInfo_whenProductDraftAndOwnerSeller_returnsResponse() {
+        ProductJpaEntity product = product(); // DRAFT
+        UUID productId = product.getId();
+        UUID sellerId = product.getSellerId();
+        UUID storeId = UUID.randomUUID();
+
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.empty());
+        when(productRepository.findByIdAndDeletedAtIsNull(productId))
+                .thenReturn(Optional.of(product));
+        when(productRepository.countActivePublicProductsBySellerId(sellerId))
+                .thenReturn(1L);
+
+        SellerStoreDirectoryService.SellerStoreProfile profile = new SellerStoreDirectoryService.SellerStoreProfile(
+                new SellerStoreDirectoryService.SellerStoreProfile.SellerProfile(sellerId, "Khánh Văn", "https://example.com/avatar.jpg"),
+                new SellerStoreDirectoryService.SellerStoreProfile.StoreProfile(storeId, "Khánh Văn Store", 5.0, 10L)
+        );
+        when(sellerStoreDirectoryService.getSellerStore(sellerId)).thenReturn(profile);
+
+        ProductSellerResponse response = productService.getProductSellerInfo(productId, sellerId, false);
+
+        assertThat(response).isNotNull();
+        assertThat(response.seller().id()).isEqualTo(sellerId);
+        assertThat(response.store().id()).isEqualTo(storeId);
+        assertThat(response.store().totalProducts()).isEqualTo(1L);
+    }
+
+    @Test
+    void getProductSellerInfo_whenProductHasNoSellerId_throwsStoreNotFound() {
+        ProductJpaEntity product = product();
+        product.setStatus(ProductStatus.ACTIVE);
+        product.setSellerId(null);
+        UUID productId = product.getId();
+
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.getProductSellerInfo(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.STORE_NOT_FOUND));
+    }
+
+    @Test
+    void getProductSellerInfo_whenSellerStoreDirectoryThrows_bubblesUpException() {
+        ProductJpaEntity product = product();
+        product.setStatus(ProductStatus.ACTIVE);
+        UUID productId = product.getId();
+        UUID sellerId = product.getSellerId();
+
+        when(productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(Optional.of(product));
+        when(sellerStoreDirectoryService.getSellerStore(sellerId))
+                .thenThrow(new BusinessException(CatalogErrorCode.SELLER_VERIFICATION_UNAVAILABLE));
+
+        assertThatThrownBy(() -> productService.getProductSellerInfo(productId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.SELLER_VERIFICATION_UNAVAILABLE));
     }
 
     private ProductJpaEntity product() {
