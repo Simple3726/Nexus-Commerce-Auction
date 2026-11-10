@@ -1,6 +1,6 @@
 import { setWorkspaceMode, ROLES } from '../../utils/auth';
 import { useState, useEffect, useRef } from 'react';
-import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser, getDefaultAvatar, isLegacyDefaultAvatar, getValidAvatar } from '../../api/user';
+import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount } from '../../utils/cart';

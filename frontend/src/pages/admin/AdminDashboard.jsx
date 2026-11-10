@@ -61,7 +61,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState(INITIAL_STATS)
   const [recentOrders, setRecentOrders] = useState([])
   const [liveAuctions, setLiveAuctions] = useState([])
-  const [categoryRevenue, setCategoryRevenue] = useState([])
+  const [categoryRevenue] = useState([])
 
   const loadDashboardData = useCallback(async () => {
     try {
@@ -172,7 +172,15 @@ export default function AdminDashboard() {
   }, [])
 
   useEffect(() => {
-    loadDashboardData()
+    let isMounted = true
+    Promise.resolve().then(() => {
+      if (isMounted) {
+        loadDashboardData()
+      }
+    })
+    return () => {
+      isMounted = false
+    }
   }, [loadDashboardData])
 
   const handleRefresh = async () => {

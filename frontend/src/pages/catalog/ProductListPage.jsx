@@ -3,7 +3,8 @@ import { searchProducts, getCategories } from '../../api/catalog';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { FilterSidebar, isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/FilterSidebar';
+import { FilterSidebar } from '../../components/catalog/FilterSidebar';
+import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
 import { saveRecentSearch } from '../../utils/recentSearchHistory';
 
 const SORT_OPTIONS = [
@@ -46,7 +47,7 @@ export const ProductListPage = () => {
             : [{ id: 'all', name: 'Tất cả danh mục' }, ...res.data];
           setCategories(dynamicList);
         }
-      } catch (err) {
+      } catch {
         // silent fallback
       }
     };

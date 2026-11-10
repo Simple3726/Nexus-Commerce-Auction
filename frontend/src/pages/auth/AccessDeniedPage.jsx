@@ -12,7 +12,9 @@ export default function AccessDeniedPage({
   const targetRole = (requiredRole || 'ADMIN').toUpperCase()
   const homeRoute = getDefaultRouteForRole(roleName)
 
-  const [isSyncing, setIsSyncing] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(
+    () => roleName === 'BUYER' && targetRole === 'SELLER'
+  )
   const [syncMessage, setSyncMessage] = useState('')
   const [syncSuccess, setSyncSuccess] = useState(false)
 
@@ -20,7 +22,6 @@ export default function AccessDeniedPage({
   useEffect(() => {
     let mounted = true
     if (roleName === 'BUYER' && targetRole === 'SELLER') {
-      setIsSyncing(true)
       refreshUserSession()
         .then((ok) => {
           if (!mounted) return

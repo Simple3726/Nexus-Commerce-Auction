@@ -37,7 +37,7 @@ export const ProductBuyerReviews = ({ product }) => {
       }
     }
     return list;
-  }, [product?.reviews, product?.buyer_reviews, product?.reviews_list, product?.id]);
+  }, [product]);
 
   // Calculate filter counts
   const counts = useMemo(() => {

@@ -653,7 +653,7 @@ export const ProductConfigPanel = ({
     } catch {
       return [];
     }
-  }, [product?.id]);
+  }, [product]);
 
   const reviewCount = useMemo(() => {
     const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);

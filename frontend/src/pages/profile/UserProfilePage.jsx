@@ -29,7 +29,6 @@ import {
   setDefaultAddress as apiSetDefaultAddress,
   persistAddressesToLocalProfile,
   isLegacyDefaultAvatar,
-  getDefaultAvatar,
   getValidAvatar,
 } from '../../api/user';
 import { useNotifications } from '../../context/NotificationContext';

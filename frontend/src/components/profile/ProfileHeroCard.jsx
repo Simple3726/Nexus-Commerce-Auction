@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { DEFAULT_USER_AVATAR, getDefaultAvatar, isLegacyDefaultAvatar, getValidAvatar } from '../../api/user';
+import { DEFAULT_USER_AVATAR, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import {
   Card,

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { isSellerWorkspace } from '../../utils/auth';
 
 export const ProductCard = ({ product }) => {
@@ -16,37 +15,24 @@ export const ProductCard = ({ product }) => {
   } = product;
 
   // Real review counts and average rating from server or submitted user reviews
-  const effectiveReviewCount = useMemo(() => {
-    if (review_count != null && review_count > 0) return review_count;
-    if (typeof window !== 'undefined' && product?.id) {
-      try {
-        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
-        const count = stored.filter((r) => r.productId === product.id || r.product_id === product.id).length;
-        if (count > 0) return count;
-      } catch {
-        // ignore
-      }
-    }
-    return 0;
-  }, [review_count, product?.id]);
+  let effectiveReviewCount = review_count != null && review_count > 0 ? review_count : 0;
+  let effectiveRating = rating != null && rating > 0 ? Number(rating).toFixed(1) : null;
 
-  const effectiveRating = useMemo(() => {
-    if (rating != null && rating > 0) return Number(rating).toFixed(1);
-    if (typeof window !== 'undefined' && product?.id) {
-      try {
-        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
-        const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
-        if (matched.length > 0) {
+  if (typeof window !== 'undefined' && product?.id && (!review_count || !rating)) {
+    try {
+      const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+      const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+      if (matched.length > 0) {
+        if (!effectiveReviewCount) effectiveReviewCount = matched.length;
+        if (!effectiveRating) {
           const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
-          return (sum / matched.length).toFixed(1);
+          effectiveRating = (sum / matched.length).toFixed(1);
         }
-      } catch {
-        // ignore
       }
+    } catch {
+      // ignore
     }
-    return null;
-  }, [rating, product?.id]);
-
+  }
   const handleNavigate = (e) => {
     e.preventDefault();
     if (is_auction_enabled) {

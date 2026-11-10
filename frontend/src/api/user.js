@@ -514,7 +514,7 @@ export async function updateUserProfile(updateData) {
   const sess = typeof window !== 'undefined' ? window.sessionStorage?.getItem('nexus_user') : null;
   const saved = sess ? JSON.parse(sess) : (typeof window !== 'undefined' && window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
 
-  let resolvedAvatar = null;
+  let resolvedAvatar;
   if (updateData.avatar !== undefined) {
     resolvedAvatar = isLegacyDefaultAvatar(updateData.avatar) ? null : updateData.avatar;
   } else if (savedProfile.avatar && !isLegacyDefaultAvatar(savedProfile.avatar)) {
