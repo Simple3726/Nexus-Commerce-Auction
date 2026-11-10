@@ -147,7 +147,7 @@ public class GhnPayloadFactory {
         body.put("to_phone", isBlank(receiver.phone()) ? sender.phone() : receiver.phone().trim());
         body.put("to_address", receiver.fullAddress());
         body.put("to_ward_name", receiver.ward().trim());
-        body.put("to_province_name", receiver.city().trim());
+        body.put("to_province_name", normalizeProvinceName(receiver.city()));
         body.put("is_new_to_address", true);
 
         int weight = totalWeight(items, explicitTotalWeight);
@@ -193,6 +193,34 @@ public class GhnPayloadFactory {
             body.put("items", ghnItems);
         }
         return body;
+    }
+
+    public static String normalizeProvinceName(String city) {
+        if (city == null || city.isBlank()) return "Hồ Chí Minh";
+        String s = city.trim();
+        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("hồ chí minh") || lower.contains("ho chi minh") || lower.contains("hcm") || lower.contains("sài gòn") || lower.contains("sai gon")) {
+            return "Hồ Chí Minh";
+        }
+        if (lower.contains("hà nội") || lower.contains("ha noi") || lower.contains("hn")) {
+            return "Hà Nội";
+        }
+        if (lower.contains("đà nẵng") || lower.contains("da nang")) {
+            return "Đà Nẵng";
+        }
+        if (lower.contains("hải phòng") || lower.contains("hai phong")) {
+            return "Hải Phòng";
+        }
+        if (lower.contains("cần thơ") || lower.contains("can tho")) {
+            return "Cần Thơ";
+        }
+        if (lower.contains("bình dương") || lower.contains("binh duong")) {
+            return "Bình Dương";
+        }
+        if (lower.contains("đồng nai") || lower.contains("dong nai")) {
+            return "Đồng Nai";
+        }
+        return s;
     }
 
     private static boolean isBlank(String s) {
