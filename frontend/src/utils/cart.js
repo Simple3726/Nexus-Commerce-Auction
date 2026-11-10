@@ -152,6 +152,10 @@ export function addToCart(product, quantity = 1, options = {}) {
           quantity: item.quantity + numQuantity,
           variantDescription: variantDescription || item.variantDescription,
           price: !isNaN(effectivePrice) && effectivePrice > 0 ? effectivePrice : item.price,
+          weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? item.weightGrams ?? 500),
+          lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? item.lengthCm ?? 20),
+          widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? item.widthCm ?? 15),
+          heightCm: Number(options.heightCm ?? product.heightCm ?? product.height_cm ?? item.heightCm ?? 10),
         };
       }
       return item;
@@ -185,6 +189,10 @@ export function addToCart(product, quantity = 1, options = {}) {
       variantDescription,
       variantName: options.variantName || variantDescription,
       sellerId: product.seller_id || product.sellerId || null,
+      weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? 500),
+      lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? 20),
+      widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? 15),
+      heightCm: Number(options.heightCm ?? product.heightCm ?? product.height_cm ?? 10),
       addedAt: new Date().toISOString(),
     };
     updatedItems = [newItem, ...currentItems];

@@ -2008,6 +2008,10 @@ export const getProductById = async (id) => {
       }
       let metaCompare = null;
       let metaCost = null;
+      let metaWeight = null;
+      let metaLength = null;
+      let metaWidth = null;
+      let metaHeight = null;
       if (Array.isArray(productData.images)) {
         for (const img of productData.images) {
           const u = img?.imageUrl || img?.image_url || img?.url || '';
@@ -2016,8 +2020,16 @@ export const getProductById = async (id) => {
             const mRaw = u.slice(mIdx + '#meta='.length);
             const cpM = mRaw.match(/cp:([0-9.]+)/);
             const costM = mRaw.match(/cost:([0-9.]+)/);
+            const wM = mRaw.match(/(?:^|,)w:([0-9.]+)/);
+            const lM = mRaw.match(/(?:^|,)l:([0-9.]+)/);
+            const wiM = mRaw.match(/(?:^|,)wi:([0-9.]+)/);
+            const hM = mRaw.match(/(?:^|,)h:([0-9.]+)/);
             if (cpM) metaCompare = Number(cpM[1]);
             if (costM) metaCost = Number(costM[1]);
+            if (wM) metaWeight = Number(wM[1]);
+            if (lM) metaLength = Number(lM[1]);
+            if (wiM) metaWidth = Number(wiM[1]);
+            if (hM) metaHeight = Number(hM[1]);
             break;
           }
         }
@@ -2038,6 +2050,34 @@ export const getProductById = async (id) => {
         cachedPricing?.costPerItem ??
         metaCost ??
         null;
+      const weightGrams =
+        productData.weightGrams ??
+        productData.weight_grams ??
+        cachedPricing?.weight_grams ??
+        cachedPricing?.weightGrams ??
+        metaWeight ??
+        500;
+      const lengthCm =
+        productData.lengthCm ??
+        productData.length_cm ??
+        cachedPricing?.length_cm ??
+        cachedPricing?.lengthCm ??
+        metaLength ??
+        20;
+      const widthCm =
+        productData.widthCm ??
+        productData.width_cm ??
+        cachedPricing?.width_cm ??
+        cachedPricing?.widthCm ??
+        metaWidth ??
+        15;
+      const heightCm =
+        productData.heightCm ??
+        productData.height_cm ??
+        cachedPricing?.height_cm ??
+        cachedPricing?.heightCm ??
+        metaHeight ??
+        10;
       const categoryId =
         productData.categoryId ||
         productData.category_id ||
@@ -2064,6 +2104,14 @@ export const getProductById = async (id) => {
         original_price: comparePrice,
         cost_per_item: costPrice,
         costPerItem: costPrice,
+        weight_grams: weightGrams,
+        weightGrams,
+        length_cm: lengthCm,
+        lengthCm,
+        width_cm: widthCm,
+        widthCm,
+        height_cm: heightCm,
+        heightCm,
         stock: productData.stock ?? cachedPricing?.stock ?? undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',

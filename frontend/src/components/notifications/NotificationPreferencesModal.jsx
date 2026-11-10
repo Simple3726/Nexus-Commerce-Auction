@@ -26,7 +26,7 @@ const DEFAULT_PREFERENCES = [
     type: 'ORDER_PAID',
     category: 'ORDERS',
     label: 'Cập nhật Đơn hàng & Vận chuyển',
-    desc: 'Xác nhận thanh toán thành công, mã tracking GHTK/GHN và khi hàng đang giao',
+    desc: 'Xác nhận thanh toán thành công, mã vận đơn GHN và khi hàng đang giao',
     icon: 'local_shipping',
     inApp: true,
     email: true,
