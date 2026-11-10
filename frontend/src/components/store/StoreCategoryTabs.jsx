@@ -71,90 +71,93 @@ export const StoreCategoryTabs = ({
   };
 
   return (
-    <div className="bg-surface-container-lowest border-b border-surface-container-high mt-4">
-      <nav
-        aria-label="Điều hướng danh mục cửa hàng"
-        className="flex items-center overflow-x-auto no-scrollbar text-sm font-medium text-secondary"
-      >
-        {/* Tab 1: Dạo */}
-        <button
-          type="button"
-          onClick={() => handleTabClick('home')}
-          className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold ${
-            activeTab === 'home'
-              ? 'text-primary'
-              : 'text-secondary hover:text-primary'
-          }`}
+    <div className="bg-surface-container-lowest border-b border-surface-container-high mt-4 relative z-30">
+      <div className="flex items-center justify-between">
+        {/* Scrollable Category Tabs */}
+        <nav
+          aria-label="Điều hướng danh mục cửa hàng"
+          className="flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-sm font-medium text-secondary flex-1 min-w-0"
         >
-          <span>Dạo</span>
-          {activeTab === 'home' && (
-            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
-          )}
-        </button>
+          {/* Tab 1: Dạo */}
+          <button
+            type="button"
+            onClick={() => handleTabClick('home')}
+            className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold ${
+              activeTab === 'home'
+                ? 'text-primary'
+                : 'text-secondary hover:text-primary'
+            }`}
+          >
+            <span>Dạo</span>
+            {activeTab === 'home' && (
+              <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
+            )}
+          </button>
 
-        {/* Tab 2: TẤT CẢ SẢN PHẨM */}
-        <button
-          type="button"
-          onClick={() => handleTabClick('all')}
-          className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold uppercase ${
-            activeTab === 'all' && !selectedCategoryId
-              ? 'text-primary'
-              : 'text-secondary hover:text-primary'
-          }`}
-        >
-          <span>TẤT CẢ SẢN PHẨM</span>
-          {activeTab === 'all' && !selectedCategoryId && (
-            <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
-          )}
-        </button>
+          {/* Tab 2: TẤT CẢ SẢN PHẨM */}
+          <button
+            type="button"
+            onClick={() => handleTabClick('all')}
+            className={`py-3.5 px-6 whitespace-nowrap cursor-pointer transition-colors relative font-semibold uppercase ${
+              activeTab === 'all' && !selectedCategoryId
+                ? 'text-primary'
+                : 'text-secondary hover:text-primary'
+            }`}
+          >
+            <span>TẤT CẢ SẢN PHẨM</span>
+            {activeTab === 'all' && !selectedCategoryId && (
+              <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
+            )}
+          </button>
 
-        {/* Dynamic Category Quick Tabs */}
-        {visibleCategories.map((cat) => {
-          const isCatActive =
-            activeTab === 'all' &&
-            normSelectedId !== '' &&
-            (String(cat.id).trim().toLowerCase() === normSelectedId ||
-              String(cat.name).trim().toLowerCase() === normSelectedId ||
-              (Array.isArray(cat.children) &&
-                cat.children.some(
-                  (sub) =>
-                    String(sub.id).trim().toLowerCase() === normSelectedId ||
-                    String(sub.name).trim().toLowerCase() === normSelectedId
-                )));
+          {/* Dynamic Category Quick Tabs */}
+          {visibleCategories.map((cat) => {
+            const isCatActive =
+              activeTab === 'all' &&
+              normSelectedId !== '' &&
+              (String(cat.id).trim().toLowerCase() === normSelectedId ||
+                String(cat.name).trim().toLowerCase() === normSelectedId ||
+                (Array.isArray(cat.children) &&
+                  cat.children.some(
+                    (sub) =>
+                      String(sub.id).trim().toLowerCase() === normSelectedId ||
+                      String(sub.name).trim().toLowerCase() === normSelectedId
+                  )));
 
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => handleCategoryClick(cat.id)}
-              className={`py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors relative ${
-                isCatActive
-                  ? 'text-primary font-semibold'
-                  : 'text-secondary hover:text-primary'
-              }`}
-            >
-              <span>{cat.name}</span>
-              {isCatActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
-              )}
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleCategoryClick(cat.id)}
+                className={`py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors relative ${
+                  isCatActive
+                    ? 'text-primary font-semibold'
+                    : 'text-secondary hover:text-primary'
+                }`}
+              >
+                <span>{cat.name}</span>
+                {isCatActive && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-        {/* Tab Dropdown: Thêm ▼ */}
+        {/* Tab Dropdown: Thêm ▼ - Placed outside the overflow container so dropdown is never clipped */}
         {moreCategories.length > 0 && (
-          <div className="relative" ref={dropdownRef}>
+          <div className="relative shrink-0 border-l border-surface-container-high" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setIsDropdownOpen((prev) => !prev)}
-              className={`py-3.5 px-5 whitespace-nowrap cursor-pointer transition-colors relative flex items-center gap-1 ${
+              className={`py-3.5 px-4 whitespace-nowrap cursor-pointer transition-colors relative flex items-center gap-1.5 text-sm font-medium ${
                 isMoreCategoryActive
                   ? 'text-primary font-semibold'
                   : 'text-secondary hover:text-primary'
               }`}
             >
               <span>Thêm</span>
-              <span className="material-symbols-outlined text-[16px]">
+              <span className="material-symbols-outlined text-[18px]">
                 {isDropdownOpen ? 'arrow_drop_up' : 'arrow_drop_down'}
               </span>
               {isMoreCategoryActive && (
@@ -163,7 +166,10 @@ export const StoreCategoryTabs = ({
             </button>
 
             {isDropdownOpen && (
-              <div className="absolute left-0 top-full z-20 w-52 bg-surface-container-lowest border border-surface-container-high shadow-lg rounded-xl py-1.5 animate-fadeIn">
+              <div className="absolute right-0 top-full mt-1 z-50 w-64 max-h-96 overflow-y-auto bg-surface-container-lowest border border-surface-container-high shadow-2xl rounded-xl p-1.5 animate-fadeIn">
+                <div className="px-3 py-1.5 text-[11px] font-bold text-tertiary uppercase tracking-wider border-b border-surface-container-high mb-1">
+                  Danh mục khác
+                </div>
                 {moreCategories.map((cat) => {
                   const isCatSelected =
                     normSelectedId !== '' &&
@@ -171,28 +177,61 @@ export const StoreCategoryTabs = ({
                       String(cat.name).trim().toLowerCase() === normSelectedId);
 
                   return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => handleCategoryClick(cat.id)}
-                      className={`w-full text-left px-4 py-2 text-xs transition-colors cursor-pointer flex items-center justify-between ${
-                        isCatSelected
-                          ? 'bg-primary/10 text-primary font-semibold'
-                          : 'text-secondary hover:bg-surface-container-low hover:text-primary'
-                      }`}
-                    >
-                      <span className="truncate mr-2">{cat.name}</span>
-                      {cat.count != null && (
-                        <span className="text-[11px] text-tertiary">({cat.count})</span>
+                    <div key={cat.id} className="space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryClick(cat.id)}
+                        className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer flex items-center justify-between rounded-lg ${
+                          isCatSelected
+                            ? 'bg-primary/10 text-primary font-bold'
+                            : 'text-secondary hover:bg-surface-container-low hover:text-primary'
+                        }`}
+                      >
+                        <span className="truncate mr-2">{cat.name}</span>
+                        {cat.count != null && (
+                          <span className="text-[11px] text-tertiary shrink-0">({cat.count})</span>
+                        )}
+                      </button>
+
+                      {/* Subcategories under parent in dropdown if any */}
+                      {Array.isArray(cat.children) && cat.children.length > 0 && (
+                        <div className="pl-3.5 ml-2 border-l border-surface-container-high space-y-0.5 mb-1">
+                          {cat.children.map((sub) => {
+                            const isSubSelected =
+                              normSelectedId !== '' &&
+                              (String(sub.id).trim().toLowerCase() === normSelectedId ||
+                                String(sub.name).trim().toLowerCase() === normSelectedId);
+
+                            return (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() => handleCategoryClick(sub.id)}
+                                className={`w-full text-left px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer flex items-center justify-between rounded-md ${
+                                  isSubSelected
+                                    ? 'bg-primary/10 text-primary font-semibold'
+                                    : 'text-tertiary hover:bg-surface-container-low hover:text-primary'
+                                }`}
+                              >
+                                <span className="truncate mr-2">{sub.name}</span>
+                                {sub.count != null && (
+                                  <span className="text-[10px] text-tertiary shrink-0">
+                                    ({sub.count})
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
             )}
           </div>
         )}
-      </nav>
+      </div>
     </div>
   );
 };
