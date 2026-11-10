@@ -41,6 +41,257 @@ function getStoredUser(propUser) {
   return typeof getStoredAuthUser === 'function' ? getStoredAuthUser() : null;
 }
 
+const STORE_MEGA_CATEGORIES = [
+  {
+    id: 'laptop',
+    label: 'Laptop & Máy Tính',
+    icon: 'laptop_mac',
+    title: 'Laptop',
+    primaryLink: '/products?q=laptop',
+    columns: [
+      {
+        title: 'Thương hiệu',
+        links: [
+          { label: 'ACER', path: '/products?q=acer' },
+          { label: 'ASUS', path: '/products?q=asus' },
+          { label: 'DELL', path: '/products?q=dell' },
+          { label: 'LENOVO', path: '/products?q=lenovo' },
+          { label: 'MSI', path: '/products?q=msi' },
+        ],
+        subSection: {
+          title: 'Linh phụ kiện Laptop',
+          links: [
+            { label: 'Ram Laptop', path: '/products?q=ram' },
+            { label: 'Ổ cứng SSD', path: '/products?q=ssd' },
+          ],
+        },
+      },
+      {
+        title: 'Giá bán',
+        links: [
+          { label: 'Dưới 15 triệu', path: '/products?maxPrice=15000000' },
+          { label: 'Từ 15 đến 20 triệu', path: '/products?minPrice=15000000&maxPrice=20000000' },
+          { label: 'Trên 20 triệu', path: '/products?minPrice=20000000' },
+        ],
+      },
+      {
+        title: 'ACER',
+        links: [
+          { label: 'Aspire Series', path: '/products?q=aspire' },
+          { label: 'Swift Series', path: '/products?q=swift' },
+          { label: 'Nitro Series', path: '/products?q=nitro' },
+        ],
+      },
+      {
+        title: 'ASUS',
+        links: [
+          { label: 'Vivobook Series', path: '/products?q=vivobook' },
+          { label: 'Zenbook Series', path: '/products?q=zenbook' },
+          { label: 'ROG Gaming Series', path: '/products?q=rog' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'watches',
+    label: 'Đồng Hồ Cao Cấp',
+    icon: 'watch',
+    title: 'Đồng Hồ & Haute Horology',
+    primaryLink: '/products?category=cat_01',
+    columns: [
+      {
+        title: 'Thương hiệu',
+        links: [
+          { label: 'Rolex', path: '/products?q=rolex' },
+          { label: 'Patek Philippe', path: '/products?q=patek' },
+          { label: 'Audemars Piguet', path: '/products?q=audemars' },
+          { label: 'Omega', path: '/products?q=omega' },
+          { label: 'Seiko Grand', path: '/products?q=seiko' },
+        ],
+        subSection: {
+          title: 'Phụ kiện đồng hồ',
+          links: [
+            { label: 'Hộp xoay Winder', path: '/products?q=winder' },
+            { label: 'Dây da cá sấu', path: '/products?q=leather+strap' },
+          ],
+        },
+      },
+      {
+        title: 'Mức giá bán',
+        links: [
+          { label: 'Dưới 50 triệu', path: '/products?maxPrice=50000000' },
+          { label: 'Từ 50 đến 200 triệu', path: '/products?minPrice=50000000&maxPrice=200000000' },
+          { label: 'Trên 200 triệu', path: '/products?minPrice=200000000' },
+        ],
+      },
+      {
+        title: 'Bộ chuyển động',
+        links: [
+          { label: 'Tourbillon Mechanism', path: '/products?q=tourbillon' },
+          { label: 'Chronograph Bấm giờ', path: '/products?q=chronograph' },
+          { label: 'Lịch vạn niên (Perpetual)', path: '/products?q=perpetual' },
+        ],
+      },
+      {
+        title: 'Kiểu dáng & Dòng',
+        links: [
+          { label: 'Dress Watch Cổ điển', path: '/products?q=dress+watch' },
+          { label: 'Đồng hồ lặn (Diver)', path: '/products?q=diver' },
+          { label: 'Pilot Hàng không', path: '/products?q=pilot' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'audio',
+    label: 'Âm Thanh Hi-End',
+    icon: 'headphones',
+    title: 'Thiết Bị Âm Thanh & Studio',
+    primaryLink: '/products?category=cat_03',
+    columns: [
+      {
+        title: 'Thương hiệu',
+        links: [
+          { label: 'Sony', path: '/products?q=sony' },
+          { label: 'Sennheiser', path: '/products?q=sennheiser' },
+          { label: 'Bose', path: '/products?q=bose' },
+          { label: 'Bang & Olufsen', path: '/products?q=bang+olufsen' },
+          { label: 'Devialet', path: '/products?q=devialet' },
+        ],
+        subSection: {
+          title: 'Phụ kiện Audio',
+          links: [
+            { label: 'Dây cáp nâng cấp', path: '/products?q=cable' },
+            { label: 'Đệm tai nghe Earpads', path: '/products?q=earpad' },
+          ],
+        },
+      },
+      {
+        title: 'Mức giá',
+        links: [
+          { label: 'Dưới 5 triệu', path: '/products?maxPrice=5000000' },
+          { label: 'Từ 5 đến 15 triệu', path: '/products?minPrice=5000000&maxPrice=15000000' },
+          { label: 'Trên 15 triệu', path: '/products?minPrice=15000000' },
+        ],
+      },
+      {
+        title: 'Tai nghe',
+        links: [
+          { label: 'Chống ồn ANC', path: '/products?q=anc' },
+          { label: 'Kiểm âm In-Ear', path: '/products?q=iem' },
+          { label: 'Không dây True Wireless', path: '/products?q=tws' },
+        ],
+      },
+      {
+        title: 'Loa & Amplifiers',
+        links: [
+          { label: 'Loa Bluetooth Di Động', path: '/products?q=speaker' },
+          { label: 'DAC / Amp Di Động', path: '/products?q=dac' },
+          { label: 'Dàn âm thanh Home Theater', path: '/products?q=cinema' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'keyboards',
+    label: 'Bàn Phím & Gaming',
+    icon: 'keyboard',
+    title: 'Bàn Phím Cơ & Gear Sưu Tầm',
+    primaryLink: '/products?category=cat_02',
+    columns: [
+      {
+        title: 'Thương hiệu',
+        links: [
+          { label: 'Keychron', path: '/products?q=keychron' },
+          { label: 'Akko', path: '/products?q=akko' },
+          { label: 'Filco', path: '/products?q=filco' },
+          { label: 'Leopold', path: '/products?q=leopold' },
+          { label: 'Razer', path: '/products?q=razer' },
+        ],
+        subSection: {
+          title: 'Keycap & Mod',
+          links: [
+            { label: 'Keycap PBT Doubleshot', path: '/products?q=keycap' },
+            { label: 'Switch Lube & Film', path: '/products?q=switch' },
+          ],
+        },
+      },
+      {
+        title: 'Mức giá',
+        links: [
+          { label: 'Dưới 1 triệu', path: '/products?maxPrice=1000000' },
+          { label: 'Từ 1 đến 3 triệu', path: '/products?minPrice=1000000&maxPrice=3000000' },
+          { label: 'Trên 3 triệu (Custom Kit)', path: '/products?minPrice=3000000' },
+        ],
+      },
+      {
+        title: 'Layout phím',
+        links: [
+          { label: 'Fullsize 100%', path: '/products?q=fullsize' },
+          { label: 'Tenkeyless TKL (87%)', path: '/products?q=tkl' },
+          { label: 'Compact 75% & 65%', path: '/products?q=compact' },
+        ],
+      },
+      {
+        title: 'Kết nối & Tính năng',
+        links: [
+          { label: 'Không dây 3 Modes', path: '/products?q=wireless' },
+          { label: 'Mạch Hotswap 5-pin', path: '/products?q=hotswap' },
+          { label: 'Đèn nền RGB Per-key', path: '/products?q=rgb' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'auctions',
+    label: 'Đấu Giá Trực Tiếp',
+    icon: 'gavel',
+    title: 'Sàn Đấu Giá Trực Tiếp (Live Bidding)',
+    primaryLink: '/auctions',
+    columns: [
+      {
+        title: 'Trạng thái phiên',
+        links: [
+          { label: 'Đang diễn ra (Live Now)', path: '/auctions' },
+          { label: 'Sắp mở sàn hôm nay', path: '/auctions' },
+          { label: 'Phiên đặc biệt cuối tuần', path: '/auctions' },
+        ],
+        subSection: {
+          title: 'Ký quỹ bảo đảm',
+          links: [
+            { label: 'Quy chế Escrow bảo vệ', path: '/auctions' },
+            { label: 'Hạn mức cọc & Hoàn tiền', path: '/auctions' },
+          ],
+        },
+      },
+      {
+        title: 'Khoảng giá khởi điểm',
+        links: [
+          { label: 'Dưới 10 triệu', path: '/auctions' },
+          { label: 'Từ 10 đến 50 triệu', path: '/auctions' },
+          { label: 'Trên 50 triệu (Đồ hiếm)', path: '/auctions' },
+        ],
+      },
+      {
+        title: 'Vật phẩm đấu giá',
+        links: [
+          { label: 'Đồng hồ cơ quý hiếm', path: '/auctions' },
+          { label: 'Máy ảnh phim & Ống kính Leica', path: '/auctions' },
+          { label: 'Tranh & Kỷ vật sưu tầm', path: '/auctions' },
+        ],
+      },
+      {
+        title: 'Hướng dẫn & Quy chế',
+        links: [
+          { label: 'Cách thức đặt giá tự động', path: '/auctions' },
+          { label: 'Chính sách bảo lãnh sản phẩm', path: '/auctions' },
+          { label: 'Quy trình nhận hàng & Nghiệm thu', path: '/auctions' },
+        ],
+      },
+    ],
+  },
+];
+
 export const CatalogHeader = ({
   searchTerm = '',
   onSearchChange,
@@ -52,10 +303,13 @@ export const CatalogHeader = ({
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [activeCategoryTab, setActiveCategoryTab] = useState('laptop');
   const [isCartBouncing, setIsCartBouncing] = useState(false);
   const [localSearch, setLocalSearch] = useState(searchTerm || '');
   const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
+  const categoryMenuRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
 
@@ -167,7 +421,6 @@ export const CatalogHeader = ({
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
-
   const disableCartAnimationRef = useRef(disableCartAnimation);
   useEffect(() => {
     disableCartAnimationRef.current = disableCartAnimation;
@@ -216,6 +469,16 @@ export const CatalogHeader = ({
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsDropdownOpen(false);
       }
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target)) {
+        setIsCategoryMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsDropdownOpen(false);
+        setIsCategoryMenuOpen(false);
+      }
     };
 
     const handleCartUpdate = (e) => {
@@ -238,6 +501,7 @@ export const CatalogHeader = ({
     window.addEventListener('storage', handleUserUpdate);
     window.addEventListener('storage', handleCartUpdate);
     document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
     const token = getAccessToken();
@@ -275,6 +539,7 @@ export const CatalogHeader = ({
       window.removeEventListener('storage', handleUserUpdate);
       window.removeEventListener('storage', handleCartUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -612,7 +877,7 @@ export const CatalogHeader = ({
         </div>
 
         {/* Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-6">
+        <nav className="hidden lg:flex items-center gap-6 relative">
           <a
             href="/"
             onClick={(e) => {
@@ -627,8 +892,194 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Trang chủ
+            Trang Chủ
           </a>
+
+          {/* Categories Mega-Menu Trigger & Horizontal Flyout */}
+          <div className="relative" ref={categoryMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsCategoryMenuOpen((prev) => !prev)}
+              className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 cursor-pointer ${
+                isCategoryMenuOpen || window.location.pathname.startsWith('/products')
+                  ? 'text-primary border-b-2 border-primary font-semibold'
+                  : 'text-secondary hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">category</span>
+              <span>Danh Mục</span>
+              <span
+                className={`material-symbols-outlined text-[16px] transition-transform duration-150 ${
+                  isCategoryMenuOpen ? 'rotate-180' : ''
+                }`}
+              >
+                expand_more
+              </span>
+            </button>
+
+            {/* Horizontal Mega-Menu Panel */}
+            {isCategoryMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Danh Mục Sản Phẩm"
+                className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+20px)] z-50 w-[960px] max-w-[95vw] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl overflow-hidden flex animate-in fade-in slide-in-from-top-2 duration-150"
+              >
+                {/* Left Sidebar: Category Tabs */}
+                <div className="w-56 shrink-0 bg-[#FAF9F5] border-r border-[#E5E5E0] p-3 flex flex-col gap-1">
+                  <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[#888880]">
+                    Ngành Hàng
+                  </div>
+                  {STORE_MEGA_CATEGORIES.map((cat) => {
+                    const isSelected = activeCategoryTab === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onMouseEnter={() => setActiveCategoryTab(cat.id)}
+                        onClick={() => setActiveCategoryTab(cat.id)}
+                        className={`flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer text-left ${
+                          isSelected
+                            ? 'bg-white text-[#E46E2E] shadow-xs border border-[#E5E5E0]'
+                            : 'text-[#434343] hover:bg-white/60 hover:text-[#222222]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="material-symbols-outlined text-[18px] text-[#888880]">
+                            {cat.icon}
+                          </span>
+                          <span className="truncate">{cat.label}</span>
+                        </div>
+                        <span className="material-symbols-outlined text-[15px] text-[#cfc4c5]">
+                          chevron_right
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Right Content Area: Exact Horizontal Mega Menu (from screenshot) */}
+                {(() => {
+                  const activeCat =
+                    STORE_MEGA_CATEGORIES.find((c) => c.id === activeCategoryTab) ||
+                    STORE_MEGA_CATEGORIES[0];
+
+                  return (
+                    <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col">
+                      {/* Top Bar with Category Name and 'Xem tất cả >' in Red */}
+                      <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
+                        <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a]">
+                          {activeCat.title}
+                        </h3>
+                        <a
+                          href={activeCat.primaryLink}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setIsCategoryMenuOpen(false);
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(activeCat.primaryLink);
+                            } else {
+                              window.location.assign(activeCat.primaryLink);
+                            }
+                          }}
+                          className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition-colors cursor-pointer group"
+                        >
+                          <span>Xem tất cả</span>
+                          <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
+                            chevron_right
+                          </span>
+                        </a>
+                      </div>
+
+                      {/* 4 Horizontal Columns Grid */}
+                      <div className="grid grid-cols-4 gap-7 pt-5 flex-1">
+                        {activeCat.columns.map((col) => (
+                          <div key={col.title} className="flex flex-col gap-4">
+                            <div>
+                              <a
+                                href={col.links[0]?.path || activeCat.primaryLink}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setIsCategoryMenuOpen(false);
+                                  const p = col.links[0]?.path || activeCat.primaryLink;
+                                  if (window.nexusNavigate) window.nexusNavigate(p);
+                                  else window.location.assign(p);
+                                }}
+                                className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                              >
+                                <span>{col.title}</span>
+                                <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                  chevron_right
+                                </span>
+                              </a>
+                              <ul className="space-y-2">
+                                {col.links.map((link) => (
+                                  <li key={link.label}>
+                                    <a
+                                      href={link.path}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        setIsCategoryMenuOpen(false);
+                                        if (window.nexusNavigate) window.nexusNavigate(link.path);
+                                        else window.location.assign(link.path);
+                                      }}
+                                      className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 cursor-pointer"
+                                    >
+                                      {link.label}
+                                    </a>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+
+                            {/* Sub Section in the same column (like 'Linh phụ kiện Laptop > Ram Laptop' in screenshot) */}
+                            {col.subSection && (
+                              <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
+                                <a
+                                  href={col.subSection.links[0]?.path || activeCat.primaryLink}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setIsCategoryMenuOpen(false);
+                                    const p = col.subSection.links[0]?.path || activeCat.primaryLink;
+                                    if (window.nexusNavigate) window.nexusNavigate(p);
+                                    else window.location.assign(p);
+                                  }}
+                                  className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                                >
+                                  <span>{col.subSection.title}</span>
+                                  <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                    chevron_right
+                                  </span>
+                                </a>
+                                <ul className="space-y-2">
+                                  {col.subSection.links.map((subLink) => (
+                                    <li key={subLink.label}>
+                                      <a
+                                        href={subLink.path}
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          setIsCategoryMenuOpen(false);
+                                          if (window.nexusNavigate) window.nexusNavigate(subLink.path);
+                                          else window.location.assign(subLink.path);
+                                        }}
+                                        className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 cursor-pointer"
+                                      >
+                                        {subLink.label}
+                                      </a>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+
           <a
             href="/auctions"
             onClick={(e) => {
@@ -644,7 +1095,7 @@ export const CatalogHeader = ({
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-            <span>Đấu giá trực tuyến</span>
+            <span>Đấu Giá Trực Tiếp</span>
           </a>
           <a
             href="/products"
@@ -660,38 +1111,7 @@ export const CatalogHeader = ({
                 : 'text-secondary hover:text-on-surface'
             }`}
           >
-            Mua ngay
-          </a>
-          {currentUser?.role === 'ADMIN' && (
-            <a
-              href="/admin/users"
-              onClick={(e) => {
-                if (window.nexusNavigate) {
-                  e.preventDefault();
-                  window.nexusNavigate('/admin/users');
-                }
-              }}
-              className="text-purple-700 hover:text-purple-900 font-semibold pb-1 transition-colors duration-150 text-sm flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
-              <span>Cổng quản trị</span>
-            </a>
-          )}
-          <a
-            href="/private-sales"
-            onClick={(e) => {
-              if (window.nexusNavigate) {
-                e.preventDefault();
-                window.nexusNavigate('/private-sales');
-              }
-            }}
-            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
-              window.location.pathname === '/private-sales'
-                ? 'text-primary border-b-2 border-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Giao dịch kín
+            Mua Ngay
           </a>
         </nav>
 
@@ -788,7 +1208,7 @@ export const CatalogHeader = ({
                     className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
-                    <span>Hồ sơ của tôi</span>
+                    <span>Hồ Sơ Của Tôi</span>
                   </a>
                   <a
                     href="/orders"
@@ -821,7 +1241,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-purple-600">admin_panel_settings</span>
-                      <span>Cổng quản trị</span>
+                      <span>Trang Quản Trị (Admin Portal)</span>
                     </a>
                   )}
                   {currentUser?.role === 'SELLER' && (
@@ -840,7 +1260,7 @@ export const CatalogHeader = ({
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">storefront</span>
-                      <span>Kênh Người Bán</span>
+                      <span>Kênh Người Bán (Seller Hub)</span>
                     </a>
                   )}
                   {currentUser?.role !== 'SELLER' && currentUser?.role !== 'ADMIN' && (
@@ -868,7 +1288,7 @@ export const CatalogHeader = ({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
-                    <span>Đăng xuất</span>
+                    <span>Đăng Xuất</span>
                   </button>
                 </div>
               )}
@@ -881,7 +1301,7 @@ export const CatalogHeader = ({
               title="Đăng nhập NEXUS"
             >
               <span className="material-symbols-outlined text-[1.125rem]">person</span>
-              <span>Đăng nhập</span>
+              <span>Đăng Nhập</span>
             </a>
           )}
         </div>

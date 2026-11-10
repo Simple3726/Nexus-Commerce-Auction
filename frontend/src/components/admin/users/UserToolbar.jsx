@@ -3,25 +3,25 @@ import { Select } from '../../ui/select'
 import { Button } from '../../ui/button'
 
 const ROLE_OPTIONS = [
-  { value: 'all', label: 'All Roles' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'seller', label: 'Seller' },
-  { value: 'buyer', label: 'Buyer' },
-  { value: 'support', label: 'Support' },
+  { value: 'all', label: 'Tất Cả Vai Trò' },
+  { value: 'admin', label: 'Quản Trị Viên' },
+  { value: 'seller', label: 'Người Bán' },
+  { value: 'buyer', label: 'Người Mua' },
+  { value: 'support', label: 'Hỗ Trợ Viên' },
 ]
 
 const STATUS_OPTIONS = [
-  { value: 'all', label: 'All Statuses' },
-  { value: 'active', label: 'Active' },
-  { value: 'suspended', label: 'Suspended' },
-  { value: 'pending', label: 'Pending KYC' },
+  { value: 'all', label: 'Tất Cả Trạng Thái' },
+  { value: 'active', label: 'Đang Hoạt Động' },
+  { value: 'suspended', label: 'Đã Khóa' },
+  { value: 'pending', label: 'Chờ Duyệt KYC' },
 ]
 
 const GENDER_OPTIONS = [
-  { value: 'all', label: 'All Genders' },
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-  { value: 'other', label: 'Other' },
+  { value: 'all', label: 'Tất Cả Giới Tính' },
+  { value: 'male', label: 'Nam' },
+  { value: 'female', label: 'Nữ' },
+  { value: 'other', label: 'Khác' },
 ]
 
 export default function UserToolbar({
@@ -52,7 +52,7 @@ export default function UserToolbar({
   }, [])
 
   return (
-    <section className="bg-white border border-[#E5E5E0] rounded-2xl p-3 sm:p-4 mb-4 sm:mb-5 shadow-xs">
+    <section className="bg-surface-container-lowest border border-line rounded-2xl p-3 sm:p-4 mb-4 sm:mb-5 shadow-xs">
       <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 sm:gap-4">
         {/* Left Side: Search & Filter Controls */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
@@ -66,8 +66,9 @@ export default function UserToolbar({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search by name, email, or phone..."
-              className="w-full bg-[#FAF9F5] border border-[#E5E5E0] focus:border-[#222222] focus:bg-white text-xs sm:text-sm text-[#222222] placeholder-[#434343]/60 pl-9 pr-12 sm:pr-14 py-2 rounded-xl outline-none transition-all shadow-2xs"
+              placeholder="Tìm kiếm theo tên, email, hoặc số điện thoại..."
+              aria-label="Tìm kiếm người dùng"
+              className="w-full h-9 bg-background border border-line hover:bg-surface-container-lowest hover:border-outline/60 focus:bg-surface-container-lowest focus:border-primary focus:ring-2 focus:ring-primary/15 text-xs text-on-surface placeholder:text-secondary/75 pl-9 pr-12 sm:pr-14 rounded-xl outline-none transition-all duration-150"
             />
             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[#E5E5E0] bg-white text-[9px] sm:text-[10px] font-semibold text-[#434343] select-none pointer-events-none">
               <span>⌘</span>
@@ -84,7 +85,7 @@ export default function UserToolbar({
               options={ROLE_OPTIONS}
               size="sm"
               className="w-full sm:w-[130px]"
-              ariaLabel="Lọc theo vai trò"
+              ariaLabel="Filter by role"
             />
 
             {/* Status Filter */}
@@ -94,7 +95,7 @@ export default function UserToolbar({
               options={STATUS_OPTIONS}
               size="sm"
               className="w-full sm:w-[135px]"
-              ariaLabel="Lọc theo trạng thái"
+              ariaLabel="Filter by status"
             />
 
             {/* Gender Filter */}
@@ -104,19 +105,19 @@ export default function UserToolbar({
               options={GENDER_OPTIONS}
               size="sm"
               className="w-full sm:w-[130px]"
-              ariaLabel="Lọc theo giới tính"
+              ariaLabel="Filter by gender"
             />
 
             {/* More Filters Toggle */}
             <Button
               type="button"
-              variant={isMoreFiltersOpen ? 'default' : 'outline'}
+              variant={isMoreFiltersOpen ? 'soft' : 'outline'}
               size="sm"
               onClick={() => setIsMoreFiltersOpen((prev) => !prev)}
-              className={isMoreFiltersOpen ? 'bg-[#222222] text-white border-[#222222]' : ''}
+              aria-pressed={isMoreFiltersOpen}
             >
               <span className="material-symbols-outlined text-[16px]">tune</span>
-              <span>Filters</span>
+              <span>Bộ Lọc</span>
             </Button>
 
             {/* Reset Button */}
@@ -127,7 +128,7 @@ export default function UserToolbar({
               onClick={onResetFilters}
               className="col-span-2 sm:col-span-1 text-xs text-[#434343] hover:text-[#222222] underline-offset-4 hover:underline"
             >
-              Reset
+              Đặt Lại
             </Button>
           </div>
         </div>
@@ -142,7 +143,7 @@ export default function UserToolbar({
             className="flex-1 sm:flex-initial"
           >
             <span className="material-symbols-outlined text-[18px]">download</span>
-            <span>Export CSV</span>
+            <span>Xuất CSV</span>
           </Button>
           <Button
             type="button"
@@ -152,7 +153,7 @@ export default function UserToolbar({
             className="flex-1 sm:flex-initial shadow-xs"
           >
             <span className="material-symbols-outlined text-[18px]">person_add</span>
-            <span>+ Create User</span>
+            <span>+ Thêm Người Dùng</span>
           </Button>
         </div>
       </div>
@@ -160,42 +161,42 @@ export default function UserToolbar({
       {/* Collapsible More Filters Panel */}
       {isMoreFiltersOpen && (
         <div className="mt-3 pt-3 border-t border-[#E5E5E0] flex flex-wrap items-center gap-2 text-xs text-[#434343] animate-in fade-in duration-150">
-          <span className="font-semibold text-[#222222] mr-1">Quick Filters:</span>
+          <span className="font-semibold text-[#222222] mr-1">Lọc Nhanh:</span>
           <Button
             type="button"
             variant="outline"
             size="xs"
             onClick={() => onStatusFilterChange('active')}
-            className="rounded-full bg-[#FAF9F5]"
+            className="rounded-full"
           >
-            Active Only
+            Chỉ Đang Hoạt Động
           </Button>
           <Button
             type="button"
             variant="outline"
             size="xs"
             onClick={() => onRoleFilterChange('seller')}
-            className="rounded-full border-amber-200 text-amber-800 bg-amber-50 hover:bg-amber-100"
+            className="rounded-full"
           >
-            Sellers (Enterprise)
+            Người Bán (Doanh Nghiệp)
           </Button>
           <Button
             type="button"
             variant="outline"
             size="xs"
             onClick={() => onStatusFilterChange('pending')}
-            className="rounded-full border-purple-200 text-purple-800 bg-purple-50 hover:bg-purple-100"
+            className="rounded-full"
           >
-            KYC Pending
+            Chờ Duyệt KYC
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             size="xs"
             onClick={() => onStatusFilterChange('suspended')}
-            className="rounded-full border-rose-200 text-rose-800 bg-rose-50 hover:bg-rose-100"
+            className="rounded-full"
           >
-            Suspended
+            Đã Khóa
           </Button>
         </div>
       )}
