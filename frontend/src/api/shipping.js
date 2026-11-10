@@ -133,20 +133,64 @@ export async function getShippingWards(provinceId, { useCache = true } = {}) {
 
 /**
  * Calculate parcel weight and standard dimensions based on checkout items.
- * Nexus defaults to 500g per item unit, minimum package 20x15x10 cm.
+ * Uses each item's configured weight_grams / length_cm / width_cm / height_cm
+ * (defaulting to 500g and 20x15x10 cm per item if not set).
  */
 export function calculateParcelMetrics(items = []) {
   const safeItems = Array.isArray(items) ? items : [];
-  const totalQty = safeItems.reduce((acc, it) => acc + Math.max(1, Number(it.quantity) || 1), 0);
-  const totalWeightGrams = Math.max(500, totalQty * 500);
+  if (safeItems.length === 0) {
+    return {
+      totalWeightGrams: 500,
+      lengthCm: 20,
+      widthCm: 15,
+      heightCm: 10,
+      weightKgText: '0.5 kg',
+      dimensionsText: '20 × 15 × 10 cm',
+    };
+  }
+
+  let totalWeightGrams = 0;
+  let maxLengthCm = 10;
+  let maxWidthCm = 10;
+  let totalHeightCm = 0;
+  let totalQty = 0;
+  let hasExplicitHeight = false;
+
+  for (const it of safeItems) {
+    const qty = Math.max(1, Number(it?.quantity) || 1);
+    totalQty += qty;
+    const itemWeight = Math.max(50, Number(it?.weightGrams ?? it?.weight_grams) || 500);
+    const itemLength = Math.max(5, Number(it?.lengthCm ?? it?.length_cm) || 20);
+    const itemWidth = Math.max(5, Number(it?.widthCm ?? it?.width_cm) || 15);
+    const rawHeight = Number(it?.heightCm ?? it?.height_cm);
+    if (Number.isFinite(rawHeight) && rawHeight > 0) {
+      hasExplicitHeight = true;
+    }
+    const itemHeight = Math.max(2, rawHeight || 10);
+
+    totalWeightGrams += itemWeight * qty;
+    if (itemLength > maxLengthCm) maxLengthCm = itemLength;
+    if (itemWidth > maxWidthCm) maxWidthCm = itemWidth;
+    totalHeightCm += itemHeight * qty;
+  }
+
+  const computedHeight = hasExplicitHeight
+    ? totalHeightCm
+    : Math.round(10 + Math.max(0, totalQty - 1) * 2.5);
+
+  const finalWeight = Math.max(100, Math.round(totalWeightGrams));
+  const finalLength = Math.min(150, Math.round(maxLengthCm));
+  const finalWidth = Math.min(150, Math.round(maxWidthCm));
+  const finalHeight = Math.min(150, Math.max(5, Math.round(computedHeight)));
+  const kgVal = finalWeight / 1000;
 
   return {
-    totalWeightGrams,
-    lengthCm: 20,
-    widthCm: 15,
-    heightCm: Math.min(100, Math.max(10, totalQty * 5)),
-    weightKgText: (totalWeightGrams / 1000).toFixed(1) + ' kg',
-    dimensionsText: `20 × 15 × ${Math.min(100, Math.max(10, totalQty * 5))} cm`,
+    totalWeightGrams: finalWeight,
+    lengthCm: finalLength,
+    widthCm: finalWidth,
+    heightCm: finalHeight,
+    weightKgText: `${Number.isInteger(kgVal * 10) ? kgVal.toFixed(1) : kgVal.toFixed(2)} kg`,
+    dimensionsText: `${finalLength} × ${finalWidth} × ${finalHeight} cm`,
   };
 }
 

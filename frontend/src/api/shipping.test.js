@@ -50,6 +50,26 @@ describe('Shipping API & Calculation Client (frontend/src/api/shipping.js)', () 
       expect(metrics.totalWeightGrams).toBe(500);
       expect(metrics.weightKgText).toBe('0.5 kg');
     });
+
+    it('calculates exact GHN parcel weight and dimensions when seller configures custom weightGrams and dimensions', () => {
+      const items = [
+        {
+          id: 'item-heavy',
+          quantity: 2,
+          weightGrams: 1200,
+          lengthCm: 35,
+          widthCm: 25,
+          heightCm: 12,
+        },
+      ];
+      const metrics = calculateParcelMetrics(items);
+      expect(metrics.totalWeightGrams).toBe(2400);
+      expect(metrics.weightKgText).toBe('2.4 kg');
+      expect(metrics.lengthCm).toBe(35);
+      expect(metrics.widthCm).toBe(25);
+      expect(metrics.heightCm).toBe(24);
+      expect(metrics.dimensionsText).toBe('35 × 25 × 24 cm');
+    });
   });
 
   describe('getShippingProvinces', () => {

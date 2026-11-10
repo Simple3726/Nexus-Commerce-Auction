@@ -3,8 +3,8 @@ import { formatVND } from '../../utils/currency';
 export const CarrierSelection = ({
   carriers = [
     {
-      id: 'ghtk-priority',
-      name: 'GHTK Hỏa Tốc Ưu Tiên',
+      id: 'ghn-priority',
+      name: 'GHN Hỏa Tốc Ưu Tiên',
       badge: 'KHUYÊN DÙNG CHO HÀNG GIÁ TRỊ CAO',
       deliveryTime: 'Đảm bảo 24 – 48 giờ',
       price: 25000,
@@ -21,7 +21,7 @@ export const CarrierSelection = ({
       icon: 'local_shipping',
     },
   ],
-  selectedCarrierId = 'ghtk-priority',
+  selectedCarrierId = 'ghn-priority',
   onSelectCarrier,
 }) => {
   return (
