@@ -37,3 +37,4 @@ export const TEST_FIXTURE_CATEGORIES = [
     ],
   },
 ];
+
