@@ -1,6 +1,7 @@
 package com.nexus.catalog.infrastructure.persistence;
 
 import com.nexus.catalog.application.dto.request.SearchProductQuery;
+import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -336,6 +337,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         Query nativeQuery = entityManager.createNativeQuery(sql);
         nativeQuery.setParameter("q", query.trim());
         nativeQuery.setParameter("limit", limit);
+        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
         return nativeQuery.getResultList();
     }
 
@@ -360,6 +362,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
         nativeQuery.setParameter("q", query.trim());
         nativeQuery.setParameter("limit", limit);
+        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
         return nativeQuery.getResultList();
     }
 
@@ -389,6 +392,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
         nativeQuery.setParameter("productId", productId);
         nativeQuery.setParameter("limit", limit);
+        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
         return nativeQuery.getResultList();
     }
 
@@ -418,6 +422,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
         nativeQuery.setParameter("productId", productId);
         nativeQuery.setParameter("limit", limit);
+        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
         return nativeQuery.getResultList();
     }
 

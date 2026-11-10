@@ -28,11 +28,20 @@ $ErrorActionPreference = "Continue"
 $Root = $PSScriptRoot
 
 # Configure Java 21 and memory optimization if needed
-$knownJdk21 = "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
-if (Test-Path $knownJdk21) {
-    $env:JAVA_HOME = $knownJdk21
-    $env:Path = "$knownJdk21\bin;$env:Path"
+if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
+    $jdkCandidates = @(
+        "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
+        "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
+    )
+    foreach ($cand in $jdkCandidates) {
+        if (Test-Path $cand) {
+            $env:JAVA_HOME = $cand
+            $env:Path = "$cand\bin;$env:Path"
+            break
+        }
+    }
 }
+$activeJdk21 = if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_HOME } else { "" }
 if (-not $env:MAVEN_OPTS) {
     $env:MAVEN_OPTS = "-Xms128m -Xmx384m"
 }
@@ -143,7 +152,8 @@ function Start-Services {
 
         foreach ($svc in $selected) {
             $svcPath = "$Root\services\$($svc.Dir)"
-            $cmd = "`$env:JAVA_HOME = '$knownJdk21'; `$env:Path = '$knownJdk21\bin;' + `$env:Path; `$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
+            $javaEnvInit = if ($activeJdk21) { "`$env:JAVA_HOME = '$activeJdk21'; `$env:Path = '$activeJdk21\bin;' + `$env:Path; " } else { "" }
+            $cmd = "$javaEnvInit`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
 
             if ($first) {
                 $wtArgs += @("-w", "nexus-run", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-Command", $cmd)
@@ -159,7 +169,8 @@ function Start-Services {
 
         foreach ($svc in $selected) {
             $svcPath = "$Root\services\$($svc.Dir)"
-            $cmd = "`$env:JAVA_HOME = '$knownJdk21'; `$env:Path = '$knownJdk21\bin;' + `$env:Path; `$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; `$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
+            $javaEnvInit = if ($activeJdk21) { "`$env:JAVA_HOME = '$activeJdk21'; `$env:Path = '$activeJdk21\bin;' + `$env:Path; " } else { "" }
+            $cmd = "$javaEnvInit`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'; cd `"$svcPath`"; `$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'; Write-Host '===================================================' -ForegroundColor $($svc.Color); Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color); Write-Host '===================================================' -ForegroundColor $($svc.Color); if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
             
             Write-Host "  Launching $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
             Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd
