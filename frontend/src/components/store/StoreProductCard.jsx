@@ -164,3 +164,4 @@ export const StoreProductCard = ({ product }) => {
     </article>
   );
 };
+

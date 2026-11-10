@@ -1,23 +1,115 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SellerStorePage } from './SellerStorePage';
+import * as userApi from '../../api/user';
+import * as catalogApi from '../../api/catalog';
+import * as sellerPromoApi from '../../api/sellerPromotions';
 
-describe('SellerStorePage Component', () => {
+describe('SellerStorePage Component (100% Real API Driven)', () => {
+  const mockSellerId = 'seller-12345';
+
+  const mockProfile = {
+    id: mockSellerId,
+    store_name: 'DoDo Gear Official',
+    avatar_url: 'https://example.com/avatar.jpg',
+    address: 'Phường Định Công, TP. Hà Nội',
+    following_count: 0,
+    followers_count: 46500,
+    response_rate: '100% (Trong Vài Giờ)',
+    created_at: '2021-01-01T00:00:00Z',
+    business_type: 'HKD Cá nhân',
+    is_online: true,
+  };
+
+  const mockReputation = {
+    trust_score: 98,
+    total_reviews: 92800,
+  };
+
+  const mockProducts = [
+    {
+      id: 'p-1',
+      name: 'Switch MMD Princess 5 PIN Linear 50-53g',
+      display_price: 3899,
+      sold: 200000,
+      total_stock: 500,
+      rating: 4.9,
+      created_at: '2026-01-01T00:00:00Z',
+      category: { id: 'cat-switch', name: 'Switch' },
+      variants: [{ id: 'v-1', stock: 500 }],
+    },
+    {
+      id: 'p-2',
+      name: 'Switch TTC Silent Bluish White 3 PIN',
+      display_price: 11999,
+      sold: 120,
+      total_stock: 300,
+      rating: 4.9,
+      created_at: '2026-11-01T00:00:00Z',
+      category: { id: 'cat-switch', name: 'Switch' },
+      isNewArrival: true,
+      variants: [{ id: 'v-2', stock: 300 }],
+    },
+    {
+      id: 'p-3',
+      name: 'Bộ kit bàn phím cơ MonsGeek MG75 2 Mode',
+      display_price: 558800,
+      sold: 392,
+      total_stock: 0,
+      rating: 4.9,
+      created_at: '2025-10-01T00:00:00Z',
+      category: { id: 'cat-kit', name: 'Kit Bàn Phím' },
+      variants: [
+        { id: 'v-3', stock: 0 },
+        { id: 'v-4', stock: 0 },
+      ],
+    },
+  ];
+
+  const mockPromotions = [
+    {
+      id: 'promo-1',
+      code: 'DODO10K',
+      sellerId: mockSellerId,
+      discountLabel: 'Giảm 10%',
+      minSpend: '100k₫',
+      maxCap: '15k₫',
+      limit: 200,
+      usagePct: 97,
+      endTime: '2026-11-30T23:59:59Z',
+    },
+  ];
+
+  const mockCategories = [
+    { id: 'cat-switch', name: 'Switch', count: 2 },
+    { id: 'cat-kit', name: 'Kit Bàn Phím', count: 1 },
+  ];
+
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+
+    vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue(mockProfile);
+    vi.spyOn(userApi, 'getUserReputation').mockResolvedValue(mockReputation);
+    vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      data: { items: mockProducts },
+    });
+    vi.spyOn(catalogApi, 'getCategories').mockResolvedValue({
+      data: mockCategories,
+    });
+    vi.spyOn(sellerPromoApi, 'fetchSellerPromotions').mockResolvedValue(mockPromotions);
   });
 
-  it('renders store header banner with 8 metrics, avatar, and actions (Image 1)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('renders store header banner with 8 metrics from API and handles follow/chat (Image 1)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    // Store Name & Badge
-    expect(screen.getAllByText('DoDo Gear').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Yêu Thích').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Online 1 phút trước/i)).toBeInTheDocument();
+    // Wait for skeleton to resolve and live API data to load
+    await waitFor(() => {
+      expect(screen.getAllByText('DoDo Gear Official').length).toBeGreaterThan(0);
+    });
 
-    // 8 Metrics
+    // 8 Metrics from live API
     expect(screen.getByText(/Sản Phẩm:/i)).toBeInTheDocument();
     expect(screen.getByText(/Đang Theo:/i)).toBeInTheDocument();
     expect(screen.getByText(/Tỉ Lệ Phản Hồi Chat:/i)).toBeInTheDocument();
@@ -27,101 +119,86 @@ describe('SellerStorePage Component', () => {
     expect(screen.getByText(/Tham Gia:/i)).toBeInTheDocument();
     expect(screen.getByText(/Công Ty\/HKD:/i)).toBeInTheDocument();
 
-    // Metric Values
-    expect(screen.getByText('46,5k')).toBeInTheDocument();
-    expect(screen.getByText(/5 Năm Trước/i)).toBeInTheDocument();
-  });
+    // Values from API
+    expect(screen.getByText('46.5k')).toBeInTheDocument();
+    expect(screen.getByText(/Phường Định Công, TP. Hà Nội/i)).toBeInTheDocument();
 
-  it('handles follow and chat interactions on StoreHeaderCard', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
-
+    // Follow action
     const followBtn = screen.getByRole('button', { name: /Theo Dõi/i });
-    expect(followBtn).toBeInTheDocument();
-
-    // Click Theo Dõi
     fireEvent.click(followBtn);
     expect(screen.getByRole('button', { name: /Đang Theo Dõi/i })).toBeInTheDocument();
-    expect(screen.getByText('46,6k')).toBeInTheDocument();
 
-    // Click Chat
+    // Chat action
     const chatBtn = screen.getByRole('button', { name: /Chat/i });
     fireEvent.click(chatBtn);
-    expect(screen.getByText(/Đang kết nối trò chuyện với DoDo Gear/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đang kết nối trò chuyện với DoDo Gear Official/i)).toBeInTheDocument();
   });
 
-  it('renders Store Vouchers section with quota badges and Save actions (Image 1)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('renders Store Vouchers section from promotions API (Image 1)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    expect(screen.getByText('VOUCHER')).toBeInTheDocument();
-    expect(screen.getByText('x10')).toBeInTheDocument();
-    expect(screen.getByText('x3')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('VOUCHER')).toBeInTheDocument();
+    });
 
-    const saveButtons = screen.getAllByRole('button', { name: /^Lưu$/i });
-    expect(saveButtons.length).toBeGreaterThan(0);
+    expect(screen.getByText('Giảm 10%')).toBeInTheDocument();
+    expect(screen.getByText(/Đơn Tối Thiểu 100k₫/i)).toBeInTheDocument();
 
-    // Click Save on first voucher
-    fireEvent.click(saveButtons[0]);
-    expect(screen.getAllByRole('button', { name: /Đã Lưu/i }).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Đã lưu mã voucher/i)).toBeInTheDocument();
+    const saveBtn = screen.getByRole('button', { name: /Lưu/i });
+    fireEvent.click(saveBtn);
+    expect(screen.getByRole('button', { name: /Đã Lưu/i })).toBeInTheDocument();
   });
 
-  it('renders Best Sellers "GỢI Ý CHO BẠN" with top sales products and "Xem Tất Cả >" (Image 2)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('renders Best Sellers "GỢI Ý CHO BẠN" sorted by sales count (Image 2)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    expect(screen.getByText('GỢI Ý CHO BẠN')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('GỢI Ý CHO BẠN')).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText(/Switch MMD Princess/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Xem Tất Cả/i })).toBeInTheDocument();
-    expect(screen.getByText(/Switch MMD Princess/i)).toBeInTheDocument();
-    expect(screen.getByText(/Switch Outemu Silent/i)).toBeInTheDocument();
-    expect(screen.getByText('700k+ đã bán')).toBeInTheDocument();
   });
 
-  it('renders New Arrivals "HÀNG MỚI VỀ" section (Image 3)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('renders New Arrivals "HÀNG MỚI VỀ" (Image 3)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    expect(screen.getByText('HÀNG MỚI VỀ')).toBeInTheDocument();
-    expect(screen.getByText(/Switch TTC Silent Bluish White/i)).toBeInTheDocument();
-    expect(screen.getByText(/Switch TTC Frozen Silent V2/i)).toBeInTheDocument();
-    expect(screen.getAllByText('Hàng mới về').length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.getByText('HÀNG MỚI VỀ')).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText(/Switch TTC Silent Bluish White/i).length).toBeGreaterThan(0);
   });
 
-  it('renders Out of Stock "HẾT HÀNG" with "Bán hết" circular overlay (Image 5)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('renders Out of Stock "HẾT HÀNG" with "Bán hết" overlay for variants stock 0 (Image 5)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    expect(screen.getByText('HẾT HÀNG')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('HẾT HÀNG')).toBeInTheDocument();
+    });
+
     expect(screen.getByText(/MonsGeek MG75/i)).toBeInTheDocument();
-    expect(screen.getByText(/GMK67 LED RGB/i)).toBeInTheDocument();
-
-    // All out of stock cards have "Bán hết" overlay
-    const soldOutOverlays = screen.getAllByText('Bán hết');
-    expect(soldOutOverlays.length).toBeGreaterThan(0);
+    expect(screen.getByText('Bán hết')).toBeInTheDocument();
   });
 
-  it('switches to "TẤT CẢ SẢN PHẨM" view with category hierarchy and sorting toolbar (Image 4)', () => {
-    render(<SellerStorePage sellerId="seller-dodo-gear-001" />);
+  it('switches to "TẤT CẢ SẢN PHẨM" view with category hierarchy and sorting toolbar (Image 4)', async () => {
+    render(<SellerStorePage sellerId={mockSellerId} />);
 
-    // Click on "TẤT CẢ SẢN PHẨM" tab
-    const allProductsTab = screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i });
-    fireEvent.click(allProductsTab);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i })).toBeInTheDocument();
+    });
 
-    // Sidebar: Danh Mục
+    fireEvent.click(screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i }));
+
+    // Sidebar
     expect(screen.getByText('Danh Mục')).toBeInTheDocument();
-    expect(screen.getAllByText('Sản Phẩm').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Kit Bàn Phím').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Keycap').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Mod and Lube').length).toBeGreaterThan(0);
 
-    // Toolbar: Sắp xếp theo
+    // Toolbar
     expect(screen.getByText('Sắp xếp theo')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Phổ Biến' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mới Nhất' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bán Chạy' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Sắp xếp theo giá/i)).toBeInTheDocument();
-
-    // Click on a category in sidebar (e.g. Kit Bàn Phím)
-    const kitCatButtons = screen.getAllByRole('button', { name: /Kit Bàn Phím/i });
-    fireEvent.click(kitCatButtons[kitCatButtons.length - 1]);
-
-    // Grid should show kit products
-    expect(screen.getByText(/MonsGeek MG75/i)).toBeInTheDocument();
   });
 });

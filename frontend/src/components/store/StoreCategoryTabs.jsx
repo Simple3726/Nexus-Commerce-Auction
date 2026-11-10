@@ -146,3 +146,4 @@ export const StoreCategoryTabs = ({
     </div>
   );
 };
+

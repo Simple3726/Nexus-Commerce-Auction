@@ -108,3 +108,4 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
     </section>
   );
 };
+

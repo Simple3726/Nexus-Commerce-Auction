@@ -8,157 +8,264 @@ import { StoreBestSellersSection } from '../../components/store/StoreBestSellers
 import { StoreNewArrivalsSection } from '../../components/store/StoreNewArrivalsSection';
 import { StoreOutOfStockSection } from '../../components/store/StoreOutOfStockSection';
 import { StoreAllProductsSection } from '../../components/store/StoreAllProductsSection';
-import {
-  DODO_GEAR_STORE_INFO,
-  DODO_GEAR_CATEGORIES,
-  DODO_GEAR_VOUCHERS,
-  DODO_GEAR_BEST_SELLERS,
-  DODO_GEAR_NEW_ARRIVALS,
-  DODO_GEAR_OUT_OF_STOCK,
-  getAllStoreProducts,
-} from '../../data/mockStoreData';
-import { getPublicUserProfile, getUserReputation } from '../../api/user';
-import { searchProducts } from '../../api/catalog';
+import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
+import { searchProducts, getCategories } from '../../api/catalog';
 import { fetchSellerPromotions } from '../../api/sellerPromotions';
 
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
+/**
+ * Skeleton Loader for Seller Store Page
+ */
+const StoreSkeletonLoader = () => (
+  <div className="space-y-6 animate-pulse" aria-label="Đang tải thông tin cửa hàng">
+    {/* Header Skeleton */}
+    <div className="bg-white rounded-lg border border-neutral-200 p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="lg:col-span-5 bg-neutral-200 rounded-lg h-44" />
+      <div className="lg:col-span-7 grid grid-cols-2 gap-4 self-center">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="h-5 bg-neutral-200 rounded-sm" />
+        ))}
+      </div>
+    </div>
+
+    {/* Tabs Skeleton */}
+    <div className="h-10 bg-neutral-200 rounded-md w-full" />
+
+    {/* Voucher Skeletons */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="h-24 bg-neutral-200 rounded-md" />
+      ))}
+    </div>
+
+    {/* Product Grid Skeletons */}
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="space-y-2">
+          <div className="aspect-square bg-neutral-200 rounded-sm" />
+          <div className="h-3 bg-neutral-200 rounded-xs w-3/4" />
+          <div className="h-4 bg-neutral-200 rounded-xs w-1/2" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
 
 /**
  * SellerStorePage Component
- * Full Seller Storefront accommodating all 5 user reference images:
- * - Image 1: Store header banner with 8 metrics + categories bar + Store Vouchers
- * - Image 2: Best Sellers ("GỢI Ý CHO BẠN") with "Xem Tất Cả >"
- * - Image 3: New Arrivals ("HÀNG MỚI VỀ")
- * - Image 4: All Products view with Left Category hierarchy + Sort toolbar + Pagination
- * - Image 5: Out of stock section ("HẾT HÀNG") with "Bán hết" overlay
+ * 100% Real API Driven (No Mock Data):
+ * - Fetches store profile via getPublicUserProfile(sellerId) & getUserReputation(sellerId)
+ * - Queries store products via searchProducts({ sellerId })
+ * - Queries store categories via getCategories({ scope: 'SELLER', sellerId })
+ * - Queries store promotions via fetchSellerPromotions()
+ * - Dynamically derives:
+ *   1. Best Sellers (Gợi ý cho bạn - highest sold)
+ *   2. New Arrivals (Hàng mới về - latest created_at)
+ *   3. Out of stock (Hết hàng - stock = 0 or all variants stock = 0 with 'Bán hết' overlay)
+ *   4. Category hierarchy with live counts
  */
 export const SellerStorePage = ({ sellerId: propSellerId }) => {
-  // Extract sellerId from prop or window location if available
-  const effectiveSellerId =
-    propSellerId ||
-    (typeof window !== 'undefined'
-      ? window.location.pathname.replace(/^\/(?:stores|store|shop)\//, '')
-      : null);
+  // Resolve sellerId from prop or URL path /stores/:sellerId
+  const pathSellerId =
+    typeof window !== 'undefined'
+      ? window.location.pathname.replace(/^\/(?:stores|store|shop)\/?/, '')
+      : '';
+  const initialSellerId = propSellerId || pathSellerId || null;
 
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('home'); // 'home' | 'all'
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
 
-  const [storeInfo, setStoreInfo] = useState(DODO_GEAR_STORE_INFO);
-  const [vouchers, setVouchers] = useState(DODO_GEAR_VOUCHERS);
-  const [bestSellers, setBestSellers] = useState(DODO_GEAR_BEST_SELLERS);
-  const [newArrivals, setNewArrivals] = useState(DODO_GEAR_NEW_ARRIVALS);
-  const [outOfStock, setOutOfStock] = useState(DODO_GEAR_OUT_OF_STOCK);
-  const [allProducts, setAllProducts] = useState(getAllStoreProducts());
-  const [categories] = useState(DODO_GEAR_CATEGORIES);
+  const [storeInfo, setStoreInfo] = useState(null);
+  const [vouchers, setVouchers] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
+  const [bestSellers, setBestSellers] = useState([]);
+  const [newArrivals, setNewArrivals] = useState([]);
+  const [outOfStock, setOutOfStock] = useState([]);
+  const [categories, setCategories] = useState([]);
 
-  // Load live seller and products data if real sellerId is available
   useEffect(() => {
     let isCancelled = false;
-    if (!effectiveSellerId || effectiveSellerId === 'seller-dodo-gear-001' || isTestEnv) {
-      return;
-    }
 
-    const loadStoreData = async () => {
+    const loadStoreFromApi = async () => {
       try {
-        const [profile, reputation, productResults, promoResults] = await Promise.all([
-          getPublicUserProfile(effectiveSellerId).catch(() => null),
-          getUserReputation(effectiveSellerId).catch(() => null),
-          searchProducts({ sellerId: effectiveSellerId, limit: 50 }).catch(() => null),
-          fetchSellerPromotions().catch(() => null),
-        ]);
+        let targetSellerId = initialSellerId;
+
+        // If no sellerId passed, resolve dynamically from auth seller or latest active products
+        if (!targetSellerId) {
+          const authUser = getStoredAuthUser();
+          if (authUser?.id && (authUser.role === 'SELLER' || authUser.role === 'ROLE_SELLER')) {
+            targetSellerId = authUser.id;
+          } else {
+            const probe = await searchProducts({ limit: 1 }).catch(() => null);
+            const firstItem = probe?.data?.items?.[0] || probe?.items?.[0];
+            targetSellerId = firstItem?.seller_id || firstItem?.sellerId || null;
+          }
+        }
+
+        if (!targetSellerId) {
+          if (!isCancelled) setLoading(false);
+          return;
+        }
+
+        // Fetch live store data concurrently from backend APIs
+        const [profileRes, reputationRes, productsRes, categoriesRes, promosRes] =
+          await Promise.all([
+            getPublicUserProfile(targetSellerId).catch(() => null),
+            getUserReputation(targetSellerId).catch(() => null),
+            searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
+            getCategories({ scope: 'SELLER', sellerId: targetSellerId }).catch(() => null),
+            fetchSellerPromotions().catch(() => null),
+          ]);
 
         if (isCancelled) return;
 
-        if (profile) {
-          const realName =
-            profile.store_name ||
-            profile.storeName ||
-            profile.full_name ||
-            profile.fullName ||
-            profile.username ||
-            'Nexus Store';
+        // 1. Process Products
+        const items = productsRes?.data?.items || productsRes?.items || [];
+        setAllProducts(items);
 
-          const realAvatar =
-            profile.avatar_url || profile.avatarUrl || profile.avatar || null;
+        // Filter out-of-stock items (stock = 0 or all variants quantity = 0)
+        const oosList = items.filter((p) => {
+          const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
+          const allVarsZero =
+            hasVars &&
+            p.variants.every((v) => {
+              const qty = v.stock ?? v.quantity ?? v.inventory_count ?? 0;
+              return Number(qty) === 0;
+            });
+          return p.total_stock === 0 || p.stock === 0 || allVarsZero;
+        });
+        setOutOfStock(oosList);
 
-          const totalReviews = reputation?.total_reviews ?? 92800;
-          const trustScore = reputation?.trust_score
-            ? (reputation.trust_score / 20).toFixed(1)
-            : '4.9';
+        // Filter best sellers (highest sold count)
+        const inStockItems = items.filter((p) => !oosList.includes(p));
+        const bsList = [...inStockItems]
+          .sort((a, b) => Number(b.sold ?? b.raw_sold ?? 0) - Number(a.sold ?? a.raw_sold ?? 0))
+          .slice(0, 6);
+        setBestSellers(bsList);
 
-          setStoreInfo((prev) => ({
-            ...prev,
-            sellerId: effectiveSellerId,
-            name: realName,
-            avatar: realAvatar,
-            metrics: {
-              ...prev.metrics,
-              productsCount:
-                productResults?.pagination?.total ??
-                productResults?.total ??
-                prev.metrics.productsCount,
-              rating: trustScore,
-              ratingCount: totalReviews > 0 ? `${totalReviews} Đánh Giá` : prev.metrics.ratingCount,
-            },
-          }));
-        }
+        // Filter new arrivals (latest created_at)
+        const naList = [...inStockItems]
+          .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+          .slice(0, 6);
+        setNewArrivals(naList);
 
-        // Process live products if any returned
-        const items = productResults?.data?.items || productResults?.items;
-        if (Array.isArray(items) && items.length > 0) {
-          setAllProducts(items);
-
-          // Categorize live items
-          const oos = items.filter((p) => {
-            const hasVars = Array.isArray(p.variants) && p.variants.length > 0;
-            const varsZero =
-              hasVars &&
-              p.variants.every((v) => Number(v.stock ?? v.quantity ?? 0) === 0);
-            return p.total_stock === 0 || p.stock === 0 || varsZero;
+        // 2. Process Categories
+        const apiCategories = categoriesRes?.data || categoriesRes?.items || [];
+        if (Array.isArray(apiCategories) && apiCategories.length > 0) {
+          setCategories([
+            { id: 'all', name: 'Sản Phẩm', count: items.length },
+            ...apiCategories,
+          ]);
+        } else {
+          // Derive category hierarchy dynamically from real products
+          const catMap = new Map();
+          items.forEach((p) => {
+            const catId = p.category?.id || p.category_id || p.categoryId || 'other';
+            const catName = p.category?.name || p.category_name || 'Khác';
+            if (!catMap.has(catId)) {
+              catMap.set(catId, { id: catId, name: catName, count: 0 });
+            }
+            catMap.get(catId).count += 1;
           });
-          if (oos.length > 0) setOutOfStock(oos);
 
-          const bs = [...items]
-            .filter((p) => !oos.includes(p))
-            .sort((a, b) => (b.raw_sold || b.sold || 0) - (a.raw_sold || a.sold || 0))
-            .slice(0, 6);
-          if (bs.length > 0) setBestSellers(bs);
-
-          const na = [...items]
-            .filter((p) => !oos.includes(p))
-            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-            .slice(0, 3);
-          if (na.length > 0) setNewArrivals(na);
+          setCategories([
+            { id: 'all', name: 'Sản Phẩm', count: items.length },
+            ...Array.from(catMap.values()),
+          ]);
         }
 
-        // Live promotions
-        if (Array.isArray(promoResults) && promoResults.length > 0) {
-          const mappedVouchers = promoResults.map((p) => ({
+        // 3. Process Store Profile & Metrics
+        const rawStoreName =
+          profileRes?.store_name ||
+          profileRes?.storeName ||
+          profileRes?.full_name ||
+          profileRes?.fullName ||
+          profileRes?.username ||
+          'Cửa hàng Đối tác Nexus';
+
+        const rawAvatar =
+          profileRes?.avatar_url || profileRes?.avatarUrl || profileRes?.avatar || null;
+
+        const totalReviews = reputationRes?.total_reviews ?? 0;
+        const trustScore = reputationRes?.trust_score
+          ? (reputationRes.trust_score / 20).toFixed(1)
+          : '5.0';
+
+        const joinYear = profileRes?.created_at
+          ? new Date(profileRes.created_at).toLocaleDateString('vi-VN')
+          : 'Mới tham gia';
+
+        setStoreInfo({
+          sellerId: targetSellerId,
+          name: rawStoreName,
+          avatar: rawAvatar,
+          statusText: profileRes?.is_online ? 'Đang hoạt động' : 'Online gần đây',
+          isFavorite: true,
+          metrics: {
+            productsCount: items.length,
+            followingCount: profileRes?.following_count ?? 0,
+            responseRate: profileRes?.response_rate || '100% (Trong Vài Giờ)',
+            address:
+              profileRes?.address ||
+              profileRes?.city ||
+              profileRes?.province ||
+              'Việt Nam',
+            followersCount: profileRes?.followers_count
+              ? profileRes.followers_count >= 1000
+                ? `${(profileRes.followers_count / 1000).toFixed(1)}k`
+                : `${profileRes.followers_count}`
+              : '0',
+            rating: trustScore,
+            ratingCount: totalReviews > 0 ? `${totalReviews} Đánh Giá` : '0 Đánh Giá',
+            joinedTime: joinYear,
+            businessType: profileRes?.business_type || profileRes?.tax_code ? 'Công Ty/HKD' : 'Cửa hàng xác thực',
+          },
+        });
+
+        // 4. Process Vouchers
+        if (Array.isArray(promosRes) && promosRes.length > 0) {
+          const sellerPromos = promosRes.filter(
+            (pr) => !pr.sellerId || pr.sellerId === targetSellerId
+          );
+
+          const mappedVouchers = sellerPromos.map((p) => ({
             id: p.id,
             code: p.code,
-            title: p.discountLabel || (p.discountType === 'PERCENTAGE' ? `Giảm ${p.discountValue}%` : `Giảm ${p.discountValue}đ`),
-            subtitle: `Đơn Tối Thiểu ${p.minSpend || '100k₫'} Giảm tối đa ${p.maxCap || '50k₫'}`,
-            quotaBadge: p.limit ? `x${Math.min(10, Math.max(1, Math.floor(p.limit / 20)))}` : 'x10',
-            usedPercent: p.usagePct || 50,
-            progressText: `Đã dùng ${p.usagePct || 50}%`,
-            expiryDate: p.endTime ? new Date(p.endTime).toLocaleDateString('vi-VN') : '30.11.2026',
+            title:
+              p.discountLabel ||
+              (p.discountType === 'PERCENTAGE'
+                ? `Giảm ${p.discountValue}%`
+                : `Giảm ${p.discountValue}đ`),
+            subtitle: `Đơn Tối Thiểu ${p.minSpend || '100k₫'} Giảm tối đa ${p.maxCap || 'Không giới hạn'}`,
+            quotaBadge: p.limit
+              ? `x${Math.min(10, Math.max(1, Math.floor(p.limit / 20)))}`
+              : 'x5',
+            usedPercent: p.usagePct || 0,
+            progressText: p.usagePct ? `Đã dùng ${p.usagePct}%` : `HSD: ${p.endTime ? new Date(p.endTime).toLocaleDateString('vi-VN') : 'Vô thời hạn'}`,
+            expiryDate: p.endTime
+              ? new Date(p.endTime).toLocaleDateString('vi-VN')
+              : 'Vô thời hạn',
           }));
+
           setVouchers(mappedVouchers);
+        } else {
+          setVouchers([]);
         }
       } catch (err) {
-        console.warn('Failed to load store data:', err);
+        console.warn('Lỗi khi tải dữ liệu cửa hàng từ API:', err);
+      } finally {
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
-    loadStoreData();
+    loadStoreFromApi();
 
     return () => {
       isCancelled = true;
     };
-  }, [effectiveSellerId]);
+  }, [initialSellerId]);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -194,50 +301,74 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             </a>
             <span>&gt;</span>
             <span className="text-neutral-800 font-semibold truncate max-w-xs">
-              {storeInfo.name}
+              {storeInfo?.name || 'Thông tin gian hàng'}
             </span>
           </nav>
 
-          {/* Image 1: Store Header Card with 8 Metrics */}
-          <StoreHeaderCard store={storeInfo} />
+          {loading ? (
+            <StoreSkeletonLoader />
+          ) : storeInfo ? (
+            <>
+              {/* Image 1: Store Header Card with 8 Metrics */}
+              <StoreHeaderCard store={storeInfo} />
 
-          {/* Image 1: Navigation Tabs Bar */}
-          <StoreCategoryTabs
-            activeTab={activeTab}
-            selectedCategoryId={selectedCategoryId}
-            categories={categories}
-            onSelectTab={handleSelectTab}
-            onSelectCategory={handleSelectCategory}
-          />
-
-          {/* Tab 1: Dạo (Home Tab with Vouchers + Best Sellers + New Arrivals + Out of Stock) */}
-          {activeTab === 'home' && (
-            <div className="space-y-6">
-              {/* Image 1: Store Vouchers Section */}
-              <StoreVouchersSection vouchers={vouchers} />
-
-              {/* Image 2: GỢI Ý CHO BẠN (Best Sellers) */}
-              <StoreBestSellersSection
-                products={bestSellers}
-                onViewAll={handleViewAllBestSellers}
+              {/* Image 1: Navigation Tabs Bar */}
+              <StoreCategoryTabs
+                activeTab={activeTab}
+                selectedCategoryId={selectedCategoryId}
+                categories={categories}
+                onSelectTab={handleSelectTab}
+                onSelectCategory={handleSelectCategory}
               />
 
-              {/* Image 3: HÀNG MỚI VỀ (New Arrivals) */}
-              <StoreNewArrivalsSection products={newArrivals} />
+              {/* Tab 1: Dạo (Home Tab with Vouchers + Best Sellers + New Arrivals + Out of Stock) */}
+              {activeTab === 'home' && (
+                <div className="space-y-6">
+                  {/* Image 1: Store Vouchers Section */}
+                  <StoreVouchersSection vouchers={vouchers} />
 
-              {/* Image 5: HẾT HÀNG (Products with stock === 0 / variants quantity === 0) */}
-              <StoreOutOfStockSection products={outOfStock} />
+                  {/* Image 2: GỢI Ý CHO BẠN (Best Sellers) */}
+                  <StoreBestSellersSection
+                    products={bestSellers}
+                    onViewAll={handleViewAllBestSellers}
+                  />
+
+                  {/* Image 3: HÀNG MỚI VỀ (New Arrivals) */}
+                  <StoreNewArrivalsSection products={newArrivals} />
+
+                  {/* Image 5: HẾT HÀNG (Products with stock === 0 / variants quantity === 0) */}
+                  <StoreOutOfStockSection products={outOfStock} />
+                </div>
+              )}
+
+              {/* Tab 2: TẤT CẢ SẢN PHẨM (Image 4: Category Sidebar + Toolbar + 5-Col Grid + Pagination) */}
+              {activeTab === 'all' && (
+                <StoreAllProductsSection
+                  allProducts={allProducts}
+                  categories={categories}
+                  selectedCategoryId={selectedCategoryId}
+                  onSelectCategory={handleSelectCategory}
+                />
+              )}
+            </>
+          ) : (
+            <div className="p-16 bg-white rounded-lg border border-neutral-200 text-center my-6">
+              <span className="material-symbols-outlined text-5xl text-neutral-300">
+                storefront
+              </span>
+              <h2 className="mt-3 text-lg font-bold text-neutral-800">
+                Không tìm thấy cửa hàng người bán
+              </h2>
+              <p className="mt-1 text-sm text-neutral-500">
+                Gian hàng này hiện không tồn tại hoặc đã ngừng hoạt động trên hệ thống.
+              </p>
+              <a
+                href="/products"
+                className="mt-5 inline-block px-5 py-2.5 bg-[#ee4d2d] text-white text-xs font-semibold rounded-sm hover:bg-[#d83f20] transition-colors"
+              >
+                Khám phá sản phẩm khác
+              </a>
             </div>
-          )}
-
-          {/* Tab 2: TẤT CẢ SẢN PHẨM (Image 4: Category Sidebar + Toolbar + 5-Col Grid + Pagination) */}
-          {activeTab === 'all' && (
-            <StoreAllProductsSection
-              allProducts={allProducts}
-              categories={categories}
-              selectedCategoryId={selectedCategoryId}
-              onSelectCategory={handleSelectCategory}
-            />
           )}
         </div>
       </div>

@@ -37,3 +37,4 @@ export const StoreOutOfStockSection = ({ products = [] }) => {
     </section>
   );
 };
+

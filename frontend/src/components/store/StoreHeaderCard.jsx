@@ -13,7 +13,7 @@ export const StoreHeaderCard = ({
   onChatClick,
 }) => {
   const [isFollowing, setIsFollowing] = useState(store?.isFollowing || false);
-  const [followersCount, setFollowersCount] = useState(store?.metrics?.followersCount || '46,5k');
+  const [followersCount, setFollowersCount] = useState(store?.metrics?.followersCount || '0');
   const [chatToast, setChatToast] = useState(null);
 
   const metrics = store?.metrics || {};
@@ -22,9 +22,12 @@ export const StoreHeaderCard = ({
     const nextState = !isFollowing;
     setIsFollowing(nextState);
     if (nextState) {
-      setFollowersCount('46,6k');
+      setFollowersCount((prev) => {
+        const num = parseInt(prev, 10);
+        return isNaN(num) ? '1' : `${num + 1}`;
+      });
     } else {
-      setFollowersCount(store?.metrics?.followersCount || '46,5k');
+      setFollowersCount(store?.metrics?.followersCount || '0');
     }
     if (onFollowToggle) {
       onFollowToggle(nextState);
@@ -41,14 +44,14 @@ export const StoreHeaderCard = ({
     }
   };
 
-  const storeName = store?.name || 'DoDo Gear';
+  const storeName = store?.name || 'Cửa hàng';
   const avatarUrl = store?.avatar;
   const initials = storeName
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
-    .join('') || 'DG';
+    .join('') || 'CH';
 
   return (
     <div className="bg-white rounded-lg shadow-xs border border-neutral-200 overflow-hidden relative">
@@ -171,7 +174,7 @@ export const StoreHeaderCard = ({
               </span>
               <span className="text-neutral-500 shrink-0">Địa Chỉ:</span>
               <span className="font-semibold text-[#ee4d2d] text-[12px] ml-auto text-right line-clamp-1">
-                {metrics?.address || '*****, Phường Định Công, Thành Phố Hà Nội'}
+                {metrics?.address || 'Việt Nam'}
               </span>
             </div>
           </div>
@@ -194,7 +197,7 @@ export const StoreHeaderCard = ({
               </span>
               <span className="text-neutral-500">Đánh Giá:</span>
               <span className="font-semibold text-[#ee4d2d] text-[13px] ml-auto">
-                {metrics?.rating || '4.9'} ({metrics?.ratingCount || '92,8k Đánh Giá'})
+                {metrics?.rating || '5.0'} ({metrics?.ratingCount || '0 Đánh Giá'})
               </span>
             </div>
 
@@ -204,7 +207,7 @@ export const StoreHeaderCard = ({
               </span>
               <span className="text-neutral-500">Tham Gia:</span>
               <span className="font-semibold text-[#ee4d2d] text-[13px] ml-auto">
-                {metrics?.joinedTime || '5 Năm Trước'}
+                {metrics?.joinedTime || 'Mới tham gia'}
               </span>
             </div>
 
@@ -214,7 +217,7 @@ export const StoreHeaderCard = ({
               </span>
               <span className="text-neutral-500">Công Ty/HKD:</span>
               <span className="font-semibold text-[#ee4d2d] text-[13px] ml-auto">
-                {metrics?.businessType || 'H**********G'}
+                {metrics?.businessType || 'Cửa hàng xác thực'}
               </span>
             </div>
           </div>
@@ -223,3 +226,4 @@ export const StoreHeaderCard = ({
     </div>
   );
 };
+
