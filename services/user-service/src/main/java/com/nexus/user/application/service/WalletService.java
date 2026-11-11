@@ -25,5 +25,9 @@ public interface WalletService {
     PayoutResponse requestWithdrawal(UUID userId, WithdrawRequest request);
 
     Page<PayoutResponse> getMyPayoutRequests(UUID userId, Pageable pageable);
+
+    WalletEscrowResponse processEscrowOperation(WalletEscrowRequest request);
+
+    WalletEscrowResponse payOrderFromWallet(UUID buyerId, PayOrderFromWalletRequest request);
 }
 

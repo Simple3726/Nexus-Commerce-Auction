@@ -182,4 +182,17 @@ class ReputationServiceTest {
         assertEquals(1, res.items().size());
         assertEquals(10L, res.pagination().totalItems());
     }
+
+    @Test
+    @DisplayName("BE1-05: Apply auction payment timeout penalty deducts reputation and publishes events")
+    void applyAuctionTimeoutPenalty_success() {
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+
+        reputationService.applyAuctionTimeoutPenalty(sellerId, 15, "AUC-8801", "Overdue auction settlement");
+
+        assertEquals(83, seller.getReputationScore());
+        verify(userRepository).save(seller);
+        verify(historyRepository).save(any());
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.reputation.penalty.applied.v1"), any());
+    }
 }

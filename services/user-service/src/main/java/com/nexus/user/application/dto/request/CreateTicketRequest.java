@@ -7,12 +7,15 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.UUID;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class CreateTicketRequest {
+
+    private String ticketNumber;
 
     @NotBlank(message = "Subject is required")
     private String subject;
@@ -25,7 +28,9 @@ public class CreateTicketRequest {
 
     private String description;
 
-    private List<String> attachments;
+    private String referenceCode;
+
+    private List<Object> attachments;
 
     private UserInfo user;
 
@@ -34,8 +39,10 @@ public class CreateTicketRequest {
     @AllArgsConstructor
     @Builder
     public static class UserInfo {
+        private UUID id;
         private String name;
         private String email;
+        private String phone;
+        private String role;
     }
 }
-

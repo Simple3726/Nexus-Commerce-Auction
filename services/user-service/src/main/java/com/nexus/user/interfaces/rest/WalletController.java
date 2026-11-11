@@ -154,6 +154,17 @@ public class WalletController {
         return ApiResponse.ok(payouts, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @PostMapping("/pay-order")
+    @Operation(summary = "Pay order from Buyer wallet (Escrow)", description = "Deducts funds from Buyer wallet for an order or auction settlement")
+    public ApiResponse<WalletEscrowResponse> payOrderFromWallet(
+            Authentication auth,
+            @Valid @RequestBody PayOrderFromWalletRequest request
+    ) {
+        UUID userId = CurrentUser.id(auth);
+        WalletEscrowResponse response = walletService.payOrderFromWallet(userId, request);
+        return ApiResponse.ok("Order payment processed from Buyer wallet successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     private String getClientIp(HttpServletRequest request) {
         String ip = request.getHeader("X-Forwarded-For");
         if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
