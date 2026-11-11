@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { AuctionTopStatusBar } from '../../components/auction/AuctionTopStatusBar';
@@ -8,7 +8,13 @@ import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
 import { AuctionSpecsAndProvenance } from '../../components/auction/AuctionSpecsAndProvenance';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { getAuctionDetail, placeBid } from '../../api/auction';
+import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
+
+/** Bỏ các khóa undefined để snapshot realtime không ghi đè dữ liệu tĩnh đã có. */
+function definedOnly(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [auction, setAuction] = useState(null);
@@ -25,7 +31,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     }
   };
 
-  // Fetch auction details
+  // Fetch auction details (lần tải đầu tiên)
   useEffect(() => {
     let isMounted = true;
     const fetchDetail = async () => {
@@ -57,6 +63,24 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     };
   }, [auctionId]);
 
+  // Realtime: polling GET /auctions/{id} + /auctions/{id}/bids mỗi 3 giây
+  const handleSnapshot = useCallback(({ auction: fresh, bids }) => {
+    setAuction((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ...definedOnly(fresh),
+        bids: bids ?? fresh.bids ?? prev.bids,
+      };
+    });
+  }, []);
+
+  const { refresh, connection } = useAuctionPolling({
+    auctionId,
+    enabled: Boolean(auction),
+    onSnapshot: handleSnapshot,
+  });
+
   // Handle Placing a new Bid
   const handlePlaceBid = async (amount) => {
     if (!auction) return;
@@ -71,29 +95,10 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       });
 
       if (res.success) {
-        setAuction((prev) => {
-          if (!prev) return prev;
-          const newBid = {
-            id: `bid-user-${Date.now()}`,
-            bidderName: 'Bạn (Đang dẫn đầu)',
-            bidderLocation: 'Việt Nam',
-            amount: amount,
-            timestamp: 'Vừa xong',
-            isWinning: true,
-            badge: 'Dẫn đầu',
-          };
-
-          const updatedBids = [
-            newBid,
-            ...(prev.bids || []).map((b) => ({ ...b, isWinning: false, badge: 'Bị vượt giá' })),
-          ];
-
-          return {
-            ...prev,
-            currentHighestBid: amount,
-            bids: updatedBids,
-          };
-        });
+        const confirmedPrice = Number(res.data?.current_price ?? res.data?.currentPrice);
+        if (Number.isFinite(confirmedPrice)) {
+          setAuction((prev) => (prev ? { ...prev, currentHighestBid: confirmedPrice } : prev));
+        }
 
         setSuccessFeedback(`Đặt giá thành công ở mức ${formatVND(amount)}! Bạn hiện là người trả giá cao nhất.`);
         setTimeout(() => setSuccessFeedback(null), 5000);
@@ -102,6 +107,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       setBidError(err.message || 'Không thể đặt giá thầu. Vui lòng thử lại.');
     } finally {
       setIsPlacingBid(false);
+      // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
+      refresh();
     }
   };
 
@@ -160,6 +167,17 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
       {/* 3. Main Live Auction Room Canvas */}
       <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-6 flex-grow">
+        {connection === 'reconnecting' && (
+          <div
+            role="status"
+            className="mb-4 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px] text-amber-600 animate-spin">
+              sync_problem
+            </span>
+            <span>Mất kết nối máy chủ đấu giá, đang thử đồng bộ lại. Giá hiển thị có thể chưa mới nhất.</span>
+          </div>
+        )}
         {/* Breadcrumb Navigation */}
         <nav
           aria-label="Điều hướng phân cấp"
@@ -190,11 +208,15 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
               <span className="text-xs uppercase tracking-wider font-semibold text-secondary">
                 {auction.category || 'Vật phẩm sưu tầm'}
               </span>
-              <span className="text-secondary/50 hidden sm:inline">•</span>
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                <span>Đã kiểm định chuyên sâu • Nguyên bản 100%</span>
-              </span>
+              {auction.inspectionCertificate && (
+                <>
+                  <span className="text-secondary/50 hidden sm:inline">•</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
+                    <span>Đã có chứng chỉ kiểm định</span>
+                  </span>
+                </>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-on-surface tracking-tight">
@@ -230,9 +252,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           <div className="lg:col-span-7 space-y-6">
             <AuctionMediaViewer images={auction.images} />
 
-            <AuctionCertificateCard certificate={auction.certificate} />
+            <AuctionCertificateCard certificate={auction.inspectionCertificate} />
 
-            <AuctionSellerCard seller={auction.seller} />
+            <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
 
             <AuctionSpecsAndProvenance
               description={auction.description}

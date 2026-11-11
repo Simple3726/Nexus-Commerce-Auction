@@ -1,9 +1,22 @@
 import { useState } from 'react';
+import { submitAuctionInquiry } from '../../api/auction';
 
-export const AuctionSellerCard = ({ seller }) => {
+function describeInquiryError(err) {
+  if (err?.status === 401 || err?.code === 'UNAUTHORIZED') {
+    return 'Vui lòng đăng nhập để gửi câu hỏi cho người bán.';
+  }
+  if (err?.status === 404) {
+    return 'Tính năng gửi câu hỏi hiện chưa khả dụng cho phiên đấu giá này.';
+  }
+  return err?.message || 'Không thể gửi câu hỏi. Vui lòng thử lại sau.';
+}
+
+export const AuctionSellerCard = ({ seller, auctionId }) => {
   const [showInquiryModal, setShowInquiryModal] = useState(false);
   const [inquiryText, setInquiryText] = useState('');
   const [isSent, setIsSent] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState(null);
 
   const quickPrompts = [
     'Yêu cầu thêm dữ liệu đo kiểm máy chuyên sâu',
@@ -11,15 +24,30 @@ export const AuctionSellerCard = ({ seller }) => {
     'Làm rõ quy trình vận chuyển bảo hiểm chuyên biệt',
   ];
 
-  const handleSendInquiry = (e) => {
-    e.preventDefault();
-    if (!inquiryText.trim()) return;
-    setIsSent(true);
-    setTimeout(() => {
+  const closeModal = () => {
+    if (isSending) return;
+    setShowInquiryModal(false);
+    setSendError(null);
+    if (isSent) {
       setIsSent(false);
-      setShowInquiryModal(false);
       setInquiryText('');
-    }, 2000);
+    }
+  };
+
+  const handleSendInquiry = async (e) => {
+    e.preventDefault();
+    if (!inquiryText.trim() || isSending) return;
+
+    setIsSending(true);
+    setSendError(null);
+    try {
+      await submitAuctionInquiry(auctionId, inquiryText);
+      setIsSent(true);
+    } catch (err) {
+      setSendError(describeInquiryError(err));
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -114,16 +142,20 @@ export const AuctionSellerCard = ({ seller }) => {
       {/* Specialist Inquiry Dialog Modal */}
       {showInquiryModal && (
         <div
-          onClick={() => setShowInquiryModal(false)}
+          onClick={closeModal}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trao đổi cùng chuyên gia phụ trách"
             onClick={(e) => e.stopPropagation()}
             className="bg-surface-container-lowest border border-surface-container-high rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-xl relative"
           >
             <button
               type="button"
-              onClick={() => setShowInquiryModal(false)}
+              aria-label="Đóng"
+              onClick={closeModal}
               className="absolute top-4 right-4 w-8 h-8 rounded-full bg-surface-container text-secondary hover:text-on-surface flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">close</span>
@@ -142,7 +174,7 @@ export const AuctionSellerCard = ({ seller }) => {
             </div>
 
             {isSent ? (
-              <div className="py-8 text-center space-y-2 animate-fade-in">
+              <div className="py-8 text-center space-y-3 animate-fade-in">
                 <div className="w-12 h-12 bg-emerald-100 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
                   <span className="material-symbols-outlined text-[28px]">check_circle</span>
                 </div>
@@ -150,6 +182,13 @@ export const AuctionSellerCard = ({ seller }) => {
                 <p className="text-xs text-secondary max-w-xs mx-auto">
                   Chuyên gia phụ trách đã nhận được câu hỏi của bạn về lô đấu giá này. Bạn sẽ sớm nhận được phản hồi bảo mật qua trung tâm thông báo.
                 </p>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="px-5 py-2 bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                >
+                  Đóng
+                </button>
               </div>
             ) : (
               <form onSubmit={handleSendInquiry} className="space-y-4">
@@ -172,33 +211,59 @@ export const AuctionSellerCard = ({ seller }) => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-secondary block mb-1">
+                  <label
+                    htmlFor="auction-inquiry-text"
+                    className="text-xs font-semibold text-secondary block mb-1"
+                  >
                     Câu hỏi hoặc yêu cầu kiểm tra tình trạng của bạn:
                   </label>
                   <textarea
+                    id="auction-inquiry-text"
                     rows={4}
                     required
+                    disabled={isSending}
                     value={inquiryText}
                     onChange={(e) => setInquiryText(e.target.value)}
                     placeholder="Nhập câu hỏi chi tiết về nguồn gốc xuất xứ, tình trạng vỏ, thông số đo kiểm hoặc quy trình giao nhận..."
-                    className="w-full p-3 bg-surface-container-low border border-surface-container-high rounded-xl text-xs sm:text-sm text-on-surface placeholder:text-secondary/70 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand resize-none"
+                    className="w-full p-3 bg-surface-container-low border border-surface-container-high rounded-xl text-xs sm:text-sm text-on-surface placeholder:text-secondary/70 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand resize-none disabled:opacity-60"
                   />
                 </div>
+
+                {sendError && (
+                  <div
+                    role="alert"
+                    className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">error</span>
+                    <span>{sendError}</span>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-end gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowInquiryModal(false)}
-                    className="px-4 py-2 text-xs sm:text-sm text-secondary hover:text-on-surface transition-colors cursor-pointer"
+                    onClick={closeModal}
+                    disabled={isSending}
+                    className="px-4 py-2 text-xs sm:text-sm text-secondary hover:text-on-surface transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                    disabled={isSending || !inquiryText.trim()}
+                    className="px-5 py-2.5 bg-brand hover:bg-brand-hover disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Gửi câu hỏi</span>
-                    <span className="material-symbols-outlined text-[16px]">send</span>
+                    {isSending ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        <span>Đang gửi...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Gửi câu hỏi</span>
+                        <span className="material-symbols-outlined text-[16px]">send</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
