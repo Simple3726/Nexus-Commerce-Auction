@@ -18,15 +18,18 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
     private final TemplateEngine templateEngine;
     private final NotificationTemplateRepository templateRepository;
 
-    private static final Map<String, String> DEFAULT_SUBJECTS = Map.of(
-            "outbid", "[Nexus] You have been outbid!",
-            "welcome", "[Nexus] Welcome to Nexus Auction & E-Commerce!",
-            "registration-otp", "[Nexus] Your Account Registration OTP Code",
-            "order-paid", "[Nexus] Order Payment Confirmation",
-            "password-reset", "[Nexus] Your Password Reset OTP Code",
-            "password-changed", "[Nexus] Security Alert: Your password has been changed",
-            "auction-won", "[Nexus] Congratulations, You Won the Auction!",
-            "category-mapping-reviewed", "[Nexus Partner Console] Kết quả duyệt liên kết danh mục cửa hàng"
+    private static final Map<String, String> DEFAULT_SUBJECTS = Map.ofEntries(
+            Map.entry("outbid", "[Nexus] You have been outbid!"),
+            Map.entry("welcome", "[Nexus] Welcome to Nexus Auction & E-Commerce!"),
+            Map.entry("registration-otp", "[Nexus] Your Account Registration OTP Code"),
+            Map.entry("order-paid", "[Nexus] Order Payment Confirmation"),
+            Map.entry("order-cancelled", "[Nexus] Thông báo hủy đơn hàng"),
+            Map.entry("order-refund", "[Nexus] Thông báo hoàn tiền đơn hàng"),
+            Map.entry("password-reset", "[Nexus] Your Password Reset OTP Code"),
+            Map.entry("password-changed", "[Nexus] Security Alert: Your password has been changed"),
+            Map.entry("auction-won", "[Nexus] Congratulations, You Won the Auction!"),
+            Map.entry("category-mapping-reviewed", "[Nexus Partner Console] Kết quả duyệt liên kết danh mục cửa hàng"),
+            Map.entry("generic", "[Nexus] Thông báo từ hệ thống Nexus")
     );
 
     public ThymeleafTemplateRenderer(TemplateEngine templateEngine, NotificationTemplateRepository templateRepository) {
