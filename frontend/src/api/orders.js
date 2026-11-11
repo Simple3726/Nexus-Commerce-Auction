@@ -875,6 +875,163 @@ export async function fetchSellerOrders(params = {}) {
   return enrichOrderListWithCatalog(normalized)
 }
 
+function toFiniteNumber(value, fallback = 0) {
+  const num = Number(value)
+  return Number.isFinite(num) ? num : fallback
+}
+
+export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
+  const data = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw || {}
+
+  const rawSeries =
+    data.series ||
+    data.points ||
+    data.timeline ||
+    data.breakdown ||
+    data.dailyRevenue ||
+    data.daily_revenue ||
+    data.items ||
+    []
+
+  const series = Array.isArray(rawSeries)
+    ? rawSeries.map((pt, index) => {
+        const direct = toFiniteNumber(
+          pt.directRevenue ?? pt.direct_revenue ?? pt.directAmount ?? pt.direct_amount ?? pt.direct ?? 0
+        )
+        const auction = toFiniteNumber(
+          pt.auctionRevenue ?? pt.auction_revenue ?? pt.auctionAmount ?? pt.auction_amount ?? pt.auction ?? 0
+        )
+        const hasTotal =
+          pt.totalRevenue !== undefined ||
+          pt.total_revenue !== undefined ||
+          pt.revenue !== undefined ||
+          pt.current !== undefined ||
+          pt.total !== undefined
+        const current = hasTotal
+          ? toFiniteNumber(
+              pt.totalRevenue ?? pt.total_revenue ?? pt.revenue ?? pt.current ?? pt.total ?? 0
+            )
+          : direct + auction
+        const previous = toFiniteNumber(
+          pt.previousRevenue ??
+            pt.previous_revenue ??
+            pt.previousTotal ??
+            pt.previous_total ??
+            pt.previous ??
+            0
+        )
+        const label = String(pt.label || pt.axisLabel || pt.period || pt.date || `#${index + 1}`)
+        const dayLabel = String(pt.dayLabel || pt.day_label || pt.tooltipLabel || label)
+        return {
+          label,
+          dayLabel,
+          current,
+          previous,
+          direct,
+          auction,
+        }
+      })
+    : []
+
+  const directRevenue = toFiniteNumber(
+    data.directRevenue ??
+      data.direct_revenue ??
+      data.directSalesRevenue ??
+      data.direct_sales_revenue ??
+      series.reduce((sum, item) => sum + item.direct, 0)
+  )
+  const auctionRevenue = toFiniteNumber(
+    data.auctionRevenue ??
+      data.auction_revenue ??
+      data.auctionSalesRevenue ??
+      data.auction_sales_revenue ??
+      series.reduce((sum, item) => sum + item.auction, 0)
+  )
+
+  const hasExplicitTotal =
+    data.totalRevenue !== undefined ||
+    data.total_revenue !== undefined ||
+    data.currentPeriodTotal !== undefined ||
+    data.current_period_total !== undefined ||
+    data.revenue !== undefined
+
+  const totalRevenue = hasExplicitTotal
+    ? toFiniteNumber(
+        data.totalRevenue ??
+          data.total_revenue ??
+          data.currentPeriodTotal ??
+          data.current_period_total ??
+          data.revenue ??
+          0
+      )
+    : directRevenue + auctionRevenue
+
+  const previousPeriodTotal = toFiniteNumber(
+    data.previousPeriodTotal ??
+      data.previous_period_total ??
+      data.previousTotalRevenue ??
+      data.previous_total_revenue ??
+      data.previousRevenue ??
+      data.previous_revenue ??
+      series.reduce((sum, item) => sum + item.previous, 0)
+  )
+
+  const rawGrowth =
+    data.growthRate ?? data.growth_rate ?? data.growthPercent ?? data.growth_percent
+  let growthRate = 0
+  if (rawGrowth !== undefined && rawGrowth !== null && Number.isFinite(Number(rawGrowth))) {
+    growthRate = Number(rawGrowth)
+  } else if (previousPeriodTotal > 0) {
+    growthRate = ((totalRevenue - previousPeriodTotal) / previousPeriodTotal) * 100
+  } else if (totalRevenue > 0) {
+    growthRate = 100
+  }
+
+  const totalOrders = toFiniteNumber(
+    data.totalOrders ?? data.total_orders ?? data.ordersCount ?? data.orders_count ?? 0
+  )
+  const pendingOrders = toFiniteNumber(
+    data.pendingOrders ??
+      data.pending_orders ??
+      data.pendingOrdersCount ??
+      data.pending_orders_count ??
+      0
+  )
+  const completedOrders = toFiniteNumber(
+    data.completedOrders ?? data.completed_orders ?? 0
+  )
+
+  return {
+    range: data.range || data.period || range,
+    totalRevenue,
+    directRevenue,
+    auctionRevenue,
+    previousPeriodTotal,
+    growthRate,
+    totalOrders,
+    pendingOrders,
+    completedOrders,
+    averageOrderValue: toFiniteNumber(
+      data.averageOrderValue ?? data.average_order_value ?? 0
+    ),
+    series,
+  }
+}
+
+/**
+ * Fetch seller order analytics from BE 3 commerce-service.
+ * Endpoints: GET /api/v1/seller/orders/analytics
+ */
+export async function fetchSellerOrderAnalytics(params = {}) {
+  const { range = '30d' } = params
+  const searchParams = new URLSearchParams()
+  if (range) searchParams.append('range', range)
+  const queryString = searchParams.toString()
+  const path = `/seller/orders/analytics${queryString ? `?${queryString}` : ''}`
+  const res = await request(path, { method: 'GET' })
+  return normalizeSellerOrderAnalytics(res, range)
+}
+
 /**
  * Fetch single seller order detail.
  * Endpoints: GET /api/v1/seller/orders/:orderId

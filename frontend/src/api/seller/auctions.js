@@ -178,6 +178,28 @@ export function normalizeSellerAuction(raw, nowMs = Date.now()) {
 }
 
 /**
+ * Fetch seller auction dashboard statistics from auction-service.
+ * Endpoint: GET /api/v1/seller/dashboard
+ */
+export async function getSellerAuctionDashboard() {
+  const res = await request('/seller/dashboard', { method: 'GET' })
+  const data = res?.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : res || {}
+  return {
+    totalAuctions: Number(data.total_auctions ?? data.totalAuctions ?? 0) || 0,
+    scheduledCount: Number(data.scheduled_count ?? data.scheduledCount ?? 0) || 0,
+    activeCount: Number(data.active_count ?? data.activeCount ?? 0) || 0,
+    settledCount: Number(data.settled_count ?? data.settledCount ?? 0) || 0,
+    completedCount: Number(data.completed_count ?? data.completedCount ?? 0) || 0,
+    cancelledCount: Number(data.cancelled_count ?? data.cancelledCount ?? 0) || 0,
+    unpaidCount: Number(data.unpaid_count ?? data.unpaidCount ?? 0) || 0,
+    failedCount: Number(data.failed_count ?? data.failedCount ?? 0) || 0,
+    totalBids: Number(data.total_bids ?? data.totalBids ?? 0) || 0,
+    completedRevenue: Number(data.completed_revenue ?? data.completedRevenue ?? 0) || 0,
+    activeProjectedValue: Number(data.active_projected_value ?? data.activeProjectedValue ?? 0) || 0,
+  }
+}
+
+/**
  * Lấy danh sách phiên đấu giá của Seller từ Backend.
  * Endpoint: GET /api/v1/seller/auctions (có phân trang & Bearer token qua client.js).
  * Trả về mảng đã chuẩn hóa (đồng thời đính kèm thuộc tính không liệt kê `.pagination` cho UI phân trang).
