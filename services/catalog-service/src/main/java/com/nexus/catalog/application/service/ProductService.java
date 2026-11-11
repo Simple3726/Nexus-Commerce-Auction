@@ -25,6 +25,12 @@ public interface ProductService extends ProductVariantService {
 
     PublicProductDetailResponse getProductById(UUID id, UUID currentUserId, boolean isAdmin);
 
+    default com.nexus.catalog.application.dto.response.ProductSellerResponse getProductSellerInfo(UUID productId) {
+        return getProductSellerInfo(productId, null, false);
+    }
+
+    com.nexus.catalog.application.dto.response.ProductSellerResponse getProductSellerInfo(UUID productId, UUID currentUserId, boolean isAdmin);
+
     ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request);
 
     void deleteProduct(UUID id, UUID currentUserId, boolean isAdmin);

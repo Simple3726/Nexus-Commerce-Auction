@@ -13,40 +13,40 @@ export function ProductsFilterToolbar({
   categories = ['All Categories'],
 }) {
   const tabs = [
-    { id: 'ALL', label: 'All Products', count: stats.total },
+    { id: 'ALL', label: 'Tất cả sản phẩm', count: stats.total },
     {
       id: 'ACTIVE',
-      label: 'Active',
+      label: 'Đang bán',
       count: stats.active,
       badgeColor: 'bg-emerald-100 text-emerald-800',
     },
     {
       id: 'AUCTION',
-      label: 'In Auction',
+      label: 'Đang đấu giá',
       count: stats.inAuction,
       badgeColor: 'bg-orange-100 text-[#E46E2E]',
     },
     {
       id: 'LOW_STOCK',
-      label: 'Low Stock',
+      label: 'Sắp hết hàng',
       count: stats.lowStock,
       badgeColor: 'bg-amber-100 text-amber-800',
     },
     {
       id: 'OUT_OF_STOCK',
-      label: 'Out of Stock',
+      label: 'Hết hàng',
       count: stats.outOfStock,
       badgeColor: 'bg-red-100 text-red-700',
     },
     {
       id: 'DRAFT',
-      label: 'Draft',
+      label: 'Bản nháp',
       count: stats.draft,
       badgeColor: 'bg-amber-100 text-amber-800',
     },
     {
       id: 'INACTIVE',
-      label: 'Inactive',
+      label: 'Ngừng bán',
       count: stats.inactive || 0,
       badgeColor: 'bg-stone-100 text-stone-700',
     },
@@ -98,7 +98,7 @@ export function ProductsFilterToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by product name, SKU..."
+            placeholder="Tìm kiếm theo tên sản phẩm, mã SKU..."
             className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
           />
           {searchQuery && (
@@ -116,7 +116,7 @@ export function ProductsFilterToolbar({
         <div className="flex items-center gap-2.5 flex-wrap">
           {/* Category Dropdown */}
           <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Category:</span>
+            <span className="font-medium hidden sm:inline">Danh mục:</span>
             <select
               value={selectedCategory}
               onChange={(e) => onCategoryChange(e.target.value)}
@@ -124,7 +124,7 @@ export function ProductsFilterToolbar({
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {cat === 'All Categories' ? 'Tất cả danh mục' : cat}
                 </option>
               ))}
             </select>
@@ -132,18 +132,18 @@ export function ProductsFilterToolbar({
 
           {/* Sort By Dropdown */}
           <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Sort by:</span>
+            <span className="font-medium hidden sm:inline">Sắp xếp:</span>
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
               className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
             >
-              <option value="NEWEST">Newest</option>
-              <option value="PRICE_DESC">Price: High to Low</option>
-              <option value="PRICE_ASC">Price: Low to High</option>
-              <option value="STOCK_DESC">Stock: High to Low</option>
-              <option value="STOCK_ASC">Stock: Low to High</option>
-              <option value="BEST_SELLING">Best Selling</option>
+              <option value="NEWEST">Mới nhất</option>
+              <option value="PRICE_DESC">Giá: Cao đến Thấp</option>
+              <option value="PRICE_ASC">Giá: Thấp đến Cao</option>
+              <option value="STOCK_DESC">Tồn kho: Nhiều đến Ít</option>
+              <option value="STOCK_ASC">Tồn kho: Ít đến Nhiều</option>
+              <option value="BEST_SELLING">Bán chạy nhất</option>
             </select>
           </div>
         </div>

@@ -157,7 +157,7 @@ class CheckoutDomainTest {
 
         checkout.confirmShipping(
                 "QUOTE-XYZ-789",
-                "GHTK",
+                "GHN",
                 "EXPRESS",
                 BigDecimal.valueOf(35000),
                 eta,
@@ -167,7 +167,7 @@ class CheckoutDomainTest {
 
         assertThat(checkout.getStatus()).isEqualTo(CheckoutStatus.CONFIRMED);
         assertThat(checkout.getShippingQuoteId()).isEqualTo("QUOTE-XYZ-789");
-        assertThat(checkout.getCarrierCode()).isEqualTo("GHTK");
+        assertThat(checkout.getCarrierCode()).isEqualTo("GHN");
         assertThat(checkout.getCarrierServiceCode()).isEqualTo("EXPRESS");
         assertThat(checkout.getCarrierCost()).isEqualByComparingTo(BigDecimal.valueOf(35000));
         assertThat(checkout.getShippingFee()).isEqualByComparingTo(BigDecimal.valueOf(35000));

@@ -5,6 +5,7 @@ import * as userApi from '../../api/user';
 
 vi.mock('../../api/user', () => ({
   addAddress: vi.fn(),
+  updateAddress: vi.fn(),
   autocompleteAddress: vi.fn().mockResolvedValue([]),
   extractSuggestedAddressLabel: vi.fn().mockReturnValue(null),
   getPlaceDetail: vi.fn().mockResolvedValue(null),
@@ -132,6 +133,58 @@ describe('CheckoutAddAddressModal Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Đã đạt giới hạn số lượng địa chỉ đã lưu/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders in edit mode and calls updateAddress on submit', async () => {
+    const addressToEdit = {
+      id: 'addr-existing-1',
+      tag: 'Nhà riêng',
+      label: 'Nhà riêng',
+      fullName: 'Nguyễn Văn A',
+      recipientName: 'Nguyễn Văn A',
+      phone: '0901234567',
+      street: '123 Lê Lợi',
+      addressLine: '123 Lê Lợi',
+      ward: 'Phường Bến Nghé',
+      city: 'Thành phố Hồ Chí Minh',
+      isDefault: true,
+    };
+
+    const mockUpdated = { ...addressToEdit, recipientName: 'Nguyễn Văn B' };
+    userApi.updateAddress.mockResolvedValueOnce(mockUpdated);
+
+    const onAddressUpdated = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <CheckoutAddAddressModal
+        isOpen={true}
+        onClose={onClose}
+        addressToEdit={addressToEdit}
+        onAddressUpdated={onAddressUpdated}
+      />
+    );
+
+    expect(screen.getByText('Chỉnh sửa địa chỉ giao hàng')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Nguyễn Văn A')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('0901234567')).toBeInTheDocument();
+
+    const nameInput = screen.getByDisplayValue('Nguyễn Văn A');
+    fireEvent.change(nameInput, { target: { value: 'Nguyễn Văn B' } });
+
+    const saveBtn = screen.getByRole('button', { name: /Lưu thay đổi/i });
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(userApi.updateAddress).toHaveBeenCalledWith(
+        'addr-existing-1',
+        expect.objectContaining({
+          recipientName: 'Nguyễn Văn B',
+        })
+      );
+      expect(onAddressUpdated).toHaveBeenCalledWith(mockUpdated);
+      expect(onClose).toHaveBeenCalled();
     });
   });
 });

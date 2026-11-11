@@ -114,5 +114,26 @@ describe('CheckoutSelectAddressModal Component', () => {
     expect(onOpenAddAddressModal).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('triggers onEditAddress when clicking "Chỉnh sửa" button on an address card', () => {
+    const onEditAddress = vi.fn();
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={mockAddresses}
+        selectedAddressId="addr-1"
+        onSelectAddress={vi.fn()}
+        onEditAddress={onEditAddress}
+      />
+    );
+
+    const editButtons = screen.getAllByRole('button', { name: /Chỉnh sửa/i });
+    expect(editButtons.length).toBe(2);
+
+    fireEvent.click(editButtons[0]);
+    expect(onEditAddress).toHaveBeenCalledWith(mockAddresses[0]);
+  });
 });
 

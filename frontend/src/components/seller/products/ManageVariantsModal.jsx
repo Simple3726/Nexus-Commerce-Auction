@@ -98,24 +98,24 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
   const handleAddVariant = async (e) => {
     e.preventDefault()
     if (!newSku.trim()) {
-      showError('Please enter SKU for the new variant!')
+      showError('Vui lòng nhập mã SKU cho biến thể mới!')
       return
     }
     if (!newName.trim()) {
-      showError('Please enter Variant Name!')
+      showError('Vui lòng nhập Tên biến thể!')
       return
     }
     const cleanedDigits = String(newPrice).replace(/\D/g, '')
     const parsedPrice = parseInt(cleanedDigits, 10)
     if (!cleanedDigits || isNaN(parsedPrice) || parsedPrice < 0) {
-      showError('Please enter a valid Price!')
+      showError('Vui lòng nhập Giá bán hợp lệ!')
       return
     }
 
     // Check duplicate SKU
     const targetSku = newSku.trim().toUpperCase()
     if (variants.some((v) => (v.sku || '').toUpperCase() === targetSku)) {
-      showError(`SKU "${targetSku}" already exists! Please choose a different SKU.`)
+      showError(`Mã SKU "${targetSku}" đã tồn tại! Vui lòng chọn mã SKU khác.`)
       return
     }
 
@@ -138,7 +138,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
       const added = res?.data || res || { ...payload, id: `var-${Date.now()}` }
 
       setVariants((prev) => [...prev, added])
-      showSuccess(`Variant "${newName.trim()}" added successfully!`)
+      showSuccess(`Đã thêm biến thể "${newName.trim()}" thành công!`)
       setShowAddForm(false)
       setNewSku('')
       setNewName('')
@@ -148,7 +148,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
       if (onVariantUpdated) onVariantUpdated()
     } catch (err) {
-      showError(`Failed to add variant: ${err?.message || 'Could not save variant'}`)
+      showError(`Không thể thêm biến thể: ${err?.message || 'Lỗi lưu dữ liệu'}`)
     } finally {
       setSubmitting(false)
     }
@@ -165,14 +165,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
     try {
       await updateProductVariant(product.id, variantId, { status: nextStatus })
-      showSuccess(`Status updated to ${nextStatus}`)
+      showSuccess(`Đã cập nhật trạng thái sang ${nextStatus === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}`)
       if (onVariantUpdated) onVariantUpdated()
     } catch (err) {
       // Revert on error
       setVariants((prev) =>
         prev.map((v) => (v.id === variantId ? { ...v, status: currentStatus } : v))
       )
-      showError(`Failed to update status: ${err?.message || 'Server error'}`)
+      showError(`Cập nhật trạng thái thất bại: ${err?.message || 'Lỗi máy chủ'}`)
     }
   }
 
@@ -181,7 +181,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
     const cleanedDigits = String(editingPriceVal).replace(/\D/g, '')
     const parsed = parseInt(cleanedDigits, 10)
     if (!cleanedDigits || isNaN(parsed) || parsed < 0) {
-      showError('Price must be a number greater than or equal to 0!')
+      showError('Giá bán phải là số lớn hơn hoặc bằng 0!')
       return
     }
 
@@ -195,13 +195,13 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
     try {
       await updateProductVariant(product.id, variantId, { price: parsed })
-      showSuccess('Variant price updated successfully!')
+      showSuccess('Đã cập nhật giá biến thể thành công!')
       if (onVariantUpdated) onVariantUpdated()
     } catch (err) {
       setVariants((prev) =>
         prev.map((v) => (v.id === variantId ? { ...v, price: prevPrice } : v))
       )
-      showError(`Failed to update price: ${err?.message || 'Could not save price'}`)
+      showError(`Cập nhật giá thất bại: ${err?.message || 'Không thể lưu giá mới'}`)
     }
   }
 
@@ -239,13 +239,13 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
     let ok = true
     if (window.nexusConfirm) {
       ok = await window.nexusConfirm({
-        title: 'Delete Variant',
-        message: `Are you sure you want to delete variant "${variantName}"?`,
-        confirmText: 'Delete Variant',
+        title: 'Xóa biến thể',
+        message: `Bạn có chắc chắn muốn xóa biến thể "${variantName}" không?`,
+        confirmText: 'Xóa biến thể',
         variant: 'danger',
       })
     } else if (typeof window !== 'undefined' && window.confirm) {
-      ok = window.confirm(`Are you sure you want to delete variant "${variantName}"?`)
+      ok = window.confirm(`Bạn có chắc chắn muốn xóa biến thể "${variantName}" không?`)
     }
     if (!ok) {
       return
@@ -256,11 +256,11 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
     try {
       await deleteProductVariant(product.id, variantId)
-      showSuccess(`Variant "${variantName}" deleted successfully`)
+      showSuccess(`Đã xóa biến thể "${variantName}" thành công`)
       if (onVariantUpdated) onVariantUpdated()
     } catch (err) {
       setVariants(prevList)
-      showError(`Failed to delete variant: ${err?.message || 'Could not delete'}`)
+      showError(`Xóa biến thể thất bại: ${err?.message || 'Không thể xóa'}`)
     }
   }
 
@@ -276,14 +276,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-[#222222] truncate">
-                  Manage Product Variants
+                  Quản lý biến thể sản phẩm
                 </h3>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0">
-                  {variants.length} {variants.length === 1 ? 'variant' : 'variants'}
+                  {variants.length} biến thể
                 </span>
               </div>
               <p className="text-xs text-[#737373] truncate mt-0.5">
-                Product: <span className="font-semibold text-[#222222]">{product.name}</span> •{' '}
+                Sản phẩm: <span className="font-semibold text-[#222222]">{product.name}</span> •{' '}
                 <span className="font-mono">{product.sku}</span>
               </p>
             </div>
@@ -318,9 +318,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
           {/* Top Action & Sub-heading */}
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="text-sm font-bold text-[#222222]">Variant List</h4>
+              <h4 className="text-sm font-bold text-[#222222]">Danh sách biến thể</h4>
               <p className="text-xs text-[#737373] mt-0.5">
-                Toggle active status, edit pricing quickly, or add new variants
+                Chuyển đổi trạng thái bán, chỉnh sửa nhanh giá bán hoặc thêm biến thể mới
               </p>
             </div>
 
@@ -330,7 +330,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#E46E2E] hover:bg-[#d05d1f] text-white rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer"
             >
               <Icon name={showAddForm ? 'close' : 'add'} className="size-4" />
-              <span>{showAddForm ? 'Close form' : 'Add New Variant'}</span>
+              <span>{showAddForm ? 'Đóng biểu mẫu' : 'Thêm biến thể mới'}</span>
             </button>
           </div>
 
@@ -343,21 +343,21 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
               <div className="flex items-center justify-between pb-2 border-b border-[#E5E2DA]">
                 <span className="text-xs font-bold text-[#222222] flex items-center gap-1.5">
                   <Icon name="add_circle" className="size-4 text-[#E46E2E]" />
-                  Add New Variant Details
+                  Thông tin biến thể mới
                 </span>
-                <span className="text-[11px] text-[#737373]">Endpoint: POST /api/v1/products/{product.id}/variants</span>
+                <span className="text-[11px] text-[#737373]">API: POST /api/v1/products/{product.id}/variants</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* SKU */}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-                    SKU <span className="text-red-500">*</span>
+                    Mã SKU <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g., NX-VAR-NEW"
+                    placeholder="VD: NX-VAR-NEW"
                     value={newSku}
                     onChange={(e) => setNewSku(e.target.value)}
                     className="w-full text-xs font-mono uppercase bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
@@ -367,12 +367,12 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 {/* Variant Name */}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-                    Variant Name <span className="text-red-500">*</span>
+                    Tên biến thể <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g., Silver - 128GB"
+                    placeholder="VD: Bạc - 128GB"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     className="w-full text-xs bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
@@ -382,12 +382,12 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 {/* Price */}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-                    Price (VND) <span className="text-red-500">*</span>
+                    Giá bán (VNĐ) <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g., 4.650.000"
+                    placeholder="VD: 4.650.000"
                     value={newPrice}
                     onChange={(e) => {
                       const { displayStr } = parsePriceTyping(e.target.value, 'VND')
@@ -400,7 +400,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 {/* Initial Stock */}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-                    Initial Stock <span className="text-red-500">*</span>
+                    Tồn kho ban đầu <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -417,11 +417,11 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
               {/* Attribute text */}
               <div>
                 <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-                  Attributes / Options (Color, Storage, Size...)
+                  Thuộc tính / Tùy chọn (Màu sắc, Dung lượng, Kích cỡ...)
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g., Silver, 128GB"
+                  placeholder="VD: Bạc, 128GB"
                   value={newAttrValue}
                   onChange={(e) => setNewAttrValue(e.target.value)}
                   className="w-full text-xs bg-white border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#E46E2E]"
@@ -434,14 +434,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                   onClick={() => setShowAddForm(false)}
                   className="px-3 py-1.5 text-xs text-[#737373] hover:text-[#222222] hover:bg-neutral-200 rounded-lg transition-colors cursor-pointer"
                 >
-                  Cancel
+                  Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="px-4 py-1.5 bg-[#E46E2E] hover:bg-[#d05d1f] text-white text-xs font-bold rounded-lg shadow-xs transition-all cursor-pointer disabled:opacity-60"
                 >
-                  {submitting ? 'Saving...' : 'Save New Variant'}
+                  {submitting ? 'Đang lưu...' : 'Lưu biến thể mới'}
                 </button>
               </div>
             </form>
@@ -452,12 +452,12 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
-                  <th className="py-3 px-4">SKU</th>
-                  <th className="py-3 px-3">Variant Name & Attributes</th>
-                  <th className="py-3 px-3">Price (VND)</th>
-                  <th className="py-3 px-3">Initial Stock</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">Mã SKU</th>
+                  <th className="py-3 px-3">Tên biến thể &amp; Thuộc tính</th>
+                  <th className="py-3 px-3">Giá bán (VNĐ)</th>
+                  <th className="py-3 px-3">Tồn kho</th>
+                  <th className="py-3 px-3">Trạng thái</th>
+                  <th className="py-3 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
 
@@ -465,13 +465,13 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 {loading ? (
                   <tr>
                     <td colSpan="6" className="py-8 text-center text-xs text-[#737373]">
-                      Loading variant list...
+                      Đang tải danh sách biến thể...
                     </td>
                   </tr>
                 ) : variants.length === 0 ? (
                   <tr>
                     <td colSpan="6" className="py-8 text-center text-xs text-[#737373]">
-                      No variants configured for this product yet.
+                      Chưa có biến thể nào được thiết lập cho sản phẩm này.
                     </td>
                   </tr>
                 ) : (
@@ -493,7 +493,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                         {/* Name & Attributes */}
                         <td className="py-3 px-3">
                           <div className="font-semibold text-[#222222]">
-                            {v.variantName || v.variant_name || 'Variant'}
+                            {v.variantName || v.variant_name || 'Biến thể'}
                           </div>
                           {attrText && (
                             <div className="text-[11px] text-[#737373] mt-0.5">{attrText}</div>
@@ -517,15 +517,15 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 type="button"
                                 onClick={() => handleSavePrice(v.id)}
                                 className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer"
-                                title="Save price"
+                                title="Lưu giá"
                               >
-                                Save
+                                Lưu
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingPriceId(null)}
                                 className="p-1 text-[#737373] hover:text-[#222222] cursor-pointer"
-                                title="Cancel"
+                                title="Hủy"
                               >
                                 <Icon name="close" className="size-3.5" />
                               </button>
@@ -542,7 +542,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                   setEditingPriceVal(formatPriceInput(v.price, 'VND'))
                                 }}
                                 className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
-                                title="Quick edit price (PATCH)"
+                                title="Sửa nhanh giá bán"
                               >
                                 <Icon name="edit" className="size-3" />
                               </button>
@@ -606,14 +606,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
                                 : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
                             }`}
-                            title="Click to toggle status (ACTIVE / INACTIVE)"
+                            title="Nhấn để đổi trạng thái (Đang bán / Ngừng bán)"
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
                                 v.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-gray-500'
                               }`}
                             />
-                            <span>{v.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span>
+                            <span>{v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</span>
                           </button>
                         </td>
 
@@ -628,7 +628,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               )
                             }
                             className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Delete variant (DELETE)"
+                            title="Xóa biến thể"
                           >
                             <Icon name="delete" className="size-4" />
                           </button>
@@ -649,7 +649,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
             onClick={onClose}
             className="px-5 py-2 bg-[#222222] hover:bg-[#333333] text-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
           >
-            Close
+            Đóng
           </button>
         </div>
       </div>

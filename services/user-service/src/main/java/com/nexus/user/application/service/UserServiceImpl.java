@@ -20,11 +20,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.nexus.user.infrastructure.persistence.StoreJpaEntity;
 
 @Slf4j
 @Service
@@ -34,6 +37,8 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final DomainEventPublisher eventPublisher;
     private final PasswordEncoder passwordEncoder;
+    private final com.nexus.user.infrastructure.persistence.StoreJpaRepository storeRepository;
+    private final com.nexus.user.application.port.UserReviewRepository reviewRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private UserAddressService userAddressService;
@@ -72,6 +77,45 @@ public class UserServiceImpl implements UserService {
                 user.getBio(),
                 user.getAlias()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SellerStoreResponse getSellerStore(UUID sellerId) {
+        User user = userRepository.findByIdNotDeleted(sellerId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        StoreJpaEntity store = storeRepository.findBySellerId(sellerId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_STORE_NOT_FOUND));
+
+        if (!"ACTIVE".equalsIgnoreCase(store.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_NOT_FOUND);
+        }
+
+        Double avgScore = reviewRepository != null ? reviewRepository.calculateAverageScore(sellerId) : null;
+        Long totalReviews = reviewRepository != null ? reviewRepository.countByTargetUser(sellerId) : 0L;
+        Double roundedAvg = avgScore != null
+                ? BigDecimal.valueOf(avgScore).setScale(1, RoundingMode.HALF_UP).doubleValue()
+                : (store.getRating() != null ? store.getRating().doubleValue() : null);
+
+        String sellerName = (user.getFullName() != null && !user.getFullName().isBlank())
+                ? user.getFullName()
+                : (user.getAlias() != null && !user.getAlias().isBlank() ? user.getAlias() : "Seller");
+
+        SellerStoreResponse.SellerDto sellerDto = new SellerStoreResponse.SellerDto(
+                user.getId(),
+                sellerName,
+                user.getAvatarUrl()
+        );
+
+        SellerStoreResponse.StoreDto storeDto = new SellerStoreResponse.StoreDto(
+                store.getId(),
+                store.getName(),
+                roundedAvg,
+                totalReviews
+        );
+
+        return new SellerStoreResponse(sellerDto, storeDto);
     }
 
     @Override

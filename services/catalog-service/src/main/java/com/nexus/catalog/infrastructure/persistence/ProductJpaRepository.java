@@ -425,6 +425,20 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
 
     Page<ProductJpaEntity> findBySellerIdAndStatusAndDeletedAtIsNull(UUID sellerId, ProductStatus status, Pageable pageable);
 
+    long countBySellerIdAndStatusAndDeletedAtIsNull(UUID sellerId, ProductStatus status);
+
+    @Query("""
+        SELECT COUNT(p) FROM ProductJpaEntity p
+        WHERE p.sellerId = :sellerId
+          AND p.status = com.nexus.catalog.domain.model.ProductStatus.ACTIVE
+          AND p.deletedAt IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM ProductHideStateJpaEntity h
+              WHERE h.productId = p.id AND h.hidden = true
+          )
+    """)
+    long countActivePublicProductsBySellerId(@Param("sellerId") UUID sellerId);
+
     Optional<ProductJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

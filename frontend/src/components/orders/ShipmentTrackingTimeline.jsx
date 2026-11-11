@@ -49,7 +49,7 @@ function isRealTrackingCode(code) {
   if (!code) return false;
   const str = String(code).trim();
   if (!str) return false;
-  if (str.startsWith('GHTK') || str.startsWith('TRK-') || str === 'Chưa tạo vận đơn') {
+  if (str.startsWith('TRK-') || str === 'Chưa tạo vận đơn') {
     return false;
   }
   return true;

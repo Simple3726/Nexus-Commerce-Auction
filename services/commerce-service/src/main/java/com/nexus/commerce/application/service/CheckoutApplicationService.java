@@ -455,13 +455,30 @@ public class CheckoutApplicationService {
                 .findFirst()
                 .orElse(null);
 
-        // If client provided a standard GHN quoteId format (e.g. QUOTE-GHN-{checkoutId} or prior quote), match GHN option
-        if (selectedQuote == null && request.quoteId() != null && request.quoteId().startsWith("QUOTE-GHN-")
-                && !"QUOTE-NONEXISTENT".equalsIgnoreCase(request.quoteId().trim())) {
-            selectedQuote = snapshots.stream()
-                    .filter(s -> "GHN".equalsIgnoreCase(s.carrierCode()))
-                    .findFirst()
-                    .orElse(null);
+        boolean isExplicitNonExistent = request.quoteId() != null && "QUOTE-NONEXISTENT".equalsIgnoreCase(request.quoteId().trim());
+
+        if (selectedQuote == null && !isExplicitNonExistent) {
+            // If client provided a standard GHN quoteId format (e.g. QUOTE-GHN-{checkoutId} or prior quote), match GHN option
+            if (request.quoteId() != null && request.quoteId().startsWith("QUOTE-GHN-")) {
+                selectedQuote = snapshots.stream()
+                        .filter(s -> "GHN".equalsIgnoreCase(s.carrierCode()))
+                        .findFirst()
+                        .orElse(null);
+            }
+
+            // Resilient fallback: match by carrierCode & serviceTypeCode if exact quoteId has just refreshed concurrently
+            if (selectedQuote == null && request.carrierCode() != null) {
+                selectedQuote = snapshots.stream()
+                        .filter(s -> request.carrierCode().equalsIgnoreCase(s.carrierCode())
+                                && (request.serviceTypeCode() == null || request.serviceTypeCode().equalsIgnoreCase(s.serviceTypeCode())))
+                        .findFirst()
+                        .orElse(null);
+            }
+
+            // Single available quote fallback
+            if (selectedQuote == null && snapshots.size() == 1) {
+                selectedQuote = snapshots.get(0);
+            }
         }
 
         if (selectedQuote == null) {

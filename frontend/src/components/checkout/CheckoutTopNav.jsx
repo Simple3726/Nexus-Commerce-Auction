@@ -2,9 +2,9 @@ import { navigate } from '../../utils/navigation';
 
 export const CheckoutTopNav = ({ currentStep = 1 }) => {
   const steps = [
-    { number: 1, label: '1. Thông tin đặt hàng' },
-    { number: 2, label: '2. Thanh toán' },
-    { number: 3, label: '3. Hoàn tất đơn hàng' },
+    { number: 1, label: 'Thông tin đặt hàng' },
+    { number: 2, label: 'Thanh toán' },
+    { number: 3, label: 'Hoàn tất đơn hàng' },
   ];
 
   return (

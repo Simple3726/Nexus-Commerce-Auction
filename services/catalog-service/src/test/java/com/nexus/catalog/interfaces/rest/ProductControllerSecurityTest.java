@@ -3,6 +3,7 @@ package com.nexus.catalog.interfaces.rest;
 import com.nexus.catalog.application.dto.response.ProductListData;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
+import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PaginationResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.port.SellerVerificationService;
@@ -77,6 +78,57 @@ class ProductControllerSecurityTest {
                 .andExpect(jsonPath("$.data.id").value(productId.toString()))
                 .andExpect(jsonPath("$.data.categoryId").doesNotExist())
                 .andExpect(jsonPath("$.data.categoryIds").doesNotExist());
+    }
+
+    @Test
+    void guestCanReadProductSellerInfo() throws Exception {
+        UUID productId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+
+        ProductSellerResponse response = new ProductSellerResponse(
+                new ProductSellerResponse.SellerSummary(sellerId, "Khánh Văn", "https://example.com/avatar.jpg"),
+                new ProductSellerResponse.StoreSummary(storeId, "Khánh Văn Store", 12L,
+                        new ProductSellerResponse.RatingSummary(4.8, 120L), null, null)
+        );
+        when(productService.getProductSellerInfo(productId)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/products/{productId}/seller", productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Get seller information successfully"))
+                .andExpect(jsonPath("$.data.seller.id").value(sellerId.toString()))
+                .andExpect(jsonPath("$.data.seller.name").value("Khánh Văn"))
+                .andExpect(jsonPath("$.data.seller.avatar").value("https://example.com/avatar.jpg"))
+                .andExpect(jsonPath("$.data.store.id").value(storeId.toString()))
+                .andExpect(jsonPath("$.data.store.name").value("Khánh Văn Store"))
+                .andExpect(jsonPath("$.data.store.totalProducts").value(12))
+                .andExpect(jsonPath("$.data.store.rating.averageRating").value(4.8))
+                .andExpect(jsonPath("$.data.store.rating.totalReviews").value(120));
+    }
+
+    @Test
+    void authenticatedUserCanReadProductSellerInfo() throws Exception {
+        UUID productId = UUID.randomUUID();
+        UUID currentUserId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+
+        when(jwtDecoder.decode("buyer-token")).thenReturn(jwt(currentUserId, "BUYER"));
+
+        ProductSellerResponse response = new ProductSellerResponse(
+                new ProductSellerResponse.SellerSummary(sellerId, "Khánh Văn", null),
+                new ProductSellerResponse.StoreSummary(storeId, "Khánh Văn Store", 1L,
+                        new ProductSellerResponse.RatingSummary(5.0, 1L), null, null)
+        );
+        when(productService.getProductSellerInfo(productId, currentUserId, false)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/products/{productId}/seller", productId)
+                        .header("Authorization", "Bearer buyer-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Get seller information successfully"))
+                .andExpect(jsonPath("$.data.seller.id").value(sellerId.toString()));
     }
 
     @Test

@@ -16,6 +16,7 @@ export const CheckoutSelectAddressModal = ({
   selectedAddressId,
   onSelectAddress,
   onOpenAddAddressModal,
+  onEditAddress,
 }) => {
   const [currentSelectedId, setCurrentSelectedId] = useState(selectedAddressId);
   const [prevSyncState, setPrevSyncState] = useState({ isOpen, selectedAddressId });
@@ -131,11 +132,27 @@ export const CheckoutSelectAddressModal = ({
                     </div>
 
                     <div className="pt-3 mt-2 border-t border-dashed border-[#E5E5E0] flex items-center justify-between">
-                      <span className="text-[11px] text-neutral-400">
-                        {isSelected ? 'Đang chọn' : 'Nhấp để chọn'}
-                      </span>
-                      {isSelected && (
-                        <span className="text-[11px] font-semibold text-[#E46E2E]">Đã chọn</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-neutral-400">
+                          {isSelected ? 'Đang chọn' : 'Nhấp để chọn'}
+                        </span>
+                        {isSelected && (
+                          <span className="text-[11px] font-semibold text-[#E46E2E]">Đã chọn</span>
+                        )}
+                      </div>
+                      {onEditAddress && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditAddress(addr);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E46E2E] hover:text-[#d05d1f] hover:underline cursor-pointer transition-colors px-1.5 py-0.5 rounded"
+                          title="Chỉnh sửa địa chỉ này"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">edit</span>
+                          <span>Chỉnh sửa</span>
+                        </button>
                       )}
                     </div>
                   </div>

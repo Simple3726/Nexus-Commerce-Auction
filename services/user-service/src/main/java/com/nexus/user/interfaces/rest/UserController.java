@@ -34,6 +34,13 @@ public class UserController {
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @GetMapping("/{id}/store")
+    @Operation(summary = "Get seller store info", description = "Retrieve store profile, rating, and seller details by seller ID")
+    public ApiResponse<com.nexus.user.application.dto.SellerStoreResponse> getSellerStore(@PathVariable UUID id) {
+        com.nexus.user.application.dto.SellerStoreResponse response = userService.getSellerStore(id);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     @GetMapping({"/profile", "/me"})
     @Operation(summary = "View user profile", description = "Retrieve profile information of the currently authenticated user")
     public ApiResponse<UserProfileResponse> getProfile(Authentication auth) {
