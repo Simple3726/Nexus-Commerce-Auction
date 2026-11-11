@@ -16,6 +16,12 @@ public interface ProductVariantJpaRepository extends JpaRepository<ProductVarian
 
     Optional<ProductVariantJpaEntity> findByIdAndProductIdAndDeletedAtIsNull(UUID id, UUID productId);
 
+    Optional<ProductVariantJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    Optional<ProductVariantJpaEntity> findBySkuAndDeletedAtIsNull(String sku);
+
+    Optional<ProductVariantJpaEntity> findBySkuIgnoreCaseAndDeletedAtIsNull(String sku);
+
     /**
      * The DB constraint {@code uq_variants_sku} is global and also covers soft-deleted rows,
      * so SKU uniqueness must be checked without filtering on {@code deleted_at}.
