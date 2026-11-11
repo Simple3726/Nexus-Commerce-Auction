@@ -7,6 +7,7 @@ import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductVariantRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
@@ -43,6 +44,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryAttributeJpaRepository categoryAttributeRepository;
     private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
     private final ProductVariantManager variantManager;
+    private final SellerStoreDirectoryService sellerStoreDirectoryService;
 
     public ProductServiceImpl(
             ProductJpaRepository productRepository,
@@ -62,7 +64,57 @@ public class ProductServiceImpl implements ProductService {
                 imageRepository,
                 null,
                 null,
-                outboxPublisher
+                outboxPublisher,
+                null
+        );
+    }
+
+    public ProductServiceImpl(
+            ProductJpaRepository productRepository,
+            CategoryJpaRepository categoryRepository,
+            ProductCategoryMembershipJpaRepository membershipRepository,
+            StoreCategoryGlobalMappingJpaRepository mappingRepository,
+            ProductVariantJpaRepository variantRepository,
+            ProductImageJpaRepository imageRepository,
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher,
+            SellerStoreDirectoryService sellerStoreDirectoryService
+    ) {
+        this(
+                productRepository,
+                categoryRepository,
+                membershipRepository,
+                mappingRepository,
+                variantRepository,
+                imageRepository,
+                null,
+                null,
+                outboxPublisher,
+                sellerStoreDirectoryService
+        );
+    }
+
+    public ProductServiceImpl(
+            ProductJpaRepository productRepository,
+            CategoryJpaRepository categoryRepository,
+            ProductCategoryMembershipJpaRepository membershipRepository,
+            StoreCategoryGlobalMappingJpaRepository mappingRepository,
+            ProductVariantJpaRepository variantRepository,
+            ProductImageJpaRepository imageRepository,
+            VariantAttributeValueJpaRepository variantAttributeRepository,
+            CategoryAttributeJpaRepository categoryAttributeRepository,
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher
+    ) {
+        this(
+                productRepository,
+                categoryRepository,
+                membershipRepository,
+                mappingRepository,
+                variantRepository,
+                imageRepository,
+                variantAttributeRepository,
+                categoryAttributeRepository,
+                outboxPublisher,
+                null
         );
     }
 
@@ -76,7 +128,8 @@ public class ProductServiceImpl implements ProductService {
             ProductImageJpaRepository imageRepository,
             VariantAttributeValueJpaRepository variantAttributeRepository,
             CategoryAttributeJpaRepository categoryAttributeRepository,
-            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher,
+            @Autowired(required = false) SellerStoreDirectoryService sellerStoreDirectoryService
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -87,6 +140,7 @@ public class ProductServiceImpl implements ProductService {
         this.variantAttributeRepository = variantAttributeRepository;
         this.categoryAttributeRepository = categoryAttributeRepository;
         this.outboxPublisher = outboxPublisher;
+        this.sellerStoreDirectoryService = sellerStoreDirectoryService;
         this.variantManager = new ProductVariantManager(
                 variantRepository,
                 variantAttributeRepository,
@@ -504,6 +558,70 @@ public class ProductServiceImpl implements ProductService {
                 entity,
                 images.stream().map(ProductImageResponse::fromEntity).toList(),
                 categoryBrief
+        );
+    }
+
+    @Override
+    public ProductSellerResponse getProductSellerInfo(UUID productId) {
+        return getProductSellerInfo(productId, null, false);
+    }
+
+    @Override
+    public ProductSellerResponse getProductSellerInfo(UUID productId, UUID currentUserId, boolean isAdmin) {
+        log.debug("Fetching product seller info with ID: {}, user: {}, isAdmin: {}", productId, currentUserId, isAdmin);
+        if (productId == null) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+        }
+
+        Optional<ProductJpaEntity> publicEntity = productRepository.findActivePublicById(productId, CategoryHierarchyPolicy.maxDepth());
+        ProductJpaEntity entity;
+        if (publicEntity.isPresent()) {
+            entity = publicEntity.get();
+        } else if (currentUserId != null || isAdmin) {
+            ProductJpaEntity found = productRepository.findByIdAndDeletedAtIsNull(productId)
+                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND));
+            if (isAdmin || (found.getSellerId() != null && found.getSellerId().equals(currentUserId))) {
+                entity = found;
+            } else {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+            }
+        } else {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_FOUND);
+        }
+
+        UUID sellerId = entity.getSellerId();
+        if (sellerId == null) {
+            throw new BusinessException(CatalogErrorCode.STORE_NOT_FOUND, "Product does not have an associated seller");
+        }
+
+        if (sellerStoreDirectoryService == null) {
+            throw new BusinessException(CatalogErrorCode.SELLER_VERIFICATION_UNAVAILABLE, "Seller store directory service is not configured");
+        }
+
+        SellerStoreDirectoryService.SellerStoreProfile profile = sellerStoreDirectoryService.getSellerStore(sellerId);
+        if (profile == null || profile.seller() == null || profile.store() == null) {
+            throw new BusinessException(CatalogErrorCode.STORE_NOT_FOUND, "Store not found for seller");
+        }
+
+        long totalProducts = productRepository.countActivePublicProductsBySellerId(sellerId);
+
+        return new ProductSellerResponse(
+                new ProductSellerResponse.SellerSummary(
+                        profile.seller().id(),
+                        profile.seller().name(),
+                        profile.seller().avatar()
+                ),
+                new ProductSellerResponse.StoreSummary(
+                        profile.store().id(),
+                        profile.store().name(),
+                        totalProducts,
+                        new ProductSellerResponse.RatingSummary(
+                                profile.store().averageRating(),
+                                profile.store().totalReviews()
+                        ),
+                        null,
+                        null
+                )
         );
     }
 

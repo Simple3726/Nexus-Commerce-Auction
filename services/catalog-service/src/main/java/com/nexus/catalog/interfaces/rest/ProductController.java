@@ -4,6 +4,7 @@ import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
+import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.service.ProductService;
@@ -107,6 +108,31 @@ public class ProductController {
                 ? productService.getProductById(id)
                 : productService.getProductById(id, currentUserId, isAdmin);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{productId}/seller")
+    @Operation(
+            summary = "Get seller and store information by product ID",
+            description = "Public endpoint to retrieve seller identity and store metadata (including product count and rating) for a product."
+    )
+    public ApiResponse<ProductSellerResponse> getProductSellerInfo(
+            @Parameter(description = "UUID of the product", example = "123e4567-e89b-12d3-a456-426614174000")
+            @PathVariable("productId") UUID productId,
+            Authentication auth) {
+        UUID currentUserId = null;
+        boolean isAdmin = false;
+        if (auth instanceof JwtAuthenticationToken jwtAuthentication && auth.isAuthenticated()) {
+            Jwt jwt = jwtAuthentication.getToken();
+            try {
+                currentUserId = UUID.fromString(jwt.getSubject());
+                isAdmin = isAdmin(jwt);
+            } catch (Exception ignored) {
+            }
+        }
+        ProductSellerResponse response = (currentUserId == null && !isAdmin)
+                ? productService.getProductSellerInfo(productId)
+                : productService.getProductSellerInfo(productId, currentUserId, isAdmin);
+        return ApiResponse.ok("Get seller information successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @GetMapping("/{id}/similar")

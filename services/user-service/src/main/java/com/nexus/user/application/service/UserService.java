@@ -11,6 +11,8 @@ public interface UserService {
 
     PublicUserProfileResponse getPublicProfile(UUID userId);
 
+    SellerStoreResponse getSellerStore(UUID sellerId);
+
     IdResponse updateProfile(UUID userId, UpdateProfileRequest request);
 
     void changePassword(UUID userId, ChangePasswordRequest request);

@@ -203,4 +203,28 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("USR_PASSWORD_SAME_AS_OLD"));
     }
+
+    @Test
+    @DisplayName("GET /api/v1/users/{id}/store successfully returns seller and store info")
+    void getSellerStore_Success() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        SellerStoreResponse res = new SellerStoreResponse(
+                new SellerStoreResponse.SellerDto(sellerId, "Khanh Van", "https://example.com/avatar.jpg"),
+                new SellerStoreResponse.StoreDto(storeId, "Khanh Van Store", 4.8, 120L)
+        );
+
+        when(userService.getSellerStore(sellerId)).thenReturn(res);
+
+        mockMvc.perform(get("/api/v1/users/" + sellerId + "/store"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.seller.id").value(sellerId.toString()))
+                .andExpect(jsonPath("$.data.seller.name").value("Khanh Van"))
+                .andExpect(jsonPath("$.data.seller.avatar").value("https://example.com/avatar.jpg"))
+                .andExpect(jsonPath("$.data.store.id").value(storeId.toString()))
+                .andExpect(jsonPath("$.data.store.name").value("Khanh Van Store"))
+                .andExpect(jsonPath("$.data.store.averageRating").value(4.8))
+                .andExpect(jsonPath("$.data.store.totalReviews").value(120));
+    }
 }
