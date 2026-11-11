@@ -341,18 +341,20 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
 
     @Override
     public void commitReservation(UUID reservationId, UUID orderId, String idempotencyKey) {
-        if (reservationId == null) return;
+        String targetId = reservationId != null ? reservationId.toString() : (orderId != null ? orderId.toString() : null);
+        if (targetId == null) return;
         try {
+            Map<String, Object> body = orderId != null ? Map.of("orderId", orderId) : Map.of();
             fulfillmentRestClient.post()
-                    .uri("/api/v1/internal/inventory/reservations/{id}/commit", reservationId)
+                    .uri("/api/v1/internal/inventory/reservations/{id}/commit", targetId)
                     .header("X-Internal-Token", internalToken)
-                    .header("X-Idempotency-Key", idempotencyKey)
-                    .body(Map.of("orderId", orderId))
+                    .header("X-Idempotency-Key", idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString())
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
-            log.info("Successfully committed reservation {} for order {}", reservationId, orderId);
+            log.info("Successfully committed reservation {} for order {}", targetId, orderId);
         } catch (Exception ex) {
-            log.error("Failed to commit reservation {}: {}", reservationId, ex.getMessage());
+            log.error("Failed to commit reservation {}: {}", targetId, ex.getMessage());
         }
     }
 }
