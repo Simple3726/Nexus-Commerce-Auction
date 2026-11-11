@@ -71,25 +71,75 @@ describe('LiveBiddingCockpit component', () => {
     expect(handlePlaceBid).toHaveBeenCalledWith(expect.any(Number));
   });
 
-  it('triggers anti-sniping extension banner when bid placed under 60 seconds', async () => {
+  it('shows the anti-sniping extension banner only when the server reports a new extension', () => {
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, endsInSeconds: 45, extensionCount: 0, maxExtensions: 2 }}
+      />
+    );
+
+    expect(screen.getByText(/60 giây quyết định/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Cảnh báo gia hạn chống giật thầu/i)).not.toBeInTheDocument();
+
+    // Polling trả về end_time mới + extension_count tăng
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          endsInSeconds: 165,
+          endsAtMs: Date.now() + 165 * 1000,
+          extensionCount: 1,
+          maxExtensions: 2,
+        }}
+      />
+    );
+
+    expect(screen.getByText(/Cảnh báo gia hạn chống giật thầu/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đã gia hạn \(lần 1\/2\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/60 giây quyết định/i)).not.toBeInTheDocument();
+  });
+
+  it('does not locally extend the countdown when a bid is placed', async () => {
     const handlePlaceBid = vi.fn();
     const user = userEvent.setup();
 
     render(
       <LiveBiddingCockpit
-        auction={{
-          ...testAuction,
-          endsInSeconds: 45,
-        }}
+        auction={{ ...testAuction, endsInSeconds: 45 }}
         onPlaceBid={handlePlaceBid}
       />
     );
 
-    expect(screen.getByText(/60 giây quyết định/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
 
-    const placeBidButton = screen.getByRole('button', { name: /Đặt giá thầu/i });
-    await user.click(placeBidButton);
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Cảnh báo gia hạn chống giật thầu/i)).not.toBeInTheDocument();
+  });
 
-    expect(screen.getByText(/Cảnh báo gia hạn chống giật thầu/i)).toBeInTheDocument();
+  it('follows the server-provided deadline and uses server minimum next bid', () => {
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          endsAtMs: Date.now() + 3725 * 1000,
+          minimumNextBid: 31900000,
+        }}
+      />
+    );
+
+    // ~1 giờ 02 phút
+    expect(screen.getByText('01')).toBeInTheDocument();
+    expect(screen.getByText('02')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /31\.900\.000/ })).toBeInTheDocument();
+  });
+
+  it('disables bidding once the server marks the auction as ended', () => {
+    render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, status: 'ENDED', endsInSeconds: 0, endsAtMs: Date.now() - 1000 }}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /Phiên đấu giá đã khép lại/i })).toBeDisabled();
   });
 });
