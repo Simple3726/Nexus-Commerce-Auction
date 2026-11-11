@@ -34,7 +34,7 @@ export const TransactionCard = ({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-secondary">
           {transaction.id && (
             <span className="font-bold text-on-surface tabular-nums">
-              {transaction.lotNumber ? transaction.lotNumber : `Order #${transaction.id}`}
+              {transaction.lotNumber ? transaction.lotNumber : `Đơn hàng #${transaction.id}`}
             </span>
           )}
 
@@ -42,7 +42,7 @@ export const TransactionCard = ({
             <>
               <span>•</span>
               <span className="font-medium tabular-nums text-secondary">
-                Lot #{transaction.lotNumber}
+                Lô #{transaction.lotNumber}
               </span>
             </>
           )}
@@ -57,7 +57,7 @@ export const TransactionCard = ({
           {transaction.placedDate && (
             <>
               <span>•</span>
-              <span className="text-secondary">Placed {transaction.placedDate}</span>
+              <span className="text-secondary">Đặt lúc {transaction.placedDate}</span>
             </>
           )}
 
@@ -74,7 +74,7 @@ export const TransactionCard = ({
                   {isOutbid ? 'timer' : 'alarm'}
                 </span>
                 <span>
-                  Ends in: <strong className="font-bold">{transaction.timeRemaining}</strong>
+                  Kết thúc sau: <strong className="font-bold">{transaction.timeRemaining}</strong>
                 </span>
               </span>
             </>
@@ -176,7 +176,7 @@ export const TransactionCard = ({
                     local_shipping
                   </span>
                   <span>
-                    Tracking:{' '}
+                    Mã vận đơn:{' '}
                     <strong className="text-on-surface tabular-nums font-semibold">
                       {transaction.trackingNumber}
                     </strong>
@@ -203,7 +203,7 @@ export const TransactionCard = ({
                     inventory_2
                   </span>
                   <span>
-                    Delivered on{' '}
+                    Đã giao ngày{' '}
                     <strong className="text-on-surface font-semibold">
                       {transaction.deliveryDate}
                     </strong>

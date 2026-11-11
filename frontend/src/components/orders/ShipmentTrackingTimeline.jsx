@@ -144,8 +144,10 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
   const isCancelledOrRefunded =
     order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
 
-  // Fallback if no shipment created yet
-  if (!loading && !trackingNumber) {
+  // Chỉ hiện khung thông báo riêng khi đơn đã hủy / hoàn tiền.
+  // Các trường hợp còn lại (kể cả chưa có mã vận đơn) luôn giữ thanh hành trình 5 bước
+  // để không bị nháy rồi biến mất sau khi API tracking trả về.
+  if (isCancelledOrRefunded) {
     return (
       <Card as="section" className="bg-white border border-[#DDD8CE] rounded-2xl p-6 lg:p-7 shadow-xs space-y-5 font-sans">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E2DA]">
@@ -191,7 +193,9 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
                 disabled={loading}
                 className="h-8 px-2.5 text-xs gap-1 font-semibold"
               >
-                <span className="material-symbols-outlined text-[15px]">refresh</span>
+                <span className={`material-symbols-outlined text-[15px] ${loading ? 'animate-spin' : ''}`}>
+                  refresh
+                </span>
                 <span>Làm mới</span>
               </Button>
             )}
@@ -234,18 +238,20 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
             </Badge>
             <span className="text-xs text-[#737373]">Mã vận đơn:</span>
             <span className="font-mono font-bold text-base text-[#1A1A1A] tracking-wider">
-              {trackingNumber}
+              {trackingNumber || <span className="font-sans font-semibold text-sm text-[#737373]">Đang chờ cấp mã</span>}
             </span>
-            <button
-              type="button"
-              onClick={() => handleCopyCode(trackingNumber)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#E46E2E] hover:text-[#d05c1e] transition-colors pl-1 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-sm">
-                {copied ? 'check' : 'content_copy'}
-              </span>
-              <span>{copied ? 'Đã sao chép!' : 'Sao chép'}</span>
-            </button>
+            {trackingNumber && (
+              <button
+                type="button"
+                onClick={() => handleCopyCode(trackingNumber)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E46E2E] hover:text-[#d05c1e] transition-colors pl-1 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-sm">
+                  {copied ? 'check' : 'content_copy'}
+                </span>
+                <span>{copied ? 'Đã sao chép!' : 'Sao chép'}</span>
+              </button>
+            )}
 
             <Button
               type="button"

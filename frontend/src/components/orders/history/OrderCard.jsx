@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatVND } from '../../../utils/currency';
 import { addToCart } from '../../../utils/cart';
+import { toProductPath } from '../../../utils/productSlug';
 import { canBuyerCancelOrder } from '../../../api/orders';
 import { CENTRAL_WAREHOUSE } from '../../../api/shipping';
 import { ProductReviewModal } from '../ProductReviewModal';
@@ -39,10 +40,10 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
     }
   };
 
-  const handleNavigateProduct = (e, productId) => {
+  const handleNavigateProduct = (e, productId, productName) => {
     e.stopPropagation();
     if (!productId) return;
-    const url = `/products/${productId}`;
+    const url = toProductPath(productName, productId);
     if (window.nexusNavigate) {
       window.nexusNavigate(url);
     } else {
@@ -174,7 +175,7 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
           order.items.map((item, idx) => (
             <div
               key={item.id || idx}
-              onClick={(e) => handleNavigateProduct(e, item.productId)}
+              onClick={(e) => handleNavigateProduct(e, item.productId, item.title || item.name)}
               className={`py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group ${
                 item.productId
                   ? 'cursor-pointer hover:bg-neutral-50/70 -mx-5 sm:-mx-6 px-5 sm:px-6 transition-colors'

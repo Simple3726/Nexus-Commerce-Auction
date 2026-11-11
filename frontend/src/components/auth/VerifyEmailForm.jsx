@@ -255,11 +255,6 @@ function VerifyEmailForm({
         </div>
       </div>
 
-      {/* Trust Seal Footer inside Card */}
-      <div className="mt-8 flex items-center justify-center gap-2 border-t border-surface-container-high/60 pt-6 text-xs text-muted">
-        <Icon name="shield_lock" className="size-4 text-secondary" />
-        <span>Được bảo vệ bởi Ký quỹ NEXUS &amp; Mã hóa 256-bit</span>
-      </div>
     </div>
   )
 }

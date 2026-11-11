@@ -159,22 +159,6 @@ export const PaymentResultPage = () => {
               {displayMessage}
             </p>
 
-            {/* Status Pill using shadcn Badge */}
-            <div className="mt-4 flex justify-center">
-              <Badge
-                variant={isSuccess ? 'success' : 'destructive'}
-                className="px-4 py-1.5 text-xs font-bold uppercase tracking-wider gap-2 shadow-2xs"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isSuccess ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`}
-                />
-                <span>
-                  {displayStatus} • Mã phản hồi: {displayCode}
-                </span>
-              </Badge>
-            </div>
 
             {/* Transaction Metadata Section */}
             <div className="mt-8 bg-surface-container-low rounded-2xl border border-line p-5 sm:p-6 text-left">

@@ -56,13 +56,6 @@ function SignUpPage() {
             <SignUpForm />
           </div>
 
-          {/* Security assurance banner below Card */}
-          <div className="mt-6 flex items-center justify-center gap-2 text-[#434343]">
-            <Icon name="encrypted" className="size-[18px]" />
-            <span className="text-xs font-medium tracking-wide">
-              Được bảo vệ bởi Ký quỹ NEXUS &amp; Giao thức bảo mật SSL 256-bit
-            </span>
-          </div>
         </div>
       </main>
 
