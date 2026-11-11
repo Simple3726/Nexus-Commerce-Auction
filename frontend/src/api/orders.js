@@ -380,6 +380,90 @@ export function buildOrderCheckpoints({ status, createdAt, paidAt, cancelledAt, 
 }
 
 /**
+ * Parses a shippingAddress field that may arrive as a JSON object, a serialized
+ * JSON string from the backend, or a plain text address string.
+ */
+function parseRawAddressObject(raw) {
+  if (!raw) return null
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed
+        }
+      } catch {
+        // Fallback to plain string handling below
+      }
+    }
+  }
+  return null
+}
+
+function buildDeduplicatedAdminLine(addrObj) {
+  const parts = []
+  for (const candidate of [addrObj.ward, addrObj.district, addrObj.city, addrObj.province]) {
+    const value = typeof candidate === 'string' ? candidate.trim() : ''
+    if (value && !parts.some((p) => p.toLowerCase() === value.toLowerCase())) {
+      parts.push(value)
+    }
+  }
+  const country = typeof addrObj.country === 'string' ? addrObj.country.trim() : ''
+  if (country && !['vietnam', 'việt nam', 'vn'].includes(country.toLowerCase())) {
+    if (!parts.some((p) => p.toLowerCase() === country.toLowerCase())) {
+      parts.push(country)
+    }
+  }
+  return parts.join(', ')
+}
+
+function normalizeDestination(rawAddr, receiver, note) {
+  const addrObj = parseRawAddressObject(rawAddr)
+
+  let recipientName = 'Người nhận'
+  let phone = ''
+  let addressLines = []
+
+  if (addrObj) {
+    recipientName =
+      addrObj.fullName || addrObj.recipientName || addrObj.name || recipientName
+    phone = addrObj.phone || addrObj.phoneNumber || ''
+    const street =
+      addrObj.street || addrObj.streetAddress || addrObj.addressLine || addrObj.address || ''
+    const regionLine = buildDeduplicatedAdminLine(addrObj)
+    addressLines = [street.trim(), regionLine].filter(Boolean)
+  } else if (typeof rawAddr === 'string' && rawAddr.trim()) {
+    addressLines = [rawAddr.trim()]
+  }
+
+  if (receiver && typeof receiver === 'object') {
+    recipientName = receiver.fullName || receiver.name || recipientName
+    phone = receiver.phone || phone
+    const receiverStreet = receiver.address || receiver.street || ''
+    const receiverRegion = buildDeduplicatedAdminLine(receiver)
+    const receiverLines = [receiverStreet.trim(), receiverRegion].filter(Boolean)
+    if (receiverLines.length > 0) {
+      addressLines = receiverLines
+    }
+  }
+
+  if (addressLines.length === 0) {
+    addressLines = ['Chưa cập nhật địa chỉ giao hàng']
+  }
+
+  return {
+    recipientName,
+    collectorTier: 'Khách hàng NEXUS',
+    phone,
+    addressLines,
+    verifiedBadge: 'Địa chỉ nhận hàng',
+    specialInstruction: note || null,
+  }
+}
+
+/**
  * Normalizes a backend OrderResponse into the UI order shape.
  * Only real backend fields are mapped — nothing is invented client-side.
  */
@@ -409,35 +493,11 @@ export function normalizeOrderDetail(data, fallbackId) {
   }))
 
   const rawAddr = data.shippingAddress || data.shipping_address || ''
-  const destination = {
-    recipientName: typeof rawAddr === 'object' ? (rawAddr.fullName || rawAddr.recipientName || 'Người nhận') : 'Người nhận',
-    collectorTier: 'Khách hàng NEXUS',
-    phone: typeof rawAddr === 'object' ? (rawAddr.phone || rawAddr.phoneNumber || '') : '',
-    addressLines: typeof rawAddr === 'string'
-      ? (rawAddr ? [rawAddr] : ['Chưa cập nhật địa chỉ giao hàng'])
-      : [
-          rawAddr.street || rawAddr.streetAddress || rawAddr.addressLine || '',
-          [rawAddr.ward, rawAddr.district, rawAddr.city].filter(Boolean).join(', '),
-        ].filter(Boolean),
-    verifiedBadge: 'Địa chỉ nhận hàng',
-    specialInstruction: data.note || data.orderNote || null,
-  }
-  if (destination.addressLines.length === 0) {
-    destination.addressLines = ['Chưa cập nhật địa chỉ giao hàng']
-  }
+  const destination = normalizeDestination(rawAddr, data.receiver, data.note || data.orderNote)
 
-  let recipientName = destination.recipientName
-  let recipientPhone = destination.phone
-  let recipientAddress = destination.addressLines.join(', ')
-
-  if (data.receiver) {
-    recipientName = data.receiver.fullName || data.receiver.name || recipientName
-    recipientPhone = data.receiver.phone || recipientPhone
-    recipientAddress =
-      [data.receiver.address || data.receiver.street, data.receiver.ward, data.receiver.city]
-        .filter(Boolean)
-        .join(', ') || recipientAddress
-  }
+  const recipientName = destination.recipientName
+  const recipientPhone = destination.phone
+  const recipientAddress = destination.addressLines.join(', ')
 
   const rawTracking =
     data.trackingNumber ||
@@ -577,7 +637,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     discountAmount: toNumber(data.discountAmount ?? data.discount_amount),
     taxAmount: toNumber(data.taxAmount ?? data.tax_amount),
     totalAmount: toNumber(data.totalAmount ?? data.total_amount),
-    shippingAddress: typeof rawAddr === 'string' ? rawAddr : destination.addressLines.join(', '),
+    shippingAddress: recipientAddress,
     destination,
     receiver: {
       fullName: recipientName,
@@ -660,6 +720,88 @@ export function buildOrderTimeline(order) {
   })
 }
 
+const PLACEHOLDER_PRODUCT_TITLE_PATTERN =
+  /^(?:Product\s*[-–]\s*SKU-|Product\s+[0-9a-f-]{8,}|Sản phẩm$)/i
+
+function isPlaceholderTitle(title) {
+  const trimmed = String(title || '').trim()
+  return !trimmed || PLACEHOLDER_PRODUCT_TITLE_PATTERN.test(trimmed)
+}
+
+function extractProductImage(product) {
+  if (!product || typeof product !== 'object') return null
+  if (product.thumbnail) return product.thumbnail
+  if (product.imageUrl || product.image_url) return product.imageUrl || product.image_url
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    const first = product.images[0]
+    return first?.imageUrl || first?.image_url || first?.url || null
+  }
+  return null
+}
+
+/**
+ * Resolves real catalog product titles (and missing thumbnails) whenever an
+ * order line item only holds a generated SKU placeholder such as "Product - SKU-...".
+ */
+async function enrichOrderListWithCatalog(orders) {
+  if (!Array.isArray(orders) || orders.length === 0) return orders
+
+  const pendingProductIds = new Set()
+  for (const order of orders) {
+    if (!Array.isArray(order?.items)) continue
+    for (const item of order.items) {
+      if (item?.productId && (isPlaceholderTitle(item.title) || !item.image)) {
+        pendingProductIds.add(String(item.productId))
+      }
+    }
+  }
+
+  if (pendingProductIds.size === 0) return orders
+
+  const catalogById = new Map()
+  await Promise.all(
+    Array.from(pendingProductIds).map(async (productId) => {
+      try {
+        const res = await request(`/products/${productId}`, { method: 'GET' })
+        const productData = res?.data || res
+        if (productData && (productData.name || productData.title || productData.productName)) {
+          catalogById.set(productId, productData)
+        }
+      } catch {
+        // Keep existing snapshot title if catalog-service is unavailable
+      }
+    })
+  )
+
+  if (catalogById.size === 0) return orders
+
+  return orders.map((order) => {
+    if (!Array.isArray(order?.items) || order.items.length === 0) return order
+    const enrichedItems = order.items.map((item) => {
+      const product = item?.productId ? catalogById.get(String(item.productId)) : null
+      if (!product) return item
+
+      const realTitle = product.name || product.title || product.productName
+      const resolvedTitle = isPlaceholderTitle(item.title) && realTitle ? realTitle : item.title
+      const resolvedImage = item.image || extractProductImage(product)
+
+      return {
+        ...item,
+        title: resolvedTitle,
+        productName: resolvedTitle,
+        image: resolvedImage,
+      }
+    })
+    return { ...order, items: enrichedItems }
+  })
+}
+
+async function enrichOrderWithCatalog(order) {
+  if (!order) return order
+  const [enriched] = await enrichOrderListWithCatalog([order])
+  return enriched
+}
+
 /**
  * Fetch dynamic order detail from backend API.
  * Endpoints: GET /api/v1/orders/:orderId (UUID or orderNumber)
@@ -673,7 +815,7 @@ export async function fetchOrderDetail(orderId) {
     method: 'GET',
   })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**
@@ -691,9 +833,10 @@ export async function fetchOrders(params = {}) {
   const path = `/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
 }
 
 /**
@@ -726,9 +869,10 @@ export async function fetchSellerOrders(params = {}) {
   const path = `/seller/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
 }
 
 /**
@@ -740,7 +884,7 @@ export async function fetchSellerOrderDetail(orderId) {
   const cleanId = String(orderId).replace(/^#/, '')
   const res = await request(`/seller/orders/${cleanId}`, { method: 'GET' })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**
@@ -773,9 +917,10 @@ export async function fetchAdminOrders(params = {}) {
   const path = `/admin/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
 }
 
 /**
@@ -787,7 +932,7 @@ export async function fetchAdminOrderDetail(orderId) {
   const cleanId = String(orderId).replace(/^#/, '')
   const res = await request(`/admin/orders/${cleanId}`, { method: 'GET' })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**

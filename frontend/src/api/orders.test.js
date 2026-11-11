@@ -5,6 +5,7 @@ import {
   canBuyerCancelOrder,
   normalizeStatusHistoryItem,
   normalizeOrderDetail,
+  fetchOrderDetail,
   fetchOrders,
   cancelOrder,
   fetchSellerOrders,
@@ -147,5 +148,75 @@ describe('orders API client', () => {
       body: JSON.stringify({ status: 'REFUNDED', note: 'Dispute refund', resumeCarrierSync: false }),
     })
     expect(updated.status).toBe('REFUNDED')
+  })
+
+  it('parses serialized JSON shippingAddress strings and deduplicates ward/district segments', () => {
+    const raw = {
+      orderId: 'ord-json-addr',
+      status: 'PENDING_PAYMENT',
+      shippingAddress: JSON.stringify({
+        city: 'Thành phố Hồ Chí Minh',
+        ward: 'Phường Tăng Nhơn Phú',
+        phone: '0369164703',
+        street: 'Đường D2B',
+        country: 'Vietnam',
+        district: 'Phường Tăng Nhơn Phú',
+        fullName: 'Khánh Văn',
+      }),
+    }
+
+    const normalized = normalizeOrderDetail(raw)
+    expect(normalized.destination.recipientName).toBe('Khánh Văn')
+    expect(normalized.destination.phone).toBe('0369164703')
+    expect(normalized.destination.addressLines).toEqual([
+      'Đường D2B',
+      'Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh',
+    ])
+    expect(normalized.shippingAddress).toBe(
+      'Đường D2B, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh'
+    )
+    expect(normalized.receiver.fullName).toBe('Khánh Văn')
+    expect(normalized.receiver.phone).toBe('0369164703')
+  })
+
+  it('resolves real catalog product name and thumbnail when order item holds a generated SKU placeholder', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockImplementation(async (path) => {
+      if (path === '/orders/ord-sku-1') {
+        return {
+          data: {
+            orderId: 'ord-sku-1',
+            status: 'PENDING_PAYMENT',
+            items: [
+              {
+                orderItemId: 'item-1',
+                productId: '30000001-4bea-6000-8000-000000000001',
+                skuCode: 'SKU-30000001-4BEA60-V1',
+                productName: 'Product - SKU-30000001-4bea60-V1',
+                variantName: 'Phiên bản Tiêu chuẩn (Standard)',
+                quantity: 1,
+                unitPrice: 3200000,
+              },
+            ],
+          },
+        }
+      }
+      if (path === '/products/30000001-4bea-6000-8000-000000000001') {
+        return {
+          data: {
+            id: '30000001-4bea-6000-8000-000000000001',
+            name: 'Đồng hồ thông minh NEXUS Watch Series 5',
+            thumbnail: 'https://cdn.nexus.io/watch-s5.jpg',
+          },
+        }
+      }
+      throw new Error(`Unexpected path: ${path}`)
+    })
+
+    const detail = await fetchOrderDetail('ord-sku-1')
+    expect(spy).toHaveBeenCalledWith('/orders/ord-sku-1', { method: 'GET' })
+    expect(spy).toHaveBeenCalledWith('/products/30000001-4bea-6000-8000-000000000001', { method: 'GET' })
+    expect(detail.items[0].title).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
+    expect(detail.items[0].productName).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
+    expect(detail.items[0].image).toBe('https://cdn.nexus.io/watch-s5.jpg')
   })
 })

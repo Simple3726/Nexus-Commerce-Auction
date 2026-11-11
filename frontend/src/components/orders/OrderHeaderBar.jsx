@@ -104,13 +104,6 @@ export const OrderHeaderBar = ({ order = {} }) => {
 
           <p className="text-xs sm:text-sm text-[#71717A] flex items-center gap-2 flex-wrap">
             <span>Đặt ngày {formattedDate}</span>
-            <span className="text-neutral-300">•</span>
-            <span className="font-medium text-[#222222]">Bảo chứng ký quỹ NEXUS Escrow</span>
-            <span className="text-neutral-300">•</span>
-            <Badge variant="success" className="gap-1 text-[11px] font-semibold">
-              <span className="material-symbols-outlined text-xs">verified_user</span>
-              <span>Bảo hiểm hàng hóa 100%</span>
-            </Badge>
           </p>
         </div>
 

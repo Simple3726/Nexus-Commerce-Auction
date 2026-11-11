@@ -15,25 +15,28 @@ export const DeliveryDestinationCard = ({ destination = {} }) => {
         </span>
       </div>
 
-      <div className="space-y-2 text-xs sm:text-sm text-muted">
-        <div className="flex items-center justify-between">
+      <div className="space-y-1.5 text-xs sm:text-sm text-muted">
+        <div className="flex items-center justify-between gap-2">
           <span className="font-bold text-ink text-sm sm:text-base">
             {destination.recipientName || 'Khách hàng'}
           </span>
-          <span className="text-[11px] text-on-surface-variant font-medium">
+          <span className="text-[11px] text-on-surface-variant font-medium shrink-0">
             {destination.collectorTier || 'Người mua xác thực'}
           </span>
         </div>
 
-        <p className="text-ink font-medium tabular-nums">{destination.phone || '—'}</p>
+        {destination.phone && (
+          <p className="text-ink font-medium tabular-nums flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[15px] text-muted">call</span>
+            <span>{destination.phone}</span>
+          </p>
+        )}
 
-        <p className="leading-relaxed text-ink">
+        <div className="leading-relaxed text-ink pt-0.5 space-y-0.5">
           {addressLines.map((line, idx) => (
-            <span key={idx} className="block">
-              {line}
-            </span>
+            <p key={idx}>{line}</p>
           ))}
-        </p>
+        </div>
 
         {(destination.specialInstruction || destination.deliveryNotes) && (
           <div className="pt-2">
