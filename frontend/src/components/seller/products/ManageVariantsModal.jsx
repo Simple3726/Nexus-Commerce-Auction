@@ -27,6 +27,10 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
   const [editingPriceId, setEditingPriceId] = useState(null)
   const [editingPriceVal, setEditingPriceVal] = useState('')
 
+  // Inline edit stock state
+  const [editingStockId, setEditingStockId] = useState(null)
+  const [editingStockVal, setEditingStockVal] = useState('')
+
   useEffect(() => {
     if (!isOpen || !product?.id) return
 
@@ -198,6 +202,35 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
         prev.map((v) => (v.id === variantId ? { ...v, price: prevPrice } : v))
       )
       showError(`Cập nhật giá thất bại: ${err?.message || 'Không thể lưu giá mới'}`)
+    }
+  }
+
+  // Save Inline Stock
+  const handleSaveStock = async (variantId) => {
+    const cleanedDigits = String(editingStockVal).replace(/\D/g, '')
+    const parsed = parseInt(cleanedDigits, 10)
+    if (!cleanedDigits || isNaN(parsed) || parsed < 0) {
+      showError('Stock must be a non-negative number!')
+      return
+    }
+
+    const previousVariant = variants.find((v) => v.id === variantId)
+    const prevStock = previousVariant?.stock ?? previousVariant?.initialStock
+
+    setVariants((prev) =>
+      prev.map((v) => (v.id === variantId ? { ...v, stock: parsed, initialStock: parsed } : v))
+    )
+    setEditingStockId(null)
+
+    try {
+      await updateProductVariant(product.id, variantId, { initialStock: parsed })
+      showSuccess('Variant stock quantity updated successfully!')
+      if (onVariantUpdated) onVariantUpdated()
+    } catch (err) {
+      setVariants((prev) =>
+        prev.map((v) => (v.id === variantId ? { ...v, stock: prevStock, initialStock: prevStock } : v))
+      )
+      showError(`Failed to update stock: ${err?.message || 'Could not save stock'}`)
     }
   }
 
@@ -444,6 +477,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 ) : (
                   variants.map((v) => {
                     const isEditingPrice = editingPriceId === v.id
+                    const isEditingStock = editingStockId === v.id
                     const attrText = (v.attributes || [])
                       .map((a) => (a.name ? `${a.name}: ${a.value}` : a.value))
                       .filter(Boolean)
@@ -518,7 +552,48 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
                         {/* Initial Stock */}
                         <td className="py-3 px-3 font-semibold text-[#444444]">
-                          {v.stock ?? v.initialStock ?? 10} sản phẩm
+                          {isEditingStock ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                value={editingStockVal}
+                                onChange={(e) => setEditingStockVal(e.target.value)}
+                                className="w-20 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveStock(v.id)}
+                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer"
+                                title="Lưu số lượng tồn kho"
+                              >
+                                Lưu
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingStockId(null)}
+                                className="p-1 text-[#737373] hover:text-[#222222] cursor-pointer"
+                                title="Hủy"
+                              >
+                                <Icon name="close" className="size-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 group">
+                              <span>{v.stock ?? v.initialStock ?? 0} sản phẩm</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStockId(v.id)
+                                  setEditingStockVal(String(v.stock ?? v.initialStock ?? 0))
+                                }}
+                                className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
+                                title="Chỉnh sửa số lượng tồn kho"
+                              >
+                                <Icon name="edit" className="size-3" />
+                              </button>
+                            </div>
+                          )}
                         </td>
 
                         {/* Status Toggle */}
