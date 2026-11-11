@@ -370,7 +370,7 @@ export default function AdminUserManagementPage() {
       <AdminHeader activeNav="users" />
 
       {/* Main Content Area */}
-      <main className="w-full pt-28 xl:pt-20 flex-1 bg-[#FAF9F5]">
+      <main className="w-full flex-1 bg-[#FAF9F5]">
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
           {/* Section 1: Page Header & Quick Overview Metric Pills */}
           <UserMetricsOverview metrics={metrics} />

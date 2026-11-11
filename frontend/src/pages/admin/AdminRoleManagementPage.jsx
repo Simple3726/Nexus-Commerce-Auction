@@ -300,7 +300,7 @@ export default function AdminRoleManagementPage() {
       <AdminHeader activeNav="roles" />
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex flex-col gap-6">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col gap-6">
         {/* 2. Page Header Section & Metric Overview Cards */}
         <div className="flex flex-col gap-5">
           {/* Breadcrumb & Title Row */}

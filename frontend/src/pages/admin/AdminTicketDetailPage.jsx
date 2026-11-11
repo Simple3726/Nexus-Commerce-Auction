@@ -194,7 +194,7 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
       <AdminHeader activeNav="tickets" />
 
       {/* Main Workspace Canvas */}
-      <main className="w-full pt-20 pb-12 bg-[#FAF9F5] flex-1">
+      <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           {/* Top Bar: Navigation, Breadcrumb & Actions */}
           <TicketDetailHeader

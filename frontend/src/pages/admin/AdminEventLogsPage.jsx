@@ -257,7 +257,7 @@ export default function AdminEventLogsPage() {
 
       <AdminHeader activeNav="event-logs" />
 
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-20 flex-1 bg-[#FAF9F5]">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
         <EventMetricsOverview metrics={metrics} />
 
         <EventToolbar
