@@ -1,135 +1,292 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { fetchSellerOrderAnalytics } from '../../../api/orders'
+import { formatVND } from '../../../utils/currency'
 
 const TIME_RANGES = ['7 ngày', '30 ngày', '3 tháng', '12 tháng']
 
-const REAL_TIMEFRAMES = {
+const RANGE_CONFIGS = {
   '7 ngày': {
+    apiRange: '7d',
     type: 'bar',
-    title: 'Tổng quan doanh thu',
-    subtitle: 'Bán trực tiếp & Đấu giá',
-    totalRevenue: '0 đ',
-    growthBadge: '0.0% so với 7 ngày trước',
-    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
-    currentPeriodTotal: '0 đ',
-    previousPeriodTotal: '0 đ',
-    axisLabels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-    yLabels: ['10tr', '7.5tr', '5tr', '2.5tr', '0'],
-    yMax: 10,
-    highlightIndex: 6,
-    defaultTooltip: {
-      dayLabel: 'Chưa có giao dịch phát sinh',
-      revenue: '0 đ',
-      direct: '0 đ',
-      auction: '0 đ',
-    },
-    items: [
-      { label: 'Thứ 2', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thứ 3', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thứ 4', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thứ 5', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thứ 6', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Thứ 7', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Chủ nhật', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Hôm nay' },
-    ],
+    comparisonSuffix: 'so với 7 ngày trước',
+    defaultLabels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
   },
   '30 ngày': {
+    apiRange: '30d',
     type: 'line',
-    title: 'Tổng quan doanh thu',
-    subtitle: 'Bán trực tiếp & Đấu giá',
-    totalRevenue: '0 đ',
-    growthBadge: '0.0% so với 30 ngày trước',
-    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
-    currentPeriodTotal: '0 đ',
-    previousPeriodTotal: '0 đ',
-    axisLabels: ['Ngày 1', 'Ngày 7', 'Ngày 14', 'Ngày 21', 'Ngày 28', 'Ngày 30'],
-    yLabels: ['25tr', '20tr', '15tr', '10tr', '0'],
-    defaultTooltip: {
-      dayLabel: 'Chưa có giao dịch phát sinh',
-      revenue: '0 đ',
-      direct: '0 đ',
-      auction: '0 đ',
-    },
-    highlightPoint: { x: 540, y: 200 },
-    linePath: 'M 50 200 L 680 200',
-    areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
-    previousPath: 'M 50 200 L 680 200',
-    points: [
-      { x: 50, y: 200, dayLabel: 'Ngày 01', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 175, y: 200, dayLabel: 'Ngày 07', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 300, y: 200, dayLabel: 'Ngày 14', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 425, y: 200, dayLabel: 'Ngày 21', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 540, y: 200, dayLabel: 'Ngày 28', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
-      { x: 680, y: 200, dayLabel: 'Ngày 30', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-    ],
+    comparisonSuffix: 'so với 30 ngày trước',
+    defaultLabels: ['Ngày 1', 'Ngày 7', 'Ngày 14', 'Ngày 21', 'Ngày 28', 'Ngày 30'],
   },
   '3 tháng': {
+    apiRange: '3m',
+    type: 'line',
+    comparisonSuffix: 'so với 3 tháng trước',
+    defaultLabels: ['Tháng 1', 'Tháng 2', 'Tháng 3'],
+  },
+  '12 tháng': {
+    apiRange: '12m',
+    type: 'bar',
+    comparisonSuffix: 'so với năm trước',
+    defaultLabels: ['Thg 1', 'Thg 3', 'Thg 5', 'Thg 7', 'Thg 9', 'Thg 11'],
+  },
+}
+
+function formatAxisCompact(value) {
+  const num = Number(value) || 0
+  if (num <= 0) return '0'
+  if (num >= 1_000_000_000) {
+    const scaled = num / 1_000_000_000
+    return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}tỷ`
+  }
+  if (num >= 1_000_000) {
+    const scaled = num / 1_000_000
+    return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}tr`
+  }
+  if (num >= 1_000) {
+    const scaled = num / 1_000
+    return `${Math.round(scaled)}k`
+  }
+  return `${Math.round(num)}`
+}
+
+function formatGrowthBadge(growthRate, comparisonSuffix) {
+  const rate = Number(growthRate) || 0
+  const prefix = rate > 0 ? '+' : rate < 0 ? '-' : ''
+  return `${prefix}${Math.abs(rate).toFixed(1)}% ${comparisonSuffix}`
+}
+
+function computeNiceYMax(series) {
+  const maxVal = series.reduce(
+    (max, pt) => Math.max(max, Number(pt.current) || 0, Number(pt.previous) || 0),
+    0
+  )
+  if (maxVal <= 0) return 10_000_000
+  const padded = maxVal * 1.15
+  const magnitude = 10 ** Math.floor(Math.log10(padded))
+  const normalized = padded / magnitude
+  let step = 10
+  if (normalized <= 1) step = 1
+  else if (normalized <= 2) step = 2
+  else if (normalized <= 2.5) step = 2.5
+  else if (normalized <= 5) step = 5
+  return step * magnitude
+}
+
+function buildAxisLabels(series, fallbackLabels) {
+  if (!series.length) return fallbackLabels
+  if (series.length <= 7) return series.map((pt) => pt.label)
+  const indices = [0, 2, 4, 6, 8, 10].filter((i) => i < series.length)
+  if (!indices.length) return fallbackLabels
+  return indices.map((i) => series[i].label)
+}
+
+function buildChartViewModel(selectedRange, analytics) {
+  const config = RANGE_CONFIGS[selectedRange] || RANGE_CONFIGS['30 ngày']
+  const data = analytics || {
+    totalRevenue: 0,
+    directRevenue: 0,
+    auctionRevenue: 0,
+    previousPeriodTotal: 0,
+    growthRate: 0,
+    series: [],
+  }
+
+  const rawSeries = Array.isArray(data.series) && data.series.length > 0
+    ? data.series
+    : config.defaultLabels.map((lbl) => ({
+        label: lbl,
+        dayLabel: lbl,
+        current: 0,
+        previous: 0,
+        direct: 0,
+        auction: 0,
+      }))
+
+  const yMax = computeNiceYMax(rawSeries)
+  const yLabels = [
+    formatAxisCompact(yMax),
+    formatAxisCompact(yMax * 0.75),
+    formatAxisCompact(yMax * 0.5),
+    formatAxisCompact(yMax * 0.25),
+    '0',
+  ]
+
+  const totalRevenueFmt = formatVND(data.totalRevenue)
+  const previousTotalFmt = formatVND(data.previousPeriodTotal)
+  const growthRate = Number(data.growthRate) || 0
+  const highlightIndex = rawSeries.length - 1
+
+  const emptyTooltip = {
+    dayLabel: 'Chưa có giao dịch phát sinh',
+    revenue: formatVND(data.totalRevenue),
+    direct: formatVND(data.directRevenue),
+    auction: formatVND(data.auctionRevenue),
+  }
+
+  if (config.type === 'bar') {
+    const items = rawSeries.map((pt, idx) => ({
+      label: pt.label,
+      dayLabel: pt.dayLabel || pt.label,
+      current: Number(pt.current) || 0,
+      previous: Number(pt.previous) || 0,
+      direct: formatVND(pt.direct),
+      auction: formatVND(pt.auction),
+      total: formatVND(pt.current),
+      isHighlight: idx === highlightIndex,
+    }))
+
+    const defaultItem = items[highlightIndex]
+    const defaultTooltip = defaultItem && (data.totalRevenue > 0 || defaultItem.current > 0)
+      ? {
+          dayLabel: defaultItem.dayLabel,
+          revenue: defaultItem.total,
+          direct: defaultItem.direct,
+          auction: defaultItem.auction,
+        }
+      : emptyTooltip
+
+    return {
+      type: 'bar',
+      title: 'Tổng quan doanh thu',
+      subtitle: 'Bán trực tiếp & Đấu giá',
+      totalRevenue: totalRevenueFmt,
+      growthRate,
+      growthBadge: formatGrowthBadge(growthRate, config.comparisonSuffix),
+      previousPeriodBenchmark: `so với ${previousTotalFmt} kỳ trước`,
+      currentPeriodTotal: totalRevenueFmt,
+      previousPeriodTotal: previousTotalFmt,
+      axisLabels: buildAxisLabels(items, config.defaultLabels),
+      yLabels,
+      yMax,
+      highlightIndex,
+      defaultTooltip,
+      items,
+      points: [],
+      linePath: '',
+      areaPath: '',
+      previousPath: '',
+    }
+  }
+
+  const xStart = 50
+  const xEnd = 680
+  const yBottom = 200
+  const chartHeight = 180
+
+  const points = rawSeries.map((pt, idx) => {
+    const ratio = rawSeries.length > 1 ? idx / (rawSeries.length - 1) : 0.5
+    const x = Math.round(xStart + ratio * (xEnd - xStart))
+    const currVal = Math.max(0, Number(pt.current) || 0)
+    const prevVal = Math.max(0, Number(pt.previous) || 0)
+    const y = Math.round(yBottom - Math.min(currVal / yMax, 1) * chartHeight)
+    const prevY = Math.round(yBottom - Math.min(prevVal / yMax, 1) * chartHeight)
+
+    return {
+      x,
+      y,
+      prevY,
+      dayLabel: pt.dayLabel || pt.label,
+      label: pt.label,
+      revenue: formatVND(currVal),
+      direct: formatVND(pt.direct),
+      auction: formatVND(pt.auction),
+      isHighlight: idx === highlightIndex,
+    }
+  })
+
+  const buildPolyline = (coords) =>
+    coords.length === 1
+      ? `M ${xStart} ${coords[0].y} L ${xEnd} ${coords[0].y}`
+      : coords.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+
+  const linePath = buildPolyline(points)
+  const previousPath = buildPolyline(points.map((p) => ({ x: p.x, y: p.prevY })))
+  const areaPath =
+    points.length === 1
+      ? `M ${xStart} ${points[0].y} L ${xEnd} ${points[0].y} L ${xEnd} ${yBottom} L ${xStart} ${yBottom} Z`
+      : `${linePath} L ${points[points.length - 1].x} ${yBottom} L ${points[0].x} ${yBottom} Z`
+
+  const defaultPoint = points[highlightIndex]
+  const defaultTooltip = defaultPoint && data.totalRevenue > 0
+    ? {
+        dayLabel: defaultPoint.dayLabel,
+        revenue: defaultPoint.revenue,
+        direct: defaultPoint.direct,
+        auction: defaultPoint.auction,
+      }
+    : emptyTooltip
+
+  return {
     type: 'line',
     title: 'Tổng quan doanh thu',
     subtitle: 'Bán trực tiếp & Đấu giá',
-    totalRevenue: '0 đ',
-    growthBadge: '0.0% so với 3 tháng trước',
-    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
-    currentPeriodTotal: '0 đ',
-    previousPeriodTotal: '0 đ',
-    axisLabels: ['Tháng 1', 'Tháng 2', 'Tháng 3'],
-    yLabels: ['50tr', '35tr', '20tr', '10tr', '0'],
-    defaultTooltip: {
-      dayLabel: 'Chưa có giao dịch phát sinh',
-      revenue: '0 đ',
-      direct: '0 đ',
-      auction: '0 đ',
-    },
-    highlightPoint: { x: 540, y: 200 },
-    linePath: 'M 50 200 L 680 200',
-    areaPath: 'M 50 200 L 680 200 L 680 200 L 50 200 Z',
-    previousPath: 'M 50 200 L 680 200',
-    points: [
-      { x: 50, y: 200, dayLabel: 'Tháng 1', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 365, y: 200, dayLabel: 'Tháng 2', revenue: '0 đ', direct: '0 đ', auction: '0 đ' },
-      { x: 680, y: 200, dayLabel: 'Tháng 3', revenue: '0 đ', direct: '0 đ', auction: '0 đ', isHighlight: true },
-    ],
-  },
-  '12 tháng': {
-    type: 'bar',
-    title: 'Tổng quan doanh thu',
-    subtitle: 'Bán trực tiếp & Đấu giá',
-    totalRevenue: '0 đ',
-    growthBadge: '0.0% so với năm trước',
-    previousPeriodBenchmark: 'so với 0 đ kỳ trước',
-    currentPeriodTotal: '0 đ',
-    previousPeriodTotal: '0 đ',
-    axisLabels: ['Thg 1', 'Thg 3', 'Thg 5', 'Thg 7', 'Thg 9', 'Thg 11'],
-    yLabels: ['100tr', '75tr', '50tr', '25tr', '0'],
-    yMax: 100,
-    highlightIndex: 11,
-    defaultTooltip: {
-      dayLabel: 'Chưa có giao dịch phát sinh',
-      revenue: '0 đ',
-      direct: '0 đ',
-      auction: '0 đ',
-    },
-    items: [
-      { label: 'Tháng 1', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 2', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 3', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 4', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 5', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 6', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 7', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 8', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 9', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 10', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 11', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ' },
-      { label: 'Tháng 12', current: 0, previous: 0, direct: '0 đ', auction: '0 đ', total: '0 đ', isHighlight: true, dayLabel: 'Tháng hiện tại' },
-    ],
-  },
+    totalRevenue: totalRevenueFmt,
+    growthRate,
+    growthBadge: formatGrowthBadge(growthRate, config.comparisonSuffix),
+    previousPeriodBenchmark: `so với ${previousTotalFmt} kỳ trước`,
+    currentPeriodTotal: totalRevenueFmt,
+    previousPeriodTotal: previousTotalFmt,
+    axisLabels: buildAxisLabels(rawSeries, config.defaultLabels),
+    yLabels,
+    yMax,
+    highlightIndex,
+    defaultTooltip,
+    items: [],
+    points,
+    linePath,
+    areaPath,
+    previousPath,
+  }
 }
 
 function RevenueAnalyticsCard() {
   const [selectedRange, setSelectedRange] = useState('30 ngày')
   const [hoveredIndex, setHoveredIndex] = useState(null)
+  const [analyticsCache, setAnalyticsCache] = useState({})
 
-  const currentData = REAL_TIMEFRAMES[selectedRange] || REAL_TIMEFRAMES['30 ngày']
+  const activeConfig = RANGE_CONFIGS[selectedRange] || RANGE_CONFIGS['30 ngày']
+  const cachedEntry = analyticsCache[selectedRange]
+  const isLoading = !cachedEntry
+  const hasError = cachedEntry?.status === 'error'
+
+  useEffect(() => {
+    if (analyticsCache[selectedRange]) return undefined
+    let isMounted = true
+
+    fetchSellerOrderAnalytics({ range: activeConfig.apiRange })
+      .then((res) => {
+        if (!isMounted) return
+        setAnalyticsCache((prev) => ({
+          ...prev,
+          [selectedRange]: { status: 'ready', data: res, error: null },
+        }))
+      })
+      .catch((err) => {
+        if (!isMounted) return
+        setAnalyticsCache((prev) => ({
+          ...prev,
+          [selectedRange]: {
+            status: 'error',
+            data: null,
+            error: err?.message || 'Không thể tải dữ liệu phân tích doanh thu',
+          },
+        }))
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [selectedRange, activeConfig.apiRange, analyticsCache])
+
+  const handleRetry = () => {
+    setAnalyticsCache((prev) => {
+      const next = { ...prev }
+      delete next[selectedRange]
+      return next
+    })
+  }
+
+  const currentData = buildChartViewModel(selectedRange, cachedEntry?.data)
   const isBarChart = currentData.type === 'bar'
 
   const activeTooltip = (() => {
@@ -144,45 +301,53 @@ function RevenueAnalyticsCard() {
         }
       }
       return currentData.defaultTooltip
-    } else {
-      if (hoveredIndex !== null && currentData.points[hoveredIndex]) {
-        const pt = currentData.points[hoveredIndex]
-        return {
-          dayLabel: pt.dayLabel || pt.label,
-          revenue: pt.revenue,
-          direct: pt.direct,
-          auction: pt.auction,
-        }
-      }
-      return currentData.defaultTooltip
     }
+
+    if (hoveredIndex !== null && currentData.points[hoveredIndex]) {
+      const pt = currentData.points[hoveredIndex]
+      return {
+        dayLabel: pt.dayLabel || pt.label,
+        revenue: pt.revenue,
+        direct: pt.direct,
+        auction: pt.auction,
+      }
+    }
+    return currentData.defaultTooltip
   })()
 
   const tooltipCoords = (() => {
     if (isBarChart) {
       const activeIdx = hoveredIndex !== null ? hoveredIndex : currentData.highlightIndex
-      const totalSlots = currentData.items.length
+      const totalSlots = Math.max(currentData.items.length, 1)
       const slotWidth = (680 - 50) / totalSlots
       const x = 50 + activeIdx * slotWidth + slotWidth / 2
-      const item = currentData.items[activeIdx] || currentData.items[0]
-      const y = 200 - (item.current / currentData.yMax) * 180
+      const item = currentData.items[activeIdx] || { current: 0 }
+      const y = 200 - Math.min(item.current / currentData.yMax, 1) * 180
       return {
         xPercent: (x / 700) * 100,
         yPercent: (Math.max(y, 40) / 240) * 100,
         x,
         y,
       }
-    } else {
-      const activeIdx = hoveredIndex !== null ? hoveredIndex : 4
-      const pt = currentData.points[activeIdx] || currentData.highlightPoint
-      return {
-        xPercent: (pt.x / 700) * 100,
-        yPercent: (pt.y / 240) * 100,
-        x: pt.x,
-        y: pt.y,
-      }
+    }
+
+    const activeIdx =
+      hoveredIndex !== null ? hoveredIndex : Math.max(currentData.points.length - 1, 0)
+    const pt = currentData.points[activeIdx] || { x: 680, y: 200 }
+    return {
+      xPercent: (pt.x / 700) * 100,
+      yPercent: (Math.max(pt.y, 40) / 240) * 100,
+      x: pt.x,
+      y: pt.y,
     }
   })()
+
+  const growthBadgeClass =
+    currentData.growthRate > 0
+      ? 'text-[#065F46] bg-[#D1FAE5]/70 border-[#A7F3D0]'
+      : currentData.growthRate < 0
+        ? 'text-rose-700 bg-rose-50 border-rose-200'
+        : 'text-neutral-700 bg-neutral-100 border-neutral-200'
 
   return (
     <div className="lg:col-span-8 bg-white border border-[#E5E2DA] rounded-[16px] p-6 shadow-xs flex flex-col justify-between">
@@ -194,10 +359,16 @@ function RevenueAnalyticsCard() {
             <span className="text-xs text-[#737373] font-normal">{currentData.subtitle}</span>
           </div>
           <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
-            <span className="text-2xl sm:text-[28px] font-bold text-[#1A1A1A] tracking-tight">
-              {currentData.totalRevenue}
+            <span
+              className="text-2xl sm:text-[28px] font-bold text-[#1A1A1A] tracking-tight"
+              data-testid="revenue-analytics-total"
+            >
+              {isLoading ? '...' : currentData.totalRevenue}
             </span>
-            <span className="inline-flex items-center text-xs font-semibold text-neutral-700 bg-neutral-100 px-2.5 py-0.5 rounded-full border border-neutral-200">
+            <span
+              className={`inline-flex items-center text-xs font-semibold px-2.5 py-0.5 rounded-full border ${growthBadgeClass}`}
+              data-testid="revenue-analytics-growth"
+            >
               {currentData.growthBadge}
             </span>
             <span className="text-xs text-[#737373] hidden md:inline">
@@ -230,6 +401,19 @@ function RevenueAnalyticsCard() {
           })}
         </div>
       </div>
+
+      {hasError && (
+        <div className="mt-3 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-3">
+          <span>Không thể đồng bộ thống kê đơn hàng từ máy chủ. Đang hiển thị dữ liệu trống.</span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="font-semibold underline hover:text-amber-950 cursor-pointer shrink-0"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Interactive Chart Container */}
       <div
@@ -293,7 +477,7 @@ function RevenueAnalyticsCard() {
           {/* Y-Axis Value Labels */}
           <g className="y-axis-labels" fill="#888888" fontSize="10" textAnchor="end">
             {currentData.yLabels.map((lbl, idx) => (
-              <text key={lbl} x="42" y={24 + idx * 44}>
+              <text key={`${idx}-${lbl}`} x="42" y={24 + idx * 44}>
                 {lbl}
               </text>
             ))}
@@ -303,15 +487,15 @@ function RevenueAnalyticsCard() {
           {isBarChart && (
             <g className="chart-bars">
               {currentData.items.map((item, idx) => {
-                const totalSlots = currentData.items.length
+                const totalSlots = Math.max(currentData.items.length, 1)
                 const slotWidth = (680 - 50) / totalSlots
                 const barWidth = selectedRange === '7 ngày' ? 14 : 7
                 const slotCenter = 50 + idx * slotWidth + slotWidth / 2
                 const isHovered = hoveredIndex === idx
                 const isDefaultHighlight = hoveredIndex === null && item.isHighlight
 
-                const prevHeight = Math.max((item.previous / currentData.yMax) * 180, 2)
-                const currHeight = Math.max((item.current / currentData.yMax) * 180, 2)
+                const prevHeight = Math.max(Math.min(item.previous / currentData.yMax, 1) * 180, 2)
+                const currHeight = Math.max(Math.min(item.current / currentData.yMax, 1) * 180, 2)
 
                 const prevX = slotCenter - barWidth - 1
                 const currX = slotCenter + 1
@@ -378,14 +562,41 @@ function RevenueAnalyticsCard() {
                 strokeLinecap="round"
                 strokeWidth="2.75"
               />
+              {currentData.points.map((pt, idx) => {
+                const slotWidth = (680 - 50) / Math.max(currentData.points.length, 1)
+                const isActive = hoveredIndex === idx || (hoveredIndex === null && pt.isHighlight)
+                return (
+                  <g
+                    key={`${pt.x}-${idx}`}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIndex(idx)}
+                  >
+                    <rect
+                      x={Math.max(50, pt.x - slotWidth / 2)}
+                      y={20}
+                      width={slotWidth}
+                      height={180}
+                      fill="transparent"
+                    />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isActive ? 5 : 3}
+                      fill={isActive ? '#E46E2E' : '#FFFFFF'}
+                      stroke="#E46E2E"
+                      strokeWidth="2"
+                    />
+                  </g>
+                )
+              })}
             </g>
           )}
         </svg>
 
         {/* X-Axis Labels */}
         <div className="flex justify-between pl-10 pr-2 pt-1 text-[11px] text-[#737373] font-medium">
-          {currentData.axisLabels.map((lbl) => (
-            <span key={lbl}>{lbl}</span>
+          {currentData.axisLabels.map((lbl, idx) => (
+            <span key={`${idx}-${lbl}`}>{lbl}</span>
           ))}
         </div>
       </div>
@@ -396,17 +607,23 @@ function RevenueAnalyticsCard() {
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-[2px] bg-[#E46E2E]"></span>
             <span className="font-medium text-[#1A1A1A]">Kỳ hiện tại</span>
-            <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
+            <span className="text-[#737373] font-mono font-normal">
+              ({currentData.currentPeriodTotal})
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-[2px] bg-[#E5E7EB]"></span>
             <span className="font-medium text-[#5A5A5A]">Kỳ trước</span>
-            <span className="text-[#737373] font-mono font-normal">(0 đ)</span>
+            <span className="text-[#737373] font-mono font-normal">
+              ({currentData.previousPeriodTotal})
+            </span>
           </div>
         </div>
 
-        <span className="text-[11px] text-[#737373]">Đồng bộ doanh thu trực tiếp</span>
+        <span className="text-[11px] text-[#737373]">
+          {isLoading ? 'Đang đồng bộ thống kê...' : 'Đồng bộ doanh thu trực tiếp'}
+        </span>
       </div>
     </div>
   )
