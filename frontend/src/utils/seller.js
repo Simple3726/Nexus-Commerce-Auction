@@ -21,15 +21,18 @@ export function resolveSellerInfo(product) {
   const explicitName =
     product?.seller?.store_name ||
     product?.seller?.storeName ||
-    product?.seller?.name ||
-    product?.seller?.fullName ||
     product?.seller_info?.store_name ||
     product?.seller_info?.storeName ||
+    product?.store_name ||
+    product?.storeName ||
+    product?.seller?.alias ||
+    product?.seller_info?.alias ||
+    product?.alias ||
+    product?.seller?.name ||
+    product?.seller?.fullName ||
     product?.seller_info?.name ||
     product?.seller_name ||
     product?.sellerName ||
-    product?.store_name ||
-    product?.storeName ||
     product?.storeCategory?.sellerName;
 
   const sellerId = product?.seller_id || product?.sellerId;
@@ -63,10 +66,10 @@ export function resolveSellerInfo(product) {
 
   let name = explicitName;
   if (!name && cachedSeller) {
-    name = cachedSeller.storeName || cachedSeller.name || cachedSeller.fullName;
+    name = cachedSeller.storeName || cachedSeller.alias || cachedSeller.name || cachedSeller.fullName;
   }
   if (!name && isCurrentAuthSeller) {
-    name = authUser.storeName || authUser.name;
+    name = authUser.storeName || authUser.alias || authUser.name;
   }
   if (!name && product?.brand) {
     name = product.brand;

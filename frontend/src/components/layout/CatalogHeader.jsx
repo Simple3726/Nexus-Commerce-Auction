@@ -1,6 +1,6 @@
 import { setWorkspaceMode, ROLES } from '../../utils/auth';
 import { useState, useEffect, useRef } from 'react';
-import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user';
+import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount } from '../../utils/cart';
@@ -29,13 +29,14 @@ function getStoredUser(propUser) {
         localEmail = '';
       }
     }
+    const cleanAvatar = getValidAvatar(propUser.avatar, effectiveName);
     return {
       ...propUser,
       name: effectiveName,
       alias: propUser.alias || propUser.displayName || effectiveName,
       displayName: effectiveName,
       email: propUser.email || localEmail || '',
-      avatar: propUser.avatar || DEFAULT_USER_AVATAR,
+      avatar: cleanAvatar,
     };
   }
   return typeof getStoredAuthUser === 'function' ? getStoredAuthUser() : null;
@@ -435,7 +436,7 @@ export const CatalogHeader = ({
         alias: user.alias || user.displayName || user.name,
         displayName: user.alias || user.displayName || user.name,
         email: user.email || syncedUser?.email || getStoredUser(null)?.email || '',
-        avatar: user.avatar || syncedUser?.avatar || DEFAULT_USER_AVATAR,
+        avatar: getValidAvatar(user.avatar || syncedUser?.avatar, user.alias || user.displayName || user.name),
       }
     : null;
 
@@ -447,14 +448,15 @@ export const CatalogHeader = ({
       if (detail) {
         setSyncedUser((prev) => {
           const fallback = getStoredUser(null) || {};
-          const effectiveName = detail.alias || detail.displayName || detail.name || prev?.alias || prev?.displayName || prev?.name || fallback.name;
+          const effectiveName = detail.alias || detail.displayName || detail.name || prev?.alias || prev?.displayName || prev?.name || fallback.alias || fallback.name;
           return {
             ...(prev || fallback),
             ...detail,
             name: effectiveName,
+            fullName: detail.fullName || prev?.fullName || fallback.fullName,
             alias: detail.alias || prev?.alias || fallback.alias || effectiveName,
             displayName: effectiveName,
-            avatar: detail.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+            avatar: getValidAvatar(detail.avatar || prev?.avatar || fallback.avatar, effectiveName),
             email: detail.email || prev?.email || fallback.email,
             role: (detail.role || prev?.role || fallback.role || 'BUYER').toUpperCase(),
             storeName: detail.storeName || prev?.storeName || fallback.storeName,
@@ -518,12 +520,15 @@ export const CatalogHeader = ({
                 res.data.role ||
                 'BUYER'
               ).toUpperCase();
+              const buyerName = res.data.alias || prev?.alias || prev?.name || fallback.alias || fallback.name || res.data.fullName;
               return {
                 ...(prev || fallback),
-                name: res.data.alias || res.data.fullName || prev?.name || fallback.name,
-                alias: res.data.alias || prev?.alias,
+                name: buyerName,
+                fullName: res.data.fullName || prev?.fullName || fallback.fullName,
+                alias: buyerName,
+                displayName: buyerName,
                 email: res.data.email || prev?.email || fallback.email,
-                avatar: res.data.avatar || prev?.avatar || fallback.avatar || DEFAULT_USER_AVATAR,
+                avatar: getValidAvatar(res.data.avatar || prev?.avatar || fallback.avatar, buyerName),
                 role: effectiveRole,
                 storeName: res.data.storeName || prev?.storeName || fallback.storeName,
               };
@@ -1164,16 +1169,16 @@ export const CatalogHeader = ({
                 title="Menu tài khoản"
               >
                 <img
-                  src={currentUser.avatar || DEFAULT_USER_AVATAR}
-                  alt={currentUser.name || 'Người dùng'}
+                  src={getValidAvatar(currentUser.avatar, currentUser.alias || currentUser.displayName || currentUser.name || 'User')}
+                  alt={currentUser.alias || currentUser.displayName || currentUser.name || 'Người dùng'}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
                     e.target.onerror = null;
-                    e.target.src = DEFAULT_USER_AVATAR;
+                    e.target.src = getDefaultAvatar(currentUser.alias || currentUser.displayName || currentUser.name || 'User');
                   }}
                 />
                 <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                  {currentUser.alias || currentUser.displayName || currentUser.name}
+                  {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
                 </span>
                 <span
                   className={`material-symbols-outlined text-[1.125rem] text-secondary group-hover:text-on-surface transition-transform duration-150 ${
@@ -1189,7 +1194,7 @@ export const CatalogHeader = ({
                 <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-slate-800 truncate">
-                      {currentUser.alias || currentUser.displayName || currentUser.name}
+                      {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
                     </p>
                     <p className="text-[11px] text-slate-500 truncate">
                       {currentUser.email && currentUser.email !== 'user@nexus.io'

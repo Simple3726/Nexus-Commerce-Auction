@@ -9,11 +9,35 @@ export const ProductBuyerReviews = ({ product }) => {
   const PAGE_SIZE = 5;
 
   const rawReviews = useMemo(() => {
-    if (Array.isArray(product?.reviews)) return product.reviews;
-    if (Array.isArray(product?.buyer_reviews)) return product.buyer_reviews;
-    if (Array.isArray(product?.reviews_list)) return product.reviews_list;
-    return [];
-  }, [product?.reviews, product?.buyer_reviews, product?.reviews_list]);
+    let list = [];
+    if (Array.isArray(product?.reviews)) list = [...product.reviews];
+    else if (Array.isArray(product?.buyer_reviews)) list = [...product.buyer_reviews];
+    else if (Array.isArray(product?.reviews_list)) list = [...product.reviews_list];
+
+    if (typeof window !== 'undefined' && product?.id) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+        const matching = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+        matching.forEach((m) => {
+          if (!list.some((item) => (item.reviewId || item.id) === (m.reviewId || m.id))) {
+            list.unshift({
+              id: m.reviewId || m.id,
+              author: m.author || m.buyerName || 'Người mua đã xác thực',
+              rating: Number(m.rating) || 5,
+              date: m.createdAt ? new Date(m.createdAt).toLocaleDateString('vi-VN') : 'Vừa xong',
+              comment: m.comment || '',
+              media: m.media || [],
+              variant: m.variantName || 'Tiêu chuẩn',
+              verifiedBuyer: true,
+            });
+          }
+        });
+      } catch {
+        // ignore
+      }
+    }
+    return list;
+  }, [product]);
 
   // Calculate filter counts
   const counts = useMemo(() => {

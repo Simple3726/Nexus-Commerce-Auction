@@ -53,6 +53,24 @@ public class StoreRegistrationJpaEntity {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "bank_name", length = 100)
+    private String bankName;
+
+    @Column(name = "bank_account_number", length = 50)
+    private String bankAccountNumber;
+
+    @Column(name = "bank_account_holder", length = 150)
+    private String bankAccountHolder;
+
+    @Column(name = "cccd_front_url", columnDefinition = "TEXT")
+    private String cccdFrontUrl;
+
+    @Column(name = "cccd_back_url", columnDefinition = "TEXT")
+    private String cccdBackUrl;
+
+    @Column(name = "tax_document_url", columnDefinition = "TEXT")
+    private String taxDocumentUrl;
+
     @Column(name = "status", nullable = false, length = 30)
     private String status; // PENDING_REVIEW, APPROVED, REJECTED
 

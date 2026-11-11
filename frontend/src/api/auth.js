@@ -256,4 +256,34 @@ export const authApi = {
   },
 }
 
+/**
+ * Refresh current user session token and synchronize user claims / role from the database.
+ * Dispatches 'nexus_auth_changed' and 'nexus_user_updated' events so components re-evaluate permissions.
+ *
+ * @returns {Promise<boolean>} True if refresh succeeded and active session was updated.
+ */
+export async function refreshUserSession() {
+  try {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) {
+      return false
+    }
+
+    const tokenRes = await authApi.refreshToken(refreshToken)
+    const tokenData = tokenRes?.data !== undefined ? tokenRes.data : tokenRes
+    if (tokenData && (tokenData.accessToken || tokenData.access_token)) {
+      setAuthCookies(tokenData)
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
+      }
+      return true
+    }
+    return false
+  } catch (err) {
+    console.warn('[auth] refreshUserSession failed:', err)
+    return false
+  }
+}
+
 export default authApi

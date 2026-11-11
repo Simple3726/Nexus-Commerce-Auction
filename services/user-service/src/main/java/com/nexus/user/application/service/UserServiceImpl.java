@@ -46,6 +46,29 @@ public class UserServiceImpl implements UserService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private UserPaymentMethodService userPaymentMethodService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.infrastructure.persistence.StoreJpaRepository storeRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.infrastructure.persistence.StoreRegistrationJpaRepository storeRegistrationRepository;
+
+    private String resolveStoreName(User user) {
+        if (user == null || user.getId() == null) return null;
+        if (storeRepository != null) {
+            var storeOpt = storeRepository.findBySellerId(user.getId());
+            if (storeOpt.isPresent() && storeOpt.get().getName() != null && !storeOpt.get().getName().isBlank()) {
+                return storeOpt.get().getName();
+            }
+        }
+        if (storeRegistrationRepository != null) {
+            var regOpt = storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId());
+            if (regOpt.isPresent() && regOpt.get().getStoreName() != null && !regOpt.get().getStoreName().isBlank()) {
+                return regOpt.get().getStoreName();
+            }
+        }
+        return null;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
@@ -61,9 +84,10 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdNotDeleted(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        String storeName = user.getAlias() != null && !user.getAlias().isBlank()
-                ? user.getAlias()
-                : user.getFullName();
+        String resolvedStore = resolveStoreName(user);
+        String storeName = resolvedStore != null && !resolvedStore.isBlank()
+                ? resolvedStore
+                : (user.getAlias() != null && !user.getAlias().isBlank() ? user.getAlias() : user.getFullName());
 
         return new PublicUserProfileResponse(
                 user.getId(),
@@ -165,6 +189,21 @@ if (request.phone() != null) {
         }
         if (request.alias() != null) {
             user.setAlias(request.alias().trim());
+        }
+        if (request.storeName() != null && !request.storeName().isBlank()) {
+            String cleanStoreName = request.storeName().trim();
+            if (storeRepository != null) {
+                storeRepository.findBySellerId(userId).ifPresent(store -> {
+                    store.setName(cleanStoreName);
+                    storeRepository.save(store);
+                });
+            }
+            if (storeRegistrationRepository != null) {
+                storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId).ifPresent(reg -> {
+                    reg.setStoreName(cleanStoreName);
+                    storeRegistrationRepository.save(reg);
+                });
+            }
         }
 
         userRepository.save(user);
@@ -457,6 +496,7 @@ if (request.phone() != null) {
         List<UserPaymentMethodResponse> paymentMethods = userPaymentMethodService != null
                 ? userPaymentMethodService.getPaymentMethods(user.getId())
                 : null;
+        String resolvedStoreName = resolveStoreName(user);
         return new UserProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -473,6 +513,7 @@ if (request.phone() != null) {
                 user.getAvatarUrl(),
                 user.getBio(),
                 user.getAlias(),
+                resolvedStoreName,
                 addresses,
                 paymentMethods
         );

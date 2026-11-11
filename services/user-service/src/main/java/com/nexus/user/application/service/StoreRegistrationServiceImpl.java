@@ -69,6 +69,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .city(request.city().trim())
                 .ward(request.ward() != null ? request.ward().trim() : null)
                 .description(request.description() != null ? request.description().trim() : null)
+                .bankName(request.bankName() != null ? request.bankName().trim() : null)
+                .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
+                .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
+                .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
+                .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
+                .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
                 .status("PENDING_REVIEW")
                 .build();
 
@@ -112,6 +118,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             entityToSave.setCity(request.city().trim());
             entityToSave.setWard(request.ward() != null ? request.ward().trim() : null);
             entityToSave.setDescription(request.description() != null ? request.description().trim() : null);
+            entityToSave.setBankName(request.bankName() != null ? request.bankName().trim() : null);
+            entityToSave.setBankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null);
+            entityToSave.setBankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null);
+            entityToSave.setCccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null);
+            entityToSave.setCccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null);
+            entityToSave.setTaxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null);
             entityToSave.setStatus("PENDING_REVIEW");
             entityToSave.setRejectionReason(null);
             entityToSave.setReviewedBy(null);
@@ -128,6 +140,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     .city(request.city().trim())
                     .ward(request.ward() != null ? request.ward().trim() : null)
                     .description(request.description() != null ? request.description().trim() : null)
+                    .bankName(request.bankName() != null ? request.bankName().trim() : null)
+                    .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
+                    .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
+                    .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
+                    .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
+                    .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
                     .status("PENDING_REVIEW")
                     .build();
         }
@@ -165,6 +183,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     latestOpt.map(StoreRegistrationJpaEntity::getCity).orElse(""),
                     latestOpt.map(StoreRegistrationJpaEntity::getWard).orElse(""),
                     latestOpt.map(StoreRegistrationJpaEntity::getDescription).orElse(user.getBio()),
+                    latestOpt.map(StoreRegistrationJpaEntity::getBankName).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getBankAccountNumber).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getBankAccountHolder).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getCccdFrontUrl).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getCccdBackUrl).orElse(null),
+                    latestOpt.map(StoreRegistrationJpaEntity::getTaxDocumentUrl).orElse(null),
                     null,
                     latestOpt.map(StoreRegistrationJpaEntity::getCreatedAt).orElse(user.getCreatedAt()),
                     latestOpt.map(StoreRegistrationJpaEntity::getReviewedAt).orElse(user.getUpdatedAt())
@@ -175,6 +199,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             return new StoreRegistrationStatusResponse(
                     false,
                     "NONE",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
                     null,
                     null,
                     null,
@@ -205,6 +235,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 reg.getCity(),
                 reg.getWard(),
                 reg.getDescription(),
+                reg.getBankName(),
+                reg.getBankAccountNumber(),
+                reg.getBankAccountHolder(),
+                reg.getCccdFrontUrl(),
+                reg.getCccdBackUrl(),
+                reg.getTaxDocumentUrl(),
                 reg.getRejectionReason(),
                 reg.getCreatedAt(),
                 reg.getReviewedAt()
@@ -323,6 +359,12 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 reg.getCity(),
                 reg.getWard(),
                 reg.getDescription(),
+                reg.getBankName(),
+                reg.getBankAccountNumber(),
+                reg.getBankAccountHolder(),
+                reg.getCccdFrontUrl(),
+                reg.getCccdBackUrl(),
+                reg.getTaxDocumentUrl(),
                 reg.getStatus(),
                 reg.getRejectionReason(),
                 reg.getReviewedBy(),
@@ -352,7 +394,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
         user.setRole("SELLER");
-        user.setAlias(reg.getStoreName());
+        if (user.getAlias() == null || user.getAlias().isBlank()) {
+            user.setAlias(reg.getStoreName());
+        }
         user.setIdentificationNumber(reg.getIdentificationNumber());
         if (reg.getDescription() != null && !reg.getDescription().isBlank()) {
             user.setBio(reg.getDescription());

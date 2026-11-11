@@ -22,6 +22,12 @@ public record StoreRegistrationStatusResponse(
         String city,
         String ward,
         String description,
+        String bankName,
+        String bankAccountNumber,
+        String bankAccountHolder,
+        String cccdFrontUrl,
+        String cccdBackUrl,
+        String taxDocumentUrl,
         String rejectionReason,
         Instant submittedAt,
         Instant reviewedAt

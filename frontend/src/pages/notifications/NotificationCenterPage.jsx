@@ -109,6 +109,80 @@ function getNotificationVisuals(type) {
         badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
         iconBgClass: 'bg-slate-200 text-slate-700',
       }
+    case 'PRODUCT_CREATED':
+    case 'PRODUCT_UPDATED':
+      return {
+        icon: 'inventory_2',
+        label: 'Cập nhật sản phẩm',
+        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+        iconBgClass: 'bg-orange-100 text-orange-700',
+      }
+    case 'PRODUCT_DELETED':
+      return {
+        icon: 'delete_forever',
+        label: 'Xóa sản phẩm',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        iconBgClass: 'bg-rose-100 text-rose-700',
+      }
+    case 'VOUCHER_CREATED':
+    case 'VOUCHER_UPDATED':
+      return {
+        icon: 'confirmation_number',
+        label: 'Khuyến mãi & Voucher',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        iconBgClass: 'bg-emerald-100 text-emerald-700',
+      }
+    case 'VOUCHER_DELETED':
+      return {
+        icon: 'delete',
+        label: 'Xóa Voucher',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        iconBgClass: 'bg-rose-100 text-rose-700',
+      }
+    case 'STORE_APPROVED':
+    case 'STORE_SUBMITTED':
+      return {
+        icon: 'storefront',
+        label: 'Hồ sơ Gian hàng',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        iconBgClass: 'bg-emerald-100 text-emerald-700',
+      }
+    case 'STORE_REJECTED':
+      return {
+        icon: 'storefront',
+        label: 'Từ chối Gian hàng',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        iconBgClass: 'bg-rose-100 text-rose-700',
+      }
+    case 'CATEGORY_UPDATED':
+      return {
+        icon: 'category',
+        label: 'Danh mục',
+        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        iconBgClass: 'bg-indigo-100 text-indigo-700',
+      }
+    case 'CATEGORY_DELETED':
+      return {
+        icon: 'delete',
+        label: 'Xóa Danh mục',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        iconBgClass: 'bg-rose-100 text-rose-700',
+      }
+    case 'PROFILE_UPDATED':
+    case 'ADDRESS_UPDATED':
+      return {
+        icon: 'manage_accounts',
+        label: 'Cập nhật Hồ sơ',
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        iconBgClass: 'bg-blue-100 text-blue-700',
+      }
+    case 'ADDRESS_DELETED':
+      return {
+        icon: 'location_off',
+        label: 'Xóa Địa chỉ',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        iconBgClass: 'bg-rose-100 text-rose-700',
+      }
     default:
       return {
         icon: 'notifications',

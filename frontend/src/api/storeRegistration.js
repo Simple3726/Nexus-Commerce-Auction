@@ -35,16 +35,22 @@ export function normalizeRegistrationItem(item) {
   if (!item) return null;
   const storeName = item.storeName || item.store_name || '';
   const applicantName = item.applicantName || item.applicant_name || 'N/A';
-  const applicantEmail = item.applicantEmail || item.applicant_email || item.email || '';
-  const applicantPhone = item.applicantPhone || item.applicant_phone || item.phone || '';
-  const phone = item.phone || item.applicant_phone || item.applicantPhone || '';
-  const email = item.email || item.applicant_email || item.applicantEmail || '';
+  const applicantEmail = item.applicantEmail || item.applicant_email || item.email || item.storeEmail || '';
+  const applicantPhone = item.applicantPhone || item.applicant_phone || item.phone || item.storePhone || '';
+  const phone = item.phone || item.storePhone || item.store_phone || item.applicant_phone || item.applicantPhone || '';
+  const email = item.email || item.storeEmail || item.store_email || item.applicant_email || item.applicantEmail || '';
   const businessType = item.businessType || item.business_type || 'INDIVIDUAL';
   const identificationNumber = item.identificationNumber || item.identification_number || '';
   const pickupAddress = item.pickupAddress || item.pickup_address || '';
-  const city = item.city || '';
+  const city = item.city || item.province || '';
   const ward = item.ward || '';
   const description = item.description || '';
+  const bankName = item.bankName || item.bank_name || '';
+  const bankAccountNumber = item.bankAccountNumber || item.bank_account_number || '';
+  const bankAccountHolder = item.bankAccountHolder || item.bank_account_holder || '';
+  const cccdFrontUrl = item.cccdFrontUrl || item.cccd_front_url || '';
+  const cccdBackUrl = item.cccdBackUrl || item.cccd_back_url || '';
+  const taxDocumentUrl = item.taxDocumentUrl || item.tax_document_url || item.businessLicenseUrl || item.business_license_url || '';
   const status = item.status || 'PENDING_REVIEW';
   const rejectionReason = item.rejectionReason || item.rejection_reason || null;
   const createdAt = item.createdAt || item.created_at || null;
@@ -65,7 +71,11 @@ export function normalizeRegistrationItem(item) {
     applicantPhone,
     applicant_phone: applicantPhone,
     phone,
+    storePhone: phone,
+    store_phone: phone,
     email,
+    storeEmail: email,
+    store_email: email,
     businessType,
     business_type: businessType,
     identificationNumber,
@@ -73,8 +83,23 @@ export function normalizeRegistrationItem(item) {
     pickupAddress,
     pickup_address: pickupAddress,
     city,
+    province: city,
     ward,
     description,
+    bankName,
+    bank_name: bankName,
+    bankAccountNumber,
+    bank_account_number: bankAccountNumber,
+    bankAccountHolder,
+    bank_account_holder: bankAccountHolder,
+    cccdFrontUrl,
+    cccd_front_url: cccdFrontUrl,
+    cccdBackUrl,
+    cccd_back_url: cccdBackUrl,
+    taxDocumentUrl,
+    tax_document_url: taxDocumentUrl,
+    businessLicenseUrl: taxDocumentUrl,
+    business_license_url: taxDocumentUrl,
     status,
     rejectionReason,
     rejection_reason: rejectionReason,
@@ -88,13 +113,39 @@ export function normalizeRegistrationItem(item) {
 }
 
 /**
+ * Cleanly normalizes registration payload for API submission without duplicating
+ * aliased properties (which would conflict in Jackson deserialization on Spring Boot).
+ */
+export function normalizeRegistrationPayload(data = {}) {
+  return {
+    storeName: (data.storeName || data.store_name || '').trim(),
+    email: (data.storeEmail || data.email || '').trim(),
+    phone: (data.storePhone || data.phone || '').trim(),
+    description: (data.description || '').trim(),
+    city: data.city || data.province || '',
+    ward: data.ward || '',
+    pickupAddress: (data.pickupAddress || data.pickup_address || '').trim(),
+    businessType: data.businessType || data.business_type || 'INDIVIDUAL',
+    identificationNumber: (data.identificationNumber || data.identification_number || '').trim(),
+    bankName: data.bankName || data.bank_name || '',
+    bankAccountNumber: (data.bankAccountNumber || data.bank_account_number || '').trim(),
+    bankAccountHolder: (data.bankAccountHolder || data.bank_account_holder || '').trim(),
+    cccdFrontUrl: data.cccdFrontUrl || data.cccd_front_url || '',
+    cccdBackUrl: data.cccdBackUrl || data.cccd_back_url || '',
+    taxDocumentUrl: data.taxDocumentUrl || data.tax_document_url || data.businessLicenseUrl || data.business_license_url || '',
+  };
+}
+
+/**
  * Buyer submits application to register a new store and become a Seller.
  */
 export async function submitStoreRegistration(data) {
+  const normalizedPayload = normalizeRegistrationPayload(data);
+
   try {
     const res = await request('/users/store-registration', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify(normalizedPayload),
     });
     return res;
   } catch (err) {
@@ -105,17 +156,31 @@ export async function submitStoreRegistration(data) {
         id: 'reg-' + Date.now(),
         userId: user?.id || 'mock-user-id',
         applicantName: user?.name || 'Nguyên Ngọc',
-        applicantEmail: user?.email || data.email,
-        applicantPhone: data.phone,
-        storeName: data.store_name || data.storeName,
-        phone: data.phone,
-        email: data.email,
-        businessType: data.business_type || data.businessType || 'INDIVIDUAL',
-        identificationNumber: data.identification_number || data.identificationNumber,
-        pickupAddress: data.pickup_address || data.pickupAddress,
-        city: data.city,
-        ward: data.ward || '',
-        description: data.description || '',
+        applicantEmail: user?.email || normalizedPayload.email,
+        applicantPhone: normalizedPayload.phone,
+        storeName: normalizedPayload.storeName,
+        phone: normalizedPayload.phone,
+        storePhone: normalizedPayload.phone,
+        email: normalizedPayload.email,
+        storeEmail: normalizedPayload.email,
+        businessType: normalizedPayload.businessType,
+        identificationNumber: normalizedPayload.identificationNumber,
+        pickupAddress: normalizedPayload.pickupAddress,
+        city: normalizedPayload.city,
+        province: normalizedPayload.city,
+        ward: normalizedPayload.ward,
+        description: normalizedPayload.description,
+        bankName: normalizedPayload.bankName,
+        bankAccountNumber: normalizedPayload.bankAccountNumber,
+        bankAccountHolder: normalizedPayload.bankAccountHolder,
+        cccdFrontUrl: normalizedPayload.cccdFrontUrl,
+        cccd_front_url: normalizedPayload.cccdFrontUrl,
+        cccdBackUrl: normalizedPayload.cccdBackUrl,
+        cccd_back_url: normalizedPayload.cccdBackUrl,
+        taxDocumentUrl: normalizedPayload.taxDocumentUrl,
+        tax_document_url: normalizedPayload.taxDocumentUrl,
+        businessLicenseUrl: normalizedPayload.taxDocumentUrl,
+        business_license_url: normalizedPayload.taxDocumentUrl,
         status: 'PENDING_REVIEW',
         rejectionReason: null,
         createdAt: new Date().toISOString(),
@@ -144,10 +209,11 @@ export async function submitStoreRegistration(data) {
  * Buyer resubmits an updated application after being rejected.
  */
 export async function resubmitStoreRegistration(data) {
+  const normalizedPayload = normalizeRegistrationPayload(data);
   try {
     const res = await request('/users/store-registration/resubmit', {
       method: 'PUT',
-      body: JSON.stringify(data),
+      body: JSON.stringify(normalizedPayload),
     });
     return res;
   } catch (err) {

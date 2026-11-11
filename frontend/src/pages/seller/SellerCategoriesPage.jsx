@@ -14,6 +14,7 @@ import {
 import { getActiveSellerId } from '../../api/seller/products'
 import { AddSellerCategoryModal } from '../../components/seller/categories/AddSellerCategoryModal'
 import { navigate } from '../../utils/navigation'
+import { useNotifications } from '../../context/NotificationContext'
 
 const TAG_TRANSLATION_MAP = {
   'Sáp Đậu Nành': 'Soy Wax',
@@ -28,6 +29,7 @@ const TAG_TRANSLATION_MAP = {
 }
 
 export function SellerCategoriesPage() {
+  const { addNotification } = useNotifications()
   const [categories, setCategories] = useState(() => getStoredSellerCategories())
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
@@ -289,6 +291,14 @@ export function SellerCategoriesPage() {
 
       await deleteSellerCategory(idToDelete, categoryToDelete)
       showToast(`Đã xóa danh mục "${nameToDelete}" thành công`)
+      addNotification?.({
+        type: 'CATEGORY_DELETED',
+        category: 'SYSTEM',
+        title: 'Đã xóa danh mục gian hàng',
+        content: `Danh mục "${nameToDelete}" đã được xóa khỏi gian hàng của bạn.`,
+        targetUrl: '/seller/categories',
+        targetLabel: 'Quản lý danh mục →',
+      })
     } catch (err) {
       console.error('Failed to delete category:', err)
       showToast('Không thể xóa danh mục')
@@ -296,11 +306,22 @@ export function SellerCategoriesPage() {
   }
 
   const handleCategorySaved = (savedCat) => {
+    const isEdit = Boolean(categoryToEdit)
     showToast(
-      categoryToEdit
+      isEdit
         ? `Đã cập nhật danh mục "${savedCat.name}"`
         : `Đã tạo danh mục mới "${savedCat.name}"`
     )
+    addNotification?.({
+      type: 'CATEGORY_UPDATED',
+      category: 'SYSTEM',
+      title: isEdit ? 'Đã cập nhật danh mục gian hàng' : 'Đã tạo danh mục gian hàng mới',
+      content: isEdit
+        ? `Danh mục "${savedCat.name}" đã được cập nhật.`
+        : `Danh mục "${savedCat.name}" đã được tạo và gửi ánh xạ danh mục sàn.`,
+      targetUrl: '/seller/categories',
+      targetLabel: 'Quản lý danh mục →',
+    })
   }
 
   return (

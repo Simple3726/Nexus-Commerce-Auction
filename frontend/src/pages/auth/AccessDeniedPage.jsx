@@ -1,5 +1,6 @@
-import { ROLES, getDefaultRouteForRole } from '../../utils/auth'
-import { authApi, clearAuthCookies } from '../../api/auth'
+import { useState, useEffect } from 'react'
+import { ROLES, getDefaultRouteForRole, setWorkspaceMode, getAuthUser } from '../../utils/auth'
+import { authApi, clearAuthCookies, refreshUserSession } from '../../api/auth'
 
 export default function AccessDeniedPage({
   currentRole = 'BUYER',
@@ -10,6 +11,76 @@ export default function AccessDeniedPage({
   const roleName = (currentRole || 'BUYER').toUpperCase()
   const targetRole = (requiredRole || 'ADMIN').toUpperCase()
   const homeRoute = getDefaultRouteForRole(roleName)
+
+  const [isSyncing, setIsSyncing] = useState(
+    () => roleName === 'BUYER' && targetRole === 'SELLER'
+  )
+  const [syncMessage, setSyncMessage] = useState('')
+  const [syncSuccess, setSyncSuccess] = useState(false)
+
+  // Auto-sync token if newly approved seller lands on 403
+  useEffect(() => {
+    let mounted = true
+    if (roleName === 'BUYER' && targetRole === 'SELLER') {
+      refreshUserSession()
+        .then((ok) => {
+          if (!mounted) return
+          setIsSyncing(false)
+          if (ok) {
+            const freshUser = getAuthUser()
+            if (freshUser && (freshUser.role === ROLES.SELLER || freshUser.role === 'SELLER')) {
+              setSyncSuccess(true)
+              setWorkspaceMode(ROLES.SELLER)
+              setTimeout(() => {
+                if (window.nexusNavigate) {
+                  window.nexusNavigate(currentPath || '/seller/dashboard')
+                } else {
+                  window.location.assign(currentPath || '/seller/dashboard')
+                }
+              }, 400)
+            }
+          }
+        })
+        .catch(() => {
+          if (mounted) setIsSyncing(false)
+        })
+    }
+    return () => {
+      mounted = false
+    }
+  }, [roleName, targetRole, currentPath])
+
+  const handleManualSync = async (e) => {
+    if (e) e.preventDefault()
+    setIsSyncing(true)
+    setSyncMessage('')
+    try {
+      const ok = await refreshUserSession()
+      const freshUser = getAuthUser()
+      if (ok && freshUser && (freshUser.role === ROLES.SELLER || freshUser.role === 'SELLER')) {
+        setSyncSuccess(true)
+        setSyncMessage('Đồng bộ quyền thành công! Đang chuyển hướng vào Kênh Người Bán...')
+        setWorkspaceMode(ROLES.SELLER)
+        setTimeout(() => {
+          if (window.nexusNavigate) {
+            window.nexusNavigate(currentPath || '/seller/dashboard')
+          } else {
+            window.location.assign(currentPath || '/seller/dashboard')
+          }
+        }, 500)
+      } else {
+        setSyncMessage(
+          'Hệ thống chưa tìm thấy quyền SELLER trên phiên hiện tại. Nếu Quản trị viên vừa duyệt hồ sơ, bạn hãy bấm Đăng xuất ở góc trên rồi đăng nhập lại để nhận token mới.'
+        )
+      }
+    } catch {
+      setSyncMessage(
+        'Không thể làm mới phiên tự động. Vui lòng bấm Đăng xuất ở góc phải trên rồi đăng nhập lại.'
+      )
+    } finally {
+      setIsSyncing(false)
+    }
+  }
 
   const handleReturnHome = (e) => {
     e.preventDefault()
@@ -149,8 +220,58 @@ export default function AccessDeniedPage({
             </div>
           </div>
 
+          {/* Quick Notice if User is awaiting Seller activation */}
+          {targetRole === 'SELLER' && roleName === 'BUYER' && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 text-left">
+              <div className="flex items-start gap-3">
+                <span className="material-symbols-outlined text-amber-600 text-[20px] mt-0.5 shrink-0">
+                  storefront
+                </span>
+                <div className="text-xs text-amber-900 leading-relaxed">
+                  <p className="font-bold text-amber-950 mb-0.5">
+                    Hồ sơ mở gian hàng của bạn vừa được Admin phê duyệt?
+                  </p>
+                  <p className="text-amber-800">
+                    Trình duyệt có thể đang lưu token phiên cũ lúc bạn đăng nhập với vai trò BUYER. Bấm nút <strong>Đồng bộ lại quyền tài khoản</strong> bên dưới để nâng cấp phiên làm việc thành <strong>SELLER</strong> ngay lập tức, hoặc bấm <strong>Đăng xuất</strong> ở góc phải rồi đăng nhập lại.
+                  </p>
+                </div>
+              </div>
+              {syncMessage && (
+                <div
+                  className={`mt-3 p-2.5 rounded-lg text-xs font-medium border ${
+                    syncSuccess
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200'
+                  }`}
+                >
+                  {syncMessage}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Action CTAs */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            {targetRole === 'SELLER' && roleName === 'BUYER' && (
+              <button
+                type="button"
+                onClick={handleManualSync}
+                disabled={isSyncing || syncSuccess}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <span className={`material-symbols-outlined text-[18px] ${isSyncing ? 'animate-spin' : ''}`}>
+                  {isSyncing ? 'sync' : syncSuccess ? 'check_circle' : 'published_with_changes'}
+                </span>
+                <span>
+                  {isSyncing
+                    ? 'Đang đồng bộ...'
+                    : syncSuccess
+                    ? 'Đã duyệt SELLER!'
+                    : 'Đồng bộ lại quyền tài khoản'}
+                </span>
+              </button>
+            )}
+
             <button
               onClick={handleReturnHome}
               className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5f22] text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"

@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { formatVND } from '../../utils/currency'
+import { fetchAdminOrders } from '../../api/orders'
+import { fetchAdminAuctions } from '../../api/adminAuctions'
 
-// Empty initial state without dummy mock data
+// Initial state template
 const INITIAL_STATS = [
   {
     id: 'revenue',
@@ -56,16 +58,135 @@ const INITIAL_STATS = [
 export default function AdminDashboard() {
   const [filterPeriod, setFilterPeriod] = useState('30d')
   const [isRefreshing, setIsRefreshing] = useState(false)
-  // All mock data arrays cleared out
-  const [recentOrders] = useState([])
-  const [liveAuctions] = useState([])
+  const [stats, setStats] = useState(INITIAL_STATS)
+  const [recentOrders, setRecentOrders] = useState([])
+  const [liveAuctions, setLiveAuctions] = useState([])
   const [categoryRevenue] = useState([])
 
-  const handleRefresh = () => {
+  const loadDashboardData = useCallback(async () => {
+    try {
+      const [ordersRes, auctionsRes] = await Promise.allSettled([
+        fetchAdminOrders(),
+        fetchAdminAuctions(),
+      ])
+
+      const orders = ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value) ? ordersRes.value : []
+      const auctions = auctionsRes.status === 'fulfilled' && Array.isArray(auctionsRes.value) ? auctionsRes.value : []
+
+      // Calculate GMV, Escrow, and Orders
+      const totalGmv = orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+      const totalOrdersCount = orders.length
+      const activeAuctions = auctions.filter((a) => a.status === 'ACTIVE' || a.status === 'RUNNING')
+      const escrowOrders = orders.filter((o) =>
+        ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(String(o.status || '').toUpperCase())
+      )
+      const escrowAmount = escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+
+      setStats([
+        {
+          id: 'revenue',
+          title: 'Tổng Doanh Thu Sàn (GMV)',
+          value: totalGmv,
+          isCurrency: true,
+          change: totalOrdersCount > 0 ? `+${totalOrdersCount} đơn` : '+0.0%',
+          subtext: totalOrdersCount > 0 ? `${totalOrdersCount} giao dịch ghi nhận` : 'Chưa có phát sinh kỳ này',
+          icon: 'payments',
+          iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
+          trend: totalGmv > 0 ? 'up' : 'neutral',
+        },
+        {
+          id: 'orders',
+          title: 'Tổng Đơn Hàng Giao Dịch',
+          value: totalOrdersCount,
+          isCurrency: false,
+          unit: 'đơn',
+          change: `Thành công`,
+          subtext: `${totalOrdersCount} giao dịch sàn`,
+          icon: 'shopping_bag',
+          iconBg: 'bg-blue-50 text-blue-600 border-blue-100',
+          trend: totalOrdersCount > 0 ? 'up' : 'neutral',
+        },
+        {
+          id: 'auctions',
+          title: 'Phiên Đấu Giá Trực Tiếp',
+          value: activeAuctions.length,
+          isCurrency: false,
+          unit: 'phiên',
+          change: `${auctions.length} tổng phiên`,
+          subtext: `${activeAuctions.length} phiên đang live bidding`,
+          icon: 'gavel',
+          iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
+          trend: activeAuctions.length > 0 ? 'up' : 'neutral',
+        },
+        {
+          id: 'escrow',
+          title: 'Quỹ Bảo Vệ Ký Quỹ (Escrow)',
+          value: escrowAmount,
+          isCurrency: true,
+          change: 'An toàn 100%',
+          subtext: `${escrowOrders.length} giao dịch đang ký quỹ`,
+          icon: 'shield_lock',
+          iconBg: 'bg-amber-50 text-amber-600 border-amber-100',
+          trend: escrowAmount > 0 ? 'up' : 'neutral',
+        },
+      ])
+
+      // Map recent 5 orders
+      if (orders.length > 0) {
+        setRecentOrders(
+          orders.slice(0, 5).map((o) => ({
+            id: o.orderNumber || o.id || 'ORD-000',
+            date: o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
+            customer: o.shippingAddress?.fullName || o.buyerName || o.customerName || 'Khách hàng',
+            email: o.shippingAddress?.phone || o.buyerEmail || 'nexus@user.com',
+            product:
+              o.items?.[0]?.productName ||
+              o.items?.[0]?.name ||
+              o.productName ||
+              'Sản phẩm giao dịch sàn',
+            amount: Number(o.totalAmount || o.amount || 0),
+            statusLabel: o.statusLabel || o.status || 'Hoàn tất',
+          }))
+        )
+      } else {
+        setRecentOrders([])
+      }
+
+      // Map live auctions
+      if (activeAuctions.length > 0) {
+        setLiveAuctions(
+          activeAuctions.slice(0, 5).map((a) => ({
+            id: a.id,
+            title: a.title || a.productName || 'Phiên đấu giá',
+            timeLeft: a.timeLeft || 'Đang diễn ra',
+            currentBid: Number(a.currentBid || a.currentPrice || a.startingPrice || 0),
+            totalBids: Number(a.bidCount || a.totalBids || 0),
+          }))
+        )
+      } else {
+        setLiveAuctions([])
+      }
+    } catch (e) {
+      console.warn('Failed to load admin dashboard data:', e)
+    }
+  }, [])
+
+  useEffect(() => {
+    let isMounted = true
+    Promise.resolve().then(() => {
+      if (isMounted) {
+        loadDashboardData()
+      }
+    })
+    return () => {
+      isMounted = false
+    }
+  }, [loadDashboardData])
+
+  const handleRefresh = async () => {
     setIsRefreshing(true)
-    setTimeout(() => {
-      setIsRefreshing(false)
-    }, 500)
+    await loadDashboardData()
+    setIsRefreshing(false)
   }
 
   const navigateTo = (path) => {
@@ -150,9 +271,9 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* 1. Core KPIs Grid (4 Cards - Empty Data Initialized) */}
+        {/* 1. Core KPIs Grid (4 Cards - Live Sync with Backend) */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          {INITIAL_STATS.map((stat) => (
+          {stats.map((stat) => (
             <div
               key={stat.id}
               className="bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between"

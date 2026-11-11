@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import { navigate } from '../../utils/navigation'
 import { setWorkspaceMode, ROLES } from '../../utils/auth'
-import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
+import { getUserProfile, getStoredAuthUser, getValidAvatar } from '../../api/user'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
 import { NotificationBell } from '../notifications/NotificationBell'
@@ -82,10 +82,12 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
       if (detail) {
         setSyncedUser((prev) => ({
           ...prev,
-          name: detail.name || prev?.name,
-          avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
+          name: detail.alias || detail.name || prev?.name,
+          fullName: detail.fullName || prev?.fullName,
+          alias: detail.alias || prev?.alias,
+          avatar: getValidAvatar(detail.avatar || prev?.avatar, detail.storeName || detail.alias || detail.name || prev?.name),
           email: detail.email || prev?.email,
-          storeName: prev?.storeName || 'Đối tác bán hàng',
+          storeName: detail.storeName || prev?.storeName || 'Đối tác bán hàng',
         }))
       } else {
         setSyncedUser(getStoredAuthUser())
@@ -108,11 +110,12 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           if (res?.success && res.data) {
             setSyncedUser((prev) => ({
               ...prev,
-              name: res.data.alias || res.data.fullName || prev?.name,
+              name: res.data.alias || prev?.name,
+              fullName: res.data.fullName || prev?.fullName,
               alias: res.data.alias || prev?.alias,
-              email: res.data.email,
-              avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-              storeName: 'Đối tác bán hàng',
+              email: res.data.email || prev?.email,
+              avatar: getValidAvatar(res.data.avatar || prev?.avatar, res.data.storeName || res.data.alias || prev?.name),
+              storeName: res.data.storeName || prev?.storeName || 'Đối tác bán hàng',
             }))
           }
         })
@@ -270,16 +273,19 @@ const handleLogout = async () => {
                   title="Tài khoản người bán"
                 >
                   <img
-                    src={currentUser.avatar || DEFAULT_USER_AVATAR}
-                    alt={currentUser.name}
+                    src={getValidAvatar(currentUser?.avatar, currentUser?.storeName || currentUser?.alias || currentUser?.name)}
+                    alt={currentUser?.storeName || currentUser?.alias || currentUser?.name}
                     className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E5E2DA]"
                   />
                   <div className="text-left hidden md:block">
-                    <div className="text-xs font-semibold text-[#222222] leading-tight">
-                      {currentUser.alias || currentUser.displayName || currentUser.name}
+                    <div className="text-xs font-semibold text-[#222222] leading-tight flex items-center gap-1.5">
+                      <span>{currentUser.storeName || currentUser.alias || currentUser.name || 'Gian hàng'}</span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        Kênh Người Bán
+                      </span>
                     </div>
-                    <div className="text-[11px] text-[#737373] leading-tight">
-                      {currentUser.storeName || 'Đối tác bán hàng'}
+                    <div className="text-[11px] text-[#737373] leading-tight truncate max-w-[150px]">
+                      {currentUser.alias || currentUser.name || 'Đối tác bán hàng'}
                     </div>
                   </div>
                   <Icon
@@ -295,7 +301,7 @@ const handleLogout = async () => {
                   <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
                       <p className="text-xs font-semibold text-[#222222] truncate">
-                        {currentUser.alias || currentUser.displayName || currentUser.name}
+                        {currentUser.storeName || currentUser.alias || currentUser.name}
                       </p>
                       <p className="text-[11px] text-[#737373] truncate">
                         {currentUser.email && currentUser.email !== 'seller@nexus.io'

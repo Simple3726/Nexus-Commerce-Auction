@@ -71,7 +71,9 @@ export function getAuthUser() {
             isSameAccount && sessNameIsFallback && localUser?.name
               ? localUser.name
               : sessUser.name,
-          avatar: sessUser.avatar || (isSameAccount ? localUser?.avatar : null),
+          avatar: (sessUser.avatar && !sessUser.avatar.includes('photo-1507003211169-0a1dd7228f2d'))
+            ? sessUser.avatar
+            : (isSameAccount && localUser?.avatar && !localUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') ? localUser.avatar : null),
         }
       : localUser
 
@@ -89,8 +91,10 @@ export function getAuthUser() {
       id: savedUser.id,
       email: savedUser.email,
       role,
-      name: savedUser.name || savedUser.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
+      name: savedUser.alias || savedUser.name || savedUser.email?.split('@')[0] || 'User',
+      fullName: savedUser.fullName || savedUser.name || null,
+      alias: savedUser.alias || savedUser.name || null,
+      avatar: savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') ? savedUser.avatar : null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
   }
@@ -132,10 +136,11 @@ export function getAuthUser() {
       id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
       email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.alias || savedUser.name || payload.alias || payload.name || payload.fullName || (payload.email || savedUser.email || '').split('@')[0] || 'User',
-      alias: savedUser.alias || payload.alias || null,
-      avatar: savedUser.avatar || payload.avatar || null,
-      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
+      name: savedUser.alias || savedUser.name || payload.alias || payload.name || (payload.email || savedUser.email || '').split('@')[0] || 'User',
+      fullName: savedUser.fullName || payload.fullName || savedUser.name || payload.name || null,
+      alias: savedUser.alias || payload.alias || savedUser.name || null,
+      avatar: (savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d')) || (payload.avatar && !payload.avatar.includes('photo-1507003211169-0a1dd7228f2d')) ? (savedUser.avatar || payload.avatar) : null,
+      storeName: savedUser.storeName || payload.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
 
     if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {

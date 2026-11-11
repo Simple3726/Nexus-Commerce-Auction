@@ -21,6 +21,11 @@ backend:test:
   tags:
     - backend
   image: maven:3.9.6-eclipse-temurin-21
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
   variables:
     MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   cache:

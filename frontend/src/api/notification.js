@@ -7,7 +7,7 @@ export function normalizeNotification(item) {
   if (!item) return null
   const type = (item.type || 'SYSTEM').toUpperCase()
 
-  let category = 'SYSTEM'
+  let category = item.category || 'SYSTEM'
   let targetUrl = item.targetUrl || null
   let targetLabel = item.targetLabel || null
 
@@ -35,11 +35,29 @@ export function normalizeNotification(item) {
       targetUrl = '/support/create'
       targetLabel = 'Báo cáo hỗ trợ khẩn cấp →'
     }
-  } else if (type === 'KYC_VERIFIED' || type === 'REPUTATION_UPDATE' || type.includes('TRUST')) {
+  } else if (type === 'KYC_VERIFIED' || type === 'REPUTATION_UPDATE' || type.includes('TRUST') || type.includes('PROFILE') || type.includes('ADDRESS')) {
     category = 'SYSTEM'
     if (!targetUrl) {
       targetUrl = '/profile'
-      targetLabel = 'Xem hồ sơ uy tín →'
+      targetLabel = 'Xem hồ sơ cá nhân →'
+    }
+  } else if (type.includes('PRODUCT')) {
+    category = item.category || 'SYSTEM'
+    if (!targetUrl) {
+      targetUrl = '/seller/products'
+      targetLabel = 'Quản lý sản phẩm →'
+    }
+  } else if (type.includes('VOUCHER') || type.includes('PROMOTION')) {
+    category = item.category || 'SYSTEM'
+    if (!targetUrl) {
+      targetUrl = '/seller/promotions'
+      targetLabel = 'Quản lý khuyến mãi →'
+    }
+  } else if (type.includes('STORE')) {
+    category = item.category || 'SYSTEM'
+    if (!targetUrl) {
+      targetUrl = '/seller'
+      targetLabel = 'Vào Kênh Người Bán →'
     }
   }
 

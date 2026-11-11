@@ -12,8 +12,10 @@ import {
   deleteAdminPromotion,
   toggleAdminPromotionStatus,
 } from '../../api/adminPromotions'
+import { useNotifications } from '../../context/NotificationContext'
 
 export default function AdminPromotionManagementPage() {
+  const { addNotification } = useNotifications()
   const [promotions, setPromotions] = useState([])
 
   // Load promotions on mount
@@ -216,6 +218,16 @@ export default function AdminPromotionManagementPage() {
         ? `Đã kích hoạt lại voucher: ${promo.code}`
         : `Đã tạm dừng voucher: ${promo.code}`
     )
+    addNotification?.({
+      type: 'VOUCHER_UPDATED',
+      category: 'SYSTEM',
+      title: isNowPaused
+        ? `Đã kích hoạt lại voucher ${promo.code}`
+        : `Đã tạm dừng voucher ${promo.code}`,
+      content: `Chiến dịch khuyến mãi "${promo.name || promo.code}" đã được chuyển sang trạng thái ${isNowPaused ? 'Hoạt động (ACTIVE)' : 'Tạm dừng (PAUSED)'}.`,
+      targetUrl: '/admin/promotions',
+      targetLabel: 'Quản lý khuyến mãi sàn →',
+    })
   }
 
   // Deactivate / Delete
@@ -227,6 +239,14 @@ export default function AdminPromotionManagementPage() {
     }
     setPromotions((prev) => prev.filter((p) => p.id !== promo.id))
     showToast(`Đã xóa / vô hiệu hóa chiến dịch voucher: ${promo.code}`)
+    addNotification?.({
+      type: 'VOUCHER_DELETED',
+      category: 'SYSTEM',
+      title: `Đã xóa chiến dịch voucher ${promo.code}`,
+      content: `Chiến dịch "${promo.name || promo.code}" đã được xóa khỏi hệ thống khuyến mãi toàn sàn.`,
+      targetUrl: '/admin/promotions',
+      targetLabel: 'Quản lý khuyến mãi sàn →',
+    })
   }
 
   // View Details
@@ -254,6 +274,14 @@ export default function AdminPromotionManagementPage() {
         prev.map((p) => (p.id === newPromo.id ? { ...p, ...savedPromo } : p))
       )
       showToast(`Đã cập nhật voucher: ${savedPromo.code}`)
+      addNotification?.({
+        type: 'VOUCHER_UPDATED',
+        category: 'SYSTEM',
+        title: `Đã cập nhật chiến dịch voucher ${savedPromo.code}`,
+        content: `Thông tin chiến dịch "${savedPromo.name || savedPromo.code}" đã được cập nhật.`,
+        targetUrl: '/admin/promotions',
+        targetLabel: 'Quản lý khuyến mãi sàn →',
+      })
     } else {
       try {
         savedPromo = await createAdminPromotion(newPromo)
@@ -262,6 +290,14 @@ export default function AdminPromotionManagementPage() {
       }
       setPromotions((prev) => [savedPromo, ...prev])
       showToast(`Đã tạo mới voucher: ${savedPromo.code}`)
+      addNotification?.({
+        type: 'VOUCHER_CREATED',
+        category: 'SYSTEM',
+        title: `Đã tạo chiến dịch voucher ${savedPromo.code}`,
+        content: `Chiến dịch khuyến mãi toàn sàn "${savedPromo.name || savedPromo.code}" đã được tạo thành công.`,
+        targetUrl: '/admin/promotions',
+        targetLabel: 'Quản lý khuyến mãi sàn →',
+      })
     }
     setPromoToEdit(null)
   }

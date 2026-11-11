@@ -134,7 +134,7 @@ case "${1:-}" in
         ;;
 
       test)
-        trap 'cleanup "$workflow"' EXIT
+        trap 'code=$?; cleanup "$workflow" "$code"' EXIT
         echo "--> [1/2] Building and waiting for healthy services: [${SERVICES[*]}]"
         "${COMPOSE[@]}" up -d --build --wait "${SERVICES[@]}"
 

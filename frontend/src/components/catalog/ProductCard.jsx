@@ -10,10 +10,29 @@ export const ProductCard = ({ product }) => {
     is_auction_enabled,
     category,
     condition,
-    rating = 4.9,
-    review_count = 12,
+    rating,
+    review_count,
   } = product;
 
+  // Real review counts and average rating from server or submitted user reviews
+  let effectiveReviewCount = review_count != null && review_count > 0 ? review_count : 0;
+  let effectiveRating = rating != null && rating > 0 ? Number(rating).toFixed(1) : null;
+
+  if (typeof window !== 'undefined' && product?.id && (!review_count || !rating)) {
+    try {
+      const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+      const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+      if (matched.length > 0) {
+        if (!effectiveReviewCount) effectiveReviewCount = matched.length;
+        if (!effectiveRating) {
+          const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+          effectiveRating = (sum / matched.length).toFixed(1);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
   const handleNavigate = (e) => {
     e.preventDefault();
     if (is_auction_enabled) {
@@ -170,17 +189,17 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          {rating ? (
+          {effectiveRating && effectiveReviewCount > 0 ? (
             <div className="flex items-center gap-1.5 text-xs pt-0.5">
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-              <span className="font-bold text-on-surface tabular-nums">{rating}</span>
+              <span className="font-bold text-on-surface tabular-nums">{effectiveRating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'ứng viên' : 'đánh giá'})
+                ({effectiveReviewCount} {isJob ? 'ứng viên' : 'đánh giá'})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Xác thực chính hãng</span>
+              <span className="text-[0.75rem]">Chưa có đánh giá</span>
             </div>
           )}
         </div>
