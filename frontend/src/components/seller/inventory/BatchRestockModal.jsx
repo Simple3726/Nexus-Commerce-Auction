@@ -8,10 +8,9 @@ export function BatchRestockModal({
   onConfirmBatch,
 }) {
   const [delta, setDelta] = useState(20)
-  const [newThreshold, setNewThreshold] = useState('')
   const [reason, setReason] = useState('Nhập kho hàng loạt từ nhà cung cấp')
-  const [notes, setNotes] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
 
   if (!isOpen) return null
 
@@ -19,15 +18,22 @@ export function BatchRestockModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (targetCount === 0) return
+
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
-      await onConfirmBatch({
-        delta: Number(delta) || 0,
-        newThreshold: newThreshold !== '' ? Number(newThreshold) : undefined,
-        reason,
-        notes,
-      })
+      const numericDelta = Number(delta) || 0
+      const trimmedReason = reason.trim() || 'Điều chỉnh tồn kho hàng loạt'
+      const items = selectedProducts.map((p) => ({
+        skuId: p.skuId || p.id,
+        delta: numericDelta,
+        reason: trimmedReason,
+      }))
+      await onConfirmBatch({ items, delta: numericDelta, reason: trimmedReason })
       onClose()
+    } catch (err) {
+      setSubmitError(err?.message || 'Không thể cập nhật tồn kho hàng loạt. Vui lòng thử lại.')
     } finally {
       setIsSubmitting(false)
     }
@@ -52,8 +58,9 @@ export function BatchRestockModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label="Đóng cửa sổ nhập kho hàng loạt"
-            className="p-1.5 text-[#888888] hover:text-[#1A1A1A] hover:bg-[#EBE8DF] rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-[#888888] hover:text-[#1A1A1A] hover:bg-[#EBE8DF] rounded-lg transition-colors cursor-pointer disabled:opacity-40"
           >
             <Icon name="close" className="size-4" />
           </button>
@@ -66,23 +73,32 @@ export function BatchRestockModal({
             <label className="block text-xs font-semibold text-[#333333] mb-1.5">
               Danh sách mã SKU áp dụng ({targetCount})
             </label>
-            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-xs">
-              {selectedProducts.map((p) => (
-                <span
-                  key={p.id}
-                  className="px-2 py-0.5 bg-white border border-[#DDD8CE] rounded text-[11px] font-mono text-[#444444] truncate max-w-[150px]"
-                  title={p.name}
-                >
-                  {p.sku || p.name}
-                </span>
-              ))}
-            </div>
+            {targetCount === 0 ? (
+              <div className="p-3 bg-[#FAF9F5] border border-dashed border-[#DDD8CE] rounded-lg text-xs text-[#737373] text-center">
+                Chưa có mã SKU nào được chọn. Hãy chọn SKU trong bảng để điều chỉnh hàng loạt.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-xs">
+                {selectedProducts.map((p) => (
+                  <span
+                    key={p.skuId || p.id}
+                    className="px-2 py-0.5 bg-white border border-[#DDD8CE] rounded text-[11px] font-mono text-[#444444] truncate max-w-[180px]"
+                    title={`${p.name} (Hiện có: ${p.quantityOnHand ?? p.stock ?? 0})`}
+                  >
+                    {p.sku || p.name} ({p.quantityOnHand ?? p.stock ?? 0})
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Quick Preset Buttons */}
           <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1.5">
-              Số lượng cộng thêm cho mỗi mã SKU
+            <label
+              htmlFor="batch-adjust-delta"
+              className="block text-xs font-semibold text-[#333333] mb-1.5"
+            >
+              Chênh lệch số lượng (delta) cho mỗi mã SKU
             </label>
             <div className="flex items-center gap-2 mb-2">
               {[10, 25, 50, 100].map((preset) => (
@@ -91,7 +107,7 @@ export function BatchRestockModal({
                   type="button"
                   onClick={() => setDelta(preset)}
                   className={`flex-1 py-1.5 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer ${
-                    delta === preset
+                    Number(delta) === preset
                       ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E]'
                       : 'bg-[#FAF9F5] border-[#DDD8CE] text-[#555555] hover:bg-white'
                   }`}
@@ -101,35 +117,25 @@ export function BatchRestockModal({
               ))}
             </div>
             <input
+              id="batch-adjust-delta"
               type="number"
               value={delta}
               onChange={(e) => setDelta(e.target.value)}
-              placeholder="Hoặc tự nhập số lượng thay đổi..."
+              placeholder="Nhập số lượng tăng (+) hoặc giảm (-)..."
               className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
-            />
-          </div>
-
-          {/* Optional Threshold */}
-          <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1">
-              Cập nhật ngưỡng cảnh báo sắp hết (Tùy chọn)
-            </label>
-            <input
-              type="number"
-              min="0"
-              value={newThreshold}
-              onChange={(e) => setNewThreshold(e.target.value)}
-              placeholder="Để trống nếu giữ nguyên ngưỡng hiện tại..."
-              className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] placeholder-[#999999] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
             />
           </div>
 
           {/* Reason */}
           <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1">
+            <label
+              htmlFor="batch-adjust-reason"
+              className="block text-xs font-semibold text-[#333333] mb-1"
+            >
               Lý do kiểm kê
             </label>
             <input
+              id="batch-adjust-reason"
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -138,19 +144,15 @@ export function BatchRestockModal({
             />
           </div>
 
-          {/* Notes */}
-          <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1">
-              Ghi chú kho nội bộ
-            </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Mã phiếu giao hàng, số hóa đơn nhà cung cấp..."
-              className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] placeholder-[#999999] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] resize-none"
-            />
-          </div>
+          {submitError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-1.5"
+            >
+              <Icon name="error" className="size-4 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E5E2DA]">
@@ -158,17 +160,17 @@ export function BatchRestockModal({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-medium text-[#555555] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-[#555555] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer disabled:opacity-40"
             >
               Hủy
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+              disabled={isSubmitting || targetCount === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Icon name="check" className="size-4" />
-              <span>{isSubmitting ? 'Đang áp dụng...' : `Nhập kho cho ${targetCount} mặt hàng`}</span>
+              <span>{isSubmitting ? 'Đang áp dụng...' : `Xác nhận cho ${targetCount} mã SKU`}</span>
             </button>
           </div>
         </form>

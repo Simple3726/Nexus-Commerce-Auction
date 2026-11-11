@@ -4,14 +4,17 @@ import Icon from '../../common/Icon'
 export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
   const [mode, setMode] = useState('ADD') // 'ADD' | 'REMOVE' | 'SET'
   const [quantity, setQuantity] = useState(10)
-  const [threshold, setThreshold] = useState(() => product?.lowStockThreshold || 5)
   const [reason, setReason] = useState('Nhập lô hàng mới từ nhà cung cấp')
   const [notes, setNotes] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
 
   if (!isOpen || !product) return null
 
-  const currentStock = Number(product.stock) || 0
+  const skuId = product.skuId || product.id
+  const currentStock = Number(product.quantityOnHand ?? product.stock) || 0
+  const reservedStock = Number(product.quantityReserved) || 0
+  const lowStockThreshold = Number(product.lowStockThreshold) || 5
   const qtyNum = Math.max(0, parseInt(quantity, 10) || 0)
 
   let calculatedStock = currentStock
@@ -28,15 +31,17 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
       await onConfirm({
-        productId: product.id,
+        skuId,
         newStock: calculatedStock,
-        lowStockThreshold: Number(threshold) || 5,
         reason,
         notes,
       })
       onClose()
+    } catch (err) {
+      setSubmitError(err?.message || 'Không thể lưu điều chỉnh tồn kho. Vui lòng thử lại.')
     } finally {
       setIsSubmitting(false)
     }
@@ -59,8 +64,9 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label="Đóng cửa sổ điều chỉnh"
-            className="p-1.5 text-[#888888] hover:text-[#1A1A1A] hover:bg-[#EBE8DF] rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-[#888888] hover:text-[#1A1A1A] hover:bg-[#EBE8DF] rounded-lg transition-colors cursor-pointer disabled:opacity-40"
           >
             <Icon name="close" className="size-4" />
           </button>
@@ -84,9 +90,16 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
               <div className="text-[11px] text-[#737373] mt-0.5 font-mono">
                 SKU: {product.sku || 'Chưa có'} • {product.category || 'Chung'}
               </div>
-              <div className="text-[11px] text-[#666666] mt-0.5">
-                Tồn kho hiện tại:{' '}
-                <span className="font-bold text-[#1A1A1A]">{currentStock} đơn vị</span>
+              <div className="text-[11px] text-[#666666] mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                <span>
+                  Tồn thực tế: <strong className="text-[#1A1A1A]">{currentStock}</strong>
+                </span>
+                <span>
+                  Đang giữ: <strong className="text-sky-700">{reservedStock}</strong>
+                </span>
+                <span>
+                  Ngưỡng cảnh báo: <strong className="text-amber-700">≤ {lowStockThreshold}</strong>
+                </span>
               </div>
             </div>
           </div>
@@ -133,43 +146,35 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
             </div>
           </div>
 
-          {/* Quantity & Threshold inputs */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#333333] mb-1">
-                {mode === 'SET' ? 'Tổng số lượng mới' : 'Số lượng áp dụng'}
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                required
-                className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#333333] mb-1">
-                Ngưỡng cảnh báo sắp hết
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={threshold}
-                onChange={(e) => setThreshold(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
-                title="Kích hoạt cảnh báo khi tồn kho giảm xuống mức này hoặc thấp hơn"
-              />
-            </div>
+          {/* Quantity input */}
+          <div>
+            <label
+              htmlFor="adjust-stock-quantity"
+              className="block text-xs font-semibold text-[#333333] mb-1"
+            >
+              {mode === 'SET' ? 'Tổng số lượng mới' : 'Số lượng áp dụng'}
+            </label>
+            <input
+              id="adjust-stock-quantity"
+              type="number"
+              min="0"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              required
+              className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
+            />
           </div>
 
           {/* Reason Dropdown */}
           <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1">
+            <label
+              htmlFor="adjust-stock-reason"
+              className="block text-xs font-semibold text-[#333333] mb-1"
+            >
               Lý do kiểm kê
             </label>
             <select
+              id="adjust-stock-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
@@ -185,10 +190,14 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
 
           {/* Optional Notes */}
           <div>
-            <label className="block text-xs font-semibold text-[#333333] mb-1">
+            <label
+              htmlFor="adjust-stock-notes"
+              className="block text-xs font-semibold text-[#333333] mb-1"
+            >
               Ghi chú kho nội bộ (Tùy chọn)
             </label>
             <textarea
+              id="adjust-stock-notes"
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -200,7 +209,7 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
           {/* Resulting Stock Preview Box */}
           <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl flex items-center justify-between text-xs">
             <span className="text-[#666666]">
-              Tồn kho sau điều chỉnh:{' '}
+              Tồn thực tế sau điều chỉnh:{' '}
               <span className="line-through text-[#888888]">{currentStock}</span> →{' '}
               <strong className="text-base font-bold text-[#1A1A1A]">
                 {calculatedStock} đơn vị
@@ -219,13 +228,23 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
             </span>
           </div>
 
+          {submitError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-1.5"
+            >
+              <Icon name="error" className="size-4 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
+
           {/* Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E5E2DA]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-medium text-[#555555] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-[#555555] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer disabled:opacity-40"
             >
               Hủy
             </button>
