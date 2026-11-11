@@ -9,7 +9,6 @@ import {
   getFulfillmentInventory,
   getStoredSellerProducts,
   getProductPricingCache,
-  getVariantStockCache,
   getVariantAttributesCache,
   extractVariantImagesFromProductImages,
 } from '../../../api/seller/products'
@@ -35,7 +34,6 @@ export function SellerProductDetailView({ product }) {
       : []
     if (rawList.length === 0) return []
 
-    const stockCache = getVariantStockCache(product?.id)
     const attrsCache = getVariantAttributesCache(product?.id)
     const { stockMap: dbStockMap, variantAttrsMap: dbVariantAttrsMap } =
       extractVariantImagesFromProductImages(product?.images || [])
@@ -43,12 +41,10 @@ export function SellerProductDetailView({ product }) {
     return rawList.map((v) => {
       const skuUpper = (v.sku || '').trim().toUpperCase()
       const resolvedStock =
-        stockCache[v.id] ??
-        (skuUpper && stockCache[skuUpper]) ??
         (skuUpper && dbStockMap?.[skuUpper]) ??
         v.initialStock ??
         v.stock ??
-        10
+        0
       const numStock = !isNaN(Number(resolvedStock)) ? Number(resolvedStock) : 10
       const resolvedAttrs =
         Array.isArray(v.attributes) && v.attributes.length > 0

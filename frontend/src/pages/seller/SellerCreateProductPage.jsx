@@ -21,8 +21,6 @@ import {
   getProductPricingCache,
   saveProductPricingCache,
   saveVariantImagesCache,
-  getVariantStockCache,
-  saveVariantStockCache,
   getVariantAttributesCache,
   saveVariantAttributesCache,
   extractVariantImagesFromProductImages,
@@ -301,7 +299,6 @@ function SellerCreateProductPage() {
               stockMap: initStockMap,
               variantAttrsMap: initVariantAttrsMap,
             } = extractVariantImagesFromProductImages(found?.images || [])
-            const initStockCache = getVariantStockCache(targetId)
             const initAttrsCache = getVariantAttributesCache(targetId)
             const rawOrgAttrs =
               (Array.isArray(cachedPricing?.attributes) && cachedPricing.attributes.some((a) => a?.value))
@@ -367,12 +364,10 @@ function SellerCreateProductPage() {
                 ? found.variants.map((v) => {
                     const skuUpper = (v.sku || '').trim().toUpperCase()
                     const resolvedVStock =
-                      initStockCache[v.id] ??
-                      (skuUpper && initStockCache[skuUpper]) ??
                       (skuUpper && initStockMap?.[skuUpper]) ??
                       v.stock ??
                       v.initialStock ??
-                      10
+                      0
                     const vAttrs =
                       Array.isArray(v.attributes) && v.attributes.length > 0
                         ? v.attributes
@@ -976,7 +971,6 @@ function SellerCreateProductPage() {
         saveProductPricingCache(editId, updates)
         if (Array.isArray(formData.variants)) {
           saveVariantImagesCache(editId, formData.variants)
-          saveVariantStockCache(editId, formData.variants)
           saveVariantAttributesCache(editId, formData.variants)
         }
         if (typeof window !== 'undefined') {
@@ -1140,7 +1134,6 @@ function SellerCreateProductPage() {
         saveProductPricingCache(editId, updates)
         if (Array.isArray(formData.variants)) {
           saveVariantImagesCache(editId, formData.variants)
-          saveVariantStockCache(editId, formData.variants)
           saveVariantAttributesCache(editId, formData.variants)
         }
         if (typeof window !== 'undefined') {
