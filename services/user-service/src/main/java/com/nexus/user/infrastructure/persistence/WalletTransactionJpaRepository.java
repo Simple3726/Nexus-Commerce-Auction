@@ -12,5 +12,7 @@ import java.util.UUID;
 public interface WalletTransactionJpaRepository extends JpaRepository<WalletTransactionJpaEntity, UUID> {
     Page<WalletTransactionJpaEntity> findByWalletIdOrderByCreatedAtDesc(UUID walletId, Pageable pageable);
     Optional<WalletTransactionJpaEntity> findByReferenceId(String referenceId);
+    Optional<WalletTransactionJpaEntity> findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+            UUID walletId, String referenceId, String referenceType);
 }
 
