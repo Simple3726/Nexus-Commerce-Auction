@@ -12,13 +12,6 @@ export const CatalogFooter = () => {
             <p className="text-sm text-secondary max-w-sm leading-relaxed">
               Sàn thương mại điện tử tuyển chọn và nhà đấu giá uy tín dành cho đồng hồ chế tác, thiết bị âm thanh tham chiếu, kỷ vật kỹ thuật và tài sản sưu tầm độc bản.
             </p>
-            <div className="pt-2 text-xs text-secondary space-y-1">
-              <p className="flex items-center gap-1.5 font-medium text-emerald-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>
-                Mọi vật phẩm đều được bảo chứng bởi Cam kết Chính hãng NEXUS
-              </p>
-              <p>Thẩm định chuẩn mực quốc tế • Ký quỹ mã hóa SSL 256-bit</p>
-            </div>
           </div>
 
           {/* Col 2: Catalogues & Sales */}
@@ -67,14 +60,6 @@ export const CatalogFooter = () => {
         {/* Bottom Separator & Copyright */}
         <div className="pt-8 border-t border-surface-container-high flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-secondary">
           <p>© {new Date().getFullYear()} NEXUS — Nhà Đấu Giá &amp; Sàn Thương Mại Tuyển Chọn. Bảo lưu mọi quyền.</p>
-          <div className="flex items-center gap-6">
-            <a className="hover:text-on-surface transition-colors" href="#audit">Kiểm toán bảo mật</a>
-            <a className="hover:text-on-surface transition-colors" href="#escrow">Sổ cái ký quỹ</a>
-            <span className="flex items-center gap-1.5 text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-              Trạng thái hệ thống: Hoạt động ổn định
-            </span>
-          </div>
         </div>
       </div>
     </footer>

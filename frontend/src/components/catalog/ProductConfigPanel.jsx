@@ -3,6 +3,8 @@ import { addToCart, buyNowSingleProduct } from '../../utils/cart';
 import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
+import { preventWidow } from '../../utils/text';
+import { toCategoryPath } from '../../utils/productSlug';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 const DEFAULT_PRODUCT_COLORS = [
@@ -684,12 +686,28 @@ export const ProductConfigPanel = ({
       {/* Category & Title Block */}
       <div>
         {product?.category?.name && (
-          <span className="text-[11px] font-bold tracking-wider text-[#E46E2E] uppercase">
+          <a
+            href={toCategoryPath(product?.category?.name || product?.category)}
+            onClick={(e) => {
+              e.preventDefault();
+              const target = toCategoryPath(product?.category?.name || product?.category);
+              if (window.nexusNavigate) {
+                window.nexusNavigate(target);
+              } else {
+                window.history.pushState({}, '', target);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
+            }}
+            className="text-[11px] font-bold tracking-wider text-[#E46E2E] hover:underline uppercase inline-block cursor-pointer transition-colors"
+          >
             {product.category.name}
-          </span>
+          </a>
         )}
-        <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight mt-1.5 leading-snug font-sans">
-          {product?.name || ''}
+        <h1
+          className="text-xl sm:text-2xl lg:text-[1.75rem] font-bold text-ink tracking-tight mt-1.5 leading-snug font-sans [text-wrap:balance] break-words"
+          style={{ textWrap: 'balance' }}
+        >
+          {preventWidow(product?.name || '')}
         </h1>
 
         {/* Rating, Reviews & Sold Count - Positioned directly above Price */}

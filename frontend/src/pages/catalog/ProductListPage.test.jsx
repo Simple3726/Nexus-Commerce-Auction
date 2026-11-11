@@ -183,4 +183,20 @@ describe('ProductListPage', () => {
       expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
     });
   });
+
+  it('initializes filter from URL search param ?category and ?categoryName', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/products?category=70000001-5060-4e71-bfec-7754443e0001&categoryName=B%C3%A0n%20ph%C3%ADm%20c%C6%A1%20%26%20Ph%E1%BB%A5%20ki%E1%BB%87n%20Store'
+    );
+
+    render(<ProductListPage />);
+
+    // Should resolve "Bàn phím cơ & Phụ kiện Store" to "Bàn phím cơ & Phụ kiện"
+    await waitFor(() => {
+      expect(screen.getByText(/Danh mục:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Bàn phím cơ/i)).toBeInTheDocument();
+    });
+  });
 });

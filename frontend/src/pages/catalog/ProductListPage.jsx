@@ -6,6 +6,8 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
 import { saveRecentSearch } from '../../utils/recentSearchHistory';
+import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
+import { resolveCategoryFilter, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
 
 const SORT_OPTIONS = [
   { value: 'relevance', label: 'Sắp xếp: Phù hợp nhất', icon: 'auto_awesome' },
@@ -23,6 +25,26 @@ export const ProductListPage = () => {
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
 
+  // Categories state initialized from cache/fixtures
+  const [categories, setCategories] = useState(() => {
+    if (isTestEnv) return TEST_FIXTURE_CATEGORIES;
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const cached = sessionStorage.getItem('nexus_global_categories');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasAll = parsed.some((c) => c.id === 'all');
+            return hasAll ? parsed : [{ id: 'all', name: 'Tất cả danh mục' }, ...parsed];
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  });
+
   // Initialize search keyword from URL search param if present (e.g. ?q=seiko)
   const initialSearch =
     typeof window !== 'undefined'
@@ -32,8 +54,13 @@ export const ProductListPage = () => {
   // Filters state: searchTerm is draft input; submittedSearch applies only when Enter is pressed
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [categories, setCategories] = useState(() => (isTestEnv ? TEST_FIXTURE_CATEGORIES : []));
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get('category') || params.get('categoryId');
+    const catName = params.get('categoryName');
+    return resolveCategoryFilter(cat, catName, categories);
+  });
 
   useEffect(() => {
     let isCancelled = false;
@@ -57,14 +84,60 @@ export const ProductListPage = () => {
     };
   }, []);
 
+  // Sync search keyword and category filter when URL changes (popstate, direct navigation)
+  useEffect(() => {
+    const syncFromUrl = () => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q') || '';
+      const cat = params.get('category') || params.get('categoryId');
+      const catName = params.get('categoryName');
+
+      setSearchTerm(q);
+      setSubmittedSearch(q);
+
+      const resolved = resolveCategoryFilter(cat, catName, categories);
+      setSelectedCategory(resolved);
+
+      // Auto-clean URL to pure SEO category slug if it currently contains raw UUID or categoryName param
+      if (resolved && resolved !== 'all' && categories.length > 0) {
+        const match = categories.find((c) => String(c.id) === String(resolved));
+        if (match && (isUuid(cat) || params.has('categoryName') || params.has('categoryId'))) {
+          const cleanSlug = toCategorySlug(match.name);
+          const url = new URL(window.location.href);
+          url.searchParams.set('category', cleanSlug);
+          url.searchParams.delete('categoryId');
+          url.searchParams.delete('categoryName');
+          window.history.replaceState({}, '', url.toString());
+        }
+      }
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [categories]);
+
   const selectedCategoryName = useMemo(() => {
     if (!selectedCategory || selectedCategory === 'all') return null;
     const match = categories.find((c) => String(c.id) === String(selectedCategory));
     return match ? match.name : selectedCategory;
   }, [categories, selectedCategory]);
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null });
+  const initialMinPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('minPrice') || ''
+      : '';
+  const initialMaxPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('maxPrice') || ''
+      : '';
+
+  const [minPrice, setMinPrice] = useState(() => (initialMinPrice ? formatPriceInput(initialMinPrice, 'VND') : ''));
+  const [maxPrice, setMaxPrice] = useState(() => (initialMaxPrice ? formatPriceInput(initialMaxPrice, 'VND') : ''));
+  const [appliedPriceRange, setAppliedPriceRange] = useState(() => ({
+    min: initialMinPrice ? parseVNDAmount(initialMinPrice) : null,
+    max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
+  }));
   const [conditionFilter, setConditionFilter] = useState('all');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [auctionOnly, setAuctionOnly] = useState(false);
@@ -199,6 +272,21 @@ export const ProductListPage = () => {
   const handleSelectCategory = (cat) => {
     setSelectedCategory(cat);
     setPage(1);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (cat && cat !== 'all') {
+        const match = categories.find((c) => String(c.id) === String(cat));
+        const slug = match ? toCategorySlug(match.name) : toSlug(String(cat));
+        url.searchParams.set('category', slug);
+        url.searchParams.delete('categoryId');
+        url.searchParams.delete('categoryName');
+      } else {
+        url.searchParams.delete('category');
+        url.searchParams.delete('categoryId');
+        url.searchParams.delete('categoryName');
+      }
+      window.history.pushState({}, '', url.toString());
+    }
   };
 
   const handleSortChange = (val) => {
@@ -217,12 +305,60 @@ export const ProductListPage = () => {
     if (type === 'max') setMaxPrice(val);
   };
 
-  const handleApplyPrice = () => {
+  const handleApplyPrice = (customRange) => {
+    const minRaw = customRange?.min !== undefined ? customRange.min : minPrice;
+    const maxRaw = customRange?.max !== undefined ? customRange.max : maxPrice;
+
+    const parsedMin = minRaw !== null && minRaw !== '' ? parseVNDAmount(minRaw) : null;
+    const parsedMax = maxRaw !== null && maxRaw !== '' ? parseVNDAmount(maxRaw) : null;
+
     setAppliedPriceRange({
-      min: minPrice ? Number(minPrice) : null,
-      max: maxPrice ? Number(maxPrice) : null,
+      min: parsedMin,
+      max: parsedMax,
     });
     setPage(1);
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (parsedMin !== null) {
+        url.searchParams.set('minPrice', parsedMin);
+      } else {
+        url.searchParams.delete('minPrice');
+      }
+      if (parsedMax !== null) {
+        url.searchParams.set('maxPrice', parsedMax);
+      } else {
+        url.searchParams.delete('maxPrice');
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
+  const handleSelectPricePreset = (min, max) => {
+    const formattedMin = min ? formatPriceInput(min, 'VND') : '';
+    const formattedMax = max ? formatPriceInput(max, 'VND') : '';
+    setMinPrice(formattedMin);
+    setMaxPrice(formattedMax);
+    setAppliedPriceRange({
+      min: min !== null && min !== '' ? Number(min) : null,
+      max: max !== null && max !== '' ? Number(max) : null,
+    });
+    setPage(1);
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (min !== null && min !== '') {
+        url.searchParams.set('minPrice', min);
+      } else {
+        url.searchParams.delete('minPrice');
+      }
+      if (max !== null && max !== '') {
+        url.searchParams.set('maxPrice', max);
+      } else {
+        url.searchParams.delete('maxPrice');
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   const handleResetFilters = () => {
@@ -240,6 +376,11 @@ export const ProductListPage = () => {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('q');
+      url.searchParams.delete('category');
+      url.searchParams.delete('categoryId');
+      url.searchParams.delete('categoryName');
+      url.searchParams.delete('minPrice');
+      url.searchParams.delete('maxPrice');
       window.history.replaceState({}, '', url.toString());
     }
   };
@@ -250,8 +391,19 @@ export const ProductListPage = () => {
   const displayedProducts = useMemo(() => {
     return products
       .filter((item) => {
-        if (selectedCategory && selectedCategory !== 'all' && item.category?.id !== selectedCategory) {
-          return false;
+        if (selectedCategory && selectedCategory !== 'all') {
+          const itemCatId = item.category?.id || item.categoryId || item.category_id;
+          const itemCatName = item.category?.name || item.categoryName || '';
+          const matchId =
+            itemCatId && String(itemCatId).toLowerCase() === String(selectedCategory).toLowerCase();
+          const matchName =
+            itemCatName &&
+            (itemCatName.toLowerCase().includes(String(selectedCategory).toLowerCase()) ||
+              (selectedCategoryName &&
+                itemCatName.toLowerCase() === selectedCategoryName.toLowerCase()));
+          if (!matchId && !matchName) {
+            return false;
+          }
         }
 
         if (appliedPriceRange.min !== null && item.display_price < appliedPriceRange.min) {
@@ -482,6 +634,7 @@ export const ProductListPage = () => {
               maxPrice={maxPrice}
               onPriceChange={handlePriceChange}
               onApplyPrice={handleApplyPrice}
+              onSelectPricePreset={handleSelectPricePreset}
               conditionFilter={conditionFilter}
               onConditionChange={(val) => {
                 setConditionFilter(val);
@@ -565,8 +718,16 @@ export const ProductListPage = () => {
                           setMinPrice('');
                           setMaxPrice('');
                           setAppliedPriceRange({ min: null, max: null });
+                          setPage(1);
+                          if (typeof window !== 'undefined') {
+                            const url = new URL(window.location.href);
+                            url.searchParams.delete('minPrice');
+                            url.searchParams.delete('maxPrice');
+                            window.history.replaceState({}, '', url.toString());
+                          }
                         }}
                         className="hover:text-primary cursor-pointer flex items-center"
+                        title="Xóa lọc khoảng giá"
                       >
                         <span className="material-symbols-outlined text-[1rem]">close</span>
                       </button>
