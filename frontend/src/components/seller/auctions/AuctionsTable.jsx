@@ -5,8 +5,14 @@ import { formatVND, formatSecondsCountdown, formatAuctionCategoryVi } from '../.
 export function AuctionsTable({
   auctions = [],
   onOpenBidHistory,
-  onExtendTime,
+  onEditAuction,
+  onCancelAuction,
   onNavigateCockpit,
+  isLoading = false,
+  error = null,
+  onRetry,
+  pagination = null,
+  onPageChange,
 }) {
   const [ticker, setTicker] = useState(0)
 
@@ -16,6 +22,38 @@ export function AuctionsTable({
     }, 1000)
     return () => clearInterval(interval)
   }, [])
+
+  if (isLoading && auctions.length === 0) {
+    return (
+      <div className="bg-white border border-[#E5E2DA] rounded-xl p-12 text-center space-y-3 shadow-xs">
+        <div className="w-8 h-8 border-2 border-[#E46E2E] border-t-transparent rounded-full animate-spin mx-auto" />
+        <p className="text-xs font-medium text-[#666666]">
+          Đang tải danh sách phiên đấu giá từ máy chủ...
+        </p>
+      </div>
+    )
+  }
+
+  if (error && auctions.length === 0) {
+    return (
+      <div className="bg-white border border-[#E5E2DA] rounded-xl p-12 text-center space-y-3 shadow-xs">
+        <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-500">
+          <Icon name="cloud_off" className="size-6" />
+        </div>
+        <h3 className="text-sm font-bold text-[#1A1A1A]">Không thể tải phiên đấu giá</h3>
+        <p className="text-xs text-[#737373] max-w-md mx-auto">{error}</p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg cursor-pointer"
+          >
+            Thử tải lại
+          </button>
+        )}
+      </div>
+    )
+  }
 
   if (auctions.length === 0) {
     return (
@@ -50,12 +88,20 @@ export function AuctionsTable({
             {auctions.map((lot) => {
               const adjustedSeconds = Math.max(0, (lot.timeRemainingSeconds || 0) - ticker)
               const isEndingSoon = lot.status === 'LIVE' && adjustedSeconds < 3600
+              const canEdit =
+                lot.canEdit !== undefined
+                  ? lot.canEdit
+                  : lot.status === 'UPCOMING' && (lot.totalBids || 0) === 0
+              const canCancel =
+                lot.canCancel !== undefined
+                  ? lot.canCancel
+                  : (lot.status === 'LIVE' || lot.status === 'UPCOMING') &&
+                    (lot.totalBids || 0) === 0 &&
+                    !lot.isCancelled
+              const isCancelled = lot.isCancelled || lot.rawStatus === 'CANCELLED'
 
               return (
-                <tr
-                  key={lot.id}
-                  className="hover:bg-[#FCFBF8] transition-colors group"
-                >
+                <tr key={lot.id} className="hover:bg-[#FCFBF8] transition-colors group">
                   {/* Lot & Product Info */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-3">
@@ -99,14 +145,16 @@ export function AuctionsTable({
                           {formatVND(lot.startingPrice)}
                         </span>
                         <span className="text-[10px] text-[#888888] block">
-                          Giá sàn: {formatVND(lot.reservePrice)}
+                          {lot.reservePrice > 0
+                            ? `Giá sàn: ${formatVND(lot.reservePrice)}`
+                            : `Bước giá: +${formatVND(lot.bidIncrement)}`}
                         </span>
                       </div>
                     ) : (
                       <div>
                         <div className="flex items-baseline gap-1">
                           <span className="font-bold text-sm text-[#1A1A1A]">
-                            {formatVND(lot.currentBid)}
+                            {formatVND(lot.currentBid || lot.startingPrice)}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
@@ -177,6 +225,11 @@ export function AuctionsTable({
                           Bắt đầu sau {formatSecondsCountdown(lot.timeRemainingSeconds)}
                         </span>
                       </div>
+                    ) : isCancelled ? (
+                      <span className="text-[11px] text-rose-700 font-medium flex items-center gap-1">
+                        <Icon name="cancel" className="size-3.5 text-rose-600" />
+                        Đã hủy phiên
+                      </span>
                     ) : (
                       <span className="text-[11px] text-[#737373] font-medium flex items-center gap-1">
                         <Icon name="check_circle" className="size-3.5 text-emerald-600" />
@@ -196,6 +249,10 @@ export function AuctionsTable({
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
                         <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
                         SẮP DIỄN RA
+                      </span>
+                    ) : isCancelled ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                        ĐÃ HỦY
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-neutral-200 text-neutral-800">
@@ -231,29 +288,41 @@ export function AuctionsTable({
 
                   {/* Actions */}
                   <td className="py-3.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5 justify-end">
-                      {lot.status === 'LIVE' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onExtendTime(lot.id, 15)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] hover:border-[#D0CCC2] rounded-md transition cursor-pointer"
-                            title="Gia hạn thêm 15 phút"
-                          >
-                            <Icon name="more_time" className="size-3.5 text-[#666666]" />
-                            <span>+15 phút</span>
-                          </button>
+                    <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
+                      {canEdit && onEditAuction && (
+                        <button
+                          type="button"
+                          onClick={() => onEditAuction(lot)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] hover:border-[#D0CCC2] rounded-md transition cursor-pointer"
+                          title="Chỉnh sửa cấu hình trước giờ mở phiên"
+                        >
+                          <Icon name="edit" className="size-3.5 text-[#666666]" />
+                          <span>Chỉnh sửa</span>
+                        </button>
+                      )}
 
-                          <button
-                            type="button"
-                            onClick={() => onNavigateCockpit(lot)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-md transition cursor-pointer shadow-2xs"
-                            title="Mở phòng điều hành đấu giá trực tiếp"
-                          >
-                            <Icon name="sensors" className="size-3.5 text-white animate-pulse" />
-                            <span>Phòng đấu giá</span>
-                          </button>
-                        </>
+                      {canCancel && onCancelAuction && (
+                        <button
+                          type="button"
+                          onClick={() => onCancelAuction(lot)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-md transition cursor-pointer"
+                          title="Hủy phiên đấu giá (khi chưa có lượt đặt giá)"
+                        >
+                          <Icon name="cancel" className="size-3.5 text-rose-600" />
+                          <span>Hủy phiên</span>
+                        </button>
+                      )}
+
+                      {(lot.status === 'LIVE' || lot.status === 'UPCOMING') && !isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateCockpit(lot)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-md transition cursor-pointer shadow-2xs"
+                          title="Vào phòng đấu giá trực tiếp"
+                        >
+                          <Icon name="sensors" className="size-3.5 text-white animate-pulse" />
+                          <span>Vào phòng đấu giá</span>
+                        </button>
                       )}
 
                       <button
@@ -273,6 +342,34 @@ export function AuctionsTable({
           </tbody>
         </table>
       </div>
+
+      {/* Server Pagination Footer */}
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-[#E5E2DA] bg-[#FAF9F5] text-xs">
+          <span className="text-[#737373]">
+            Trang <strong className="text-[#1A1A1A]">{pagination.page + 1}</strong> /{' '}
+            {pagination.totalPages} ({pagination.totalElements} phiên đấu giá)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={pagination.page <= 0 || isLoading}
+              onClick={() => onPageChange?.(Math.max(0, pagination.page - 1))}
+              className="px-3 py-1 bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg disabled:opacity-40 cursor-pointer"
+            >
+              Trang trước
+            </button>
+            <button
+              type="button"
+              disabled={pagination.page + 1 >= pagination.totalPages || isLoading}
+              onClick={() => onPageChange?.(pagination.page + 1)}
+              className="px-3 py-1 bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg disabled:opacity-40 cursor-pointer"
+            >
+              Trang tiếp
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
