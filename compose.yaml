@@ -113,10 +113,10 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
       DB_HOST: nexus-postgres
-      AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc&stringtype=unspecified
       AUCTION_DB_USER: auction_app
       AUCTION_DB_PASSWORD: local_auction_pw
-      DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc&stringtype=unspecified
       DB_USER: auction_app
       DB_PASSWORD: local_auction_pw
       REDIS_HOST: nexus-redis

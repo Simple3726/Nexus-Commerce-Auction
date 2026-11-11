@@ -10,25 +10,10 @@ import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, getSimilarProducts, getCompatibleProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
-import { isSellerWorkspace } from '../../utils/auth';
-import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
 
 export const ProductDetailContent = ({ product }) => {
-  const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
-
-  useEffect(() => {
-    const syncWorkspace = () => setIsSeller(isSellerWorkspace());
-    window.addEventListener('nexus_workspace_mode_changed', syncWorkspace);
-    window.addEventListener('nexus_user_updated', syncWorkspace);
-    window.addEventListener('storage', syncWorkspace);
-    return () => {
-      window.removeEventListener('nexus_workspace_mode_changed', syncWorkspace);
-      window.removeEventListener('nexus_user_updated', syncWorkspace);
-      window.removeEventListener('storage', syncWorkspace);
-    };
-  }, []);
   const primaryOptions = useMemo(
     () => product?.variant_types?.primary?.options || [],
     [product?.variant_types?.primary?.options]
@@ -132,10 +117,6 @@ export const ProductDetailContent = ({ product }) => {
     }
   }, [product]);
 
-  if (isSeller) {
-    return <SellerProductDetailView product={product} />;
-  }
-
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top App Bar */}
@@ -167,21 +148,6 @@ export const ProductDetailContent = ({ product }) => {
               {product?.name || 'Chi tiết sản phẩm'}
             </span>
           </nav>
-          {isSeller && (
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30">
-                <span className="material-symbols-outlined text-[14px]">visibility</span>
-                Chế độ xem trước Người bán
-              </span>
-              <a
-                href="/seller/products"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                <span className="material-symbols-outlined text-[14px]">arrow_back</span>
-                Quay lại Kênh Người bán
-              </a>
-            </div>
-          )}
         </div>
       </section>
 

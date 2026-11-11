@@ -1,4 +1,3 @@
-import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
@@ -22,7 +21,6 @@ import {
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
-  const isSeller = isSellerWorkspace();
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
   const [currentStep, setCurrentStep] = useState('checkout');
 
@@ -309,6 +307,8 @@ export const CheckoutPage = () => {
     [reinitializeActiveCheckout]
   );
 
+  const lastQuoteAttemptKeyRef = useRef('');
+
   useEffect(() => {
     parcelMetricsRef.current = parcelMetrics;
     const weightKey = `${parcelMetrics.totalWeightGrams}_${parcelMetrics.lengthCm}_${parcelMetrics.widthCm}_${parcelMetrics.heightCm}`;
@@ -316,14 +316,18 @@ export const CheckoutPage = () => {
     const hasAddr = activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward);
 
     if (checkoutSession?.checkoutId && hasAddr) {
-      if (lastQuotedWeightKeyRef.current !== weightKey || shippingOptions.length === 0) {
+      const addrKey = `${activeAddr.id || ''}_${activeAddr.street || activeAddr.addressLine || ''}_${activeAddr.ward || ''}_${activeAddr.district || ''}_${activeAddr.city || activeAddr.province || ''}`;
+      const quoteAttemptKey = `${checkoutSession.checkoutId}_${addrKey}_${weightKey}`;
+
+      if (lastQuoteAttemptKeyRef.current !== quoteAttemptKey) {
+        lastQuoteAttemptKeyRef.current = quoteAttemptKey;
         lastQuotedWeightKeyRef.current = weightKey;
         fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
     }
-  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, shippingOptions.length, fetchAndConfirmShippingOptions]);
+  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, fetchAndConfirmShippingOptions]);
 
   // Initialize checkout session once on mount when authenticated
   const initAttemptedRef = useRef(false);
@@ -644,36 +648,7 @@ export const CheckoutPage = () => {
 
       {/* Main Multi-Step Checkout Body */}
       <main className="flex-1">
-        {isSeller ? (
-          <div className="max-w-[800px] mx-auto px-4 py-16 text-center space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
-              <span className="material-symbols-outlined text-[36px]">storefront</span>
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-ink">Tài khoản Người bán không thể thanh toán</h2>
-              <p className="text-secondary text-sm max-w-md mx-auto leading-relaxed">
-                Bạn đang đăng nhập bằng tài khoản Đối tác Bán hàng. Tính năng mua sắm chỉ dành riêng cho tài khoản Người mua. Vui lòng đăng nhập bằng tài khoản Người mua hoặc quay lại Kênh người bán.
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-4 pt-2">
-              <a
-                href="/seller/products"
-                className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm hover:bg-primary-hover transition-colors inline-flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                <span>Quay lại Kênh người bán</span>
-              </a>
-              <a
-                href="/"
-                className="px-6 py-2.5 rounded-xl border border-line bg-surface hover:bg-neutral-50 text-ink font-semibold text-sm transition-colors"
-              >
-                Khám phá Sàn giao dịch
-              </a>
-            </div>
-          </div>
-        ) : (
-          <>
-            {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
+        {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
               <div
                 role="status"
                 aria-live="polite"
@@ -734,8 +709,6 @@ export const CheckoutPage = () => {
             {currentStep === 'success' && (
               <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
             )}
-          </>
-        )}
       </main>
 
       {/* Global Footer */}

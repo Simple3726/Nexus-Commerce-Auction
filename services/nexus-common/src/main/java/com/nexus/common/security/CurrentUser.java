@@ -33,4 +33,9 @@ public final class CurrentUser {
         String role = role(auth);
         return role != null && "BUYER".equalsIgnoreCase(role.trim());
     }
+
+    public static boolean canBuy(Authentication auth) {
+        String role = role(auth);
+        return role != null && ("BUYER".equalsIgnoreCase(role.trim()) || "SELLER".equalsIgnoreCase(role.trim()));
+    }
 }

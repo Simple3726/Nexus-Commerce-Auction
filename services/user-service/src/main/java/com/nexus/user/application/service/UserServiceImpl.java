@@ -47,9 +47,6 @@ public class UserServiceImpl implements UserService {
     private UserPaymentMethodService userPaymentMethodService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.nexus.user.infrastructure.persistence.StoreJpaRepository storeRepository;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.nexus.user.infrastructure.persistence.StoreRegistrationJpaRepository storeRegistrationRepository;
 
     private String resolveStoreName(User user) {

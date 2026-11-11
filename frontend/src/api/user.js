@@ -235,19 +235,40 @@ export async function getUserReputation(userId) {
   }
 }
 
+let inFlightProfilePromise = null;
+let cachedUserProfile = null;
+let cachedUserProfileTimestamp = 0;
+const USER_PROFILE_CACHE_TTL = 15000; // 15-second cache to prevent rapid successive loops
+
+export function invalidateUserProfileCache() {
+  cachedUserProfile = null;
+  cachedUserProfileTimestamp = 0;
+  inFlightProfilePromise = null;
+}
+
 /**
  * Get current user profile and reputation summary.
  * Calls Backend: GET /api/v1/users/profile
  */
-export async function getUserProfile() {
-  let data = null;
-  try {
-    data = await request('/users/profile', {
-      method: 'GET',
-    });
-  } catch (err) {
-    console.warn('Backend profile fetch failed, fallback to local storage:', err);
+export async function getUserProfile(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedUserProfile && now - cachedUserProfileTimestamp < USER_PROFILE_CACHE_TTL) {
+    return cachedUserProfile;
   }
+  if (!forceRefresh && inFlightProfilePromise) {
+    return inFlightProfilePromise;
+  }
+
+  inFlightProfilePromise = (async () => {
+    try {
+      let data = null;
+      try {
+        data = await request('/users/profile', {
+          method: 'GET',
+        });
+      } catch (err) {
+        console.warn('Backend profile fetch failed, fallback to local storage:', err);
+      }
 
   // Load custom profile saved locally
   let localSavedProfile = {};
@@ -340,19 +361,10 @@ export async function getUserProfile() {
   let resolvedAddresses = [];
   if (Array.isArray(data?.addresses)) {
     resolvedAddresses = data.addresses.map(normalizeAddressItem);
-  } else if (data) {
-    try {
-      const remoteList = await getAddresses();
-      if (Array.isArray(remoteList)) {
-        resolvedAddresses = remoteList.map(normalizeAddressItem);
-      }
-    } catch {
-      if (Array.isArray(localSavedProfile.addresses)) {
-        resolvedAddresses = localSavedProfile.addresses.map(normalizeAddressItem);
-      }
-    }
   } else if (Array.isArray(localSavedProfile.addresses) && localSavedProfile.addresses.length > 0) {
     resolvedAddresses = localSavedProfile.addresses.map(normalizeAddressItem);
+  } else if (cachedAddresses && cachedAddresses.length > 0) {
+    resolvedAddresses = cachedAddresses;
   } else {
     const hasToken = typeof window !== 'undefined' && (window.sessionStorage?.getItem('nexus_access_token') || (typeof document !== 'undefined' && document.cookie.includes('access_token=')));
     if (!hasToken) {
@@ -470,22 +482,42 @@ export async function getUserProfile() {
         role: profile.role || saved.role,
         avatar: cleanProfileAvatar || getDefaultAvatar(profile.alias || profile.fullName || saved.name),
       };
+      const isDifferent = !saved ||
+        saved.id !== updatedUser.id ||
+        saved.name !== updatedUser.name ||
+        saved.alias !== updatedUser.alias ||
+        saved.role !== updatedUser.role ||
+        saved.email !== updatedUser.email ||
+        saved.avatar !== updatedUser.avatar ||
+        saved.storeName !== updatedUser.storeName;
+
       if (window.sessionStorage) {
         window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
       }
       if (window.localStorage) {
         window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
       }
-      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+      if (isDifferent) {
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+      }
     } catch {
       // ignore
     }
   }
 
-  return {
-    success: true,
-    data: profile,
-  };
+      const result = {
+        success: true,
+        data: profile,
+      };
+      cachedUserProfile = result;
+      cachedUserProfileTimestamp = Date.now();
+      return result;
+    } finally {
+      inFlightProfilePromise = null;
+    }
+  })();
+
+  return inFlightProfilePromise;
 }
 
 /**
@@ -494,6 +526,7 @@ export async function getUserProfile() {
  * @param {Object} updateData - { fullName, alias, dob, gender, bio, phone, residences, address, avatar }
  */
 export async function updateUserProfile(updateData) {
+  invalidateUserProfileCache();
   let savedProfile = {};
   if (typeof window !== 'undefined') {
     try {
@@ -564,13 +597,24 @@ export async function updateUserProfile(updateData) {
         avatar: effectiveAvatar,
         phone: mergedProfile.phone,
       };
+      const isDifferent = !saved ||
+        saved.id !== updatedUser.id ||
+        saved.name !== updatedUser.name ||
+        saved.alias !== updatedUser.alias ||
+        saved.role !== updatedUser.role ||
+        saved.email !== updatedUser.email ||
+        saved.avatar !== updatedUser.avatar ||
+        saved.storeName !== updatedUser.storeName;
+
       if (window.sessionStorage) {
         window.sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser));
       }
       if (window.localStorage) {
         window.localStorage.setItem('nexus_user', JSON.stringify(updatedUser));
       }
-      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+      if (isDifferent) {
+        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }));
+      }
     } catch {
       // ignore
     }
@@ -850,39 +894,70 @@ export async function revokeSession(sessionId) {
   });
 }
 
+let inFlightAddressesPromise = null;
+let cachedAddresses = null;
+let cachedAddressesTimestamp = 0;
+const ADDRESSES_CACHE_TTL = 30000; // 30-second cache to prevent rapid successive loops
+
+export function invalidateAddressesCache() {
+  cachedAddresses = null;
+  cachedAddressesTimestamp = 0;
+  inFlightAddressesPromise = null;
+}
+
 /**
  * List all saved shipping addresses of current user.
  * Calls Backend: GET /api/v1/users/addresses
+ * Includes in-flight deduplication and short TTL cache to prevent request flooding.
  */
-export async function getAddresses() {
-  try {
-    const data = await request('/users/addresses', {
-      method: 'GET',
-    });
-    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-    const normalized = list.map(normalizeAddressItem);
-    if (normalized.length > 0) {
-      persistAddressesToLocalProfile(normalized);
-    }
-    return normalized;
-  } catch (err) {
-    console.warn('Backend getAddresses failed, retrieving from local storage fallback:', err);
-    if (typeof window !== 'undefined') {
-      try {
-        const sess = window.sessionStorage?.getItem('nexus_user_profile');
-        const raw = sess || window.localStorage?.getItem('nexus_user_profile');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
-            return parsed.addresses.map(normalizeAddressItem);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-    return [];
+export async function getAddresses(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedAddresses && now - cachedAddressesTimestamp < ADDRESSES_CACHE_TTL) {
+    return cachedAddresses;
   }
+  if (!forceRefresh && inFlightAddressesPromise) {
+    return inFlightAddressesPromise;
+  }
+
+  inFlightAddressesPromise = (async () => {
+    try {
+      const data = await request('/users/addresses', {
+        method: 'GET',
+      });
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+      const normalized = list.map(normalizeAddressItem);
+      if (normalized.length > 0) {
+        persistAddressesToLocalProfile(normalized);
+      }
+      cachedAddresses = normalized;
+      cachedAddressesTimestamp = Date.now();
+      return normalized;
+    } catch (err) {
+      console.warn('Backend getAddresses failed, retrieving from local storage fallback:', err);
+      if (typeof window !== 'undefined') {
+        try {
+          const sess = window.sessionStorage?.getItem('nexus_user_profile');
+          const raw = sess || window.localStorage?.getItem('nexus_user_profile');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
+              const fallback = parsed.addresses.map(normalizeAddressItem);
+              cachedAddresses = fallback;
+              cachedAddressesTimestamp = Date.now();
+              return fallback;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return [];
+    } finally {
+      inFlightAddressesPromise = null;
+    }
+  })();
+
+  return inFlightAddressesPromise;
 }
 
 /**
@@ -892,6 +967,7 @@ export async function getAddresses() {
  * @param {Object} addressData
  */
 export async function addAddress(addressData) {
+  invalidateAddressesCache();
   const payload = buildAddressPayload(addressData);
   let saved = null;
   try {
@@ -944,6 +1020,7 @@ export async function addAddress(addressData) {
  * @param {Object} addressData
  */
 export async function updateAddress(addressId, addressData) {
+  invalidateAddressesCache();
   const payload = buildAddressPayload(addressData);
   let saved = null;
   try {
@@ -989,6 +1066,7 @@ export async function updateAddress(addressId, addressData) {
  * @param {string} addressId
  */
 export async function deleteAddress(addressId) {
+  invalidateAddressesCache();
   try {
     await request(`/users/addresses/${addressId}`, {
       method: 'DELETE',
@@ -1017,6 +1095,7 @@ export async function deleteAddress(addressId) {
  * @param {string} addressId
  */
 export async function setDefaultAddress(addressId) {
+  invalidateAddressesCache();
   let saved = null;
   try {
     const res = await request(`/users/addresses/${addressId}/default`, {

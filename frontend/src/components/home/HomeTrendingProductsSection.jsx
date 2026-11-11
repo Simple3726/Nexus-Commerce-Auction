@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { addToCart } from '../../utils/cart';
-import { isSellerWorkspace } from '../../utils/auth';
 import { getProducts } from '../../api/catalog';
 import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 
@@ -27,7 +26,6 @@ function translateBadge(badge) {
 }
 
 export const HomeTrendingProductsSection = () => {
-  const isSeller = isSellerWorkspace();
   const [activeTab, setActiveTab] = useState('all');
   const [animatingId, setAnimatingId] = useState(null);
   const [products, setProducts] = useState([]);
@@ -134,7 +132,7 @@ export const HomeTrendingProductsSection = () => {
 
   const handleQuickAdd = (product, e) => {
     e.stopPropagation();
-    if (isSeller || product.isRealEstate || product.isJob) {
+    if (product.isRealEstate || product.isJob) {
       navigate(`/products/${product.id}`);
       return;
     }
@@ -290,17 +288,15 @@ export const HomeTrendingProductsSection = () => {
                     <div className="relative shrink-0">
                       <button
                         type="button"
-                        aria-label={isSeller || product.isRealEstate || product.isJob ? 'Xem chi tiết' : 'Thêm vào giỏ'}
+                        aria-label={product.isRealEstate || product.isJob ? 'Xem chi tiết' : 'Thêm vào giỏ'}
                         onClick={(e) => handleQuickAdd(product, e)}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 shadow-xs cursor-pointer shrink-0 ${
                           animatingId === product.id
                             ? 'bg-emerald-600 text-white scale-105 shadow-emerald-500/30 shadow-md ring-2 ring-emerald-400/40'
-                            : isSeller
-                            ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
                             : 'bg-primary hover:bg-primary-hover text-white'
                         }`}
                       >
-                        {isSeller || product.isRealEstate || product.isJob ? (
+                        {product.isRealEstate || product.isJob ? (
                           <>
                             <span className="material-symbols-outlined text-[16px]">visibility</span>
                             <span>Xem chi tiết</span>

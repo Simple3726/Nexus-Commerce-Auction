@@ -162,7 +162,7 @@ export const ProductConfigPanel = ({
   const isSeller = isSellerWorkspace(currentUser);
 
   const isProductOwner = useMemo(() => {
-    if (!isSeller || !currentUser) return false;
+    if (!currentUser) return false;
     const sellerId = product?.seller_id || product?.sellerId;
     if (sellerId && (sellerId === currentUser.id || sellerId === currentUser.userId)) {
       return true;
@@ -176,7 +176,7 @@ export const ProductConfigPanel = ({
       // ignore
     }
     return false;
-  }, [isSeller, currentUser, product]);
+  }, [currentUser, product]);
 
   const handleEditProduct = () => {
     if (typeof window !== 'undefined' && product?.id) {
@@ -627,14 +627,14 @@ export const ProductConfigPanel = ({
 
   const handleAddToCart = (e) => {
     e?.preventDefault();
-    if (isSeller || isOutOfStock) return;
+    if (isProductOwner || isOutOfStock) return;
     const { productPayload, optionsPayload } = buildCartPayload();
     addToCart(productPayload, clampedQuantity, optionsPayload);
   };
 
   const handleBuyNow = async (e) => {
     e?.preventDefault();
-    if (isSeller || isOutOfStock) return;
+    if (isProductOwner || isOutOfStock) return;
     const { productPayload, optionsPayload } = buildCartPayload();
     await buyNowSingleProduct(productPayload, clampedQuantity, optionsPayload);
     if (window.nexusNavigate) {
@@ -794,8 +794,8 @@ export const ProductConfigPanel = ({
         )}
       </div>
 
-      {/* Seller Listing Metrics (Seller Only) vs Shipping & Promotions (Buyer Only) */}
-      {isSeller ? (
+      {/* Seller Listing Metrics (Owner Only) vs Shipping & Promotions (Buyer View) */}
+      {isProductOwner ? (
         <div className="bg-white border border-line rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
@@ -1047,7 +1047,7 @@ export const ProductConfigPanel = ({
         )}
 
         {/* Quantity & Stock Notice (Buyer Only) */}
-        {!isSeller && (
+        {!isProductOwner && (
           <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
             <span className="text-xs sm:text-sm font-medium text-secondary shrink-0">
               Số lượng
@@ -1106,7 +1106,7 @@ export const ProductConfigPanel = ({
 
         {/* CTAs */}
         <div className="pt-2">
-          {isSeller ? (
+          {isProductOwner ? (
             <div className="w-full bg-[#FFF8F5] border border-[#E46E2E]/25 rounded-2xl p-4 sm:p-5 space-y-3 font-sans shadow-2xs">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
@@ -1115,14 +1115,14 @@ export const ProductConfigPanel = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
-                      Chế độ Người bán
+                      Sản phẩm của bạn
                     </span>
                     <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
-                      Chỉ xem
+                      Chủ sở hữu
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A] mt-1 leading-relaxed">
-                    Bạn đang xem sản phẩm này ở chế độ Đối tác Người bán. Tính năng mua hàng bị vô hiệu hóa đối với người bán.
+                    Đây là sản phẩm do bạn đăng bán. Bạn không thể tự mua sản phẩm của chính mình.
                   </p>
                 </div>
               </div>

@@ -1,4 +1,3 @@
-import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
@@ -18,7 +17,6 @@ import { syncLocalCartToBackend } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
-  const isSeller = isSellerWorkspace();
   // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
   const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
@@ -200,7 +198,6 @@ export const ShoppingCartPage = () => {
 
   // Navigation to checkout page
   const handleProceedToCheckout = () => {
-    if (isSeller) return;
     if (items.length === 0) return;
     if (window.nexusNavigate) {
       window.nexusNavigate('/checkout');
@@ -227,36 +224,6 @@ export const ShoppingCartPage = () => {
             Giỏ hàng
           </span>
         </div>
-
-        {isSeller && (
-          <div className="mb-6 bg-[#FFF8F5] border border-[#E46E2E]/30 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-[#E46E2E]/10 text-[#E46E2E] flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[22px]">storefront</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-[#E46E2E] uppercase tracking-wider">
-                  Chế độ Đối tác Bán hàng
-                </span>
-                <span className="text-[10px] font-semibold bg-white border border-[#E46E2E]/20 text-[#E46E2E] px-2 py-0.5 rounded-full">
-                  Tạm khóa mua hàng
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-[#71717A] mt-1 leading-relaxed">
-                Bạn đang đăng nhập bằng tài khoản Người bán. Tính năng mua hàng tạm khóa đối với tài khoản Người bán. Để đặt mua sản phẩm, vui lòng đăng nhập bằng tài khoản Người mua.
-              </p>
-              <div className="pt-2">
-                <a
-                  href="/seller/products"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E46E2E] hover:underline"
-                >
-                  <span className="material-symbols-outlined text-[15px]">arrow_back</span>
-                  Quay lại Kênh người bán
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
 
         {isLoadingCart && items.length === 0 ? (
           /* Loading state while the database cart is fetched */
@@ -415,24 +382,14 @@ export const ShoppingCartPage = () => {
 
                 {/* Confirm Order / Proceed to Checkout CTA Button */}
                 <div>
-                  {isSeller ? (
-                    <a
-                      href="/seller/products"
-                      className="w-full h-12 rounded-xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-                    >
-                      <span className="material-symbols-outlined text-[20px]">storefront</span>
-                      <span>Quay lại Kênh người bán</span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleProceedToCheckout}
-                      className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      <span>Tiến hành thanh toán</span>
-                      <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleProceedToCheckout}
+                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
+                  >
+                    <span>Tiến hành thanh toán</span>
+                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                  </button>
                 </div>
               </div>
             </div>

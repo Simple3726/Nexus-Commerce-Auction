@@ -76,9 +76,9 @@ public class CartController {
     }
 
     private void requireBuyer(Authentication auth) {
-        if (auth == null || !CurrentUser.isBuyer(auth)) {
+        if (auth == null || !CurrentUser.canBuy(auth)) {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
-                    "Only BUYER role is authorized for cart operations");
+                    "Only BUYER or SELLER role is authorized for cart operations");
         }
     }
 

@@ -147,7 +147,15 @@ public class AuctionOrderEventHandlerService {
 
         UUID orderId = UUID.randomUUID();
         String dateStr = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String orderNumber = "ORD-AUC-" + dateStr + "-" + auctionId.toString().substring(0, 8).toUpperCase();
+        String cleanAuction = auctionId.toString().replace("-", "").toUpperCase();
+        String shortTail = cleanAuction.length() >= 8 ? cleanAuction.substring(cleanAuction.length() - 8) : cleanAuction;
+        String uniqueSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String orderNumber = "ORD-AUC-" + dateStr + "-" + shortTail + "-" + uniqueSuffix;
+
+        while (orderRepository.findByOrderNumber(orderNumber).isPresent()) {
+            uniqueSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            orderNumber = "ORD-AUC-" + dateStr + "-" + shortTail + "-" + uniqueSuffix;
+        }
 
         Order order = Order.builder()
                 .orderId(orderId)
