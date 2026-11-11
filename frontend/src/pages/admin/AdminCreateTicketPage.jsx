@@ -124,7 +124,7 @@ export default function AdminCreateTicketPage({
       <AdminHeader activeNav="tickets" />
 
       {/* Main Support Ticket Creation Workspace */}
-      <main className="w-full pt-20 pb-12 bg-[#FAF9F5] flex-1">
+      <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
           {/* Breadcrumb & Top Context Header */}
           <div className="flex flex-col gap-1.5">

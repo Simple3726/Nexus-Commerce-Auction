@@ -343,7 +343,7 @@ export default function AdminProductManagementPage() {
         </span>
       </div>
 
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex-1 bg-[#FAF9F5]">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
         <div className="flex flex-col w-full space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">

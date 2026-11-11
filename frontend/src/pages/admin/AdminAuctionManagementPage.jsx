@@ -289,7 +289,7 @@ export default function AdminAuctionManagementPage() {
 
       <AdminHeader activeNav="auctions" />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex flex-col gap-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col gap-6">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>

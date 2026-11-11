@@ -425,7 +425,7 @@ export default function AdminOrderManagementPage() {
       )}
 
       {/* Main Container */}
-      <main className="w-full pt-20 pb-16 flex-1 bg-[#faf9f5]">
+      <main className="w-full pt-6 pb-16 flex-1 bg-[#faf9f5]">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-5">
           {/* Top KPI Metrics Overview */}
           <OrderMetricsOverview
