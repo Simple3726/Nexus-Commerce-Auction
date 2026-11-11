@@ -22,7 +22,6 @@ const NAV_GROUPS = [
           title: 'Ngành Hàng',
           links: [
             { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories' },
-            { label: 'Bản Đồ Danh Mục Toàn Sàn', path: '/admin/categories', id: 'categories_map' },
           ],
         },
       },

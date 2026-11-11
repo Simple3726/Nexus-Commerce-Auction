@@ -207,11 +207,6 @@ export default function AdminDashboard() {
         {/* Page Top Heading & Action Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 pb-5 border-b border-[#E5E5E0]">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#71717A] mb-1">
-              <span>Hệ Thống NEXUS</span>
-              <span>/</span>
-              <span className="text-[#E46E2E] font-medium">Bảng Điều Khiển Quản Trị</span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight flex items-center gap-2.5">
               <span>Tổng Quan Vận Hành Hệ Thống</span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">

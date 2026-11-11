@@ -348,203 +348,185 @@ export function SellerCategoriesPage() {
       />
 
       {/* Main Content */}
-      <main className="w-full flex-1 pt-6 pb-12">
-        <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* Breadcrumb & Title Section */}
-          <div className="flex flex-col gap-2">
-            <nav className="flex items-center gap-1.5 text-xs text-[#737373]">
-              <a
-                href="/seller"
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (window.nexusNavigate) window.nexusNavigate('/seller')
-                }}
-                className="hover:text-[#222222] transition-colors cursor-pointer"
-              >
-                Trung tâm Người bán
-              </a>
-              <Icon name="chevron_right" className="size-3.5 text-[#B0AAA0]" />
-              <span className="text-[#737373]">Quản lý cửa hàng</span>
-              <Icon name="chevron_right" className="size-3.5 text-[#B0AAA0]" />
-              <span className="text-[#222222] font-semibold">Danh mục cửa hàng</span>
-            </nav>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-1">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#222222] tracking-tight">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        {/* Summary Hero Card */}
+        <div className="bg-white border border-[#E5E2DA] rounded-xl p-5 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1A1A]">
                   Danh mục cửa hàng
                 </h1>
-                <p className="text-xs sm:text-sm text-[#555555] mt-1">
-                  Tổ chức sản phẩm trong cửa hàng, liên kết với danh mục hệ thống và thiết lập phân loại riêng
-                </p>
+                <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F5] border border-[#E5E2DA] text-[#666666] rounded-full">
+                  Phân loại sản phẩm
+                </span>
               </div>
+              <p className="text-xs sm:text-sm text-[#666666] mt-0.5">
+                Tổ chức sản phẩm trong cửa hàng, liên kết với danh mục hệ thống và thiết lập phân loại riêng
+              </p>
+            </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const [liveCats, liveGlobals] = await Promise.all([
-                        getSellerStoreCategories(getActiveSellerId()),
-                        getGlobalMappingOptions(),
-                      ])
-                      if (Array.isArray(liveCats)) setCategories(liveCats)
-                      if (Array.isArray(liveGlobals)) setGlobalCategories(liveGlobals)
-                      showToast('Đã làm mới danh mục cửa hàng từ hệ thống')
-                    } catch {
-                      showToast('Không thể làm mới danh mục')
-                    }
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                >
-                  <Icon name="sync" className="size-4" />
-                  <span>Làm mới</span>
-                </button>
+            {/* Global Action CTAs */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const [liveCats, liveGlobals] = await Promise.all([
+                      getSellerStoreCategories(getActiveSellerId()),
+                      getGlobalMappingOptions(),
+                    ])
+                    if (Array.isArray(liveCats)) setCategories(liveCats)
+                    if (Array.isArray(liveGlobals)) setGlobalCategories(liveGlobals)
+                    showToast('Đã làm mới danh mục cửa hàng từ hệ thống')
+                  } catch {
+                    showToast('Không thể làm mới danh mục')
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] rounded-lg shadow-2xs transition-all active:scale-[0.99] cursor-pointer"
+                title="Làm mới dữ liệu danh mục"
+              >
+                <Icon name="refresh" className="size-4 text-[#666666]" />
+                <span>Làm mới</span>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={handleOpenAdd}
-                  className="px-4 py-2 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Icon name="add" className="size-4" />
-                  <span>+ Thêm danh mục</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleOpenAdd}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D45E20] rounded-lg shadow-xs transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <Icon name="add" className="size-4 text-white" />
+                <span>+ Thêm danh mục</span>
+              </button>
             </div>
           </div>
 
-          {/* Metric Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* KPI Metrics Cards Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
             {/* Card 1: Total Store Categories */}
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E2DA] shadow-xs flex flex-col justify-between">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                    Danh mục cửa hàng
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.total}
-                  </div>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
-                  <Icon name="category" className="size-5" />
-                </div>
+            <div className="bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl p-3.5 transition-all hover:border-[#DDD8CE] shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-[#737373] block">Danh mục cửa hàng</span>
+                <Icon name="category" className="size-3.5 text-[#888888]" />
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#555555] border-t border-[#F2EFE9]">
-                <span>Nhánh danh mục đang hoạt động</span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                  Ổn định
-                </span>
+              <div className="mt-1 text-2xl font-bold tracking-tight text-[#1A1A1A]">
+                {metrics.total}
               </div>
+              <span className="text-[11px] text-[#888888] mt-0.5 block">Nhánh danh mục đang hoạt động</span>
             </div>
 
             {/* Card 2: Global Mappings */}
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E2DA] shadow-xs flex flex-col justify-between">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                    Liên kết danh mục sàn
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.uniqueGlobals} Phân nhánh
-                  </div>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-                  <Icon name="account_tree" className="size-5" />
-                </div>
+            <div className="bg-blue-50/60 border border-blue-200/80 rounded-xl p-3.5 transition-all hover:border-blue-300 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-blue-800">Liên kết danh mục sàn</span>
+                <Icon name="account_tree" className="size-3.5 text-blue-600" />
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#555555] border-t border-[#F2EFE9]">
-                <span>Đồng bộ danh mục Nexus</span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700">
-                  Đã ánh xạ 100%
-                </span>
+              <div className="mt-1 text-2xl font-bold tracking-tight text-blue-950">
+                {metrics.uniqueGlobals} phân nhánh
               </div>
+              <span className="text-[11px] text-blue-700/80 mt-0.5 block">Đồng bộ danh mục Nexus</span>
             </div>
 
             {/* Card 3: Products Linked */}
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E2DA] shadow-xs flex flex-col justify-between">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                    Sản phẩm đã gán
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.totalProducts} Sản phẩm
-                  </div>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600">
-                  <Icon name="inventory_2" className="size-5" />
-                </div>
+            <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-3.5 transition-all hover:border-emerald-300 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-emerald-800">Sản phẩm đã gán</span>
+                <Icon name="inventory_2" className="size-3.5 text-emerald-600" />
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#555555] border-t border-[#F2EFE9]">
-                <span>SKU đang mở bán theo danh mục</span>
-                <span className="text-emerald-600 font-semibold text-[11px] flex items-center gap-1">
-                  <Icon name="check_circle" className="size-3.5" />
-                  Sẵn sàng bán
-                </span>
+              <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-950">
+                {metrics.totalProducts} sản phẩm
               </div>
+              <span className="text-[11px] text-emerald-700/80 mt-0.5 block">SKU sẵn sàng mở bán</span>
             </div>
 
             {/* Card 4: Catalog Governance Status */}
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E2DA] shadow-xs flex flex-col justify-between">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-[#737373] uppercase tracking-wider">
-                    Kiểm duyệt danh mục
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.approved} Đã duyệt
-                  </div>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
-                  <Icon name="verified" className="size-5" />
-                </div>
+            <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-3.5 transition-all hover:border-amber-300 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-amber-800">Kiểm duyệt danh mục</span>
+                <Icon name="verified" className="size-3.5 text-amber-600" />
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#555555] border-t border-[#F2EFE9]">
-                <span>{metrics.pending} đang chờ duyệt</span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                  Phạm vi Cửa hàng
-                </span>
+              <div className="mt-1 text-2xl font-bold tracking-tight text-amber-950">
+                {metrics.approved} đã duyệt
               </div>
+              <span className="text-[11px] text-amber-700/80 mt-0.5 block">{metrics.pending} đang chờ duyệt</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Filter and Search Bar Card */}
+        <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
+          {/* Primary Status Tabs */}
+          <div className="flex items-center overflow-x-auto scrollbar-none border-b border-[#E5E2DA] px-4 pt-2">
+            <div className="flex gap-1 sm:gap-2">
+              {[
+                { id: 'ALL', label: 'Tất cả danh mục', count: metrics.total },
+                { id: 'APPROVED', label: 'Đã duyệt', count: metrics.approved, badgeColor: 'bg-emerald-100 text-emerald-800' },
+                { id: 'PENDING', label: 'Chờ duyệt', count: metrics.pending, badgeColor: 'bg-amber-100 text-amber-800' },
+              ].map((tab) => {
+                const isActive = statusFilter === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
+                      isActive
+                        ? 'border-[#E46E2E] text-[#E46E2E]'
+                        : 'border-transparent text-[#737373] hover:text-[#222222] hover:border-[#DDD8CE]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full font-bold transition-colors ${
+                        isActive
+                          ? 'bg-[#E46E2E] text-white shadow-xs'
+                          : tab.badgeColor || 'bg-[#F2EFE9] text-[#666666]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          {/* Filter Toolbar */}
-          <div className="bg-white p-3.5 rounded-2xl border border-[#E5E2DA] shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Left: Search & Filter Controls */}
-            <div className="flex flex-wrap items-center gap-2.5 flex-1">
-              {/* Search input */}
-              <div className="relative w-full sm:w-64">
-                <Icon
-                  name="search"
-                  className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#888888]"
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm kiếm danh mục..."
-                  className="w-full pl-9 pr-8 py-2 text-xs bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:bg-white focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#888888] hover:text-[#222222] p-0.5"
-                  >
-                    <Icon name="close" className="size-3.5" />
-                  </button>
-                )}
-              </div>
+          {/* Filter and Search Bar Controls */}
+          <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#FCFBF8]">
+            {/* Search Input Box */}
+            <div className="relative flex-1 max-w-md">
+              <Icon
+                name="search"
+                className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#888888]"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm danh mục..."
+                className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#999999] hover:text-[#444444] p-1 cursor-pointer"
+                  title="Xóa tìm kiếm"
+                >
+                  <Icon name="close" className="size-3.5" />
+                </button>
+              )}
+            </div>
 
-              {/* Status Filter */}
-              <div className="flex items-center px-3 py-1.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs text-[#555555]">
-                <span className="mr-1.5 text-[#888888] font-medium">Trạng thái:</span>
+            {/* Dropdowns Row: Status & Global Taxonomy */}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {/* Status Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs text-[#555555]">
+                <span className="font-medium hidden sm:inline">Trạng thái:</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer"
+                  className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
                 >
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="APPROVED">Đã duyệt ({metrics.approved})</option>
@@ -553,12 +535,12 @@ export function SellerCategoriesPage() {
               </div>
 
               {/* Global Mapping Taxonomy Filter */}
-              <div className="flex items-center px-3 py-1.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs text-[#555555]">
-                <span className="mr-1.5 text-[#888888] font-medium">Danh mục sàn:</span>
+              <div className="flex items-center gap-1.5 text-xs text-[#555555]">
+                <span className="font-medium hidden sm:inline">Danh mục sàn:</span>
                 <select
                   value={globalFilter}
                   onChange={(e) => setGlobalFilter(e.target.value)}
-                  className="bg-transparent font-semibold text-[#222222] focus:outline-none cursor-pointer max-w-[200px] truncate"
+                  className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer max-w-[220px] truncate"
                 >
                   <option value="ALL">Tất cả danh mục sàn</option>
                   {rootGlobalOptions.map((g) => (
@@ -568,36 +550,37 @@ export function SellerCategoriesPage() {
                   ))}
                 </select>
               </div>
-            </div>
 
-            {/* Right: Reset Filters if applied */}
-            {(searchQuery || statusFilter !== 'ALL' || globalFilter !== 'ALL') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('')
-                  setStatusFilter('ALL')
-                  setGlobalFilter('ALL')
-                }}
-                className="text-xs font-medium text-[#E46E2E] hover:text-[#d05c1e] px-2 py-1 transition-colors cursor-pointer self-start md:self-center"
-              >
-                Xóa bộ lọc
-              </button>
-            )}
+              {/* Reset Filters */}
+              {(searchQuery || statusFilter !== 'ALL' || globalFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('')
+                    setStatusFilter('ALL')
+                    setGlobalFilter('ALL')
+                  }}
+                  className="text-xs font-semibold text-[#E46E2E] hover:underline px-2 py-1 cursor-pointer"
+                >
+                  Xóa bộ lọc
+                </button>
+              )}
+            </div>
           </div>
+        </div>
 
           {/* Categories Table */}
           <div className="bg-white rounded-2xl border border-[#E5E2DA] shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-bold text-[#737373] uppercase tracking-wider">
-                    <th className="py-3 px-4 sm:px-6">Danh mục cửa hàng & Đường dẫn</th>
-                    <th className="py-3 px-4 sm:px-6">Liên kết Danh mục sàn</th>
-                    <th className="py-3 px-4 text-center">Sản phẩm</th>
-                    <th className="py-3 px-4 text-center">Trạng thái duyệt</th>
-                    <th className="py-3 px-4">Thuộc tính gợi ý</th>
-                    <th className="py-3 px-4 sm:px-6 text-right">Thao tác</th>
+                  <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+                    <th className="py-3.5 px-4 sm:px-6">Danh mục cửa hàng &amp; Đường dẫn</th>
+                    <th className="py-3.5 px-4 sm:px-6">Liên kết Danh mục sàn</th>
+                    <th className="py-3.5 px-4 text-center">Sản phẩm</th>
+                    <th className="py-3.5 px-4 text-center">Trạng thái duyệt</th>
+                    <th className="py-3.5 px-4">Thuộc tính gợi ý</th>
+                    <th className="py-3.5 px-4 sm:px-6 text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E2DA]/70 text-xs">
@@ -811,7 +794,6 @@ export function SellerCategoriesPage() {
               </span>
             </div>
           </div>
-        </div>
       </main>
 
       {/* Seller Footer */}

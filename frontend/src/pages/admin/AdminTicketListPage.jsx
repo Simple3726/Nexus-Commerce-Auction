@@ -307,34 +307,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       {/* Main Support Workspace */}
       <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* Section 1: Breadcrumb & Header Section */}
+          {/* Section 1: Header Section */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="flex flex-col gap-1.5">
-              <nav
-                aria-label="Breadcrumb"
-                className="flex items-center gap-1.5 text-xs text-[#434343] font-medium flex-wrap"
-              >
-                <a
-                  href="/admin"
-                  onClick={(e) => handleNavClick(e, '/admin')}
-                  className="hover:text-[#222222] transition-colors"
-                >
-                  Support Portal
-                </a>
-                <span className="material-symbols-outlined text-[14px]">
-                  chevron_right
-                </span>
-                <span className="hover:text-[#222222] transition-colors cursor-pointer">
-                  Operations &amp; Queues
-                </span>
-                <span className="material-symbols-outlined text-[14px]">
-                  chevron_right
-                </span>
-                <span className="font-semibold text-[#222222]">
-                  Support Tickets
-                </span>
-              </nav>
-
               <h1 className="text-[26px] leading-[32px] font-semibold text-[#222222] tracking-tight">
                 Support Tickets
               </h1>
