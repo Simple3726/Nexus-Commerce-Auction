@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import SellerHeader from '../../components/layout/SellerHeader';
@@ -38,17 +38,32 @@ function mapOrderToProfileTransaction(order) {
   const id = order.id || order.orderId;
   const status = (order.status || 'PAID').toUpperCase();
   const isDelivered = status === 'DELIVERED' || status === 'COMPLETED';
+  const isPendingPayment = status === 'PENDING_PAYMENT';
+  const isCancelled = status === 'CANCELLED' || status === 'REFUNDED';
   const firstItem = (order.items && order.items[0]) || {};
   const totalAmount = Number(order.financials?.totalDisbursed || order.totalAmount || 0);
+
+  let statusType = 'in_transit';
+  if (isDelivered) {
+    statusType = 'delivered';
+  } else if (isPendingPayment) {
+    statusType = 'pending_payment';
+  } else if (isCancelled) {
+    statusType = 'cancelled';
+  } else if (order.statusType) {
+    statusType = order.statusType;
+  }
 
   return {
     id: String(id),
     lotNumber: order.orderNumber || `#${id}`,
     auctionName: 'Đơn hàng Nexus',
     placedDate: order.placedAt || 'Vừa xong',
+    rawDate: order.createdAt || order.placedAt,
     timeRemaining: null,
     category: isDelivered ? 'past_order' : 'active_order',
-    statusType: isDelivered ? 'delivered' : 'in_transit',
+    statusType,
+    rawStatus: status,
     statusBadge: order.statusLabel || ORDER_STATUS_LABELS_VI[status] || status,
     escrowStatus: 'Bảo chứng ký quỹ 100%',
     image:
@@ -95,8 +110,71 @@ export const UserProfilePage = () => {
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
-  const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('30_days');
+  const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('all');
   const [orderSortFilter, setOrderSortFilter] = useState('recent');
+  const [currentTimestamp] = useState(() => Date.now());
+  const [currentYear] = useState(() => new Date().getFullYear());
+
+  const filteredBuyerOrders = useMemo(() => {
+    if (!buyerOrders || buyerOrders.length === 0) return [];
+    const now = currentTimestamp;
+
+    return buyerOrders
+      .filter((t) => {
+        // 1. Status filter
+        if (orderStatusFilter !== 'all') {
+          const matchesStatusType = t.statusType === orderStatusFilter;
+          const matchesRawStatus = t.rawStatus?.toLowerCase() === orderStatusFilter.toLowerCase();
+          if (!matchesStatusType && !matchesRawStatus) return false;
+        }
+
+        // 2. Search query filter
+        if (orderSearchTerm.trim()) {
+          const q = orderSearchTerm.toLowerCase();
+          const matchesQuery =
+            t.title?.toLowerCase().includes(q) ||
+            t.id?.toLowerCase().includes(q) ||
+            t.lotNumber?.toLowerCase().includes(q) ||
+            t.sellerInfo?.toLowerCase().includes(q) ||
+            t.trackingNumber?.toLowerCase().includes(q);
+          if (!matchesQuery) return false;
+        }
+
+        // 3. Timeframe filter
+        if (orderTimeframeFilter !== 'all' && orderTimeframeFilter !== 'all_time') {
+          if (t.rawDate) {
+            const orderTime = new Date(t.rawDate).getTime();
+            if (!isNaN(orderTime)) {
+              if (orderTimeframeFilter === '30_days') {
+                const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+                if (orderTime < thirtyDaysAgo) return false;
+              } else if (orderTimeframeFilter === '3_months') {
+                const ninetyDaysAgo = now - 90 * 24 * 60 * 60 * 1000;
+                if (orderTime < ninetyDaysAgo) return false;
+              } else if (orderTimeframeFilter === 'this_year' || orderTimeframeFilter === '2025') {
+                const filterYear = orderTimeframeFilter === '2025' ? 2025 : currentYear;
+                if (new Date(orderTime).getFullYear() !== filterYear) return false;
+              }
+            }
+          }
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (orderSortFilter === 'highest_value') return (b.price || 0) - (a.price || 0);
+        if (orderSortFilter === 'lowest_value') return (a.price || 0) - (b.price || 0);
+        if (orderSortFilter === 'oldest') {
+          const timeA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
+          const timeB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
+          return timeA - timeB;
+        }
+        // 'recent' by default
+        const timeA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
+        const timeB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
+        return timeB - timeA;
+      });
+  }, [buyerOrders, orderStatusFilter, orderSearchTerm, orderTimeframeFilter, orderSortFilter, currentTimestamp, currentYear]);
 
   useEffect(() => {
     let active = true;
@@ -566,41 +644,27 @@ export const UserProfilePage = () => {
                   onResetFilters={() => {
                     setOrderSearchTerm('');
                     setOrderStatusFilter('all');
-                    setOrderTimeframeFilter('30_days');
+                    setOrderTimeframeFilter('all');
                     setOrderSortFilter('recent');
                   }}
                 />
 
                 <div className="space-y-5">
-                  {buyerOrders
-                    .filter((t) => {
-                      if (orderStatusFilter !== 'all' && t.statusType !== orderStatusFilter) return false;
-                      if (orderSearchTerm.trim()) {
-                        const q = orderSearchTerm.toLowerCase();
-                        return (
-                          t.title?.toLowerCase().includes(q) ||
-                          t.id?.toLowerCase().includes(q) ||
-                          t.lotNumber?.toLowerCase().includes(q)
-                        );
-                      }
-                      return true;
-                    })
-                    .sort((a, b) => (orderSortFilter === 'highest_value' ? b.price - a.price : 0))
-                    .map((tx) => (
-                      <TransactionCard
-                        key={tx.id}
-                        transaction={tx}
-                        onAction={(actionId, targetTx) => {
-                          if (actionId === 'track') {
-                            if (window.nexusNavigate) {
-                              window.nexusNavigate(`/orders/${targetTx.id}`);
-                            } else {
-                              window.location.assign(`/orders/${targetTx.id}`);
-                            }
+                  {filteredBuyerOrders.map((tx) => (
+                    <TransactionCard
+                      key={tx.id}
+                      transaction={tx}
+                      onAction={(actionId, targetTx) => {
+                        if (actionId === 'track') {
+                          if (window.nexusNavigate) {
+                            window.nexusNavigate(`/orders/${targetTx.id}`);
+                          } else {
+                            window.location.assign(`/orders/${targetTx.id}`);
                           }
-                        }}
-                      />
-                    ))}
+                        }
+                      }}
+                    />
+                  ))}
 
                   {buyerOrders.length === 0 && (
                     <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
@@ -613,6 +677,33 @@ export const UserProfilePage = () => {
                       </p>
                     </div>
                   )}
+
+                  {buyerOrders.length > 0 && filteredBuyerOrders.length === 0 && (
+                      <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
+                        <span className="material-symbols-outlined text-4xl text-secondary">
+                          search_off
+                        </span>
+                        <h3 className="text-base font-bold text-on-surface">Không tìm thấy đơn hàng nào</h3>
+                        <p className="text-xs text-secondary">
+                          Không có đơn hàng nào khớp với bộ lọc hiện tại. Thử thay đổi từ khóa hoặc đặt lại bộ lọc.
+                        </p>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderSearchTerm('');
+                              setOrderStatusFilter('all');
+                              setOrderTimeframeFilter('all');
+                              setOrderSortFilter('recent');
+                            }}
+                            className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-dark transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-sm">restart_alt</span>
+                            <span>Đặt lại bộ lọc</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                 </div>
               </div>
             </TabsContent>

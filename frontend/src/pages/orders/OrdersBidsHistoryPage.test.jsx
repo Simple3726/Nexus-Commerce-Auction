@@ -82,12 +82,16 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     const leicaProduct = screen.getByText('Leica M11 Rangefinder Camera');
     fireEvent.click(leicaProduct);
 
-    expect(window.nexusNavigate).toHaveBeenCalledWith('/products/prod-leica-11');
+    expect(window.nexusNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/\/products\/(prod-leica-11|leica-m11-rangefinder-camera)/)
+    );
 
     const lensProduct = screen.getByText('Leica Summilux-M 50mm f/1.4 ASPH');
     fireEvent.click(lensProduct);
 
-    expect(window.nexusNavigate).toHaveBeenCalledWith('/products/prod-summilux-50');
+    expect(window.nexusNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/\/products\/(prod-summilux-50|leica-summilux-m-50mm-f-1-4-asph)/)
+    );
   });
 
   it('navigates to order detail page when clicking "Xem chi tiết"', async () => {

@@ -5,7 +5,7 @@ import { formatVND } from '../../utils/currency';
 import { navigate } from '../../utils/navigation';
 import { getLatestPaymentByOrderId, isPaymentSuccess } from '../../api/payments';
 import { clearCart } from '../../utils/cart';
-import { Card, Badge, Button } from '../../components/ui';
+import { Card, Button } from '../../components/ui';
 
 const VNPAY_CODE_MESSAGES = {
   '00': 'Giao dịch thành công. Đơn hàng đã được xác nhận thanh toán an toàn.',
@@ -122,7 +122,6 @@ export const PaymentResultPage = () => {
   const displayCode = queryParams.code || paymentData?.failureCode || (isSuccess ? '00' : '99');
   const displayMessage = VNPAY_CODE_MESSAGES[displayCode] || (isSuccess ? 'Giao dịch thanh toán thành công.' : 'Giao dịch thanh toán không thành công.');
   const displayProviderRef = queryParams.providerRef || paymentData?.providerRef || 'Không có';
-  const displayStatus = paymentData?.status || queryParams.status || (isSuccess ? 'SUCCEEDED' : 'FAILED');
 
   return (
     <div className="min-h-screen bg-background flex flex-col font-sans text-on-surface antialiased selection:bg-brand/20 selection:text-brand">
@@ -159,22 +158,6 @@ export const PaymentResultPage = () => {
               {displayMessage}
             </p>
 
-            {/* Status Pill using shadcn Badge */}
-            <div className="mt-4 flex justify-center">
-              <Badge
-                variant={isSuccess ? 'success' : 'destructive'}
-                className="px-4 py-1.5 text-xs font-bold uppercase tracking-wider gap-2 shadow-2xs"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isSuccess ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`}
-                />
-                <span>
-                  {displayStatus} • Mã phản hồi: {displayCode}
-                </span>
-              </Badge>
-            </div>
 
             {/* Transaction Metadata Section */}
             <div className="mt-8 bg-surface-container-low rounded-2xl border border-line p-5 sm:p-6 text-left">

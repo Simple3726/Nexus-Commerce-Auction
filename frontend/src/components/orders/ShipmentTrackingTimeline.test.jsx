@@ -8,20 +8,38 @@ describe('ShipmentTrackingTimeline', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders fallback banner when shipment has not been created yet', async () => {
-    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(null);
+  it('keeps the 5-step progress bar visible when shipment has not been created yet', async () => {
+    const trackingSpy = vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(null);
 
     render(<ShipmentTrackingTimeline orderId="order-not-shipped" />);
+
+    // Hiển thị ngay, không nháy rồi biến mất sau khi API trả về
+    expect(screen.getByText('Đã tạo vận đơn')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(trackingSpy).toHaveBeenCalled();
+    });
+
+    expect(screen.getByText('Đang chờ cấp mã')).toBeInTheDocument();
+    expect(screen.getByText('Đã tạo vận đơn')).toBeInTheDocument();
+    expect(screen.getByText('Chờ lấy hàng')).toBeInTheDocument();
+    expect(screen.getByText('Đang luân chuyển')).toBeInTheDocument();
+    expect(screen.getByText('Đang giao hàng')).toBeInTheDocument();
+    expect(screen.getByText('Giao thành công')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sao chép/i })).not.toBeInTheDocument();
+  });
+
+  it('renders cancelled banner instead of progress bar for cancelled orders', async () => {
+    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(null);
+
+    render(<ShipmentTrackingTimeline orderId="order-cancelled" order={{ status: 'CANCELLED' }} />);
 
     await waitFor(() => {
       expect(screen.getByText('Giao Hàng Nhanh (GHN Express)')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Đang chuẩn bị kiện hàng')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Người bán đang đóng gói sản phẩm và chuẩn bị bàn giao cho bưu tá GHN/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/72 Lê Thánh Tôn, Phường Sài Gòn/i)).toBeInTheDocument();
+    expect(screen.getByText('Đơn hàng đã hủy')).toBeInTheDocument();
+    expect(screen.queryByText('Chờ lấy hàng')).not.toBeInTheDocument();
   });
 
   it('renders active tracking details and 5 milestones when shipment is in transit', async () => {
