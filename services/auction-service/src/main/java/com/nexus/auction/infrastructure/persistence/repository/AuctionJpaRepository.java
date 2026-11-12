@@ -97,6 +97,29 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
     List<Object[]> getSellerStatsGroupedByStatus(@Param("sellerId") UUID sellerId);
 
     /**
+     * Khám phá danh sách phiên đấu giá công khai cho Guest / Anonymous viewers (không cần viewerId).
+     */
+    @Query(value = """
+        SELECT a FROM AuctionEntity a
+        WHERE (:filterByStatus = false OR a.status IN :statuses)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND a.visibility = :publicVisibility
+    """,
+    countQuery = """
+        SELECT count(a) FROM AuctionEntity a
+        WHERE (:filterByStatus = false OR a.status IN :statuses)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND a.visibility = :publicVisibility
+    """)
+    Page<AuctionEntity> findPublicDiscoveryAuctions(
+            @Param("statuses") Collection<AuctionStatus> statuses,
+            @Param("filterByStatus") boolean filterByStatus,
+            @Param("keyword") String keyword,
+            @Param("publicVisibility") VisibilityType publicVisibility,
+            Pageable pageable
+    );
+
+    /**
      * Khám phá danh sách phiên đấu giá cho Buyer và Guest có hỗ trợ Deep Visibility cho RESTRICTED.
      */
     @Query(value = """
@@ -105,9 +128,9 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
           AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (
             :isAdmin = true
-            OR a.visibility = com.nexus.auction.domain.model.VisibilityType.PUBLIC
+            OR a.visibility = :publicVisibility
             OR (
-              a.visibility = com.nexus.auction.domain.model.VisibilityType.RESTRICTED
+              a.visibility = :restrictedVisibility
               AND :viewerId IS NOT NULL
               AND (
                 a.sellerId = :viewerId
@@ -125,9 +148,9 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
           AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (
             :isAdmin = true
-            OR a.visibility = com.nexus.auction.domain.model.VisibilityType.PUBLIC
+            OR a.visibility = :publicVisibility
             OR (
-              a.visibility = com.nexus.auction.domain.model.VisibilityType.RESTRICTED
+              a.visibility = :restrictedVisibility
               AND :viewerId IS NOT NULL
               AND (
                 a.sellerId = :viewerId
@@ -145,6 +168,8 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
             @Param("keyword") String keyword,
             @Param("viewerId") UUID viewerId,
             @Param("isAdmin") boolean isAdmin,
+            @Param("publicVisibility") VisibilityType publicVisibility,
+            @Param("restrictedVisibility") VisibilityType restrictedVisibility,
             Pageable pageable
     );
 }

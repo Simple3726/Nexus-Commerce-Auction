@@ -314,6 +314,7 @@ export const CatalogHeader = ({
   const categoryMenuRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const hasFetchedProfileRef = useRef(false);
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
@@ -508,7 +509,8 @@ export const CatalogHeader = ({
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
     const token = getAccessToken();
-    if (token) {
+    if (token && !hasFetchedProfileRef.current) {
+      hasFetchedProfileRef.current = true;
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {

@@ -162,8 +162,27 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
         Collection<AuctionStatus> queryStatuses = (statuses != null && !statuses.isEmpty())
                 ? statuses
                 : List.of(AuctionStatus.ACTIVE);
-        return jpa.findDiscoveryAuctions(queryStatuses, filterByStatus, keyword, viewerId, isAdmin, pageable)
-                .map(this::toDomain);
+
+        if (viewerId == null && !isAdmin) {
+            return jpa.findPublicDiscoveryAuctions(
+                    queryStatuses,
+                    filterByStatus,
+                    keyword,
+                    com.nexus.auction.domain.model.VisibilityType.PUBLIC,
+                    pageable
+            ).map(this::toDomain);
+        }
+
+        return jpa.findDiscoveryAuctions(
+                queryStatuses,
+                filterByStatus,
+                keyword,
+                viewerId,
+                isAdmin,
+                com.nexus.auction.domain.model.VisibilityType.PUBLIC,
+                com.nexus.auction.domain.model.VisibilityType.RESTRICTED,
+                pageable
+        ).map(this::toDomain);
     }
 
     @Override

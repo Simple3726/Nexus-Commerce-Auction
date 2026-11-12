@@ -75,6 +75,21 @@ export const CheckoutStepForm = ({
     onRefreshShippingRef.current = onRefreshShippingOptions;
   }, [onRefreshShippingOptions]);
 
+  const selectedAddressRef = useRef(selectedAddress);
+  useEffect(() => {
+    selectedAddressRef.current = selectedAddress;
+  }, [selectedAddress]);
+
+  const defaultFullNameRef = useRef(defaultFullName);
+  useEffect(() => {
+    defaultFullNameRef.current = defaultFullName;
+  }, [defaultFullName]);
+
+  const defaultPhoneRef = useRef(defaultPhone);
+  useEffect(() => {
+    defaultPhoneRef.current = defaultPhone;
+  }, [defaultPhone]);
+
   // Handle Saved Address Selection
   const handleSelectAddress = useCallback((addr) => {
     if (!addr) return;
@@ -97,7 +112,12 @@ export const CheckoutStepForm = ({
     if (onRefreshShippingRef.current) {
       onRefreshShippingRef.current(nextAddress);
     }
-  }, [setSelectedAddress, user, orderNote]);
+  }, [setSelectedAddress, user?.name, user?.fullName, user?.phone, user?.phoneNumber, orderNote]);
+
+  const handleSelectAddressRef = useRef(handleSelectAddress);
+  useEffect(() => {
+    handleSelectAddressRef.current = handleSelectAddress;
+  }, [handleSelectAddress]);
 
   const handleOpenEditAddress = (addr) => {
     setEditingAddress(addr);
@@ -167,10 +187,13 @@ export const CheckoutStepForm = ({
     setEditingAddress(null);
   };
 
-  // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
+  // Load real saved addresses from User Service (GET /api/v1/users/addresses) strictly once on mount when authenticated
+  const hasLoadedAddressesRef = useRef(false);
   useEffect(() => {
     let active = true;
     if (!getAccessToken()) return () => { active = false; };
+    if (hasLoadedAddressesRef.current) return () => { active = false; };
+    hasLoadedAddressesRef.current = true;
 
     getAddresses()
       .then((remoteList) => {
@@ -181,8 +204,8 @@ export const CheckoutStepForm = ({
             ...addr,
             id: addr.id,
             tag: addr.label || 'Địa chỉ đã lưu',
-            fullName: addr.recipientName || defaultFullName,
-            phone: addr.phone || defaultPhone,
+            fullName: addr.recipientName || defaultFullNameRef.current,
+            phone: addr.phone || defaultPhoneRef.current,
             street: addr.addressLine || addr.streetAddress || '',
             ward: addr.ward || '',
             district: addr.district || parsed.district || '',
@@ -193,8 +216,8 @@ export const CheckoutStepForm = ({
         });
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
-        if (primary && !selectedAddress) {
-          handleSelectAddress(primary);
+        if (primary && !selectedAddressRef.current) {
+          handleSelectAddressRef.current?.(primary);
         }
       })
       .catch(() => {
@@ -204,7 +227,7 @@ export const CheckoutStepForm = ({
     return () => {
       active = false;
     };
-  }, [defaultFullName, defaultPhone, selectedAddress, handleSelectAddress]);
+  }, []);
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {

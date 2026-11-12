@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Icon from '../../common/Icon'
 import {
   AUCTION_CATEGORIES,
@@ -7,6 +7,27 @@ import {
   updateSellerAuction,
 } from '../../../api/seller/auctions'
 import { getSellerProducts, getProductVariants } from '../../../api/seller/products'
+import { uploadProductImages } from '../../../api/media'
+
+function generateUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+  })
+}
+
+function generateFriendlySku(category = 'Watches') {
+  const catPrefix = String(category || 'AUC')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 3)
+    .toUpperCase() || 'AUC'
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  const time = Date.now().toString(36).slice(-3).toUpperCase()
+  return `NX-${catPrefix}-${rand}${time}`
+}
 
 function toLocalDateTimeInput(isoOrDate) {
   const d = isoOrDate ? new Date(isoOrDate) : new Date()
@@ -41,14 +62,26 @@ export function CreateAuctionModal({
   const [selectedProductId, setSelectedProductId] = useState(
     () => editingAuction?.productId || ''
   )
-  const [skuId, setSkuId] = useState(() => editingAuction?.skuId || '')
+  // Tự sinh mã SKU (UUID & Code) mặc định khi mở form tạo mới
+  const [skuId, setSkuId] = useState(() => editingAuction?.skuId || generateUuid())
+  const [skuCode, setSkuCode] = useState(
+    () => editingAuction?.skuCode || editingAuction?.sku || generateFriendlySku(editingAuction?.category || 'Watches')
+  )
   const [title, setTitle] = useState(() => editingAuction?.title || '')
   const [category, setCategory] = useState(() => editingAuction?.category || 'Watches')
+
+  // Quản lý hình ảnh: Import file thay vì nhập link
   const [image, setImage] = useState(
     () =>
       editingAuction?.image ||
-      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
+      editingAuction?.imageUrl ||
+      ''
   )
+  const [imageFileName, setImageFileName] = useState(null)
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const fileInputRef = useRef(null)
+
   const [startingPrice, setStartingPrice] = useState(
     () => editingAuction?.startingPrice ?? 50000000
   )
@@ -106,11 +139,25 @@ export function CreateAuctionModal({
     }
   }, [isOpen, isEditMode])
 
+  const handleRegenerateSku = () => {
+    const newSkuId = generateUuid()
+    const newCode = generateFriendlySku(category)
+    setSkuId(newSkuId)
+    setSkuCode(newCode)
+  }
+
+  const handleCategoryChange = (newCat) => {
+    setCategory(newCat)
+    if (!selectedProductId && !isEditMode) {
+      setSkuCode(generateFriendlySku(newCat))
+    }
+  }
+
   const handleSelectProduct = async (productId) => {
     setSelectedProductId(productId)
     setVariants([])
     if (!productId) {
-      setSkuId('')
+      handleRegenerateSku()
       return
     }
 
@@ -122,6 +169,7 @@ export function CreateAuctionModal({
       }
       if (product.image || product.thumbnail) {
         setImage(product.image || product.thumbnail)
+        setImageFileName(product.title || product.name || 'Ảnh sản phẩm từ kho')
       }
       const basePrice = Number(product.displayPrice ?? product.price) || 50000000
       setStartingPrice(basePrice)
@@ -131,19 +179,88 @@ export function CreateAuctionModal({
       const directSkuId = product.skuId || product.sku_id
       if (Array.isArray(product.variants) && product.variants.length > 0) {
         setVariants(product.variants)
-        setSkuId(product.variants[0].id || directSkuId || '')
+        const primaryVar = product.variants[0]
+        setSkuId(primaryVar.id || directSkuId || generateUuid())
+        setSkuCode(primaryVar.sku || product.sku || generateFriendlySku(product.category || category))
       } else {
-        if (directSkuId) setSkuId(directSkuId)
+        if (directSkuId) {
+          setSkuId(directSkuId)
+          setSkuCode(product.sku || directSkuId)
+        } else {
+          setSkuId(generateUuid())
+          setSkuCode(product.sku || generateFriendlySku(product.category || category))
+        }
         try {
           const loadedVariants = await getProductVariants(product.id)
           if (Array.isArray(loadedVariants) && loadedVariants.length > 0) {
             setVariants(loadedVariants)
-            setSkuId(loadedVariants[0].id || directSkuId || '')
+            const primaryVar = loadedVariants[0]
+            setSkuId(primaryVar.id || directSkuId || generateUuid())
+            setSkuCode(primaryVar.sku || product.sku || generateFriendlySku(product.category || category))
           }
         } catch {
-          // Cho phép người dùng tự nhập skuId nếu biến thể chưa tải được
+          // Giữ skuId đã tự sinh
         }
       }
+    }
+  }
+
+  // Xử lý import hình ảnh
+  const handleFileSelect = async (file) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setSubmitError('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).')
+      return
+    }
+
+    setSubmitError(null)
+    setImageFileName(file.name)
+
+    // Đọc ảnh xem trước ngay lập tức bằng FileReader
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      setImage(e.target?.result || '')
+    }
+    reader.readAsDataURL(file)
+
+    // Tải ảnh lên Media API lưu trữ tập trung
+    setIsUploadingImage(true)
+    try {
+      const uploaded = await uploadProductImages([file])
+      if (Array.isArray(uploaded) && uploaded[0]?.url) {
+        setImage(uploaded[0].url)
+      }
+    } catch (err) {
+      console.warn('Backend Media upload notice (using local image):', err)
+    } finally {
+      setIsUploadingImage(false)
+    }
+  }
+
+  const handleDragOver = (e) => {
+    e.preventDefault()
+    setIsDraggingOver(true)
+  }
+
+  const handleDragLeave = (e) => {
+    e.preventDefault()
+    setIsDraggingOver(false)
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    setIsDraggingOver(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) {
+      handleFileSelect(file)
+    }
+  }
+
+  const handleRemoveImage = () => {
+    setImage('')
+    setImageFileName(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
     }
   }
 
@@ -183,10 +300,8 @@ export function CreateAuctionModal({
       setSubmitError('Thời gian kết thúc phải sau thời gian bắt đầu.')
       return
     }
-    if (!isEditMode && !String(skuId || '').trim()) {
-      setSubmitError('Vui lòng chọn sản phẩm / biến thể hoặc nhập mã SKU (skuId).')
-      return
-    }
+
+    const resolvedSkuId = (skuId || generateUuid()).trim()
 
     const allowedBidderIds = visibilityType === 'RESTRICTED' ? parseAllowedBidderIds() : []
     if (visibilityType === 'RESTRICTED' && allowedBidderIds.length === 0) {
@@ -194,11 +309,14 @@ export function CreateAuctionModal({
       return
     }
 
+    const fallbackDefaultImage =
+      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
+
     const payload = {
-      productId: selectedProductId || editingAuction?.productId || skuId.trim(),
-      skuId: skuId.trim() || editingAuction?.skuId,
+      productId: selectedProductId || editingAuction?.productId || resolvedSkuId,
+      skuId: resolvedSkuId,
       productName: title.trim(),
-      imageUrl: image.trim(),
+      imageUrl: (image && image.trim()) || fallbackDefaultImage,
       category,
       startingPrice: Number(startingPrice),
       bidIncrement: Number(bidIncrement),
@@ -283,7 +401,7 @@ export function CreateAuctionModal({
                 onChange={(e) => handleSelectProduct(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               >
-                <option value="">-- Chọn từ kho của bạn --</option>
+                <option value="">-- Chọn từ kho của bạn (hoặc tạo lô đấu giá mới) --</option>
                 {inventoryProducts.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title || p.name} ({p.sku || 'Chưa có SKU'}) -{' '}
@@ -303,7 +421,12 @@ export function CreateAuctionModal({
                   <select
                     id="auction-variant-select"
                     value={skuId}
-                    onChange={(e) => setSkuId(e.target.value)}
+                    onChange={(e) => {
+                      const vId = e.target.value
+                      setSkuId(vId)
+                      const matched = variants.find((v) => String(v.id) === String(vId))
+                      if (matched) setSkuCode(matched.sku || matched.variantName || vId)
+                    }}
                     className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
                   >
                     {variants.map((v) => (
@@ -334,22 +457,45 @@ export function CreateAuctionModal({
             />
           </div>
 
-          {/* SKU ID & Category */}
+          {/* SKU ID & Category (Tự sinh SKU) */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="auction-sku-id" className="text-xs font-semibold text-[#333333] block mb-1">
-                Mã SKU ID (UUID) *
-              </label>
-              <input
-                id="auction-sku-id"
-                type="text"
-                required
-                disabled={isEditMode}
-                value={skuId}
-                onChange={(e) => setSkuId(e.target.value)}
-                placeholder="VD: 30000001-..."
-                className="w-full text-xs font-mono px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition disabled:opacity-60"
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="auction-sku-id" className="text-xs font-semibold text-[#333333]">
+                  Mã SKU ID (UUID) *
+                </label>
+                {!isEditMode && (
+                  <button
+                    type="button"
+                    onClick={handleRegenerateSku}
+                    className="text-[11px] text-[#E46E2E] hover:text-[#c45618] hover:underline flex items-center gap-0.5 cursor-pointer font-medium"
+                    title="Tạo lại mã SKU ngẫu nhiên mới"
+                  >
+                    <Icon name="refresh" className="size-3" />
+                    Sinh mã khác
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  id="auction-sku-id"
+                  type="text"
+                  required
+                  disabled={isEditMode}
+                  value={skuId}
+                  onChange={(e) => setSkuId(e.target.value)}
+                  placeholder="Mã SKU tự động..."
+                  className="w-full text-xs font-mono px-3 py-2 pr-14 border border-[#E5E2DA] rounded-lg bg-orange-50/30 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition disabled:opacity-60"
+                />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] uppercase font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200">
+                  TỰ SINH
+                </span>
+              </div>
+              {skuCode && (
+                <p className="text-[10px] text-[#737373] mt-0.5">
+                  Mã gợi nhớ: <span className="font-mono font-medium text-[#1A1A1A]">{skuCode}</span>
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="auction-category" className="text-xs font-semibold text-[#333333] block mb-1">
@@ -359,7 +505,7 @@ export function CreateAuctionModal({
                 id="auction-category"
                 value={category}
                 disabled={isEditMode}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => handleCategoryChange(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition disabled:opacity-60"
               >
                 {AUCTION_CATEGORIES.filter((c) => c !== 'All Categories').map((c) => (
@@ -532,19 +678,101 @@ export function CreateAuctionModal({
             />
           </div>
 
-          {/* Image URL preview */}
+          {/* Image Import (File Upload Dropzone & Preview) */}
           {!isEditMode && (
             <div>
-              <label htmlFor="auction-image-url" className="text-xs font-semibold text-[#333333] block mb-1">
-                Đường dẫn ảnh sản phẩm đấu giá
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-[#333333]">
+                  Hình ảnh sản phẩm đấu giá *
+                </label>
+                <span className="text-[11px] text-[#737373]">
+                  Hỗ trợ JPG, PNG, WEBP (Tối đa 10MB)
+                </span>
+              </div>
+
               <input
-                id="auction-image-url"
-                type="url"
-                value={image}
-                onChange={(e) => setImage(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                aria-label="Tải ảnh sản phẩm đấu giá"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) handleFileSelect(file)
+                }}
+                className="hidden"
               />
+
+              {image ? (
+                /* Preview Box */
+                <div className="relative border border-[#E5E2DA] rounded-xl p-3 bg-[#FAF9F5] flex items-center gap-3.5 group">
+                  <div className="relative w-16 h-16 shrink-0 rounded-lg overflow-hidden border border-[#DDD8CE] bg-white shadow-xs">
+                    <img
+                      src={image}
+                      alt="Xem trước ảnh đấu giá"
+                      className="w-full h-full object-cover"
+                    />
+                    {isUploadingImage && (
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white">
+                        <Icon name="sync" className="size-4 animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold text-[#1A1A1A] truncate">
+                      {imageFileName || 'Hình ảnh sản phẩm đấu giá'}
+                    </p>
+                    <p className="text-[11px] text-emerald-700 flex items-center gap-1 mt-0.5">
+                      <Icon name="check_circle" className="size-3.5 text-emerald-600" />
+                      {isUploadingImage ? 'Đang đồng bộ lên máy chủ...' : 'Đã nhập hình ảnh thành công'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[#1A1A1A] bg-white border border-[#E5E2DA] rounded-lg hover:bg-neutral-100 transition cursor-pointer"
+                    >
+                      Đổi ảnh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveImage}
+                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                      title="Xóa ảnh"
+                      aria-label="Xóa hình ảnh"
+                    >
+                      <Icon name="delete" className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Upload Dropzone */
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group ${
+                    isDraggingOver
+                      ? 'border-[#E46E2E] bg-orange-50/50 scale-[0.99]'
+                      : 'border-[#E5E2DA] hover:border-[#E46E2E] bg-[#FAF9F5] hover:bg-orange-50/20'
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center group-hover:scale-110 transition-transform">
+                    <Icon name="cloud_upload" className="size-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-[#1A1A1A]">
+                      Nhấp để chọn ảnh từ máy tính hoặc kéo thả tệp vào đây
+                    </p>
+                    <p className="text-[11px] text-[#737373] mt-0.5">
+                      Ảnh sẽ tự động hiển thị trong phiên đấu giá trực tuyến
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -585,3 +813,5 @@ export function CreateAuctionModal({
     </div>
   )
 }
+
+export default CreateAuctionModal

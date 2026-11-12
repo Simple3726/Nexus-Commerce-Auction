@@ -129,8 +129,8 @@ public class AuctionPaymentTimeoutJob {
                         """
                         SELECT id
                         FROM auctions
-                        WHERE status = 'SETTLED'::auction_status
-                          AND payment_status = 'PENDING'::payment_status
+                        WHERE status = 'SETTLED'
+                          AND payment_status = 'PENDING'
                           AND payment_deadline_at IS NOT NULL
                           AND payment_deadline_at <= ?
                         ORDER BY payment_deadline_at ASC

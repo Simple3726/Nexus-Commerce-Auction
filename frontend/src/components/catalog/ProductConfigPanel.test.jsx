@@ -309,20 +309,20 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     expect(screen.getByText('(11)')).toBeInTheDocument();
     expect(screen.getByText(/Đã bán 28/i)).toBeInTheDocument();
   });
-  it('renders dedicated seller view mode when authenticated user has SELLER role', () => {
+  it('renders dedicated seller view mode when authenticated user has SELLER role and owns the product', () => {
     localStorage.setItem('nexus_user', JSON.stringify({ id: 'seller-01', role: 'SELLER' }));
 
-    render(<ProductConfigPanel product={mockProductWithVariants} />);
+    render(<ProductConfigPanel product={{ ...mockProductWithVariants, seller_id: 'seller-01' }} />);
 
-    // Assert seller preview banner and actions
-    expect(screen.getByText('Chế độ Người bán')).toBeInTheDocument();
-    expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
+    // Assert seller owner banner and actions
+    expect(screen.getByText('Sản phẩm của bạn')).toBeInTheDocument();
+    expect(screen.getByText('Chủ sở hữu')).toBeInTheDocument();
     expect(
-      screen.getByText(/Bạn đang xem sản phẩm này ở chế độ Đối tác Người bán. Tính năng mua hàng bị vô hiệu hóa đối với người bán./i)
+      screen.getByText(/Đây là sản phẩm do bạn đăng bán. Bạn không thể tự mua sản phẩm của chính mình./i)
     ).toBeInTheDocument();
     expect(screen.getByText('Quay lại Sản phẩm')).toBeInTheDocument();
 
-    // Assert buyer purchase buttons are NOT present
+    // Assert buyer purchase buttons are NOT present for own product
     expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Tăng số lượng/i)).not.toBeInTheDocument();

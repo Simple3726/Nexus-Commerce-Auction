@@ -1,5 +1,16 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { formatVND } from '../../../utils/currency'
+import { uploadProductImages } from '../../../api/media'
+
+function generateFriendlySku(category = 'AUC') {
+  const catPrefix = String(category || 'AUC')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 3)
+    .toUpperCase() || 'AUC'
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  const time = Date.now().toString(36).slice(-3).toUpperCase()
+  return `SKU-${catPrefix}-${rand}${time}`
+}
 
 export default function CreateAuctionModal({
   isOpen,
@@ -10,7 +21,7 @@ export default function CreateAuctionModal({
 }) {
   const [formData, setFormData] = useState({
     title: '',
-    sku: '',
+    sku: generateFriendlySku('Đồng hồ sưu tầm'),
     category: 'Đồng hồ sưu tầm',
     startPrice: '',
     reservePrice: '',
@@ -18,11 +29,58 @@ export default function CreateAuctionModal({
     sellerName: '',
     sellerId: '',
     sellerBadge: 'Đã xác minh',
-    image:
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80',
+    image: '',
   })
 
+  const [imageFileName, setImageFileName] = useState(null)
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const fileInputRef = useRef(null)
+
   if (!isOpen) return null
+
+  const handleRegenerateSku = () => {
+    setFormData((prev) => ({
+      ...prev,
+      sku: generateFriendlySku(prev.category),
+    }))
+  }
+
+  const handleFileSelect = async (file) => {
+    if (!file || !file.type.startsWith('image/')) return
+
+    setImageFileName(file.name)
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      setFormData((prev) => ({ ...prev, image: e.target?.result || '' }))
+    }
+    reader.readAsDataURL(file)
+
+    setIsUploadingImage(true)
+    try {
+      const uploaded = await uploadProductImages([file])
+      if (Array.isArray(uploaded) && uploaded[0]?.url) {
+        setFormData((prev) => ({ ...prev, image: uploaded[0].url }))
+      }
+    } catch (err) {
+      console.warn('Media upload notice:', err)
+    } finally {
+      setIsUploadingImage(false)
+    }
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    setIsDraggingOver(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) handleFileSelect(file)
+  }
+
+  const handleRemoveImage = () => {
+    setFormData((prev) => ({ ...prev, image: '' }))
+    setImageFileName(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -30,13 +88,15 @@ export default function CreateAuctionModal({
 
     const startNum = parseFloat(formData.startPrice) || 0
     const reserveNum = parseFloat(formData.reservePrice) || 0
+    const fallbackImage =
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80'
 
     const newAuction = {
       id: `auc-${Date.now()}`,
       code: `#AUC-${Math.floor(1000 + Math.random() * 9000)}`,
-      sku: formData.sku || `SKU-${Date.now().toString().slice(-5)}`,
+      sku: formData.sku || generateFriendlySku(formData.category),
       title: formData.title,
-      image: formData.image,
+      image: formData.image || fallbackImage,
       category: formData.category,
       seller: {
         name: formData.sellerName || 'Gian hàng trên sàn',
@@ -110,20 +170,35 @@ export default function CreateAuctionModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Mã định danh SKU
-              </label>
-              <input
-                type="text"
-                placeholder="VD: SKU-10025"
-                value={formData.sku}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, sku: e.target.value }))
-                }
-                className="w-full px-3.5 py-2 text-xs font-mono bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-[#222222]">
+                  Mã SKU (Tự động sinh) *
+                </label>
+                <button
+                  type="button"
+                  onClick={handleRegenerateSku}
+                  className="text-[11px] text-[#E46E2E] hover:underline flex items-center gap-0.5 cursor-pointer font-medium"
+                >
+                  <span className="material-symbols-outlined text-[13px]">refresh</span>
+                  Đổi mã
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  required
+                  placeholder="SKU tự động..."
+                  value={formData.sku}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, sku: e.target.value }))
+                  }
+                  className="w-full px-3.5 py-2 pr-14 text-xs font-mono bg-orange-50/30 border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+                />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] uppercase font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200">
+                  TỰ SINH
+                </span>
+              </div>
             </div>
-
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
                 Danh mục
@@ -131,45 +206,138 @@ export default function CreateAuctionModal({
               <select
                 value={formData.category}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, category: e.target.value }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    category: e.target.value,
+                    sku: generateFriendlySku(e.target.value),
+                  }))
                 }
-                className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option>Đồng hồ sưu tầm</option>
-                <option>Máy ảnh &amp; Ống kính cổ điển</option>
-                <option>Bàn phím cơ &amp; Thiết bị tính toán</option>
-                <option>Thời trang &amp; Phụ kiện giới hạn</option>
-                <option>Ấn phẩm &amp; Sưu tầm quý hiếm</option>
+                <option value="Đồng hồ sưu tầm">Đồng hồ sưu tầm</option>
+                <option value="Túi xách xa xỉ">Túi xách xa xỉ</option>
+                <option value="Tranh & Điêu khắc">Tranh & Điêu khắc</option>
+                <option value="Trang sức & Kim cương">Trang sức & Kim cương</option>
+                <option value="Rượu vang quý">Rượu vang quý</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          {/* Import hình ảnh */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-[#222222]">
+                Hình ảnh lô đấu giá
+              </label>
+              <span className="text-[11px] text-gray-400">
+                Hỗ trợ PNG, JPG, WEBP
+              </span>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              aria-label="Tải ảnh lô đấu giá"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) handleFileSelect(file)
+              }}
+              className="hidden"
+            />
+
+            {formData.image ? (
+              <div className="border border-[#E5E5E0] rounded-xl p-3 bg-[#FAF9F5] flex items-center gap-3">
+                <img
+                  src={formData.image}
+                  alt="Xem trước"
+                  className="w-14 h-14 object-cover rounded-lg border border-[#E5E5E0] bg-white shadow-xs"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-[#222222] truncate">
+                    {imageFileName || 'Ảnh lô đấu giá'}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 mt-0.5">
+                    <span className="material-symbols-outlined text-[13px] text-emerald-600">check_circle</span>
+                    {isUploadingImage ? 'Đang đồng bộ...' : 'Đã nhập ảnh thành công'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-2.5 py-1 text-xs font-semibold text-[#222222] bg-white border border-[#E5E5E0] rounded-lg hover:bg-gray-100 transition cursor-pointer"
+                  >
+                    Đổi ảnh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemoveImage}
+                    className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                    title="Xóa ảnh"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDraggingOver(true)
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault()
+                  setIsDraggingOver(false)
+                }}
+                onDrop={handleDrop}
+                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-1.5 ${
+                  isDraggingOver
+                    ? 'border-[#E46E2E] bg-orange-50/50'
+                    : 'border-[#E5E5E0] hover:border-[#E46E2E] bg-[#FAF9F5] hover:bg-orange-50/20'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[28px] text-[#E46E2E]">
+                  cloud_upload
+                </span>
+                <p className="text-xs font-semibold text-[#222222]">
+                  Nhấp để tải ảnh lên hoặc kéo thả vào đây
+                </p>
+                <p className="text-[10px] text-gray-400">
+                  Tệp ảnh được lưu trữ tự động trên hệ thống
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
                 Giá khởi điểm (VNĐ) *
               </label>
               <input
                 type="number"
-                step="1000"
                 required
-                placeholder="5000000"
+                min="0"
+                step="1000"
+                placeholder="VD: 50000000"
                 value={formData.startPrice}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, startPrice: e.target.value }))
                 }
-                className="w-full px-3.5 py-2 text-xs font-mono bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               />
             </div>
-
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Giá sàn bảo lưu (VNĐ)
+                Giá sàn / Reserve Price (VNĐ)
               </label>
               <input
                 type="number"
+                min="0"
                 step="1000"
-                placeholder="12000000"
+                placeholder="VD: 70000000"
                 value={formData.reservePrice}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -177,13 +345,15 @@ export default function CreateAuctionModal({
                     reservePrice: e.target.value,
                   }))
                 }
-                className="w-full px-3.5 py-2 text-xs font-mono bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Thời lượng phiên
+                Thời lượng diễn ra
               </label>
               <select
                 value={formData.durationHours}
@@ -193,24 +363,21 @@ export default function CreateAuctionModal({
                     durationHours: e.target.value,
                   }))
                 }
-                className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               >
-                <option value="24">24 giờ</option>
-                <option value="48">48 giờ</option>
-                <option value="72">72 giờ</option>
-                <option value="168">7 ngày</option>
+                <option value="24">24 giờ (1 ngày)</option>
+                <option value="48">48 giờ (2 ngày)</option>
+                <option value="72">72 giờ (3 ngày)</option>
+                <option value="168">7 ngày (1 tuần)</option>
               </select>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Tên người bán / Ký gửi
+                Gian hàng chủ sở hữu
               </label>
               <input
                 type="text"
-                placeholder="Nhập tên gian hàng ký gửi"
+                placeholder="VD: Heritage Fine Timepieces"
                 value={formData.sellerName}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -221,50 +388,22 @@ export default function CreateAuctionModal({
                 className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
               />
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
-                Mã người ký gửi
-              </label>
-              <input
-                type="text"
-                placeholder="VD: #USR-1001"
-                value={formData.sellerId}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    sellerId: e.target.value,
-                  }))
-                }
-                className="w-full px-3.5 py-2 text-xs font-mono bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
-              />
-            </div>
-          </div>
-
-          <div className="p-3 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl text-xs text-[#434343] flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
-              timelapse
-            </span>
-            <span>
-              Tự động kích hoạt cơ chế chống săn phút chót (gia hạn thêm 2 phút khi có lượt trả giá sát giờ đóng phiên).
-            </span>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E5E5E0]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] bg-[#FAF9F5] hover:bg-gray-100 border border-[#E5E5E0] rounded-lg transition-colors cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#d46123] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#d05d1d] rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
             >
-              <span className="material-symbols-outlined text-[16px]">{isSubmitting ? 'sync' : 'add_circle'}</span>
-              {isSubmitting ? 'Đang phát hành...' : 'Phát Hành Phiên Đấu Giá'}
+              {isSubmitting ? 'Đang tạo...' : 'Tạo Phiên Đấu Giá'}
             </button>
           </div>
         </form>

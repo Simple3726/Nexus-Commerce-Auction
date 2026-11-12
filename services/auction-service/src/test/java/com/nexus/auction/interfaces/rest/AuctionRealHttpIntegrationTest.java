@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.VisibilityType;
 import com.nexus.auction.infrastructure.persistence.AbstractPostgresIntegrationTest;
+import com.nexus.auction.infrastructure.persistence.entity.AuctionAllowedBidderEntity;
 import com.nexus.auction.infrastructure.persistence.entity.AuctionEntity;
+import com.nexus.auction.infrastructure.persistence.repository.AuctionAllowedBidderJpaRepository;
 import com.nexus.auction.infrastructure.persistence.repository.AuctionJpaRepository;
 import com.nexus.auction.interfaces.rest.dto.PlaceBidRequest;
 import java.math.BigDecimal;
@@ -48,6 +50,9 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private AuctionJpaRepository auctionJpaRepository;
+
+    @Autowired(required = false)
+    private AuctionAllowedBidderJpaRepository allowedBidderJpaRepository;
 
     @MockBean
     private JwtDecoder jwtDecoder;
@@ -133,6 +138,28 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(data.get("items")).isNotNull();
     }
 
+    @Test
+    @DisplayName("HTTP API 1 - Buyer khám phá danh sách đấu giá qua TCP thật (200 OK)")
+    void api1_listAuctions_asBuyer_returns200() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(BUYER_TOKEN);
+        HttpEntity<Void> requestEntity = new HttpEntity<>(headers);
+
+        ResponseEntity<Map> response = restTemplate.exchange(
+                baseUrl("/api/v1/auctions?status=LIVE&size=10"),
+                HttpMethod.GET,
+                requestEntity,
+                Map.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("success")).isEqualTo(true);
+        Map data = (Map) response.getBody().get("data");
+        assertThat(data).isNotNull();
+        assertThat(data.get("items")).isNotNull();
+    }
+
     // --- API 2: GET /api/v1/auctions/{id} ---
 
     @Test
@@ -154,6 +181,8 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("HTTP API 2 - Guest xem phiên RESTRICTED nhận 404 Not Found (fail-closed)")
     void api2_getAuctionDetail_restrictedAsGuest_returns404() {
+        ensureRestrictedAuctionFixture();
+
         ResponseEntity<Map> response = restTemplate.getForEntity(
                 baseUrl("/api/v1/auctions/" + RESTRICTED_AUCTION_ID),
                 Map.class
@@ -169,6 +198,8 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("HTTP API 2 - VIP Buyer trong allowed_bidders xem phiên RESTRICTED (200 OK)")
     void api2_getAuctionDetail_restrictedAsAllowedVip_returns200() {
+        ensureRestrictedAuctionFixture();
+
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(VIP_BUYER_TOKEN);
 
@@ -184,6 +215,34 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         Map data = (Map) response.getBody().get("data");
         assertThat(data.get("id")).isEqualTo(RESTRICTED_AUCTION_ID.toString());
         assertThat(data.get("visibility")).isEqualTo("RESTRICTED");
+    }
+
+    private void ensureRestrictedAuctionFixture() {
+        Instant now = Instant.now();
+        AuctionEntity restrictedAuction = auctionJpaRepository.findById(RESTRICTED_AUCTION_ID)
+                .orElseGet(() -> new AuctionEntity(
+                        RESTRICTED_AUCTION_ID,
+                        SELLER_ID,
+                        AuctionStatus.ACTIVE,
+                        new BigDecimal("50000000.00"),
+                        new BigDecimal("2000000.00"),
+                        new BigDecimal("52000000.00"),
+                        VIP_BUYER_ID,
+                        now.minus(Duration.ofHours(1)),
+                        now.plus(Duration.ofHours(6)),
+                        0
+                ));
+        restrictedAuction.setVisibility(VisibilityType.RESTRICTED);
+        restrictedAuction.setStatus(AuctionStatus.ACTIVE);
+        restrictedAuction.setStartTime(now.minus(Duration.ofHours(1)));
+        restrictedAuction.setEndTime(now.plus(Duration.ofHours(6)));
+        auctionJpaRepository.saveAndFlush(restrictedAuction);
+
+        if (allowedBidderJpaRepository != null) {
+            if (!allowedBidderJpaRepository.existsByAuctionIdAndUserId(RESTRICTED_AUCTION_ID, VIP_BUYER_ID)) {
+                allowedBidderJpaRepository.saveAndFlush(new AuctionAllowedBidderEntity(RESTRICTED_AUCTION_ID, VIP_BUYER_ID, now));
+            }
+        }
     }
 
     // --- API 3: POST /api/v1/auctions/{id}/bids ---

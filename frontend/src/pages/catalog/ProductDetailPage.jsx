@@ -206,21 +206,6 @@ export const ProductDetailContent = ({ product }) => {
               {product?.name || 'Chi tiết sản phẩm'}
             </span>
           </nav>
-          {isSeller && (
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30">
-                <span className="material-symbols-outlined text-[14px]">visibility</span>
-                Chế độ xem trước Người bán
-              </span>
-              <a
-                href="/seller/products"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                <span className="material-symbols-outlined text-[14px]">arrow_back</span>
-                Quay lại Kênh Người bán
-              </a>
-            </div>
-          )}
         </div>
       </section>
 

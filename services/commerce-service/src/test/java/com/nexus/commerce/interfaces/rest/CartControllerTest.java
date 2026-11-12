@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -55,14 +56,14 @@ class CartControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/cart returns 403 Forbidden when user is SELLER")
-    void getCart_sellerRole_returns403() throws Exception {
+    @DisplayName("GET /api/v1/cart returns 200 OK when user is SELLER (sellers can buy)")
+    void getCart_sellerRole_returns200() throws Exception {
         UUID userId = UUID.randomUUID();
+        when(cartApplicationService.getCart(userId)).thenReturn(new CartResponse(List.of(), BigDecimal.ZERO, "VND"));
         mockMvc.perform(get("/api/v1/cart")
                         .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "SELLER"))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("COMMERCE_FORBIDDEN_BUYER_ONLY"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test
@@ -141,14 +142,14 @@ class CartControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/cart/items returns 403 for non-BUYER")
-    void addToCart_seller_returns403() throws Exception {
+    @DisplayName("POST /api/v1/cart/items returns 403 for ADMIN")
+    void addToCart_admin_returns403() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         AddToCartRequest request = new AddToCartRequest(productId, "NX-AUD-8821", 1);
 
         mockMvc.perform(post("/api/v1/cart/items")
-                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "SELLER")))
+                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isForbidden())

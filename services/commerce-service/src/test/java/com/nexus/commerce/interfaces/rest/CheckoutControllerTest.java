@@ -25,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -63,16 +64,36 @@ class CheckoutControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/checkout/initialize returns 403 Forbidden when user has SELLER role")
-    void initialize_sellerRole_returns403() throws Exception {
+    @DisplayName("POST /api/v1/checkout/initialize returns 200 OK when user has SELLER role (sellers can buy)")
+    void initialize_sellerRole_returns200() throws Exception {
         UUID userId = UUID.randomUUID();
+        UUID checkoutId = UUID.randomUUID();
+        UUID cartId = UUID.randomUUID();
+
+        CheckoutResponse response = CheckoutResponse.builder()
+                .checkoutId(checkoutId)
+                .cartId(cartId)
+                .userId(userId)
+                .status(CheckoutStatus.STARTED)
+                .expiresAt(Instant.now().plusSeconds(900))
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(250000))
+                .taxAmount(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO)
+                .shippingFee(BigDecimal.ZERO)
+                .totalAmount(BigDecimal.valueOf(250000))
+                .items(List.of())
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+        when(checkoutApplicationService.initializeCheckout(eq(userId), any())).thenReturn(response);
+
         mockMvc.perform(post("/api/v1/checkout/initialize")
                         .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "SELLER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("COMMERCE_FORBIDDEN_BUYER_ONLY"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test
@@ -283,8 +304,8 @@ class CheckoutControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/checkout/{id}/shipping-options returns 403 Forbidden for SELLER")
-    void getShippingOptions_seller_returns403() throws Exception {
+    @DisplayName("POST /api/v1/checkout/{id}/shipping-options returns 403 Forbidden for ADMIN")
+    void getShippingOptions_admin_returns403() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID checkoutId = UUID.randomUUID();
 
@@ -299,7 +320,7 @@ class CheckoutControllerTest {
         GetShippingOptionsRequest request = new GetShippingOptionsRequest(addressDto);
 
         mockMvc.perform(post("/api/v1/checkout/{checkoutId}/shipping-options", checkoutId)
-                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "SELLER")))
+                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "ADMIN")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isForbidden())

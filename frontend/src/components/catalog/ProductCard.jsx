@@ -1,8 +1,6 @@
-import { isSellerWorkspace } from '../../utils/auth';
 import { toProductPath } from '../../utils/productSlug';
 
 export const ProductCard = ({ product }) => {
-  const isSeller = isSellerWorkspace();
   const {
     name,
     display_price,
@@ -228,15 +226,13 @@ export const ProductCard = ({ product }) => {
           </div>
         </a>
 
-        {/* Action Button: Keep for auctions, real estate, jobs, or seller preview, but remove Add to Cart for standard Buy Now products */}
-        {(is_auction_enabled || isRealEstate || isJob || isSeller) && (
+        {/* Action Button: Keep for auctions, real estate, jobs */}
+        {(is_auction_enabled || isRealEstate || isJob) && (
           <button
             type="button"
             onClick={handleNavigate}
             className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-              isSeller
-                ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300'
-                : isRealEstate
+              isRealEstate
                 ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
                 : isJob
                 ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
@@ -244,18 +240,14 @@ export const ProductCard = ({ product }) => {
             }`}
           >
             <span className="material-symbols-outlined text-[1.15rem]">
-              {isSeller
-                ? 'visibility'
-                : isRealEstate
+              {isRealEstate
                 ? 'apartment'
                 : isJob
                 ? 'work'
                 : 'gavel'}
             </span>
             <span>
-              {isSeller
-                ? 'Xem chi tiết'
-                : isRealEstate
+              {isRealEstate
                 ? 'Xem bất động sản'
                 : isJob
                 ? 'Ứng tuyển ngay'

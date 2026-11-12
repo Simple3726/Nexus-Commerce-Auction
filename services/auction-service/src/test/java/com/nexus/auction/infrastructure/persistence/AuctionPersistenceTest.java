@@ -295,11 +295,37 @@ class AuctionPersistenceTest {
                 null, null, null, null, null,
                 null, 0, now, now
         );
-        when(auctionJpaRepository.findDiscoveryAuctions(any(), eq(true), eq("Rolex"), any(), eq(false), eq(pageable)))
+        when(auctionJpaRepository.findPublicDiscoveryAuctions(any(), eq(true), eq("Rolex"), eq(VisibilityType.PUBLIC), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(entity), pageable, 1));
 
         Page<Auction> result = auctionRepositoryAdapter.findDiscoveryAuctions(
                 List.of(AuctionStatus.ACTIVE), true, "Rolex", null, false, pageable
+        );
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Rolex Submariner", result.getContent().get(0).getProductNameSnapshot());
+    }
+
+    @Test
+    void auctionRepositoryAdapter_findDiscoveryAuctions_withViewer_delegatesToDiscoveryQuery() {
+        Pageable pageable = PageRequest.of(0, 10);
+        UUID viewerId = UUID.randomUUID();
+        AuctionEntity entity = new AuctionEntity(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Rolex Submariner", "http://image.png", new BigDecimal("10000000"), new BigDecimal("500000"),
+                VisibilityType.PUBLIC, new BigDecimal("10000000"), null, 0,
+                now, now.plusSeconds(3600), now.plusSeconds(3600), 0, 2,
+                AuctionStatus.ACTIVE, null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now
+        );
+        when(auctionJpaRepository.findDiscoveryAuctions(
+                any(), eq(true), eq("Rolex"), eq(viewerId), eq(false),
+                eq(VisibilityType.PUBLIC), eq(VisibilityType.RESTRICTED), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(entity), pageable, 1));
+
+        Page<Auction> result = auctionRepositoryAdapter.findDiscoveryAuctions(
+                List.of(AuctionStatus.ACTIVE), true, "Rolex", viewerId, false, pageable
         );
 
         assertEquals(1, result.getTotalElements());

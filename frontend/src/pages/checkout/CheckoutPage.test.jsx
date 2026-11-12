@@ -242,6 +242,9 @@ describe('CheckoutPage Integration Tests', () => {
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
     });
+
+    // Guard against regression: getAddresses must strictly be called once, never in an infinite loop
+    expect(userApi.getAddresses).toHaveBeenCalledTimes(1);
   });
 
   it('automatically recovers from an expired checkout session (400 Bad Request) on submit and places order cleanly', async () => {
