@@ -3,15 +3,28 @@ import { Client } from '@stomp/stompjs'
 import { notificationApi } from '../api/notification'
 import { getAccessToken } from '../api/client'
 import { normalizeNotification } from '../api/notification'
+import { getAuthUser, ROLES } from '../utils/auth'
 
 const NotificationContext = createContext(null)
 
-const DELETED_IDS_STORAGE_KEY = 'nexus_deleted_notification_ids'
+function getCurrentUserId() {
+  const user = getAuthUser()
+  return user?.id ? String(user.id).trim() : null
+}
 
-function getDeletedIds() {
+function getStorageKey(userId) {
+  return userId ? `nexus_user_notifications_${userId}` : 'nexus_user_notifications_guest'
+}
+
+function getDeletedStorageKey(userId) {
+  return userId ? `nexus_deleted_notification_ids_${userId}` : 'nexus_deleted_notification_ids_guest'
+}
+
+function getDeletedIds(userId) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(DELETED_IDS_STORAGE_KEY)
+      const key = getDeletedStorageKey(userId)
+      const raw = window.localStorage.getItem(key)
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed)) return new Set(parsed.map(String))
@@ -23,40 +36,49 @@ function getDeletedIds() {
   return new Set()
 }
 
-function addDeletedIds(idsToAdd) {
+function addDeletedIds(idsToAdd, userId) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const current = getDeletedIds()
+      const current = getDeletedIds(userId)
       idsToAdd.forEach((id) => {
         if (id != null) current.add(String(id))
       })
-      window.localStorage.setItem(DELETED_IDS_STORAGE_KEY, JSON.stringify(Array.from(current)))
+      window.localStorage.setItem(getDeletedStorageKey(userId), JSON.stringify(Array.from(current)))
     }
   } catch {
     // ignore
   }
 }
 
-export function NotificationProvider({ children }) {
-  const [notifications, setNotifications] = useState(() => {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const deletedIds = getDeletedIds()
-        const saved = window.localStorage.getItem('nexus_user_notifications')
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          if (Array.isArray(parsed)) {
-            return parsed.filter(
-              (n) => !n?.id?.startsWith('notif-0') && !deletedIds.has(String(n?.id))
-            )
-          }
+function loadStoredNotifications(userId) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const deletedIds = getDeletedIds(userId)
+      const saved = window.localStorage.getItem(getStorageKey(userId))
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((n) => {
+              if (!n || n?.id?.startsWith('notif-0') || deletedIds.has(String(n?.id))) return false
+              if (userId && n?.userId && String(n.userId).toLowerCase() !== String(userId).toLowerCase()) {
+                return false
+              }
+              return true
+            })
+            .map(normalizeNotification)
         }
       }
-    } catch {
-      // ignore
     }
-    return []
-  })
+  } catch {
+    // ignore
+  }
+  return []
+}
+
+export function NotificationProvider({ children }) {
+  const [activeUserId, setActiveUserId] = useState(() => getCurrentUserId())
+  const [notifications, setNotifications] = useState(() => loadStoredNotifications(getCurrentUserId()))
 
   const unreadCount = useMemo(() => {
     return notifications.filter((n) => !n.isRead).length
@@ -68,17 +90,43 @@ export function NotificationProvider({ children }) {
 
   const stompClientRef = useRef(null)
   const toastTimerRef = useRef(null)
+  const activeUserIdRef = useRef(activeUserId)
+  activeUserIdRef.current = activeUserId
 
-  // Sync to localStorage
+  // Keep active user in sync with authentication state changes
+  useEffect(() => {
+    const handleAuthChange = () => {
+      const newUserId = getCurrentUserId()
+      if (newUserId !== activeUserIdRef.current) {
+        activeUserIdRef.current = newUserId
+        setActiveUserId(newUserId)
+        const reloaded = loadStoredNotifications(newUserId)
+        setNotifications(reloaded)
+      }
+    }
+
+    window.addEventListener('nexus_auth_changed', handleAuthChange)
+    window.addEventListener('nexus_user_updated', handleAuthChange)
+    window.addEventListener('storage', handleAuthChange)
+
+    return () => {
+      window.removeEventListener('nexus_auth_changed', handleAuthChange)
+      window.removeEventListener('nexus_user_updated', handleAuthChange)
+      window.removeEventListener('storage', handleAuthChange)
+    }
+  }, [])
+
+  // Sync to scoped localStorage
   useEffect(() => {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem('nexus_user_notifications', JSON.stringify(notifications))
+        const key = getStorageKey(activeUserId)
+        window.localStorage.setItem(key, JSON.stringify(notifications))
       }
     } catch {
       // ignore
     }
-  }, [notifications])
+  }, [notifications, activeUserId])
 
   // Fetch unread count from backend API if available
   const fetchUnreadCount = useCallback(async () => {
@@ -114,6 +162,7 @@ export function NotificationProvider({ children }) {
   // Fetch recent notifications from real backend API
   const fetchNotifications = useCallback(async (page = 0, size = 50) => {
     const token = getAccessToken()
+    const currentUid = activeUserIdRef.current
     if (!token) {
       setLoading(false)
       return
@@ -124,10 +173,16 @@ export function NotificationProvider({ children }) {
       const list = Array.isArray(res)
         ? res
         : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
-      const deletedIds = getDeletedIds()
+      const deletedIds = getDeletedIds(currentUid)
       const mapped = (list || [])
-        .map(normalizeNotification)
-        .filter((item) => item && !deletedIds.has(String(item.id)))
+        .map((item) => normalizeNotification({ ...item, userId: item?.userId || currentUid }))
+        .filter((item) => {
+          if (!item || deletedIds.has(String(item.id))) return false
+          if (currentUid && item.userId && String(item.userId).toLowerCase() !== String(currentUid).toLowerCase()) {
+            return false
+          }
+          return true
+        })
 
       setNotifications((prev) => {
         const prevMap = new Map((prev || []).map((n) => [String(n.id), n]))
@@ -140,7 +195,10 @@ export function NotificationProvider({ children }) {
         })
         const remoteIdSet = new Set(merged.map((n) => String(n.id)))
         const localOnly = (prev || []).filter(
-          (n) => !remoteIdSet.has(String(n.id)) && !deletedIds.has(String(n.id))
+          (n) =>
+            !remoteIdSet.has(String(n.id)) &&
+            !deletedIds.has(String(n.id)) &&
+            (!n.userId || !currentUid || String(n.userId).toLowerCase() === String(currentUid).toLowerCase())
         )
         return [...localOnly, ...merged].sort(
           (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
@@ -180,7 +238,8 @@ export function NotificationProvider({ children }) {
   // Delete a single notification (calls Backend API + persists deleted ID locally)
   const deleteNotification = useCallback(async (id) => {
     if (!id) return
-    addDeletedIds([id])
+    const currentUid = activeUserIdRef.current
+    addDeletedIds([id], currentUid)
     setNotifications((prev) => prev.filter((n) => String(n.id) !== String(id)))
     try {
       await notificationApi.deleteNotification(id)
@@ -191,10 +250,11 @@ export function NotificationProvider({ children }) {
 
   // Clear all read notifications (calls Backend API + persists deleted IDs locally)
   const clearAllRead = useCallback(async () => {
+    const currentUid = activeUserIdRef.current
     setNotifications((prev) => {
       const readIds = prev.filter((n) => n.isRead).map((n) => n.id)
       if (readIds.length > 0) {
-        addDeletedIds(readIds)
+        addDeletedIds(readIds, currentUid)
       }
       return prev.filter((n) => !n.isRead)
     })
@@ -209,10 +269,18 @@ export function NotificationProvider({ children }) {
   const addNotification = useCallback(
     (notif) => {
       if (!notif) return
+      const currentUid = activeUserIdRef.current
+      // If notification has a specific target userId that doesn't match active user, don't store in current session
+      if (notif.userId && currentUid && String(notif.userId).toLowerCase() !== String(currentUid).toLowerCase()) {
+        return
+      }
+
       const formatted = normalizeNotification({
         id: notif.id || `notif-user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: notif.userId || currentUid,
         type: notif.type || 'SYSTEM',
         category: notif.category || 'SYSTEM',
+        scope: notif.scope || null,
         title: notif.title || 'Thông báo mới',
         content: notif.content || '',
         isRead: Boolean(notif.isRead),
@@ -272,16 +340,39 @@ export function NotificationProvider({ children }) {
       },
       onConnect: () => {
         setIsConnected(true)
+        // User private queue
         client.subscribe('/user/queue/notifications', (message) => {
           try {
             const body = JSON.parse(message.body)
-            const normalized = normalizeNotification(body)
+            const currentUid = activeUserIdRef.current
+            if (body.userId && currentUid && String(body.userId).toLowerCase() !== String(currentUid).toLowerCase()) {
+              return
+            }
+            const normalized = normalizeNotification({ ...body, userId: body.userId || currentUid })
             setNotifications((prev) => [normalized, ...prev])
             showToast(normalized)
           } catch (e) {
             console.error('Failed to parse incoming WS notification:', e)
           }
         })
+
+        // If user is ADMIN, also subscribe to admin broadcast topic
+        const authUser = getAuthUser()
+        if (authUser?.role === ROLES.ADMIN) {
+          client.subscribe('/topic/admin/notifications', (message) => {
+            try {
+              const body = JSON.parse(message.body)
+              const normalized = normalizeNotification({
+                ...body,
+                scope: 'ADMIN',
+              })
+              setNotifications((prev) => [normalized, ...prev])
+              showToast(normalized)
+            } catch (e) {
+              console.error('Failed to parse incoming admin WS notification:', e)
+            }
+          })
+        }
       },
       onDisconnect: () => {
         setIsConnected(false)
@@ -306,7 +397,7 @@ export function NotificationProvider({ children }) {
         clearTimeout(toastTimerRef.current)
       }
     }
-  }, [fetchUnreadCount, fetchNotifications, showToast])
+  }, [fetchUnreadCount, fetchNotifications, showToast, activeUserId])
 
   return (
     <NotificationContext.Provider

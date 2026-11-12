@@ -253,6 +253,27 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 "auctionTitle", auctionTitle,
                 "winningAmount", winningAmount
         ));
+
+        // Also notify the seller if present
+        Object sellerObj = payload.get("sellerId");
+        if (sellerObj != null) {
+            UUID sellerId = parseUuid(sellerObj.toString());
+            if (sellerId != null && !sellerId.equals(winnerId)) {
+                Notification sellerNotif = Notification.builder()
+                        .userId(sellerId)
+                        .type(NotificationType.AUCTION_ENDED)
+                        .title("Phiên đấu giá của bạn đã kết thúc thành công!")
+                        .content("Phiên đấu giá '" + auctionTitle + "' đã kết thúc thành công với người thắng cuộc và mức giá " + winningAmount + " VND.")
+                        .sourceEventId(request.getEventId())
+                        .isMandatory(false)
+                        .isRead(false)
+                        .createdAt(Instant.now())
+                        .build();
+
+                Notification savedSeller = notificationRepository.save(sellerNotif);
+                webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+            }
+        }
     }
 
     private void handleAuctionCancelled(InternalEventRequest request, Map<String, Object> payload) {
@@ -509,6 +530,27 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 "orderId", orderId,
                 "totalAmount", amount
         ));
+
+        // Also notify the seller if present
+        Object sellerObj = payload.get("sellerId");
+        if (sellerObj != null) {
+            UUID sellerId = parseUuid(sellerObj.toString());
+            if (sellerId != null && !sellerId.equals(userId)) {
+                Notification sellerNotif = Notification.builder()
+                        .userId(sellerId)
+                        .type(NotificationType.ORDER_PAID)
+                        .title("Đơn hàng mới đã được thanh toán!")
+                        .content("Đơn hàng #" + orderId + " đã được người mua thanh toán thành công số tiền " + amount + " VND.")
+                        .sourceEventId(request.getEventId())
+                        .isMandatory(true)
+                        .isRead(false)
+                        .createdAt(Instant.now())
+                        .build();
+
+                Notification savedSeller = notificationRepository.save(sellerNotif);
+                webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+            }
+        }
     }
 
     private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {

@@ -375,6 +375,61 @@ class EventIngestionServiceTest {
     }
 
     @Test
+    void ingest_auctionWon_withSeller_shouldNotifyBothWinnerAndSeller() {
+        UUID eventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.won.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "winnerId", winnerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "auctionTitle", "Luxury Watch",
+                        "winningAmount", 12000000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(winnerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
+
+    @Test
+    void ingest_orderPaid_withSeller_shouldNotifyBothBuyerAndSeller() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", "NX-99881",
+                        "buyerId", buyerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "totalAmount", 450000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
+
+    @Test
     void ingest_auctionCancelled_shouldCreateNotificationAndPushWs() {
         UUID eventId = UUID.randomUUID();
         UUID sellerId = UUID.randomUUID();

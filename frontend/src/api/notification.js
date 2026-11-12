@@ -11,17 +11,56 @@ export function normalizeNotification(item) {
   let targetUrl = item.targetUrl || null
   let targetLabel = item.targetLabel || null
 
+  let scope = item.scope || null
+  if (!scope) {
+    if (
+      type.includes('PRODUCT') ||
+      type.includes('VOUCHER') ||
+      type.includes('PROMOTION') ||
+      type === 'CATEGORY_MAPPING_REVIEWED' ||
+      type === 'STORE_APPROVED' ||
+      type === 'STORE_REJECTED' ||
+      type === 'AUCTION_ENDED' ||
+      item.role === 'SELLER' ||
+      item.meta?.role === 'SELLER'
+    ) {
+      scope = 'SELLER'
+    } else if (
+      type === 'STORE_REGISTRATION_SUBMITTED' ||
+      type === 'CATEGORY_MAPPING_REQUESTED' ||
+      item.role === 'ADMIN' ||
+      item.meta?.role === 'ADMIN'
+    ) {
+      scope = 'ADMIN'
+    } else if (
+      type === 'WELCOME' ||
+      type.includes('PASSWORD') ||
+      type.includes('OTP') ||
+      type.includes('PROFILE') ||
+      type.includes('ADDRESS')
+    ) {
+      scope = 'SYSTEM'
+    } else {
+      scope = 'BUYER'
+    }
+  }
+
   if (type.includes('AUCTION') || type === 'OUTBID') {
     category = 'AUCTIONS'
     if (!targetUrl) {
-      targetUrl = '/auctions'
-      targetLabel = 'Vào phòng đấu giá →'
+      targetUrl = scope === 'SELLER' ? '/seller/auctions' : '/auctions'
+      targetLabel = scope === 'SELLER' ? 'Quản lý phiên đấu giá →' : 'Vào phòng đấu giá →'
     }
   } else if (type.includes('ORDER') || type.includes('SHIPMENT')) {
     category = 'ORDERS'
     if (!targetUrl) {
-      targetUrl = item.orderId ? `/orders/${item.orderId}` : '/orders'
-      targetLabel = 'Xem chi tiết đơn hàng →'
+      if (scope === 'SELLER') {
+        targetUrl = '/seller/orders'
+        targetLabel = 'Quản lý đơn hàng bán →'
+      } else {
+        targetUrl = item.orderId ? `/orders/${item.orderId}` : '/orders'
+        targetLabel = 'Xem chi tiết đơn hàng →'
+      }
     }
   } else if (type.includes('ESCROW')) {
     category = 'ESCROW'
@@ -42,22 +81,27 @@ export function normalizeNotification(item) {
       targetLabel = 'Xem hồ sơ cá nhân →'
     }
   } else if (type.includes('PRODUCT')) {
-    category = item.category || 'SYSTEM'
+    category = item.category || 'PRODUCTS'
     if (!targetUrl) {
       targetUrl = '/seller/products'
       targetLabel = 'Quản lý sản phẩm →'
     }
   } else if (type.includes('VOUCHER') || type.includes('PROMOTION')) {
-    category = item.category || 'SYSTEM'
+    category = item.category || 'PROMOTIONS'
     if (!targetUrl) {
       targetUrl = '/seller/promotions'
       targetLabel = 'Quản lý khuyến mãi →'
     }
-  } else if (type.includes('STORE')) {
-    category = item.category || 'SYSTEM'
+  } else if (type.includes('STORE') || type.includes('CATEGORY')) {
+    category = item.category || 'STORE'
     if (!targetUrl) {
-      targetUrl = '/seller'
-      targetLabel = 'Vào Kênh Người Bán →'
+      if (scope === 'ADMIN') {
+        targetUrl = type.includes('CATEGORY') ? '/admin/categories' : '/admin/store-approvals'
+        targetLabel = 'Xét duyệt yêu cầu →'
+      } else {
+        targetUrl = type.includes('CATEGORY') ? '/seller/categories' : '/seller'
+        targetLabel = 'Vào Kênh Người Bán →'
+      }
     }
   }
 
@@ -66,6 +110,7 @@ export function normalizeNotification(item) {
     userId: item.userId || null,
     type,
     category,
+    scope,
     title: item.title || 'Thông báo hệ thống',
     content: item.content || '',
     isMandatory: Boolean(item.isMandatory),
