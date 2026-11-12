@@ -11,7 +11,7 @@ export function normalizeNotification(item) {
   let targetUrl = item.targetUrl || null
   let targetLabel = item.targetLabel || null
 
-  let scope = item.scope || null
+  let scope = item.audience || item.scope || null
   if (!scope) {
     if (
       type.includes('PRODUCT') ||
