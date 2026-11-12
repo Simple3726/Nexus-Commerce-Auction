@@ -22,7 +22,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
                                 "/api/v1/internal/**",
                                 "/api/v1/shipping/master-data/**", "/api/v1/fulfillment/master-data/**",
-                                "/api/v1/public/shipping/**", "/api/v1/seller/inventory/**").permitAll()
+                                "/api/v1/public/shipping/**", "/api/v1/seller/inventory/**",
+                                "/api/v1/fulfillment/inventory/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));

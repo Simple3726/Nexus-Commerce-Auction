@@ -119,6 +119,17 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         }
 
         try {
+            ApiResponse<CatalogProductDto> productResp = null;
+            try {
+                productResp = catalogRestClient.get()
+                        .uri("/api/v1/products/{productId}", productId)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+            } catch (Exception ex) {
+                log.warn("Failed to fetch product {} in getVariantDetailsById: {}", productId, ex.getMessage());
+            }
+            final CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+
             ApiResponse<List<CatalogVariantDto>> variantsResponse = catalogRestClient.get()
                     .uri("/api/v1/products/{productId}/variants", productId)
                     .retrieve()
@@ -133,13 +144,13 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                     .map(v -> new CatalogVariantDetails(
                             productId,
                             v.id(),
-                            null,
+                            product != null ? product.sellerId() : null,
                             v.sku(),
                             v.price(),
                             "VND",
-                            "ACTIVE",
+                            product != null && product.status() != null ? product.status() : "ACTIVE",
                             v.status(),
-                            null,
+                            product != null ? product.name() : null,
                             v.variantName()
                     ));
 
@@ -149,28 +160,31 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
 
             // Fallback for simple products or when skuId equals productId or variant list is empty
             if (variants.isEmpty() || skuId.equals(productId)) {
-                try {
-                    ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
-                            .uri("/api/v1/products/{productId}", productId)
-                            .retrieve()
-                            .body(new ParameterizedTypeReference<>() {});
-                    CatalogProductDto p = productResp != null && productResp.success() ? productResp.data() : null;
-                    if (p != null) {
-                        return Optional.of(new CatalogVariantDetails(
-                                productId,
-                                productId,
-                                p.sellerId(),
-                                "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
-                                p.displayPrice() != null ? p.displayPrice() : java.math.BigDecimal.ZERO,
-                                "VND",
-                                p.status() != null ? p.status() : "ACTIVE",
-                                "ACTIVE",
-                                p.name(),
-                                "Standard"
-                        ));
+                CatalogProductDto fallbackProduct = product;
+                if (fallbackProduct == null) {
+                    try {
+                        ApiResponse<CatalogProductDto> fallbackResp = catalogRestClient.get()
+                                .uri("/api/v1/products/{productId}", productId)
+                                .retrieve()
+                                .body(new ParameterizedTypeReference<>() {});
+                        fallbackProduct = fallbackResp != null && fallbackResp.success() ? fallbackResp.data() : null;
+                    } catch (Exception ex) {
+                        log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
                     }
-                } catch (Exception ex) {
-                    log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
+                }
+                if (fallbackProduct != null) {
+                    return Optional.of(new CatalogVariantDetails(
+                            productId,
+                            productId,
+                            fallbackProduct.sellerId(),
+                            "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
+                            fallbackProduct.displayPrice() != null ? fallbackProduct.displayPrice() : java.math.BigDecimal.ZERO,
+                            "VND",
+                            fallbackProduct.status() != null ? fallbackProduct.status() : "ACTIVE",
+                            "ACTIVE",
+                            fallbackProduct.name(),
+                            "Standard"
+                    ));
                 }
             }
 
