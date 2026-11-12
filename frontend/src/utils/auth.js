@@ -26,7 +26,10 @@ export function getAuthUser() {
   if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
   const token =
-    (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
+    (typeof window !== 'undefined' && (
+      window.sessionStorage?.getItem('nexus_access_token') ||
+      window.localStorage?.getItem('nexus_access_token')
+    )) ||
     getCookie('access_token')
 
   let sessUser = {}
@@ -207,12 +210,16 @@ export function getRouteRequirement(pathname) {
   }
 
   // 4. Authenticated Routes (Any authenticated user: Buyer, Seller, Admin)
-  // - Cart & Checkout: mandatory login
+  // Requires JWT authentication:
+  // - Buyer Checkout & Payment Initiation (/checkout, /commerce/checkout, /payment/qr)
   // - Support & Tickets: open to all logged-in users to submit and view tickets
-  // - Personal profile & order tracking
+  // - Personal profile & order tracking (/profile, /orders, /notifications, /wallet)
+  // Note: Guest Cart (/cart) is PUBLIC - does NOT require JWT.
   if (
-    path === '/cart' ||
     path === '/checkout' ||
+    path === '/commerce/checkout' ||
+    path === '/payment/qr' ||
+    path.startsWith('/payment/result') ||
     path.startsWith('/support') ||
     path.startsWith('/notification') ||
     path === '/profile' ||
@@ -222,12 +229,13 @@ export function getRouteRequirement(pathname) {
     path === '/bids' ||
     path === '/collector/orders' ||
     path === '/order-tracking' ||
-    path === '/order-detail'
+    path === '/order-detail' ||
+    path.startsWith('/wallet')
   ) {
     return 'AUTHENTICATED'
   }
 
-  // 5. Public Routes (Catalog, Live Auctions, Password Recovery)
+  // 5. Public Routes (Catalog, Products, Categories, Live Auctions, Guest Cart, Password Recovery)
   return 'PUBLIC'
 }
 

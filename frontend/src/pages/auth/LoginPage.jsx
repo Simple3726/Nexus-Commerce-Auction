@@ -10,11 +10,6 @@ import { getUserProfile } from '../../api/user'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
-
-  // Clear stale auth credentials on mount
-  useEffect(() => {
-    clearAuthCookies()
-  }, [])
   const [errorMessage, setErrorMessage] = useState(null)
 
   const handleLogin = async ({ identifier, email, password, remember }) => {
