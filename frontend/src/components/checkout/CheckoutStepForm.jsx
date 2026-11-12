@@ -1,5 +1,10 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { getAddresses, persistAddressesToLocalProfile } from '../../api/user';
+import {
+  getAddresses,
+  persistAddressesToLocalProfile,
+  getProfileShippingAddresses,
+  getUserProfile,
+} from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
@@ -39,18 +44,37 @@ export const CheckoutStepForm = ({
   );
 
   const user = getAuthUser();
+  const profileAddresses = useMemo(() => getProfileShippingAddresses(), []);
+  const initialDefaultAddr =
+    selectedAddress || profileAddresses.find((a) => a.isDefault) || profileAddresses[0] || null;
 
   const defaultFullName =
-    user?.name || user?.fullName || selectedAddress?.fullName || selectedAddress?.recipientName || '';
+    selectedAddress?.fullName ||
+    selectedAddress?.recipientName ||
+    initialDefaultAddr?.fullName ||
+    user?.name ||
+    user?.fullName ||
+    user?.alias ||
+    '';
   const defaultPhone =
-    user?.phone || user?.phoneNumber || selectedAddress?.phone || selectedAddress?.phoneNumber || '';
+    selectedAddress?.phone ||
+    selectedAddress?.phoneNumber ||
+    initialDefaultAddr?.phone ||
+    user?.phone ||
+    user?.phoneNumber ||
+    '';
   const defaultStreet =
-    selectedAddress?.street || selectedAddress?.addressLine || '';
+    selectedAddress?.street ||
+    selectedAddress?.addressLine ||
+    initialDefaultAddr?.street ||
+    initialDefaultAddr?.addressLine ||
+    '';
   const defaultWard =
-    selectedAddress?.ward || '';
+    selectedAddress?.ward || initialDefaultAddr?.ward || '';
   const initialParsed = parseDistrictAndCity(
-    selectedAddress?.city || selectedAddress?.province || '',
-    selectedAddress?.district || ''
+    selectedAddress?.city || selectedAddress?.province || initialDefaultAddr?.city || initialDefaultAddr?.province || '',
+    selectedAddress?.district || initialDefaultAddr?.district || '',
+    defaultWard
   );
 
   // Form input states for address (matching backend ShippingAddressDto)
@@ -59,16 +83,18 @@ export const CheckoutStepForm = ({
     phone: defaultPhone,
     street: defaultStreet,
     ward: defaultWard,
-    district: selectedAddress?.district || initialParsed.district || '',
-    city: selectedAddress?.city || selectedAddress?.province || (selectedAddress ? initialParsed.city : '') || '',
-    country: selectedAddress?.country || 'Vietnam',
+    district: selectedAddress?.district || initialDefaultAddr?.district || initialParsed.district || '',
+    city: selectedAddress?.city || selectedAddress?.province || initialDefaultAddr?.city || initialParsed.city || '',
+    country: selectedAddress?.country || initialDefaultAddr?.country || 'Vietnam',
     orderNote: orderNote || '',
   });
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
-  const [savedAddressesList, setSavedAddressesList] = useState([]);
+  const [savedAddressesList, setSavedAddressesList] = useState(() => {
+    return profileAddresses.length > 0 ? profileAddresses : [];
+  });
 
   const onRefreshShippingRef = useRef(onRefreshShippingOptions);
   useEffect(() => {
@@ -187,7 +213,14 @@ export const CheckoutStepForm = ({
     setEditingAddress(null);
   };
 
-  // Load real saved addresses from User Service (GET /api/v1/users/addresses) strictly once on mount when authenticated
+  // Pre-select default address on mount if not already selected
+  useEffect(() => {
+    if (!selectedAddressRef.current && initialDefaultAddr) {
+      handleSelectAddressRef.current?.(initialDefaultAddr);
+    }
+  }, [initialDefaultAddr]);
+
+  // Load real saved addresses from User Service strictly once on mount when authenticated
   const hasLoadedAddressesRef = useRef(false);
   useEffect(() => {
     let active = true;
@@ -195,18 +228,30 @@ export const CheckoutStepForm = ({
     if (hasLoadedAddressesRef.current) return () => { active = false; };
     hasLoadedAddressesRef.current = true;
 
-    getAddresses()
-      .then((remoteList) => {
-        if (!active || !Array.isArray(remoteList) || remoteList.length === 0) return;
-        const mapped = remoteList.map((addr) => {
+    Promise.allSettled([getAddresses(), getUserProfile()])
+      .then(([addrRes]) => {
+        if (!active) return;
+        const remoteList = addrRes.status === 'fulfilled' && Array.isArray(addrRes.value) ? addrRes.value : [];
+        let listToUse = remoteList;
+
+        if (listToUse.length === 0) {
+          const freshProfileAddresses = getProfileShippingAddresses();
+          if (freshProfileAddresses.length > 0) {
+            listToUse = freshProfileAddresses;
+          }
+        }
+
+        if (listToUse.length === 0) return;
+
+        const mapped = listToUse.map((addr) => {
           const parsed = parseDistrictAndCity(addr.city || addr.province, addr.district);
           return {
             ...addr,
             id: addr.id,
-            tag: addr.label || 'Địa chỉ đã lưu',
-            fullName: addr.recipientName || defaultFullNameRef.current,
-            phone: addr.phone || defaultPhoneRef.current,
-            street: addr.addressLine || addr.streetAddress || '',
+            tag: addr.label || addr.tag || (addr.isDefault ? 'Địa chỉ mặc định' : 'Địa chỉ đã lưu'),
+            fullName: addr.recipientName || addr.fullName || defaultFullNameRef.current,
+            phone: addr.phone || addr.phoneNumber || defaultPhoneRef.current,
+            street: addr.addressLine || addr.streetAddress || addr.street || '',
             ward: addr.ward || '',
             district: addr.district || parsed.district || '',
             city: addr.city || addr.province || parsed.city || '',
@@ -214,14 +259,24 @@ export const CheckoutStepForm = ({
             isDefault: Boolean(addr.isDefault),
           };
         });
+
         setSavedAddressesList(mapped);
         const primary = mapped.find((a) => a.isDefault) || mapped[0];
-        if (primary && !selectedAddressRef.current) {
+        if (primary && (!selectedAddressRef.current || selectedAddressRef.current.id === 'addr-primary')) {
           handleSelectAddressRef.current?.(primary);
         }
       })
       .catch(() => {
-        // user has no saved addresses or offline
+        if (active) {
+          const fallback = getProfileShippingAddresses();
+          if (fallback.length > 0) {
+            setSavedAddressesList(fallback);
+            const primary = fallback.find((a) => a.isDefault) || fallback[0];
+            if (primary && !selectedAddressRef.current) {
+              handleSelectAddressRef.current?.(primary);
+            }
+          }
+        }
       });
 
     return () => {

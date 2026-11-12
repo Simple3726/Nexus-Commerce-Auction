@@ -7,6 +7,7 @@ import { getCartItems, clearCart } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
+import { getProfileDefaultShippingAddress } from '../../api/user';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { getProductById } from '../../api/catalog';
 import { getProductPricingCache } from '../../api/seller/products';
@@ -25,7 +26,14 @@ export const CheckoutPage = () => {
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return getProfileDefaultShippingAddress() || null;
+    } catch {
+      return null;
+    }
+  });
   const selectedAddressRef = useRef(selectedAddress);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
