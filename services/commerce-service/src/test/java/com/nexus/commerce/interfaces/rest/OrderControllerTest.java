@@ -231,6 +231,27 @@ class OrderControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/v1/orders returns orders when authenticated as SELLER")
+    void getOrders_sellerRole_returnsList() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        OrderResponse expected = new OrderResponse(
+                UUID.randomUUID(), "ORD-20261103-A1B3", UUID.randomUUID(), sellerId, "CART",
+                OrderStatus.CONFIRMED, "VND",
+                BigDecimal.valueOf(200000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(200000),
+                "Address", List.of(), null, null, null, null, Instant.now(), Instant.now(), null
+        );
+
+        when(orderApplicationService.getBuyerOrders(eq(sellerId), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(expected));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .with(jwt().jwt(builder -> builder.claim("sub", sellerId.toString()).claim("role", "SELLER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].orderNumber").value("ORD-20261103-A1B3"));
+    }
+
+    @Test
     @DisplayName("GET /api/v1/orders returns buyer orders")
     void getOrders_returnsList() throws Exception {
         UUID buyerId = UUID.randomUUID();

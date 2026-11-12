@@ -26,16 +26,20 @@ backend:test:
     when:
       - runner_system_failure
       - stuck_or_timeout_failure
+      - script_failure
   variables:
-    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository -Dhttp.keepAlive=false -Dmaven.wagon.http.pool=false -Dmaven.wagon.http.retryHandler.count=5"
   cache:
     key: "maven-${CI_COMMIT_REF_SLUG}"
+    fallback_keys:
+      - "maven-dev"
+      - "maven-default"
     paths:
       - .m2/repository
   before_script:
     - cd services
   script:
-    - mvn clean test
+    - mvn --batch-mode --no-transfer-progress clean test
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:

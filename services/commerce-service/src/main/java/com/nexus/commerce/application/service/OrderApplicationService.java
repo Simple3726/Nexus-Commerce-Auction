@@ -512,6 +512,8 @@ public class OrderApplicationService {
 
         if ("ADMIN".equalsIgnoreCase(role)) {
             // Platform admin can inspect any order
+        } else if (requestingUserId != null && requestingUserId.equals(order.getUserId())) {
+            // Requesting user is the buyer who placed this order (applicable for BUYER or SELLER acting as buyer)
         } else if ("SELLER".equalsIgnoreCase(role)) {
             boolean ownsItem = order.getItems() != null && order.getItems().stream()
                     .anyMatch(item -> requestingUserId != null && requestingUserId.equals(item.getSellerId()));
