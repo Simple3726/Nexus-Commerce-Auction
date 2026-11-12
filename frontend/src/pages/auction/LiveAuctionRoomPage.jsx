@@ -8,6 +8,7 @@ import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
 import { AuctionSpecsAndProvenance } from '../../components/auction/AuctionSpecsAndProvenance';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { getAuctionDetail, placeBid } from '../../api/auction';
+import { getAccessToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
 
@@ -81,9 +82,19 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     onSnapshot: handleSnapshot,
   });
 
-  // Handle Placing a new Bid
+  // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
     if (!auction) return;
+    const token = getAccessToken();
+    if (!token) {
+      const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(redirectPath);
+      } else {
+        window.location.assign(redirectPath);
+      }
+      return;
+    }
     setIsPlacingBid(true);
     setBidError(null);
     setSuccessFeedback(null);

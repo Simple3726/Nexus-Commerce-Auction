@@ -656,8 +656,15 @@ function App() {
     return <ProductListPage />
   }
 
-    return <LoginPage />
+  // Fallback for public / unmatched routes: render Home, never force login
+  if (currentUser?.role === ROLES.ADMIN) {
+    return <AdminDashboard />
   }
+  if (currentUser?.role === ROLES.SELLER) {
+    return <SellerDashboardPage />
+  }
+  return <HomePage />
+}
 
   return (
     <Suspense fallback={<PageFallback />}>

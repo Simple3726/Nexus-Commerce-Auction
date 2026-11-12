@@ -257,8 +257,9 @@ export async function request(endpoint, options = {}) {
       headers,
     })
 
-    // Handle 401 Unauthorized with Auto-Refresh Interceptor
-    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint)) {
+    // Handle 401 Unauthorized with Auto-Refresh Interceptor (only when a refresh token exists)
+    const refreshToken = getRefreshToken()
+    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint) && refreshToken) {
       try {
         if (!refreshPromise) {
           refreshPromise = performTokenRefresh().finally(() => {
@@ -294,12 +295,29 @@ export async function request(endpoint, options = {}) {
             sessionStorage.removeItem('nexus_user_profile')
           }
           if (window.localStorage) {
+            localStorage.removeItem('nexus_access_token')
+            localStorage.removeItem('nexus_refresh_token')
             localStorage.removeItem('nexus_user')
             localStorage.removeItem('nexus_user_profile')
           }
         }
 
-        if (!skipAuthRedirect && typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        // Only redirect to /login if NOT on a public page (guests browsing products, auctions, cart are never kicked to /login)
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
+        const isPublicPath =
+          currentPath === '/' ||
+          currentPath === '/home' ||
+          currentPath === '/products' ||
+          currentPath === '/marketplace' ||
+          currentPath === '/cart' ||
+          currentPath.startsWith('/products/') ||
+          currentPath.startsWith('/auctions') ||
+          currentPath.startsWith('/store') ||
+          currentPath === '/login' ||
+          currentPath === '/signup' ||
+          currentPath === '/register'
+
+        if (!skipAuthRedirect && typeof window !== 'undefined' && !isPublicPath) {
           if (window.nexusNavigate) {
             window.nexusNavigate('/login')
           } else {
