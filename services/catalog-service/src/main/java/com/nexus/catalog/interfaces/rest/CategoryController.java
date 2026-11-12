@@ -125,6 +125,9 @@ public class CategoryController {
     }
 
     private CategoryScope resolveContext(String scope, UUID sellerId) {
+        if ((scope == null || scope.isBlank()) && sellerId == null) {
+            return CategoryScope.GLOBAL;
+        }
         CategoryScope categoryScope = CategoryScope.fromRequest(scope);
         if (categoryScope == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "scope must be GLOBAL or STORE");
