@@ -100,7 +100,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onToggleBranch(cat.id)}
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-surface-container text-[#434343] transition-colors cursor-pointer"
-                title={isExpanded ? 'Collapse branch' : 'Expand branch'}
+                title={isExpanded ? 'Thu gọn nhánh' : 'Mở rộng nhánh'}
               >
                 <span className="material-symbols-outlined text-[18px]">
                   {isExpanded ? 'expand_more' : 'chevron_right'}
@@ -157,7 +157,7 @@ export default function CategoryTreeTable({
                       : 'bg-[#E46E2E]/10 text-[#E46E2E]'
                   }`}
                 >
-                  {cat.type}
+                  {isLevel1 ? 'Danh mục gốc' : isLevel2 ? 'Nhóm danh mục' : 'Nhánh chi tiết'}
                 </span>
               </div>
               <span className="font-mono text-[11px] text-[#434343] truncate">{cat.slug}</span>
@@ -176,7 +176,7 @@ export default function CategoryTreeTable({
                 : 'bg-[#E46E2E]/10 text-[#E46E2E]'
             }`}
           >
-            {cat.levelLabel || `Level ${cat.level}`}
+            {`Cấp ${cat.level || 1}`}
           </span>
         </td>
 
@@ -192,7 +192,7 @@ export default function CategoryTreeTable({
               : cat.skusFormatted || cat.skus || 0}
           </span>
           <span className="text-xs text-[#434343] block">
-            {cat.skusSubtext || (cat.skus > 0 ? 'products' : 'empty')}
+            {cat.skus > 0 ? 'sản phẩm' : 'trống'}
           </span>
         </td>
 
@@ -204,11 +204,11 @@ export default function CategoryTreeTable({
                 lock
               </span>
               <span>
-                {cat.ruleText && !cat.ruleText.includes('Deletable')
-                  ? cat.ruleText
-                  : cat.skus > 0
-                  ? `Locked (${cat.skus.toLocaleString()} SKUs)`
-                  : 'Locked • Has Subcategories'}
+                {cat.skus > 0
+                  ? `Đã khóa (${cat.skus.toLocaleString()} SKU)`
+                  : cat.hasStoreMappings
+                  ? 'Đã khóa • Có ánh xạ gian hàng'
+                  : 'Đã khóa • Có danh mục con'}
               </span>
             </div>
           ) : (
@@ -216,7 +216,7 @@ export default function CategoryTreeTable({
               <span className="material-symbols-outlined text-[14px] text-emerald-700">
                 lock_open
               </span>
-              <span>Empty • Deletable</span>
+              <span>Trống • Có thể xóa</span>
             </div>
           )}
         </td>
@@ -235,7 +235,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onAddSubcategory(cat)}
                 className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-                title={`Add Subcategory under ${cat.name}`}
+                title={`Thêm danh mục con trong ${cat.name}`}
               >
                 <span className="material-symbols-outlined text-[17px]">create_new_folder</span>
               </button>
@@ -246,7 +246,7 @@ export default function CategoryTreeTable({
               type="button"
               onClick={() => onAddProduct?.(cat)}
               className="p-1 rounded text-[#E46E2E] hover:text-[#D05C1E] hover:bg-orange-50 transition-colors cursor-pointer"
-              title={`Add Product in ${cat.name}`}
+              title={`Thêm sản phẩm vào ${cat.name}`}
             >
               <span className="material-symbols-outlined text-[17px]">add_box</span>
             </button>
@@ -256,7 +256,7 @@ export default function CategoryTreeTable({
               type="button"
               onClick={() => onEditCategory(cat)}
               className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-              title="Edit Category"
+              title="Chỉnh sửa danh mục"
             >
               <span className="material-symbols-outlined text-[17px]">edit</span>
             </button>
@@ -267,7 +267,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onDeleteCategory(cat)}
                 className="p-1 rounded text-surface-tint/50 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
-                title="Locked: Protected by Governance Rule"
+                title="Đã khóa: Được bảo vệ bởi quy tắc toàn vẹn"
               >
                 <span className="material-symbols-outlined text-[17px]">delete</span>
               </button>
@@ -276,7 +276,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onDeleteCategory(cat)}
                 className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                title="Delete Empty Category"
+                title="Xóa danh mục trống"
               >
                 <span className="material-symbols-outlined text-[17px]">delete</span>
               </button>
@@ -314,16 +314,16 @@ export default function CategoryTreeTable({
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all categories"
+                  aria-label="Chọn tất cả danh mục"
                   className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3 px-4 min-w-[340px]">Category Taxonomy &amp; Path</th>
-              <th className="py-3 px-4 w-28">Depth</th>
-              <th className="py-3 px-4 w-36 text-right">Assigned SKUs</th>
-              <th className="py-3 px-4 w-60">Governance &amp; Deletion Rule</th>
-              <th className="py-3 px-4 w-20 text-center">Order</th>
-              <th className="py-3 px-4 w-32 text-right">Actions</th>
+              <th className="py-3 px-4 min-w-[340px]">Tên Danh Mục &amp; Đường Dẫn</th>
+              <th className="py-3 px-4 w-28">Cấp Độ</th>
+              <th className="py-3 px-4 w-36 text-right">Sản Phẩm (SKU)</th>
+              <th className="py-3 px-4 w-60">Trạng Thái &amp; Quy Tắc Xóa</th>
+              <th className="py-3 px-4 w-20 text-center">Thứ Tự</th>
+              <th className="py-3 px-4 w-32 text-right">Thao Tác</th>
             </tr>
           </thead>
 
@@ -335,7 +335,7 @@ export default function CategoryTreeTable({
                     <span className="material-symbols-outlined text-[36px] text-gray-400">
                       folder_off
                     </span>
-                    <p className="text-sm font-medium">No categories match your search or filter.</p>
+                    <p className="text-sm font-medium">Không tìm thấy danh mục nào phù hợp với bộ lọc.</p>
                   </div>
                 </td>
               </tr>
@@ -354,23 +354,23 @@ export default function CategoryTreeTable({
       <div className="p-4 bg-[#FFFFFF] border-t border-[#E5E5E0] flex flex-col md:flex-row items-center justify-between gap-4 font-label-sm text-sm text-[#434343]">
         <div className="flex flex-wrap items-center gap-3">
           <span>
-            Showing <strong className="text-[#222222]">{startIndex} to {endIndex}</strong>{' '}
-            of <strong className="text-[#222222]">{totalCategoriesCount}</strong> categories
+            Hiển thị <strong className="text-[#222222]">{startIndex} - {endIndex}</strong>{' '}
+            trên tổng số <strong className="text-[#222222]">{totalCategoriesCount}</strong> danh mục
           </span>
           <span className="text-surface-tint">•</span>
           <span>
-            Tree Depth: <strong className="text-[#222222]">{maxDepth} Level{maxDepth !== 1 ? 's' : ''}</strong>
+            Độ sâu cây: <strong className="text-[#222222]">{maxDepth} cấp</strong>
           </span>
           <span className="text-surface-tint">•</span>
           <span>
-            Selected:{' '}
-            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> item{selectedCategoryIds.length !== 1 ? 's' : ''}
+            Đã chọn:{' '}
+            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> mục
           </span>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1.5 text-xs">
-            <span>Rows per page:</span>
+            <span>Số dòng mỗi trang:</span>
             <select
               value={rowsPerPage}
               onChange={(e) => onRowsPerPageChange && onRowsPerPageChange(Number(e.target.value))}
@@ -388,7 +388,7 @@ export default function CategoryTreeTable({
               disabled={safeCurrentPage <= 1}
               onClick={() => onPageChange && onPageChange(safeCurrentPage - 1)}
               className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="Previous Page"
+              title="Trang trước"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_left
@@ -415,7 +415,7 @@ export default function CategoryTreeTable({
               disabled={safeCurrentPage >= totalPages}
               onClick={() => onPageChange && onPageChange(safeCurrentPage + 1)}
               className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="Next Page"
+              title="Trang sau"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_right

@@ -56,11 +56,6 @@ export default function Commerce() {
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#737373] mb-1">
-              <span>Quản Trị Sàn</span>
-              <span>/</span>
-              <span className="text-[#222222] font-semibold">Trung Tâm Thương Mại</span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
               <span>Điều Hành Thương Mại &amp; Dòng Doanh Số</span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">

@@ -3,17 +3,9 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
 
   return (
     <div className="flex flex-col w-full mb-6">
-      {/* Top Header & Breadcrumb */}
+      {/* Top Header */}
       <div className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-xs text-[#574239]">
-            <span>Admin Portal</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span>Commerce Engine</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span className="text-[#1b1c1a] font-semibold">Orders &amp; Escrow Settlements</span>
-          </div>
-
           <div className="flex items-baseline gap-3 mt-1">
             <h1 className="text-[#1b1c1a] font-bold text-2xl tracking-tight">
               Order Management

@@ -347,27 +347,6 @@ export default function AdminProductManagementPage() {
         <div className="flex flex-col w-full space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
-              <nav className="flex items-center gap-1.5 text-xs text-[#434343]">
-                <span
-                  onClick={() => window.nexusNavigate && window.nexusNavigate('/admin')}
-                  className="hover:text-[#222222] transition-colors cursor-pointer"
-                >
-                  Cổng Quản Trị
-                </span>
-                <span className="material-symbols-outlined text-[14px] text-[#434343]/60">
-                  chevron_right
-                </span>
-                <span className="hover:text-[#222222] transition-colors cursor-pointer">
-                  Quản Trị Danh Mục
-                </span>
-                <span className="material-symbols-outlined text-[14px] text-[#434343]/60">
-                  chevron_right
-                </span>
-                <span className="text-[#222222] font-semibold">
-                  Quản Lý Sản Phẩm
-                </span>
-              </nav>
-
               <div className="flex items-baseline gap-2.5 pt-0.5">
                 <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
                   Quản Lý Sản Phẩm Toàn Sàn

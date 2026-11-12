@@ -218,16 +218,9 @@ export default function AdminStoreApprovalsPage() {
           </div>
         )}
 
-        {/* Page Title & Breadcrumb */}
+        {/* Page Title */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-neutral-500 mb-1">
-              <span>Cổng Quản Trị</span>
-              <span>/</span>
-              <span>Người dùng &amp; Phân quyền</span>
-              <span>/</span>
-              <span className="text-[#E46E2E] font-semibold">Phê duyệt Gian hàng</span>
-            </div>
             <h1 className="text-2xl font-extrabold text-neutral-900 tracking-tight">
               Quản lý Xét duyệt Mở Gian Hàng
             </h1>
