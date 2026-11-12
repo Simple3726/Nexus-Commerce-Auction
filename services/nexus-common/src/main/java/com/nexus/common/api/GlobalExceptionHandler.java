@@ -70,8 +70,28 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> unexpected(Exception ex) {
+        if (isClientAbort(ex)) {
+            log.debug("Client closed or aborted HTTP connection prematurely: {}", ex.getMessage());
+            return null;
+        }
         log.error("Unexpected error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.fail("COMMON_INTERNAL", "Internal server error", null, MDC.get(TraceIdFilter.MDC_KEY)));
+    }
+
+    private boolean isClientAbort(Throwable ex) {
+        Throwable curr = ex;
+        while (curr != null) {
+            String name = curr.getClass().getName();
+            String msg = curr.getMessage() != null ? curr.getMessage().toLowerCase() : "";
+            if (name.contains("ClientAbortException") ||
+                name.contains("AsyncRequestNotUsableException") ||
+                msg.contains("connection reset by peer") ||
+                msg.contains("broken pipe")) {
+                return true;
+            }
+            curr = curr.getCause();
+        }
+        return false;
     }
 }
