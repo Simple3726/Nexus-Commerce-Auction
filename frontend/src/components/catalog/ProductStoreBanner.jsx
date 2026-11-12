@@ -8,6 +8,7 @@ const isTestEnv =
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
 
+export const METRICS_TTL_MS = 5 * 60 * 1000; // 5 minutes TTL
 export const inMemorySellerMetrics = new Map();
 
 /**
@@ -17,7 +18,7 @@ export const inMemorySellerMetrics = new Map();
  * - Middle: 2x2 Clear key-value metrics grid (Ratings, Products, Response Rate, Response Time)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
-export const ProductStoreBanner = ({ product }) => {
+export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
   const baseSeller = useMemo(() => resolveSellerInfo(product), [
     product?.id,
     product?.seller_id,
@@ -31,14 +32,15 @@ export const ProductStoreBanner = ({ product }) => {
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
+  const shouldSkipEffect = isTestEnv && !enableFetchInTest;
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
-  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !isTestEnv;
+  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !shouldSkipEffect;
   const baseSellerRef = useRef(baseSeller);
   baseSellerRef.current = baseSeller;
 
   useEffect(() => {
     let isCancelled = false;
-    if (!sellerId || isTestEnv) return;
+    if (!sellerId || shouldSkipEffect) return;
 
     // 1. Fetch public profile immediately to update store name & avatar ASAP (eliminates 2s delay)
     getPublicUserProfile(sellerId)
@@ -76,12 +78,15 @@ export const ProductStoreBanner = ({ product }) => {
         console.warn('Failed to load seller public profile:', err);
       });
 
-    // 2. Fetch reputation and product count concurrently in the background for stats grid
-    const cachedMetrics = inMemorySellerMetrics.get(sellerId);
-    if (cachedMetrics) {
+    // 2. Fetch reputation and product count concurrently in the background for stats grid with TTL
+    const cachedEntry = inMemorySellerMetrics.get(sellerId);
+    const isCacheValid = cachedEntry && (Date.now() - cachedEntry.cachedAt < METRICS_TTL_MS);
+
+    if (isCacheValid) {
+      const metrics = cachedEntry.metrics || cachedEntry;
       setLiveSeller((prev) => ({
         ...(prev || baseSellerRef.current),
-        ...cachedMetrics,
+        ...metrics,
       }));
     } else {
       Promise.all([
@@ -103,7 +108,10 @@ export const ProductStoreBanner = ({ product }) => {
             reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
             productsCount: totalProducts,
           };
-          inMemorySellerMetrics.set(sellerId, metrics);
+          inMemorySellerMetrics.set(sellerId, {
+            metrics,
+            cachedAt: Date.now(),
+          });
 
           setLiveSeller((prev) => ({
             ...(prev || baseSellerRef.current),

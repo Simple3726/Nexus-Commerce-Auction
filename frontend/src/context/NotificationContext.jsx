@@ -20,6 +20,19 @@ function getDeletedStorageKey(userId) {
   return userId ? `nexus_deleted_notification_ids_${userId}` : 'nexus_deleted_notification_ids_guest'
 }
 
+// Xóa các key localStorage cũ không phân định theo userId
+function cleanupLegacyStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('nexus_user_notifications')
+      window.localStorage.removeItem('nexus_deleted_notification_ids')
+    }
+  } catch {
+    // ignore
+  }
+}
+cleanupLegacyStorage()
+
 function getDeletedIds(userId) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {

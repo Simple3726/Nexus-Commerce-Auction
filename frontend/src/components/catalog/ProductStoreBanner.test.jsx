@@ -1,7 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductStoreBanner, inMemorySellerMetrics } from './ProductStoreBanner';
+import { ProductStoreBanner, inMemorySellerMetrics, METRICS_TTL_MS } from './ProductStoreBanner';
 import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
+import { getUserReputation, getPublicUserProfile } from '../../api/user';
+import { searchProducts } from '../../api/catalog';
+
+vi.mock('../../api/user', () => ({
+  getPublicUserProfile: vi.fn().mockResolvedValue({
+    store_name: 'Tech World Official',
+    avatar_url: 'https://example.com/avatar.jpg',
+  }),
+  getUserReputation: vi.fn().mockResolvedValue({
+    trust_score: 96,
+    total_reviews: 45,
+  }),
+}));
+
+vi.mock('../../api/catalog', () => ({
+  searchProducts: vi.fn().mockResolvedValue({
+    pagination: { total: 28 },
+  }),
+}));
 
 describe('ProductStoreBanner Component', () => {
   beforeEach(() => {
@@ -166,13 +185,60 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.avatar).toBe('https://example.com/kb.jpg');
   });
 
-  it('caches seller metrics in inMemorySellerMetrics to avoid duplicate requests', () => {
-    inMemorySellerMetrics.set('seller-test-1', {
-      rating: '4.8',
-      reviewCountFormatted: '30',
-      productsCount: 15,
+  it('anti-loop: only invokes getUserReputation and searchProducts once across re-renders for the same seller', async () => {
+    inMemorySellerMetrics.clear();
+    const mockReputation = vi.mocked(getUserReputation);
+    const mockSearch = vi.mocked(searchProducts);
+    mockReputation.mockClear();
+    mockSearch.mockClear();
+
+    const product = {
+      id: 'prod-001',
+      seller_id: 'seller-dedup-99',
+      seller_name: 'Tech World Official',
+    };
+
+    const { rerender } = render(<ProductStoreBanner product={product} enableFetchInTest={true} />);
+
+    await screen.findByText('Tech World Official');
+
+    expect(mockReputation).toHaveBeenCalledTimes(1);
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+
+    // Trigger consecutive re-renders with new object references
+    rerender(<ProductStoreBanner product={{ ...product, price: 999000 }} enableFetchInTest={true} />);
+    rerender(<ProductStoreBanner product={{ ...product, selectedVariant: 'blue' }} enableFetchInTest={true} />);
+
+    // Calls must strictly remain 1 (no re-fetching loop)
+    expect(mockReputation).toHaveBeenCalledTimes(1);
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects 5-minute TTL on inMemorySellerMetrics and re-fetches after expiry', async () => {
+    inMemorySellerMetrics.clear();
+    const mockReputation = vi.mocked(getUserReputation);
+    const mockSearch = vi.mocked(searchProducts);
+    mockReputation.mockClear();
+    mockSearch.mockClear();
+
+    const product = {
+      id: 'prod-ttl-001',
+      seller_id: 'seller-ttl-100',
+      seller_name: 'TTL Store',
+    };
+
+    // Pre-populate with expired timestamp (6 minutes ago)
+    inMemorySellerMetrics.set('seller-ttl-100', {
+      metrics: { rating: '4.0', reviewCountFormatted: '5', productsCount: 2 },
+      cachedAt: Date.now() - (METRICS_TTL_MS + 60000),
     });
-    expect(inMemorySellerMetrics.get('seller-test-1').rating).toBe('4.8');
-    expect(inMemorySellerMetrics.get('seller-test-1').productsCount).toBe(15);
+
+    render(<ProductStoreBanner product={product} enableFetchInTest={true} />);
+
+    await screen.findByText('TTL Store');
+
+    // Because cache was older than 5 minutes, it re-fetched
+    expect(mockReputation).toHaveBeenCalledTimes(1);
+    expect(mockSearch).toHaveBeenCalledTimes(1);
   });
 });
