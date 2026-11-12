@@ -140,11 +140,6 @@ function ForgotPasswordPage() {
             {/* Trust Badges Below Card */}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-on-surface-variant">
               <div className="flex items-center gap-2">
-                <Icon name="enhanced_encryption" className="size-4 text-on-surface" />
-                <span>Được bảo vệ bởi Ký quỹ NEXUS &amp; Giao thức mã hóa AES 256-bit</span>
-              </div>
-              <span className="hidden size-1 rounded-full bg-surface-container-highest sm:inline-block" />
-              <div className="flex items-center gap-2">
                 <Icon name="gavel" className="size-4 text-on-surface" />
                 <span>Kiểm toán đấu giá trực tuyến minh bạch</span>
               </div>

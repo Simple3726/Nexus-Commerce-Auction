@@ -1,3 +1,5 @@
+import { toProductPath } from '../../utils/productSlug';
+
 export const ProductCard = ({ product }) => {
   const {
     name,
@@ -30,6 +32,7 @@ export const ProductCard = ({ product }) => {
       // ignore
     }
   }
+  const productDetailPath = toProductPath(product?.name, product?.id);
   const handleNavigate = (e) => {
     e.preventDefault();
     if (is_auction_enabled) {
@@ -41,9 +44,9 @@ export const ProductCard = ({ product }) => {
       }
     } else {
       if (window.nexusNavigate) {
-        window.nexusNavigate(`/products/${product.id}`);
+        window.nexusNavigate(productDetailPath);
       } else {
-        window.history.pushState({}, '', `/products/${product.id}`);
+        window.history.pushState({}, '', productDetailPath);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     }
@@ -116,7 +119,7 @@ export const ProductCard = ({ product }) => {
       <div>
         {/* Media Thumbnail */}
         <div className="relative bg-surface-container-low aspect-square overflow-hidden cursor-pointer">
-          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block w-full h-full">
+          <a href={productDetailPath} onClick={handleNavigate} className="block w-full h-full">
             <img
               src={cardThumbnail}
               alt={name}
@@ -177,7 +180,7 @@ export const ProductCard = ({ product }) => {
           <span className="text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block">
             {categoryDisplayName}
           </span>
-          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block">
+          <a href={productDetailPath} onClick={handleNavigate} className="block">
             <h3
               className="text-[0.9375rem] font-semibold text-on-surface line-clamp-1 group-hover:text-primary transition-colors cursor-pointer"
               title={name}
@@ -205,7 +208,7 @@ export const ProductCard = ({ product }) => {
       {/* Pricing & Actions */}
       <div className="p-4 pt-0 space-y-3">
         <a
-          href={is_auction_enabled ? `/auctions/${product.id}` : `/products/${product.id}`}
+          href={is_auction_enabled ? `/auctions/${product.id}` : productDetailPath}
           onClick={handleNavigate}
           className="block border-t border-surface-container-high pt-2.5 space-y-0.5 group/price cursor-pointer"
         >

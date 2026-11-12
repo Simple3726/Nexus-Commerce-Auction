@@ -65,4 +65,18 @@ describe('CatalogHeader Search & Autocomplete', () => {
       expect(screen.getByText('Seiko Presage Cocktail')).toBeInTheDocument();
     });
   });
+
+  it('highlights only "Mua Ngay" and not "Danh Mục" when on /products route', () => {
+    window.history.pushState({}, '', '/products');
+
+    render(<CatalogHeader />);
+
+    const muaNgayLink = screen.getByRole('link', { name: /mua ngay/i });
+    expect(muaNgayLink.className).toContain('text-primary');
+    expect(muaNgayLink.className).toContain('border-b-2');
+
+    const danhMucButton = screen.getByRole('button', { name: /danh mục/i });
+    expect(danhMucButton.className).not.toContain('text-primary');
+    expect(danhMucButton.className).toContain('text-secondary');
+  });
 });

@@ -209,11 +209,45 @@ export function getStoredAuthUser() {
  * Get public profile of a user or seller by ID.
  * Calls Backend: GET /api/v1/users/{id}/public-profile
  */
+const publicProfileCache = new Map();
+
 export async function getPublicUserProfile(userId) {
   if (!userId) return null;
+
+  // 1. Check in-memory cache
+  if (publicProfileCache.has(userId)) {
+    return publicProfileCache.get(userId);
+  }
+
+  // 2. Check sessionStorage
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      const saved = window.sessionStorage.getItem(`nexus_seller_profile_${userId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        publicProfileCache.set(userId, parsed);
+        return parsed;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 3. Fetch from backend
   try {
     const res = await request(`/users/${userId}/public-profile`, { method: 'GET' });
-    return res?.data || res;
+    const profile = res?.data || res;
+    if (profile && (profile.id || profile.store_name || profile.storeName || profile.full_name)) {
+      publicProfileCache.set(userId, profile);
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        try {
+          window.sessionStorage.setItem(`nexus_seller_profile_${userId}`, JSON.stringify(profile));
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return profile;
   } catch (err) {
     console.warn(`Failed to fetch public profile for user ${userId}:`, err?.message || err);
     return null;

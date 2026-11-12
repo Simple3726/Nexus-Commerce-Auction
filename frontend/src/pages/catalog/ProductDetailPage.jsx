@@ -8,12 +8,14 @@ import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
-import { getProductById, getSimilarProducts, getCompatibleProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductById, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
+import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
+import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
 
 export const ProductDetailContent = ({ product }) => {
   const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
@@ -145,19 +147,56 @@ export const ProductDetailContent = ({ product }) => {
       <section className="w-full bg-surface border-b border-line/60">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
-            <a href="/" className="hover:text-on-surface transition-colors">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                if (window.nexusNavigate) {
+                  window.nexusNavigate('/');
+                } else {
+                  window.history.pushState({}, '', '/');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }
+              }}
+              className="hover:text-on-surface transition-colors cursor-pointer"
+            >
               Trang chủ
             </a>
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
               chevron_right
             </span>
-            <a href="/products" className="hover:text-on-surface transition-colors">
+            <a
+              href="/products"
+              onClick={(e) => {
+                e.preventDefault();
+                if (window.nexusNavigate) {
+                  window.nexusNavigate('/products');
+                } else {
+                  window.history.pushState({}, '', '/products');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }
+              }}
+              className="hover:text-on-surface transition-colors cursor-pointer"
+            >
               Danh mục
             </a>
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
               chevron_right
             </span>
-            <a href="/products" className="hover:text-on-surface transition-colors">
+            <a
+              href={toCategoryPath(product?.category?.name || product?.category)}
+              onClick={(e) => {
+                e.preventDefault();
+                const target = toCategoryPath(product?.category?.name || product?.category);
+                if (window.nexusNavigate) {
+                  window.nexusNavigate(target);
+                } else {
+                  window.history.pushState({}, '', target);
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }
+              }}
+              className="hover:text-on-surface transition-colors cursor-pointer"
+            >
               {product?.category?.name || 'Sản phẩm tuyển chọn'}
             </a>
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
@@ -298,22 +337,31 @@ export function ProductDetailSkeleton() {
 }
 
 export const ProductDetailPage = ({ productId }) => {
+  const effectiveProductId = useMemo(() => extractProductId(productId), [productId]);
+
   // In headless Vitest test environment only, provide fixture fallback so test runner doesn't block on network
   const initialProduct = useMemo(() => {
-    if (productId && isTestEnv) {
-      return MOCK_PRODUCT_LIST?.data?.items?.find((p) => p.id === productId) || null;
+    if (effectiveProductId && isTestEnv) {
+      return (
+        MOCK_PRODUCT_LIST?.data?.items?.find(
+          (p) =>
+            p.id === effectiveProductId ||
+            toSlug(p.name) === effectiveProductId ||
+            (typeof effectiveProductId === 'string' && p.id.includes(effectiveProductId))
+        ) || null
+      );
     }
     return null;
-  }, [productId]);
+  }, [effectiveProductId]);
 
   const [product, setProduct] = useState(initialProduct);
-  const [loading, setLoading] = useState(!initialProduct && Boolean(productId));
+  const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let isCancelled = false;
 
-    if (!productId || (isTestEnv && initialProduct)) {
+    if (!effectiveProductId || (isTestEnv && initialProduct)) {
       return;
     }
 
@@ -321,10 +369,46 @@ export const ProductDetailPage = ({ productId }) => {
       try {
         setLoading(true);
         setError(null);
+
+        let targetId = effectiveProductId;
+
+        // Dynamic slug resolution if effectiveProductId is a pure slug
+        if (
+          targetId &&
+          !isUuid(targetId) &&
+          !targetId.startsWith('prod-') &&
+          !targetId.startsWith('bds-') &&
+          !targetId.startsWith('job-')
+        ) {
+          const cachedId = getSlugMapping(targetId);
+          if (cachedId) {
+            targetId = cachedId;
+          } else {
+            try {
+              const searchRes = await searchProducts({ q: targetId, limit: 10 });
+              const items = searchRes?.data?.items || [];
+              const matched =
+                items.find((item) => toSlug(item.name) === targetId) || items[0];
+              if (matched?.id) {
+                targetId = matched.id;
+                saveSlugMapping(effectiveProductId, matched.id);
+              }
+            } catch (err) {
+              console.warn('Failed to resolve product slug via search:', err);
+            }
+          }
+        }
+
         // Call real catalog-service API: GET /api/v1/products/{id}
-        const data = await getProductById(productId);
+        const data = await getProductById(targetId);
         if (!isCancelled) {
           if (data && (data.id || data.name)) {
+            // Eagerly prefetch seller profile to eliminate delay before ProductStoreBanner mounts
+            const sId = data.seller_id || data.sellerId;
+            if (sId && !isTestEnv) {
+              getPublicUserProfile(sId).catch(() => {});
+            }
+
             // Also fetch real dynamic variants from catalog-service
             try {
               const variants = await getProductVariants(data.id, { productImages: data.images });
@@ -358,7 +442,7 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [productId, initialProduct]);
+  }, [effectiveProductId, initialProduct]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {
@@ -366,6 +450,17 @@ export const ProductDetailPage = ({ productId }) => {
     }
     if (product?.id) {
       saveRecentView(product);
+
+      // Auto update browser URL to SEO canonical slug if currently on raw UUID or different slug
+      if (typeof window !== 'undefined' && !isTestEnv && product.name) {
+        const canonical = toProductPath(product.name, product.id);
+        if (
+          window.location.pathname !== canonical &&
+          window.location.pathname.startsWith('/products/')
+        ) {
+          window.history.replaceState({}, '', canonical);
+        }
+      }
     }
   }, [product]);
 

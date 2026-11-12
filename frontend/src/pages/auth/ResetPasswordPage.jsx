@@ -185,7 +185,7 @@ function ResetPasswordPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink">
-                      Két bảo mật NEXUS 256-Bit
+                      Két bảo mật NEXUS
                     </p>
                     <p className="truncate text-[11px] leading-4 text-muted">
                       Mã hóa bảo vệ đầu-cuối tự động
@@ -207,11 +207,6 @@ function ResetPasswordPage() {
               </div>
             </div>
 
-            {/* Trust Seal Below Card */}
-            <div className="mt-6 flex items-center justify-center gap-2 text-xs text-secondary">
-              <Icon name="verified" className="size-4.5 text-secondary" />
-              <span>Được bảo vệ bởi Ký quỹ NEXUS &amp; Giao thức bảo mật SSL 256-bit</span>
-            </div>
           </div>
         </div>
       </main>

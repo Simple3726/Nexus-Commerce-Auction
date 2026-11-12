@@ -163,12 +163,6 @@ function LoginForm({
         </div>
       </form>
 
-      <div className="flex items-center justify-center gap-2 rounded-lg border border-line bg-surface-container-low px-4 py-2.5 text-center">
-        <Icon name="lock" className="size-4 text-muted" />
-        <span className="text-xs text-muted">
-          Được bảo vệ bởi Ký quỹ NEXUS &amp; Mã hóa 256-bit
-        </span>
-      </div>
 
       <p className="pt-1 text-center text-xs text-muted">
         Bạn chưa có tài khoản?

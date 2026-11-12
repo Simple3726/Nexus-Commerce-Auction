@@ -99,9 +99,15 @@ class CommerceOutboxRelayWorkerTest {
                 .andExpect(header("X-Internal-Token", TOKEN))
                 .andRespond(withSuccess("{\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
 
+        fulfillmentMockServer.expect(requestTo(FULFILLMENT_URL + "/api/v1/internal/events"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", TOKEN))
+                .andRespond(withSuccess("{\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
+
         worker.relaySingleEvent(event);
 
         notificationMockServer.verify();
+        fulfillmentMockServer.verify();
         OutboxEvent updated = outboxEventRepository.findById(event.getId()).orElseThrow();
         assertThat(updated.getPublishedAt()).isNotNull();
         assertThat(updated.getLastError()).isNull();
@@ -164,6 +170,11 @@ class CommerceOutboxRelayWorkerTest {
                 .andExpect(header("X-Internal-Token", TOKEN))
                 .andRespond(withSuccess("{\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
 
+        fulfillmentMockServer.expect(requestTo(FULFILLMENT_URL + "/api/v1/internal/events"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", TOKEN))
+                .andRespond(withSuccess("{\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
+
         auctionMockServer.expect(requestTo("http://auction-service/api/v1/internal/events"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("X-Internal-Token", TOKEN))
@@ -172,6 +183,7 @@ class CommerceOutboxRelayWorkerTest {
         auctionAwareWorker.relaySingleEvent(event);
 
         notificationMockServer.verify();
+        fulfillmentMockServer.verify();
         auctionMockServer.verify();
         OutboxEvent updated = outboxEventRepository.findById(event.getId()).orElseThrow();
         assertThat(updated.getPublishedAt()).isNotNull();

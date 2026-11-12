@@ -143,5 +143,20 @@ describe('UserProfilePage', () => {
     fireEvent.click(addrTabBtn);
     expect(screen.getByText('Địa chỉ giao hàng đã lưu')).toBeInTheDocument();
     expect(screen.getByText('Biệt thự Tây Hồ (Hà Nội)')).toBeInTheDocument();
+
+    // Tab 5: Đơn hàng của tôi
+    const ordersTabBtn = screen.getByRole('button', { name: /Đơn hàng của tôi/i });
+    fireEvent.click(ordersTabBtn);
+    expect(
+      screen.getByPlaceholderText('Tìm kiếm theo mã đơn, mã lô hoặc tên sản phẩm...')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Trạng thái:')).toBeInTheDocument();
+    expect(screen.getByText('Thời gian:')).toBeInTheDocument();
+    expect(screen.getByText('Sắp xếp:')).toBeInTheDocument();
+
+    // Ensure hardcoded Scope and Timeframe chips are absent by default
+    expect(screen.queryByText(/Scope:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Auctions & Store Purchases/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Bộ lọc đang áp dụng:')).not.toBeInTheDocument();
   }, 15000);
 });

@@ -5,17 +5,9 @@ export default function DisputeMetricsOverview({ metrics }) {
 
   return (
     <div className="flex flex-col w-full mb-6">
-      {/* Breadcrumb & Top Bar */}
+      {/* Top Bar */}
       <div className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-xs text-[#434343]">
-            <span>Cổng Quản Trị</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span>Bảo Mật &amp; Tin Cậy</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span className="text-[#222222] font-semibold">Quản Lý Khiếu Nại Tranh Chấp</span>
-          </div>
-
           <div className="flex items-baseline gap-3 mt-1">
             <h1 className="text-[#222222] font-semibold text-2xl tracking-tight">
               Quản Lý Khiếu Nại Tranh Chấp

@@ -233,7 +233,7 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
               </div>
               <div className="flex justify-between">
                 <span>Giao thức:</span>
-                <span className="text-emerald-400 font-semibold">Ký quỹ Mã hóa 256-Bit</span>
+                <span className="text-emerald-400 font-semibold">Ký quỹ Bảo chứng NEXUS</span>
               </div>
               <div className="flex justify-between">
                 <span>Hạng mục:</span>

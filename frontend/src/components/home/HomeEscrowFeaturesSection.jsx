@@ -45,9 +45,6 @@ export const HomeEscrowFeaturesSection = () => {
           <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
             Mua sắm an tâm tuyệt đối: Tiền của bạn được bảo vệ đến khi nhận hàng
           </h2>
-          <p className="text-sm text-secondary leading-relaxed">
-            Khác biệt với các sàn thông thường nơi người mua chịu rủi ro hàng giả hoặc thất lạc kiện hàng, NEXUS bảo vệ 100% dòng tiền của bạn trong từng bước giao dịch.
-          </p>
         </div>
 
         {/* 4 Pillars Grid */}

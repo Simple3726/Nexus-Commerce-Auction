@@ -2,6 +2,7 @@ package com.nexus.fulfillment.interfaces.rest;
 
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.InternalEventRequest;
+import com.nexus.fulfillment.application.service.InventoryService;
 import com.nexus.fulfillment.application.service.ProductVariantCreatedEventListener;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
 import jakarta.validation.Valid;
@@ -23,13 +24,16 @@ import java.util.UUID;
 public class InternalEventController {
 
     private final ProductVariantCreatedEventListener eventListener;
+    private final InventoryService inventoryService;
     private final String internalApiToken;
 
     public InternalEventController(
             ProductVariantCreatedEventListener eventListener,
+            InventoryService inventoryService,
             @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalApiToken
     ) {
         this.eventListener = eventListener;
+        this.inventoryService = inventoryService;
         this.internalApiToken = internalApiToken;
     }
 
@@ -42,7 +46,15 @@ public class InternalEventController {
             throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
         }
 
-        eventListener.onEvent(request);
+        String eventType = request.getEventType();
+        if ("order.paid.v1".equals(eventType)) {
+            inventoryService.handleOrderPaidEvent(request);
+        } else if ("order.cancelled.v1".equals(eventType)) {
+            inventoryService.handleOrderCancelledEvent(request);
+        } else {
+            eventListener.onEvent(request);
+        }
+
         return ResponseEntity.ok(Map.of(
                 "status", "ACCEPTED",
                 "eventId", request.getEventId()
@@ -58,21 +70,19 @@ public class InternalEventController {
             throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
         }
 
-        return ResponseEntity.ok(Map.of(
-                "reservationId", UUID.randomUUID().toString(),
-                "status", "ACTIVE"
-        ));
+        return ResponseEntity.ok(inventoryService.createReservation(request));
     }
 
     @PostMapping("/inventory/reservations/{id}/commit")
     public ResponseEntity<Map<String, Object>> commitReservation(
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
-            @PathVariable String id
+            @PathVariable String id,
+            @RequestBody(required = false) Map<String, Object> request
     ) {
         if (token == null || !token.equals(internalApiToken)) {
             throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
         }
-        return ResponseEntity.ok(Map.of("status", "COMMITTED", "reservationId", id));
+        return ResponseEntity.ok(inventoryService.commitReservation(id, request));
     }
 
     @PostMapping("/inventory/reservations/{id}/release")
@@ -83,7 +93,7 @@ public class InternalEventController {
         if (token == null || !token.equals(internalApiToken)) {
             throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
         }
-        return ResponseEntity.ok(Map.of("status", "RELEASED", "reservationId", id));
+        return ResponseEntity.ok(inventoryService.releaseReservation(id));
     }
 }
 

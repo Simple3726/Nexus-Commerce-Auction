@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ProductStoreBanner } from './ProductStoreBanner';
-import { resolveSellerInfo } from '../../utils/seller';
+import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
 
 describe('ProductStoreBanner Component', () => {
   beforeEach(() => {
@@ -125,5 +125,44 @@ describe('ProductStoreBanner Component', () => {
       '',
       expect.stringContaining('/products?sellerId=usr-1234')
     );
+  });
+
+  it('retrieves cached seller profile with 0ms delay from memory cache', () => {
+    cacheSellerProfile('seller-mvk', {
+      store_name: 'Mai Văn Khánh Official Store',
+      avatar_url: 'https://example.com/mvk.jpg',
+    });
+
+    const product = {
+      id: 'prod-s24',
+      seller_id: 'seller-mvk',
+    };
+
+    const resolved = resolveSellerInfo(product);
+    expect(resolved.hasExplicitName).toBe(true);
+    expect(resolved.name).toBe('Mai Văn Khánh Official Store');
+    expect(resolved.avatar).toBe('https://example.com/mvk.jpg');
+    expect(resolved.initials).toBe('MV');
+  });
+
+  it('retrieves cached seller profile from sessionStorage if inMemory cache is cold', () => {
+    inMemorySellerProfiles.clear();
+    window.sessionStorage.setItem(
+      'nexus_seller_profile_seller-cold',
+      JSON.stringify({
+        store_name: 'Bàn phím cơ Store',
+        avatar_url: 'https://example.com/kb.jpg',
+      })
+    );
+
+    const product = {
+      id: 'prod-kb-cold',
+      seller_id: 'seller-cold',
+    };
+
+    const resolved = resolveSellerInfo(product);
+    expect(resolved.hasExplicitName).toBe(true);
+    expect(resolved.name).toBe('Bàn phím cơ Store');
+    expect(resolved.avatar).toBe('https://example.com/kb.jpg');
   });
 });
