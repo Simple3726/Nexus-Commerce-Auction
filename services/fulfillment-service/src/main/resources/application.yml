@@ -48,6 +48,12 @@ management:
       probes:
         enabled: true
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
 nexus:
   internal:
     token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}
