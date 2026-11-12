@@ -47,6 +47,8 @@ public class SecurityConfig {
                                 "/api/v1/admin/orders/**",
                                 "/api/v1/seller/orders/**",
                                 "/api/v1/buyer/real-estate/**",
+                                "/api/v1/products/*/reviews",
+                                "/api/v1/products/*/reviews/**",
                                 "/api/v1/payments/webhook/**",
                                 "/api/v1/payments/vnpay/return",
                                 "/api/v1/payments/vnpay/ipn"
@@ -55,7 +57,9 @@ public class SecurityConfig {
                                 "/api/v1/cart/**",
                                 "/api/v1/checkout/**",
                                 "/api/v1/orders/**",
-                                "/api/v1/payments/**"
+                                "/api/v1/payments/**",
+                                "/api/v1/reviews",
+                                "/api/v1/reviews/**"
                         ).authenticated()
                         .anyRequest().authenticated()
                 )
