@@ -3,6 +3,7 @@ import { addToCart } from '../../utils/cart';
 import { isSellerWorkspace } from '../../utils/auth';
 import { getProducts } from '../../api/catalog';
 import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
+import { toProductPath } from '../../utils/productSlug';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'Tất cả tuyển chọn' },
@@ -135,7 +136,7 @@ export const HomeTrendingProductsSection = () => {
   const handleQuickAdd = (product, e) => {
     e.stopPropagation();
     if (isSeller || product.isRealEstate || product.isJob) {
-      navigate(`/products/${product.id}`);
+      navigate(toProductPath(product.name, product.id));
       return;
     }
 
@@ -167,9 +168,6 @@ export const HomeTrendingProductsSection = () => {
             <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
               Sản phẩm nổi bật mua ngay
             </h2>
-            <p className="text-sm text-secondary max-w-xl">
-              Sở hữu ngay với mức giá niêm yết cố định qua tài khoản ký quỹ mà không cần chờ đấu giá. Cam kết chính hãng và vận chuyển bảo đảm.
-            </p>
           </div>
 
           <button
@@ -236,7 +234,7 @@ export const HomeTrendingProductsSection = () => {
             {filteredProducts.map((product) => (
               <div
                 key={product.id}
-                onClick={() => navigate(`/products/${product.id}`)}
+                onClick={() => navigate(toProductPath(product.name, product.id))}
                 className={`bg-white border rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer ${
                   animatingId === product.id
                     ? 'border-emerald-500 ring-2 ring-emerald-500/30 scale-[1.01]'

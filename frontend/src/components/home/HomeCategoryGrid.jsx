@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
+import { toCategoryPath } from '../../utils/productSlug';
 
 const DEFAULT_DEPARTMENTS = [
   {
@@ -71,7 +72,7 @@ export const HomeCategoryGrid = () => {
                 subtitle: c.description || fallback.subtitle,
                 lotCount: c.count ? `${c.count} sản phẩm` : fallback.lotCount,
                 image: c.image_url || fallback.image,
-                path: `/products?category=${c.id}`,
+                path: toCategoryPath(c.name || c.id),
               };
             });
             setCategories(mapped);
@@ -109,9 +110,6 @@ export const HomeCategoryGrid = () => {
             <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
               Khám phá theo Danh mục Sưu tầm
             </h2>
-            <p className="text-sm text-secondary max-w-xl">
-              Duyệt các bộ sưu tập đã xác thực được phân loại theo lĩnh vực chuyên môn, tiêu chuẩn kiểm định và nhóm tài sản.
-            </p>
           </div>
 
           <button

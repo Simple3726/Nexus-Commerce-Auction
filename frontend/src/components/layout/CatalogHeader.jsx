@@ -15,6 +15,7 @@ import {
   clearRecentViews,
 } from '../../utils/recentSearchHistory';
 import { formatVND } from '../../utils/currency';
+import { toProductPath } from '../../utils/productSlug';
 
 function getStoredUser(propUser) {
   if (propUser) {
@@ -742,7 +743,7 @@ export const CatalogHeader = ({
                               key={prod.id}
                               onClick={() => {
                                 setIsSearchFocused(false);
-                                const targetUrl = `/products/${prod.id}`;
+                                const targetUrl = toProductPath(prod.name, prod.id);
                                 if (window.nexusNavigate) window.nexusNavigate(targetUrl);
                                 else {
                                   window.history.pushState({}, '', targetUrl);
@@ -832,7 +833,7 @@ export const CatalogHeader = ({
                               key={p.id}
                               onClick={() => {
                                 setIsSearchFocused(false);
-                                const targetUrl = `/products/${p.id}`;
+                                const targetUrl = toProductPath(p.name, p.id);
                                 if (window.nexusNavigate) window.nexusNavigate(targetUrl);
                                 else {
                                   window.history.pushState({}, '', targetUrl);
@@ -906,7 +907,7 @@ export const CatalogHeader = ({
               type="button"
               onClick={() => setIsCategoryMenuOpen((prev) => !prev)}
               className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 cursor-pointer ${
-                isCategoryMenuOpen || window.location.pathname.startsWith('/products')
+                isCategoryMenuOpen
                   ? 'text-primary border-b-2 border-primary font-semibold'
                   : 'text-secondary hover:text-on-surface'
               }`}
@@ -1111,7 +1112,9 @@ export const CatalogHeader = ({
               }
             }}
             className={`font-medium pb-1 text-sm transition-colors duration-150 ${
-              window.location.pathname === '/products' || window.location.pathname === '/marketplace'
+              window.location.pathname === '/products' ||
+              window.location.pathname === '/marketplace' ||
+              window.location.pathname.startsWith('/products/')
                 ? 'text-primary border-b-2 border-primary font-semibold'
                 : 'text-secondary hover:text-on-surface'
             }`}
@@ -1191,7 +1194,7 @@ export const CatalogHeader = ({
 
               {/* Account Dropdown Menu */}
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute right-0 mt-2 w-64 min-w-[250px] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-slate-800 truncate">
                       {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
@@ -1210,7 +1213,7 @@ export const CatalogHeader = ({
                       setIsDropdownOpen(false);
                       handleNavigateProfile(e);
                     }}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">person</span>
                     <span>Hồ Sơ Của Tôi</span>
@@ -1226,7 +1229,7 @@ export const CatalogHeader = ({
                         window.location.assign('/orders');
                       }
                     }}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">receipt_long</span>
                     <span>Đơn hàng của tôi</span>
@@ -1242,7 +1245,7 @@ export const CatalogHeader = ({
                         window.location.assign('/wallet');
                       }
                     }}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-slate-500">account_balance_wallet</span>
                     <span>Ví của tôi</span>
@@ -1259,7 +1262,7 @@ export const CatalogHeader = ({
                           window.location.assign('/admin/users');
                         }
                       }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-purple-600">admin_panel_settings</span>
                       <span>Trang Quản Trị (Admin Portal)</span>
@@ -1278,7 +1281,7 @@ export const CatalogHeader = ({
                           window.location.assign('/seller/dashboard');
                         }
                       }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">storefront</span>
                       <span>Kênh Người Bán (Seller Hub)</span>
@@ -1296,7 +1299,7 @@ export const CatalogHeader = ({
                           window.location.assign('/seller/register');
                         }
                       }}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span className="material-symbols-outlined text-[1.125rem] text-[#E46E2E]">store</span>
                       <span>Kênh Người Bán / Mở Shop</span>
@@ -1306,7 +1309,7 @@ export const CatalogHeader = ({
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[1.125rem] text-rose-500">logout</span>
                     <span>Đăng Xuất</span>
