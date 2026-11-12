@@ -1,16 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
-import { isTestEnv, TEST_FIXTURE_CATEGORIES } from './filterConstants';
+import { isTestEnv, TEST_FIXTURE_CATEGORIES, PRICE_PRESETS } from './filterConstants';
 import { parsePriceTyping, formatPriceInput, parseVNDAmount } from '../../utils/currency';
-
-export const PRICE_PRESETS = [
-  { id: 'under_1m', label: 'Dưới 1 triệu', min: 0, max: 1000000 },
-  { id: '1m_3m', label: '1 - 3 triệu', min: 1000000, max: 3000000 },
-  { id: '3m_5m', label: '3 - 5 triệu', min: 3000000, max: 5000000 },
-  { id: '5m_10m', label: '5 - 10 triệu', min: 5000000, max: 10000000 },
-  { id: '10m_20m', label: '10 - 20 triệu', min: 10000000, max: 20000000 },
-  { id: 'above_20m', label: 'Trên 20 triệu', min: 20000000, max: null },
-];
 
 export const FilterSidebar = ({
   categories: propCategories,
@@ -24,10 +15,6 @@ export const FilterSidebar = ({
   onSelectPricePreset,
   conditionFilter = 'all',
   onConditionChange,
-  inStockOnly,
-  onToggleInStock,
-  auctionOnly,
-  onToggleAuction,
   ratingFilter,
   onRatingChange,
   onResetFilters,
@@ -57,11 +44,6 @@ export const FilterSidebar = ({
 
   useEffect(() => {
     let isCancelled = false;
-
-    // If categories are already passed from props or cache, no need to show skeleton or delay
-    if (categories && categories.length > 0) {
-      setIsLoadingCategories(false);
-    }
 
     const loadCategories = async () => {
       try {

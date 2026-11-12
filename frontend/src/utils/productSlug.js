@@ -77,8 +77,8 @@ export function toSlug(text) {
  * If name is missing, falls back to /products/${id}.
  */
 export function toProductPath(nameOrProduct, maybeId) {
-  let name = '';
-  let id = '';
+  let name;
+  let id;
 
   if (nameOrProduct && typeof nameOrProduct === 'object') {
     name = nameOrProduct.name || nameOrProduct.title || '';
@@ -117,7 +117,7 @@ export function toCategorySlug(name) {
  * /products?category=${slug}
  */
 export function toCategoryPath(categoryOrName) {
-  let name = '';
+  let name;
   if (categoryOrName && typeof categoryOrName === 'object') {
     name = categoryOrName.name || categoryOrName.title || '';
   } else {

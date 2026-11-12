@@ -441,6 +441,7 @@ export const ProductListPage = () => {
   }, [
     products,
     selectedCategory,
+    selectedCategoryName,
     appliedPriceRange,
     conditionFilter,
     inStockOnly,

@@ -92,7 +92,7 @@ export const ProductStoreBanner = ({ product }) => {
     return () => {
       isCancelled = true;
     };
-  }, [sellerId, baseSeller.name, baseSeller.avatar, baseSeller.rating, baseSeller.productsCount]);
+  }, [sellerId, baseSeller]);
 
   const seller = liveSeller || baseSeller;
 

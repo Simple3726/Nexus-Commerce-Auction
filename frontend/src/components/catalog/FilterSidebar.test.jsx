@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { FilterSidebar, PRICE_PRESETS } from './FilterSidebar';
+import { FilterSidebar } from './FilterSidebar';
+import { PRICE_PRESETS } from './filterConstants';
 
 describe('FilterSidebar Component - Price Range Features', () => {
   it('renders all quick price range preset options', () => {
