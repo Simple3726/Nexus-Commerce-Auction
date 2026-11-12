@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { getPublicUserProfile, getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
@@ -16,7 +16,21 @@ const isTestEnv =
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product }) => {
-  const baseSeller = resolveSellerInfo(product);
+  const baseSeller = useMemo(() => resolveSellerInfo(product), [
+    product?.id,
+    product?.seller_id,
+    product?.sellerId,
+    product?.store_name,
+    product?.storeName,
+    product?.seller?.store_name,
+    product?.seller?.storeName,
+    product?.seller?.name,
+    product?.seller_name,
+    product?.sellerName,
+  ]);
+  const baseSellerRef = useRef(baseSeller);
+  baseSellerRef.current = baseSeller;
+
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
@@ -26,6 +40,8 @@ export const ProductStoreBanner = ({ product }) => {
   useEffect(() => {
     let isCancelled = false;
     if (!sellerId || isTestEnv) return;
+
+    const currentBase = baseSellerRef.current;
 
     // 1. Fetch public profile immediately to update store name & avatar ASAP (eliminates 2s delay)
     getPublicUserProfile(sellerId)
@@ -39,9 +55,9 @@ export const ProductStoreBanner = ({ product }) => {
           profile.alias ||
           profile.full_name ||
           profile.fullName ||
-          baseSeller.name;
+          currentBase.name;
 
-        const avatar = profile.avatar_url || profile.avatarUrl || baseSeller.avatar;
+        const avatar = profile.avatar_url || profile.avatarUrl || currentBase.avatar;
         const initials =
           realName
             .split(' ')
@@ -51,7 +67,7 @@ export const ProductStoreBanner = ({ product }) => {
             .join('') || 'NX';
 
         setLiveSeller((prev) => ({
-          ...(prev || baseSeller),
+          ...(prev || currentBase),
           name: realName,
           avatar,
           initials,
@@ -74,13 +90,13 @@ export const ProductStoreBanner = ({ product }) => {
         const totalProducts =
           productResults?.pagination?.total ??
           productResults?.total ??
-          baseSeller.productsCount;
+          currentBase.productsCount;
 
         setLiveSeller((prev) => ({
-          ...(prev || baseSeller),
+          ...(prev || currentBase),
           rating: reputation?.trust_score
             ? (reputation.trust_score / 20).toFixed(1)
-            : (prev?.rating || baseSeller.rating),
+            : (prev?.rating || currentBase.rating),
           reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
           productsCount: totalProducts,
         }));
@@ -92,7 +108,7 @@ export const ProductStoreBanner = ({ product }) => {
     return () => {
       isCancelled = true;
     };
-  }, [sellerId, baseSeller]);
+  }, [sellerId]);
 
   const seller = liveSeller || baseSeller;
 
