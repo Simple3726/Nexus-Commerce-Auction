@@ -51,3 +51,28 @@ END $$;
 
 -- 3) Role service KHÔNG tự tạo object trong public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+-- 4) Cấp quyền chéo giữa các service (fulfillment_app cần SELECT/UPDATE catalog_svc cho SellerInventoryService)
+DO $$
+DECLARE
+  s1 text;
+  s2 text;
+BEGIN
+  FOR s1 IN SELECT unnest(ARRAY['user', 'catalog', 'auction', 'commerce', 'fulfillment', 'notification'])
+  LOOP
+    FOR s2 IN SELECT unnest(ARRAY['user', 'catalog', 'auction', 'commerce', 'fulfillment', 'notification'])
+    LOOP
+      IF s1 <> s2 THEN
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
+        EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
+        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
+        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT ON TABLES TO %I', s1 || '_app', s1 || '_svc', s2 || '_app');
+        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I', s1 || '_app', s1 || '_svc', s2 || '_app');
+      END IF;
+    END LOOP;
+  END LOOP;
+
+  -- fulfillment_app cần thêm quyền UPDATE trên catalog_svc để đồng bộ tồn kho sản phẩm (sync stock_quantity)
+  EXECUTE 'GRANT UPDATE ON ALL TABLES IN SCHEMA catalog_svc TO fulfillment_app';
+  EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE catalog_app IN SCHEMA catalog_svc GRANT UPDATE ON TABLES TO fulfillment_app';
+END $$;
