@@ -11,7 +11,7 @@ import { StoreAllProductsSection } from '../../components/store/StoreAllProducts
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories } from '../../api/catalog';
-import { fetchStorePromotions } from '../../api/sellerPromotions';
+import { fetchStorePromotions, DEFAULT_SELLER_UUID } from '../../api/sellerPromotions';
 import {
   buildStoreCategoryHierarchy,
   isInvalidCategoryName,
@@ -235,7 +235,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         const promoList = Array.isArray(promosRes) ? promosRes : [];
         if (promoList.length > 0) {
           const mappedVouchers = promoList
-            .filter((p) => p && (!p.sellerId || p.sellerId === targetSellerId))
+            .filter((p) => p && (!p.sellerId || p.sellerId === targetSellerId || p.sellerId === DEFAULT_SELLER_UUID))
             .map((p) => ({
               id: p.id || p.couponId,
               code: p.code,

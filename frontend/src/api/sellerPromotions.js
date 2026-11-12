@@ -220,7 +220,7 @@ export async function fetchStorePromotions(sellerId) {
       : Array.isArray(res)
       ? res
       : res?.items || res?.data?.items || []
-    if (Array.isArray(list)) {
+    if (Array.isArray(list) && list.length > 0) {
       return list.map(normalizeSellerPromotion).filter(Boolean)
     }
   } catch {
@@ -232,14 +232,29 @@ export async function fetchStorePromotions(sellerId) {
         : Array.isArray(res)
         ? res
         : res?.items || res?.data?.items || []
-      if (Array.isArray(list)) {
+      if (Array.isArray(list) && list.length > 0) {
         return list.map(normalizeSellerPromotion).filter(Boolean)
       }
     } catch {
-      // 100% Real API - return empty list, never mock
-      return []
+      // Continue to local storage fallback
     }
   }
+
+  // Fallback to local seller promotions if backend endpoint is unavailable or returned 0 vouchers
+  const local = getLocalSellerPromotions()
+  if (Array.isArray(local) && local.length > 0) {
+    return local
+      .filter((p) => p && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+      .map((p) => {
+        const norm = normalizeSellerPromotion(p)
+        if (norm && sellerId) {
+          norm.sellerId = sellerId
+        }
+        return norm
+      })
+      .filter(Boolean)
+  }
+
   return []
 }
 

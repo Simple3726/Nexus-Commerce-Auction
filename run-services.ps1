@@ -28,15 +28,26 @@ $ErrorActionPreference = "Continue"
 $Root = $PSScriptRoot
 
 # Configure Java 21 and memory optimization if needed
-$knownJdk21 = "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
-if (Test-Path $knownJdk21) {
+$knownJdks = @(
+    "C:\Program Files\Java\jdk-21.0.12",
+    "C:\Program Files\Java\latest",
+    "C:\Users\yen09\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64",
+    "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
+)
+$knownJdk21 = $null
+foreach ($jdkCandidate in $knownJdks) {
+    if (Test-Path $jdkCandidate) {
+        $knownJdk21 = $jdkCandidate
+        break
+    }
+}
+if ($knownJdk21) {
     $env:JAVA_HOME = $knownJdk21
     $env:Path = "$knownJdk21\bin;$env:Path"
 }
 if (-not $env:MAVEN_OPTS) {
     $env:MAVEN_OPTS = "-Xms128m -Xmx384m"
 }
-
 $ServiceDefs = @(
     @{ Name = "user-service";         Port = 8081; Dir = "user-service";         Color = "Cyan";    Short = "user" }
     @{ Name = "catalog-service";      Port = 8082; Dir = "catalog-service";      Color = "Green";   Short = "catalog" }
