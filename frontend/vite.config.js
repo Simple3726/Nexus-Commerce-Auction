@@ -1151,14 +1151,6 @@ export default defineConfig({
         target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
         changeOrigin: true,
       },
-      '/api/v1/auctions': {
-        target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
-        changeOrigin: true,
-      },
-      '/api/v1/seller/auctions': {
-        target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
-        changeOrigin: true,
-      },
       '/api/v1/user/bids': {
         target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
         changeOrigin: true,

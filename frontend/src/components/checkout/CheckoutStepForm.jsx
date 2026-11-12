@@ -76,11 +76,19 @@ export const CheckoutStepForm = ({
   }, [onRefreshShippingOptions]);
 
   const selectedAddressRef = useRef(selectedAddress);
-  selectedAddressRef.current = selectedAddress;
+  useEffect(() => {
+    selectedAddressRef.current = selectedAddress;
+  }, [selectedAddress]);
+
   const defaultFullNameRef = useRef(defaultFullName);
-  defaultFullNameRef.current = defaultFullName;
+  useEffect(() => {
+    defaultFullNameRef.current = defaultFullName;
+  }, [defaultFullName]);
+
   const defaultPhoneRef = useRef(defaultPhone);
-  defaultPhoneRef.current = defaultPhone;
+  useEffect(() => {
+    defaultPhoneRef.current = defaultPhone;
+  }, [defaultPhone]);
 
   // Handle Saved Address Selection
   const handleSelectAddress = useCallback((addr) => {
