@@ -22,6 +22,8 @@ public class Notification {
     private UUID sourceEventId;
     private boolean isMandatory;
     private boolean isRead;
+    @Builder.Default
+    private NotificationAudience audience = NotificationAudience.BUYER;
     private Instant createdAt;
     private Instant readAt;
 

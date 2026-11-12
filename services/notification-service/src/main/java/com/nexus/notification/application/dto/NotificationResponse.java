@@ -18,6 +18,7 @@ public class NotificationResponse {
     private String type;
     private String title;
     private String content;
+    private String audience;
     private boolean isMandatory;
     private boolean isRead;
     private Instant createdAt;
@@ -30,6 +31,7 @@ public class NotificationResponse {
                 .type(model.getType() != null ? model.getType().name() : null)
                 .title(model.getTitle())
                 .content(model.getContent())
+                .audience(model.getAudience() != null ? model.getAudience().name() : "BUYER")
                 .isMandatory(model.isMandatory())
                 .isRead(model.isRead())
                 .createdAt(model.getCreatedAt())

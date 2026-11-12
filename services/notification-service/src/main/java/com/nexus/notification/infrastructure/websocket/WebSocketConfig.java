@@ -68,6 +68,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                             accessor.setUser(userPrincipal);
                         }
                     }
+                } else if (accessor != null && StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+                    String destination = accessor.getDestination();
+                    if (destination != null && destination.startsWith("/topic/admin")) {
+                        Principal user = accessor.getUser();
+                        if (user == null) {
+                            throw new IllegalArgumentException("Unauthorized subscription to admin topic: authentication required");
+                        }
+                    }
                 }
                 return message;
             }

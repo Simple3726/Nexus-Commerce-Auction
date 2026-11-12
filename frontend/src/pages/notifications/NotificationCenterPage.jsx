@@ -285,6 +285,8 @@ export function NotificationCenterPage() {
     return {
       all: safeList.length,
       unread: safeList.filter((n) => !n?.isRead).length,
+      seller: safeList.filter((n) => n?.scope === 'SELLER' || n?.category === 'PRODUCTS' || n?.category === 'STORE' || n?.category === 'PROMOTIONS').length,
+      admin: safeList.filter((n) => n?.scope === 'ADMIN' || n?.category === 'ADMIN').length,
       auctions: safeList.filter((n) => n?.category === 'AUCTIONS' || n?.type?.includes('AUCTION') || n?.type === 'OUTBID').length,
       orders: safeList.filter((n) => n?.category === 'ORDERS' || n?.type?.includes('ORDER')).length,
       escrow: safeList.filter((n) => n?.category === 'ESCROW' || n?.type?.includes('ESCROW')).length,
@@ -299,6 +301,10 @@ export function NotificationCenterPage() {
     // Tab filter
     if (activeTab === 'UNREAD') {
       result = result.filter((n) => !n?.isRead)
+    } else if (activeTab === 'SELLER') {
+      result = result.filter((n) => n?.scope === 'SELLER' || n?.category === 'PRODUCTS' || n?.category === 'STORE' || n?.category === 'PROMOTIONS')
+    } else if (activeTab === 'ADMIN') {
+      result = result.filter((n) => n?.scope === 'ADMIN' || n?.category === 'ADMIN')
     } else if (activeTab === 'AUCTIONS') {
       result = result.filter((n) => n?.category === 'AUCTIONS' || n?.type?.includes('AUCTION') || n?.type === 'OUTBID')
     } else if (activeTab === 'ORDERS') {
@@ -393,7 +399,7 @@ export function NotificationCenterPage() {
           </div>
 
           {/* Quick Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 md:gap-4 shrink-0">
             <div className="bg-[#FAF8F5] rounded-xl p-3 border border-neutral-200/60 text-center min-w-[90px]">
               <span className="block text-xl font-bold text-neutral-900">{counts.all}</span>
               <span className="text-[11px] font-medium text-neutral-500">Tổng số</span>
@@ -403,7 +409,11 @@ export function NotificationCenterPage() {
               <span className="text-[11px] font-medium text-neutral-500">Chưa đọc</span>
             </div>
             <div className="bg-[#FAF8F5] rounded-xl p-3 border border-neutral-200/60 text-center min-w-[90px]">
-              <span className="block text-xl font-bold text-amber-700">{counts.auctions}</span>
+              <span className="block text-xl font-bold text-amber-700">{counts.seller}</span>
+              <span className="text-[11px] font-medium text-neutral-500">Kênh Bán</span>
+            </div>
+            <div className="bg-[#FAF8F5] rounded-xl p-3 border border-neutral-200/60 text-center min-w-[90px]">
+              <span className="block text-xl font-bold text-blue-700">{counts.auctions}</span>
               <span className="text-[11px] font-medium text-neutral-500">Đấu giá</span>
             </div>
             <div className="bg-[#FAF8F5] rounded-xl p-3 border border-neutral-200/60 text-center min-w-[90px]">
@@ -463,6 +473,30 @@ export function NotificationCenterPage() {
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('SELLER')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === 'SELLER'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'text-neutral-600 hover:bg-neutral-100'
+              }`}
+            >
+              Cửa hàng & Bán hàng ({counts.seller})
+            </button>
+            {(counts.admin > 0 || user?.role === ROLES.ADMIN) && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('ADMIN')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  activeTab === 'ADMIN'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-600 hover:bg-neutral-100'
+                }`}
+              >
+                Quản trị ({counts.admin})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveTab('AUCTIONS')}
@@ -674,6 +708,21 @@ export function NotificationCenterPage() {
                         >
                           {visuals.label}
                         </span>
+                        {item?.scope === 'SELLER' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            Kênh Bán hàng
+                          </span>
+                        )}
+                        {item?.scope === 'ADMIN' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                            Quản trị sàn
+                          </span>
+                        )}
+                        {item?.scope === 'BUYER' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                            Mua sắm
+                          </span>
+                        )}
                         {!item?.isRead && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#E46E2E]">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>

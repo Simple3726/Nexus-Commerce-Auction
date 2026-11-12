@@ -61,6 +61,12 @@ springdoc:
 nexus:
   internal:
     token: ${NEXUS_INTERNAL_TOKEN:${INTERNAL_API_TOKEN:nexus-internal-secret-token}}
+  services:
+    fulfillment:
+      url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+  outbox:
+    relay-ms: ${CATALOG_OUTBOX_RELAY_MS:2000}
+    relay-enabled: ${CATALOG_OUTBOX_RELAY_ENABLED:true}
   user-service:
     base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
     connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}

@@ -10,6 +10,11 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:../../.env[.properties]
       - optional:file:services/fulfillment-service/.env[.properties]
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
   datasource:
     url: ${FULFILLMENT_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:disable}&currentSchema=fulfillment_svc}}
     username: ${FULFILLMENT_DB_USER:${DB_USER:${DB_USERNAME:fulfillment_app}}}
@@ -55,6 +60,8 @@ nexus:
   services:
     commerce:
       url: ${COMMERCE_SERVICE_URL:http://localhost:8083}
+    catalog:
+      url: ${CATALOG_SERVICE_URL:http://localhost:8082}
 
 # GHN (Giao Hang Nhanh). Default = Dev/Staging gateway. Production: https://online-gateway.ghn.vn/shiip/public-api
 # Secrets come from .env (GHN_TOKEN, GHN_SHOP_ID) - never commit them.
