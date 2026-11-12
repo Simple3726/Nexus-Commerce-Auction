@@ -19,7 +19,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**", "/api/v1/internal/**",
+                        .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+                                "/api/v1/internal/**",
                                 "/api/v1/shipping/master-data/**", "/api/v1/fulfillment/master-data/**",
                                 "/api/v1/public/shipping/**", "/api/v1/seller/inventory/**").permitAll()
                         .anyRequest().authenticated()
