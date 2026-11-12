@@ -1,8 +1,9 @@
 import { useState } from 'react'
 
 export default function AuditLogTable({
-  logs,
-  selectedIds,
+  logs = [],
+  selectedIds = [],
+  isLoading = false,
   onToggleSelectAll,
   onToggleSelectRow,
   onInspect,
@@ -46,7 +47,40 @@ export default function AuditLogTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-[#efeeea] text-[#1b1c1a] text-xs">
-          {logs.length === 0 ? (
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <tr key={`skeleton-${i}`} className="animate-pulse">
+                <td className="py-3.5 px-3.5 text-center">
+                  <div className="h-4 w-4 bg-[#e5e4e0] rounded mx-auto" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-32 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-20" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-36 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-24" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-28 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-16" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-24 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-16" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-24" />
+                </td>
+                <td className="py-3.5 px-3.5">
+                  <div className="h-5 bg-[#e5e4e0] rounded-full w-20" />
+                </td>
+                <td className="py-3.5 px-3.5 text-right">
+                  <div className="h-7 w-7 bg-[#e5e4e0] rounded-lg ml-auto" />
+                </td>
+              </tr>
+            ))
+          ) : logs.length === 0 ? (
             <tr>
               <td colSpan={8} className="py-12 text-center text-[#5f5e5e]">
                 <div className="flex flex-col items-center justify-center gap-2">
@@ -90,11 +124,11 @@ export default function AuditLogTable({
                   </td>
 
                   <td className="py-3.5 px-3.5 whitespace-nowrap">
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-[#efeeea] text-[#1b1c1a] tracking-tight">
+                    <div className="flex items-center gap-1.5 max-w-[280px]">
+                      <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-[#efeeea] text-[#1b1c1a] tracking-tight truncate" title={log.action}>
                         {log.action}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#e9e8e4] text-[#474746] font-medium font-mono">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#e9e8e4] text-[#474746] font-medium font-mono shrink-0">
                         {log.service}
                       </span>
                     </div>
