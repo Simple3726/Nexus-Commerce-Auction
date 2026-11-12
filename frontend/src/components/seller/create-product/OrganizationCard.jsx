@@ -56,7 +56,6 @@ function OrganizationCard({ formData, onChange }) {
   useEffect(() => {
     let isCancelled = false
     const activeSellerId = getActiveSellerId()
-    setIsLoadingCategories(true)
 
     getSellerStoreCategories(activeSellerId)
       .then((storeCats) => {

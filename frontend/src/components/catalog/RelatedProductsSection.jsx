@@ -6,21 +6,21 @@ export function RelatedProductsSection({ currentProduct }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(currentProduct?.id));
 
+  const currentId = currentProduct?.id;
+  const categoryId = currentProduct?.category?.id || currentProduct?.categoryId;
+  const categoryName =
+    typeof currentProduct?.category === 'string'
+      ? currentProduct.category
+      : currentProduct?.category?.name;
+
   useEffect(() => {
-    if (!currentProduct?.id) return;
+    if (!currentId) return;
 
     let isMounted = true;
 
     const fetchRelated = async () => {
       setLoading(true);
       try {
-        const currentId = currentProduct?.id;
-        const categoryId = currentProduct?.category?.id || currentProduct?.categoryId;
-        const categoryName =
-          typeof currentProduct?.category === 'string'
-            ? currentProduct.category
-            : currentProduct?.category?.name;
-
         // Query related products based on current product's category
         const searchParams = { limit: 8 };
         if (
@@ -70,13 +70,7 @@ export function RelatedProductsSection({ currentProduct }) {
     return () => {
       isMounted = false;
     };
-  }, [
-    currentProduct?.id,
-    currentProduct?.categoryId,
-    typeof currentProduct?.category === 'string'
-      ? currentProduct.category
-      : currentProduct?.category?.id || currentProduct?.category?.name,
-  ]);
+  }, [currentId, categoryId, categoryName]);
 
   // If loading finished and no related products returned, hide section cleanly
   if (!loading && products.length === 0) {

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductStoreBanner, inMemorySellerMetrics, METRICS_TTL_MS } from './ProductStoreBanner';
-import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
-import { getUserReputation, getPublicUserProfile } from '../../api/user';
+import { ProductStoreBanner } from './ProductStoreBanner';
+import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles, inMemorySellerMetrics, METRICS_TTL_MS } from '../../utils/seller';
+import { getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
 
 vi.mock('../../api/user', () => ({

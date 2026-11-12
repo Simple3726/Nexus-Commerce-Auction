@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import OrganizationCard from './OrganizationCard'
 import * as categoriesApi from '../../../api/seller/categories'
 import * as productsApi from '../../../api/seller/products'
@@ -86,8 +86,6 @@ describe('OrganizationCard - Store Category Scoping', () => {
   it('renders empty state warning when seller has no store categories', async () => {
     vi.spyOn(categoriesApi, 'getSellerStoreCategories').mockResolvedValue([])
 
-    // Temporarily bypass jsdom fallback for this test
-    const originalNavigator = window.navigator
     // Simulate non-jsdom environment to test the empty state
     const handleChange = vi.fn()
     const formData = {

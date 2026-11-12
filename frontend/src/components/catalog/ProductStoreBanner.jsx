@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
+import { resolveSellerInfo, cacheSellerProfile, inMemorySellerMetrics, METRICS_TTL_MS } from '../../utils/seller';
 import { getPublicUserProfile, getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
 
@@ -7,9 +7,6 @@ const isTestEnv =
   typeof navigator !== 'undefined' &&
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
-
-export const METRICS_TTL_MS = 5 * 60 * 1000; // 5 minutes TTL
-export const inMemorySellerMetrics = new Map();
 
 /**
  * ProductStoreBanner Component
@@ -19,16 +16,7 @@ export const inMemorySellerMetrics = new Map();
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
-  const baseSeller = useMemo(() => resolveSellerInfo(product), [
-    product?.id,
-    product?.seller_id,
-    product?.sellerId,
-    product?.seller?.store_name,
-    product?.seller?.storeName,
-    product?.store_name,
-    product?.storeName,
-    product?.brand,
-  ]);
+  const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
@@ -36,7 +24,10 @@ export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
   const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !shouldSkipEffect;
   const baseSellerRef = useRef(baseSeller);
-  baseSellerRef.current = baseSeller;
+
+  useEffect(() => {
+    baseSellerRef.current = baseSeller;
+  }, [baseSeller]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -126,7 +117,7 @@ export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
     return () => {
       isCancelled = true;
     };
-  }, [sellerId]);
+  }, [sellerId, shouldSkipEffect]);
 
   const seller = liveSeller || baseSeller;
 

@@ -104,7 +104,10 @@ export function NotificationProvider({ children }) {
   const stompClientRef = useRef(null)
   const toastTimerRef = useRef(null)
   const activeUserIdRef = useRef(activeUserId)
-  activeUserIdRef.current = activeUserId
+
+  useEffect(() => {
+    activeUserIdRef.current = activeUserId
+  }, [activeUserId])
 
   // Keep active user in sync with authentication state changes
   useEffect(() => {
