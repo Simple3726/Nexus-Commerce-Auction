@@ -648,6 +648,41 @@ class CheckoutApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("getShippingOptions returns an invalid GHN address error instead of fabricating a fallback quote")
+    void getShippingOptions_invalidAddress_isNotReplacedByFallbackQuote() {
+        Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));
+        UUID checkoutId = checkout.getCheckoutId();
+        GetShippingOptionsRequest request = new GetShippingOptionsRequest(createShippingAddressDto());
+
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any()))
+                .thenThrow(new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Phường/Xã không thuộc Tỉnh/Thành phố đã chọn"));
+
+        assertThatThrownBy(() -> service.getShippingOptions(buyerId, checkoutId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.COM_INVALID_REQUEST);
+        verify(checkoutRepositoryPort, never()).save(any(Checkout.class));
+    }
+
+    @Test
+    @DisplayName("getShippingOptions throws FULFILLMENT_SERVICE_UNAVAILABLE when fulfillment returns empty without fabricating fake fallback quote")
+    void getShippingOptions_carrierReturnsEmpty_throwsFulfillmentServiceUnavailable() {
+        Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));
+        UUID checkoutId = checkout.getCheckoutId();
+        GetShippingOptionsRequest request = new GetShippingOptionsRequest(createShippingAddressDto());
+
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any()))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.getShippingOptions(buyerId, checkoutId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE);
+        verify(checkoutRepositoryPort, never()).save(any(Checkout.class));
+    }
+
+    @Test
     @DisplayName("getShippingOptions throws CHECKOUT_EXPIRED when checkout session has expired")
     void getShippingOptions_checkoutExpired_throwsCheckoutExpired() {
         Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().minus(5, ChronoUnit.MINUTES));
