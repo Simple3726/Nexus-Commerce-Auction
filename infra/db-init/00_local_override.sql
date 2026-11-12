@@ -52,27 +52,14 @@ END $$;
 -- 3) Role service KHÔNG tự tạo object trong public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
--- 4) Cấp quyền chéo giữa các service (fulfillment_app cần SELECT/UPDATE catalog_svc cho SellerInventoryService)
-DO $$
-DECLARE
-  s1 text;
-  s2 text;
-BEGIN
-  FOR s1 IN SELECT unnest(ARRAY['user', 'catalog', 'auction', 'commerce', 'fulfillment', 'notification'])
-  LOOP
-    FOR s2 IN SELECT unnest(ARRAY['user', 'catalog', 'auction', 'commerce', 'fulfillment', 'notification'])
-    LOOP
-      IF s1 <> s2 THEN
-        EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
-        EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
-        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', s1 || '_svc', s2 || '_app');
-        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT ON TABLES TO %I', s1 || '_app', s1 || '_svc', s2 || '_app');
-        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I', s1 || '_app', s1 || '_svc', s2 || '_app');
-      END IF;
-    END LOOP;
-  END LOOP;
+-- 4) Quyền tối thiểu giữa các service (Least Privilege)
+-- fulfillment_app chỉ cần đọc một số bảng catalog và commerce_svc.order_item cho quản lý tồn kho và seller inventory.
+-- TUYỆT ĐỐI KHÔNG cấp quyền vào user_svc (chứa thông tin tài khoản và password_hash).
+GRANT USAGE ON SCHEMA catalog_svc TO fulfillment_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA catalog_svc TO fulfillment_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE catalog_app IN SCHEMA catalog_svc GRANT SELECT ON TABLES TO fulfillment_app;
 
-  -- fulfillment_app cần thêm quyền UPDATE trên catalog_svc để đồng bộ tồn kho sản phẩm (sync stock_quantity)
-  EXECUTE 'GRANT UPDATE ON ALL TABLES IN SCHEMA catalog_svc TO fulfillment_app';
-  EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE catalog_app IN SCHEMA catalog_svc GRANT UPDATE ON TABLES TO fulfillment_app';
-END $$;
+GRANT USAGE ON SCHEMA commerce_svc TO fulfillment_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA commerce_svc TO fulfillment_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE commerce_app IN SCHEMA commerce_svc GRANT SELECT ON TABLES TO fulfillment_app;
+
