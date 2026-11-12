@@ -3,10 +3,10 @@ import Icon from '../../common/Icon'
 import { resolveCategorySlug } from '../../../api/adminCategories'
 
 const PRESET_REASONS = [
-  'Category does not meet platform catalog taxonomy guidelines.',
-  'Duplicate request with existing standard global category.',
-  'Category name or suggested types require revision from seller.',
-  'Proposed hierarchy classification is incompatible with seller store scope.',
+  'Danh mục không đáp ứng tiêu chuẩn phân loại sản phẩm của sàn.',
+  'Trùng lặp với danh mục toàn sàn tiêu chuẩn hiện có.',
+  'Tên danh mục hoặc loại sản phẩm đề xuất cần được người bán chỉnh sửa lại.',
+  'Phân cấp danh mục đề xuất không tương thích với phạm vi gian hàng.',
 ]
 
 export default function QuickRejectModal({
@@ -20,12 +20,12 @@ export default function QuickRejectModal({
 
   if (!mapping) return null
 
-  const categoryName = mapping.name || mapping.storeCategoryName || 'Store Category'
+  const categoryName = mapping.name || mapping.storeCategoryName || 'Danh mục gian hàng'
   const resolvedSlug = resolveCategorySlug(mapping.slug, categoryName)
 
   const handleConfirm = () => {
     if (!reason.trim()) {
-      setCustomError('Please provide a rejection reason to inform the seller.')
+      setCustomError('Vui lòng nhập lý do từ chối để phản hồi cho người bán.')
       return
     }
     setCustomError(null)
@@ -48,10 +48,10 @@ export default function QuickRejectModal({
             </div>
             <div>
               <h3 id="reject-modal-title" className="text-sm font-bold text-neutral-900">
-                Reject Category Mapping Request
+                Từ Chối Yêu Cầu Ánh Xạ Danh Mục
               </h3>
               <p className="text-xs text-neutral-500">
-                Provide structured feedback to return to the seller
+                Cung cấp phản hồi chi tiết gửi tới người bán
               </p>
             </div>
           </div>
@@ -60,7 +60,7 @@ export default function QuickRejectModal({
             onClick={onClose}
             disabled={isSubmitting}
             className="p-1.5 text-neutral-400 hover:text-neutral-700 hover:bg-white rounded-lg transition-colors cursor-pointer"
-            aria-label="Close modal"
+            aria-label="Đóng hộp thoại"
           >
             <Icon name="close" className="size-4" />
           </button>
@@ -82,14 +82,14 @@ export default function QuickRejectModal({
               <span className="font-mono text-[11px] text-neutral-500">/store/categories/{resolvedSlug}</span>
             </div>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-              PENDING REVIEW
+              CHỜ DUYỆT
             </span>
           </div>
 
           {/* Quick preset reasons */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-neutral-700">
-              Quick Select Preset Reason:
+              Chọn nhanh lý do mẫu:
             </label>
             <div className="flex flex-wrap gap-1.5">
               {PRESET_REASONS.map((preset, idx) => (
@@ -112,18 +112,18 @@ export default function QuickRejectModal({
           {/* Detailed Reason Input */}
           <div className="space-y-1">
             <label htmlFor="reject-reason-input" className="block text-xs font-semibold text-neutral-700">
-              Rejection Feedback Reason <span className="text-rose-500">*</span>
+              Lý do từ chối <span className="text-rose-500">*</span>
             </label>
             <textarea
               id="reject-reason-input"
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Enter explanation for seller..."
+              placeholder="Nhập lý do giải thích cho người bán..."
               className="w-full text-xs p-3 rounded-xl border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-rose-500 focus:border-transparent transition-all shadow-2xs"
             />
             <p className="text-[11px] text-neutral-400">
-              This reason will be recorded and transmitted back to the seller partner.
+              Lý do này sẽ được lưu lại và gửi trực tiếp cho đối tác bán hàng.
             </p>
           </div>
         </div>
@@ -136,7 +136,7 @@ export default function QuickRejectModal({
             onClick={onClose}
             className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer"
           >
-            Cancel
+            Hủy
           </button>
           <button
             type="button"
@@ -147,12 +147,12 @@ export default function QuickRejectModal({
             {isSubmitting ? (
               <>
                 <Icon name="progress_activity" className="size-3.5 animate-spin" />
-                <span>Rejecting...</span>
+                <span>Đang xử lý...</span>
               </>
             ) : (
               <>
                 <Icon name="cancel" className="size-3.5" />
-                <span>Confirm Rejection</span>
+                <span>Xác nhận từ chối</span>
               </>
             )}
           </button>

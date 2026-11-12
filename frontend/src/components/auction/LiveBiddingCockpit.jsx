@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { formatVND } from '../../utils/currency';
+import { isAuctionClosed } from '../../api/auction';
 
 export const LiveBiddingCockpit = ({
   auction,
@@ -8,34 +9,41 @@ export const LiveBiddingCockpit = ({
   error = null,
   successFeedback = null,
 }) => {
-  // Real-time countdown timer in seconds
-  const [secondsRemaining, setSecondsRemaining] = useState(auction?.endsInSeconds || 342);
-  const [isExtended, setIsExtended] = useState(false);
+  // Đồng hồ chạy theo mốc kết thúc do SERVER trả về (`endsAtMs`, suy ra từ ends_in_seconds/end_time).
+  // Khi server gia hạn anti-sniping, mốc này dịch chuyển và đồng hồ tự cập nhật ở lần polling kế tiếp.
+  const [now, setNow] = useState(() => Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const [baselineExtensions] = useState(() => auction?.extensionCount ?? 0);
 
   // Current highest bid and live bid list from props/state
   const currentPrice = auction?.currentHighestBid || 31250000;
   const increment = auction?.minimumBidIncrement || 500000;
-  const minimumNextBid = currentPrice + increment;
+  const minimumNextBid = auction?.minimumNextBid || currentPrice + increment;
 
   // Selected bid amount state (derives to minimumNextBid if null or outdated)
   const [selectedBid, setSelectedBid] = useState(null);
   const bidAmount =
     selectedBid !== null && selectedBid >= minimumNextBid ? selectedBid : minimumNextBid;
 
-  // Tick countdown timer every second
+  // Tick every second to re-derive the countdown
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const secondsRemaining = useMemo(() => {
+    if (typeof auction?.endsAtMs === 'number') {
+      return Math.max(0, Math.ceil((auction.endsAtMs - now) / 1000));
+    }
+    // Dữ liệu không có mốc tuyệt đối: đếm lùi từ ends_in_seconds tính từ lúc mount
+    const base = auction?.endsInSeconds ?? 342;
+    return Math.max(0, base - Math.floor((now - mountedAt) / 1000));
+  }, [auction?.endsAtMs, auction?.endsInSeconds, now, mountedAt]);
+
+  const isClosed = secondsRemaining === 0 || isAuctionClosed(auction?.status);
+  const extensionCount = auction?.extensionCount ?? 0;
+  // Server đã gia hạn thêm kể từ khi người dùng vào phòng
+  const isExtended = extensionCount > baselineExtensions;
 
   // Format seconds into HH : MM : SS
   const { hours, minutes, seconds, isCritical } = useMemo(() => {
@@ -46,7 +54,7 @@ export const LiveBiddingCockpit = ({
       hours: String(h).padStart(2, '0'),
       minutes: String(m).padStart(2, '0'),
       seconds: String(s).padStart(2, '0'),
-      isCritical: secondsRemaining < 60,
+      isCritical: secondsRemaining > 0 && secondsRemaining < 60,
     };
   }, [secondsRemaining]);
 
@@ -71,14 +79,9 @@ export const LiveBiddingCockpit = ({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (bidAmount < minimumNextBid || isPlacingBid) return;
+    if (bidAmount < minimumNextBid || isPlacingBid || isClosed) return;
 
-    // Trigger anti-sniping extension if bid placed in final critical period
-    if (secondsRemaining <= (auction?.antiSnipingThresholdSeconds || 60)) {
-      setSecondsRemaining((prev) => prev + (auction?.antiSnipingExtensionSeconds || 120));
-      setIsExtended(true);
-    }
-
+    // Việc gia hạn chống giật thầu do server quyết định; UI chỉ hiển thị kết quả ở lần đồng bộ kế tiếp.
     onPlaceBid?.(bidAmount);
   };
 
@@ -109,12 +112,18 @@ export const LiveBiddingCockpit = ({
             <span
               className={`w-2 h-2 rounded-full ${isCritical ? 'bg-rose-600' : 'bg-emerald-600'}`}
             ></span>
-            <span>{isExtended ? 'Đã gia hạn +2 phút' : 'Sàn đang mở trực tiếp'}</span>
+            <span>
+              {isClosed
+                ? 'Phiên đã khép lại'
+                : isExtended
+                  ? `Đã gia hạn (lần ${extensionCount}${auction?.maxExtensions ? `/${auction.maxExtensions}` : ''})`
+                  : 'Sàn đang mở trực tiếp'}
+            </span>
           </div>
         </div>
 
-        {/* Anti-Sniping Alert Banner */}
-        {isExtended && (
+        {/* Anti-Sniping Alert Banner (dữ liệu gia hạn lấy từ server) */}
+        {isExtended && !isClosed && (
           <div className="my-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2.5 shadow-xs animate-in fade-in slide-in-from-top-1">
             <span className="material-symbols-outlined text-[20px] text-[#E46E2E] shrink-0 animate-spin">
               history
@@ -124,7 +133,8 @@ export const LiveBiddingCockpit = ({
                 ⚡ Cảnh báo gia hạn chống giật thầu
               </span>
               <span>
-                Lượt đặt giá hợp lệ trong 60 giây cuối đã kích hoạt cơ chế tự động gia hạn thêm 2 phút!
+                Máy chủ đã tự động gia hạn phiên do có lượt đặt giá hợp lệ trong những giây cuối
+                (đã gia hạn {extensionCount} lần). Đồng hồ bên dưới là thời gian còn lại mới nhất.
               </span>
             </div>
           </div>
@@ -279,7 +289,7 @@ export const LiveBiddingCockpit = ({
           {/* 6. Main Action Button: Place Bid */}
           <button
             type="submit"
-            disabled={isPlacingBid || secondsRemaining === 0}
+            disabled={isPlacingBid || isClosed}
             className="w-full py-3.5 bg-brand hover:bg-brand-hover disabled:bg-surface-container disabled:text-secondary disabled:cursor-not-allowed text-white font-bold rounded-lg text-base tracking-wide shadow-xs transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
           >
             {isPlacingBid ? (
@@ -287,7 +297,7 @@ export const LiveBiddingCockpit = ({
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                 <span>Đang gửi mức giá...</span>
               </>
-            ) : secondsRemaining === 0 ? (
+            ) : isClosed ? (
               <span>Phiên đấu giá đã khép lại</span>
             ) : (
               <>

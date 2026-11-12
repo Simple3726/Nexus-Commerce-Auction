@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.PaymentReturnResponse;
 import com.nexus.commerce.application.dto.VnPayIpnResponse;
 import com.nexus.commerce.application.dto.WebhookVerificationResult;
+import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
 import com.nexus.commerce.domain.model.Invoice;
 import com.nexus.commerce.domain.model.InvoiceStatus;
 import com.nexus.commerce.domain.model.Order;
+import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.model.OutboxEvent;
@@ -17,6 +19,7 @@ import com.nexus.commerce.domain.model.PaymentProvider;
 import com.nexus.commerce.domain.model.PaymentStatus;
 import com.nexus.commerce.domain.model.Refund;
 import com.nexus.commerce.domain.repository.InvoiceRepository;
+import com.nexus.commerce.domain.repository.OrderItemRepository;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.commerce.domain.repository.OutboxEventRepository;
@@ -26,6 +29,7 @@ import com.nexus.commerce.domain.repository.RefundRepository;
 import com.nexus.commerce.infrastructure.gateway.PaymentGatewayFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +38,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +61,12 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     private final PaymentGatewayFactory paymentGatewayFactory;
     private final org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private OrderItemRepository orderItemRepository;
+
+    @Autowired(required = false)
+    private FulfillmentClientPort fulfillmentClientPort;
 
     @Override
     @Transactional
@@ -299,6 +310,15 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             order.setUpdatedAt(now);
             orderRepository.save(order);
 
+            // Safe commit reservation with fulfillment-service
+            if (fulfillmentClientPort != null) {
+                try {
+                    fulfillmentClientPort.commitReservation(null, order.getOrderId(), transactionNo);
+                } catch (Exception ex) {
+                    log.warn("Fulfillment commitReservation safe notice for order [{}]: {}", order.getOrderId(), ex.getMessage());
+                }
+            }
+
             // Ghi nhật ký lịch sử trạng thái đơn hàng
             OrderStatusHistory history = OrderStatusHistory.builder()
                     .historyId(UUID.randomUUID())
@@ -408,6 +428,9 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             payload.put("orderId", order.getOrderId());
             payload.put("orderNumber", order.getOrderNumber());
             payload.put("userId", order.getUserId());
+            if (order.getCheckoutId() != null) {
+                payload.put("checkoutId", order.getCheckoutId());
+            }
             if (order.getSource() != null) {
                 payload.put("source", order.getSource());
             }
@@ -421,6 +444,25 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             payload.put("totalAmount", payment.getAmount());
             payload.put("currency", payment.getCurrency());
             payload.put("paidAt", payment.getPaidAt());
+
+            if (orderItemRepository != null) {
+                try {
+                    List<OrderItem> items = orderItemRepository.findByOrderId(order.getOrderId());
+                    if (items != null && !items.isEmpty()) {
+                        List<Map<String, Object>> itemMaps = items.stream().map(it -> {
+                            Map<String, Object> m = new HashMap<>();
+                            m.put("skuId", it.getSkuId());
+                            m.put("quantity", it.getQuantity());
+                            m.put("unitPrice", it.getUnitPrice());
+                            return m;
+                        }).toList();
+                        payload.put("items", itemMaps);
+                    }
+                } catch (Exception e) {
+                    log.warn("Could not attach order items to order.paid.v1 payload: {}", e.getMessage());
+                }
+            }
+
             return objectMapper.writeValueAsString(payload);
         } catch (Exception e) {
             return "{}";

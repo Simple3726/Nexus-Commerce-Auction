@@ -225,12 +225,10 @@ describe('AdminTicketListPage', () => {
   it('renders header, title, queue summary pills, and metrics cards', () => {
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
-    // Title and breadcrumb
+    // Title
     expect(
       screen.getByRole('heading', { name: 'Support Tickets', level: 1 })
     ).toBeInTheDocument()
-    expect(screen.getByText('Support Portal')).toBeInTheDocument()
-    expect(screen.getByText('Operations & Queues')).toBeInTheDocument()
 
     // Header queue stats
     expect(screen.getByText(/Active Queue:/i)).toBeInTheDocument()

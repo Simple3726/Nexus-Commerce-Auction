@@ -300,30 +300,12 @@ export default function AdminRoleManagementPage() {
       <AdminHeader activeNav="roles" />
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex flex-col gap-6">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col gap-6">
         {/* 2. Page Header Section & Metric Overview Cards */}
         <div className="flex flex-col gap-5">
-          {/* Breadcrumb & Title Row */}
+          {/* Title Row */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#737373] mb-1 font-medium">
-                <a
-                  href="/admin"
-                  onClick={(e) => {
-                    if (window.nexusNavigate) {
-                      e.preventDefault()
-                      window.nexusNavigate('/admin')
-                    }
-                  }}
-                  className="hover:text-[#222222] transition-colors"
-                >
-                  Quản Trị Sàn
-                </a>
-                <span>/</span>
-                <span className="text-[#737373]">Phân Quyền</span>
-                <span>/</span>
-                <span className="text-[#222222] font-semibold">Vai Trò Hệ Thống</span>
-              </div>
               <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
                 <span>Quản Lý Vai Trò &amp; Phân Quyền (RBAC)</span>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">

@@ -136,29 +136,29 @@ export default function AdminCategoryManagementPage() {
         sellerId: item.sellerId,
         reason: 'Fast-track approved by Administrator.',
       })
-      showToast(`Approved store category mapping: ${item.name || item.storeCategoryName}`)
+      showToast(`Đã phê duyệt danh mục gian hàng: ${item.name || item.storeCategoryName}`)
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick approve mapping:', err)
-      showToast(`Approval failed: ${err?.message || 'Error'}`)
+      showToast(`Phê duyệt thất bại: ${err?.message || 'Lỗi'}`)
     }
   }
 
   const handleQuickRejectMapping = async (item, customReason) => {
-    const defaultReason = 'Category does not meet platform catalog taxonomy guidelines.'
+    const defaultReason = 'Danh mục không đáp ứng tiêu chuẩn phân loại của sàn.'
     let reason = customReason || defaultReason
 
     if (!customReason) {
       if (window.nexusPrompt) {
         reason = await window.nexusPrompt({
-          title: 'Reject Store Category Mapping',
-          message: `Enter rejection reason for "${item.name || item.storeCategoryName}":`,
+          title: 'Từ chối ánh xạ danh mục gian hàng',
+          message: `Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`,
           defaultValue: defaultReason,
-          confirmText: 'Reject Category',
+          confirmText: 'Từ chối danh mục',
           required: true,
         })
       } else if (typeof window !== 'undefined' && window.prompt) {
-        reason = window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
+        reason = window.prompt(`Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`, defaultReason)
       }
       if (!reason) return
     }
@@ -174,11 +174,11 @@ export default function AdminCategoryManagementPage() {
         sellerId: item.sellerId,
         reason,
       })
-      showToast(`Rejected store category mapping: ${item.name || item.storeCategoryName}`, 'success')
+      showToast(`Đã từ chối danh mục gian hàng: ${item.name || item.storeCategoryName}`, 'success')
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick reject mapping:', err)
-      showToast(`Rejection failed: ${err?.message || 'Error'}`, 'error')
+      showToast(`Từ chối thất bại: ${err?.message || 'Lỗi'}`, 'error')
     }
   }
 
@@ -256,32 +256,31 @@ export default function AdminCategoryManagementPage() {
 
     return {
       total: {
-        count: `${totalCount} Defined`,
-        maxDepth: 'Level 3',
-        activeMode: viewMode === 'tree' ? 'Tree View Active' : 'Flat List Active',
+        count: `${totalCount} danh mục`,
+        maxDepth: 'Cấp 3',
+        activeMode: viewMode === 'tree' ? 'Chế độ cây phân cấp' : 'Chế độ danh sách phẳng',
       },
       rootCategories: {
-        label: 'Root Categories (L1)',
-        count: `${l1Count} Categories`,
-        preview: rootNames ? `${rootNames}...` : 'No root categories defined yet',
-        badge: l1Count > 0 ? 'Active' : 'Empty',
+        label: 'Danh Mục Gốc (Cấp 1)',
+        count: `${l1Count} Danh mục`,
+        preview: rootNames ? `${rootNames}...` : 'Chưa có danh mục gốc nào',
       },
       subCategories: {
-        label: 'Subcategories (L2/L3)',
-        count: `${l2Count + l3Count} Nodes`,
-        l2Count: `${l2Count} L2 Sections`,
-        l3Count: `${l3Count} L3 Terminal Leafs`,
+        label: 'Danh Mục Con (Cấp 2/Cấp 3)',
+        count: `${l2Count + l3Count} Nhánh con`,
+        l2Count: `${l2Count} Nhóm Cấp 2`,
+        l3Count: `${l3Count} Nhánh lá Cấp 3`,
       },
       mappedSkus: {
-        label: 'Catalog Products Mapped',
-        count: `${totalSkus.toLocaleString()} SKUs`,
-        accuracy: '100% Classification Accuracy',
+        label: 'Sản Phẩm Đã Phân Loại',
+        count: `${totalSkus.toLocaleString()} SKU`,
+        accuracy: '100% Đã chuẩn hóa phân loại',
       },
       integrityRules: {
-        label: 'Integrity & Deletion Rules',
-        count: 'Zero Orphaned SKUs',
-        rule: 'allow_delete: false',
-        badge: 'Enforced',
+        label: 'Bảo Vệ Danh Mục',
+        count: '0 SKU Mồ Côi',
+        rule: 'Khóa xóa khi có dữ liệu',
+        badge: 'Đang bảo vệ',
       },
     }
   }, [liveCategories, viewMode])
@@ -328,10 +327,10 @@ export default function AdminCategoryManagementPage() {
 
     if (expandedBranchIds.size >= allIds.length) {
       setExpandedBranchIds(new Set())
-      showToast('Collapsed all branches')
+      showToast('Đã thu gọn toàn bộ nhánh danh mục')
     } else {
       setExpandedBranchIds(new Set(allIds))
-      showToast('Expanded all branches')
+      showToast('Đã mở rộng toàn bộ nhánh danh mục')
     }
   }
 
@@ -457,7 +456,7 @@ export default function AdminCategoryManagementPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast(`Exported ${rows.length} category taxonomy nodes to CSV`)
+    showToast(`Đã xuất ${rows.length} danh mục ra tệp CSV`)
   }
 
   // Add subcategory shortcut
@@ -487,7 +486,7 @@ export default function AdminCategoryManagementPage() {
       window.dispatchEvent(new Event('nexus_admin_products_updated'))
     }
 
-    showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
+    showToast(`Đã thêm sản phẩm "${newProduct.title}" vào danh mục "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
     setTargetCategoryForProduct(null)
   }
@@ -527,10 +526,10 @@ export default function AdminCategoryManagementPage() {
           })
       }
       setCategories((prev) => removeNode(prev))
-      showToast('Category purged successfully from catalog')
+      showToast('Đã xóa danh mục thành công')
     } catch (err) {
       console.error('Backend category delete failed:', err)
-      showToast(`Delete failed: ${err?.message || 'Category cannot be deleted'}`)
+      showToast(`Xóa danh mục thất bại: ${err?.message || 'Không thể xóa danh mục này'}`)
     }
   }
 
@@ -543,7 +542,7 @@ export default function AdminCategoryManagementPage() {
         })
       } catch (err) {
         console.error('Backend category update failed:', err)
-        showToast(`Update failed: ${err?.message || 'Error'}`)
+        showToast(`Cập nhật thất bại: ${err?.message || 'Lỗi'}`)
         return
       }
 
@@ -567,7 +566,7 @@ export default function AdminCategoryManagementPage() {
         })
       }
       setCategories((prev) => updateNode(prev))
-      showToast(`Updated category: ${newCat.name}`)
+      showToast(`Đã cập nhật danh mục: ${newCat.name}`)
     } else {
       let createdId = newCat.id
       try {
@@ -614,7 +613,7 @@ export default function AdminCategoryManagementPage() {
         setCategories((prev) => addChild(prev))
         setExpandedBranchIds((prev) => new Set([...prev, finalCat.parentId]))
       }
-      showToast(`Created category: ${finalCat.name}`)
+      showToast(`Đã tạo danh mục mới: ${finalCat.name}`)
     }
   }
 
@@ -626,13 +625,13 @@ export default function AdminCategoryManagementPage() {
       if (Array.isArray(items) && items.length > 0) {
         const tree = buildCategoryTree(items)
         setCategories(tree)
-        showToast(`Synced ${items.length} categories from Catalog API`)
+        showToast(`Đã đồng bộ ${items.length} danh mục từ hệ thống`)
       } else {
-        showToast('Catalog API returned 0 categories')
+        showToast('Hệ thống trả về 0 danh mục')
       }
     } catch (err) {
       console.info('Manual category API refresh failed:', err?.message || err)
-      showToast('Catalog API is offline, using local state')
+      showToast('Không thể kết nối API, đang sử dụng dữ liệu cục bộ')
     } finally {
       setIsLoadingApi(false)
     }
@@ -664,72 +663,50 @@ export default function AdminCategoryManagementPage() {
       <AdminHeader activeNav="categories" />
 
       {/* Main Content Area */}
-      <main className="w-full flex-1 pt-24 xl:pt-20 bg-[#FAF9F5]">
-        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-          {/* Top Breadcrumb & Page Head Section */}
-          <div className="flex flex-col gap-2">
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-[12px] text-[#434343]">
-              <a
-                href="/admin"
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (window.nexusNavigate) window.nexusNavigate('/admin')
-                }}
-                className="hover:text-[#222222] transition-colors cursor-pointer"
-              >
-                Admin Portal
-              </a>
-              <span className="material-symbols-outlined text-[14px] text-[#cfc4c5]">
-                chevron_right
-              </span>
-              <span className="text-[#434343]">Catalog Governance</span>
-              <span className="material-symbols-outlined text-[14px] text-[#cfc4c5]">
-                chevron_right
-              </span>
-              <span className="text-[#222222] font-semibold">Category Management</span>
-            </nav>
-
-            {/* Header Actions & Title Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mt-1">
-              <div>
-                <h1 className="text-[26px] font-bold text-[#222222] tracking-tight leading-tight">
-                  Category Management
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
+        <div className="flex flex-col w-full space-y-6">
+          {/* Top Page Head Section */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-baseline gap-2.5 pt-0.5">
+                <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
+                  Quản Lý Danh Mục
                 </h1>
-                <p className="text-[14px] text-[#434343] mt-1">
-                  Manage product category taxonomy, multi-level hierarchy structures (up to Level 3), and catalog mapping
-                </p>
+                <span className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343] rounded-md">
+                  Cây danh mục chuẩn
+                </span>
+              </div>
+              <p className="text-xs text-[#434343] leading-relaxed">
+                Quản lý cấu trúc cây danh mục sản phẩm đa cấp (tối đa Cấp 3) và ánh xạ danh mục gian hàng.
+              </p>
+            </div>
+
+            {/* Status Badges */}
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
+                <span className="text-[12px] text-[#434343]">Tổng danh mục:</span>
+                <span className="text-[12px] font-semibold text-[#222222]">
+                  {metrics.total.count}
+                </span>
               </div>
 
-              {/* Status Badges */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
-                  <span className="text-[12px] font-semibold text-[#222222]">
-                    Total Categories:
-                  </span>
-                  <span className="text-[12px] text-[#434343]">
-                    {metrics.total.count}
-                  </span>
-                </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="material-symbols-outlined text-[16px] text-[#737373]">
+                  account_tree
+                </span>
+                <span className="text-[12px] text-[#434343]">
+                  Độ sâu tối đa: <strong className="text-[#222222] font-semibold">Cấp 3</strong>
+                </span>
+              </div>
 
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="material-symbols-outlined text-[16px] text-[#434343]">
-                    account_tree
-                  </span>
-                  <span className="text-[12px] text-[#434343]">
-                    Max Depth: <strong className="text-[#222222] font-semibold">Level 3</strong>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
-                    view_stream
-                  </span>
-                  <span className="text-[12px] text-[#222222] font-semibold">
-                    {viewMode === 'tree' ? 'Tree View Active' : 'Flat List Active'}
-                  </span>
-                </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
+                  view_stream
+                </span>
+                <span className="text-[12px] text-[#222222] font-semibold">
+                  {viewMode === 'tree' ? 'Chế độ cây phân cấp' : 'Chế độ danh sách phẳng'}
+                </span>
               </div>
             </div>
           </div>
@@ -746,7 +723,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">account_tree</span>
-              <span>Global Taxonomy Tree</span>
+              <span>Cây Danh Mục Toàn Sàn</span>
             </button>
 
             <button
@@ -762,7 +739,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">rule_folder</span>
-              <span>Store Mapping Requests</span>
+              <span>Yêu Cầu Ánh Xạ Gian Hàng</span>
               {pendingMappingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
                   {pendingMappingCount}
@@ -777,15 +754,15 @@ export default function AdminCategoryManagementPage() {
               <div className="bg-white p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-[#222222]">
-                    Seller Store Category Mapping Requests
+                    Yêu Cầu Ánh Xạ Danh Mục Từ Gian Hàng
                   </h2>
                   <p className="text-xs text-[#737373] mt-0.5">
-                    Review, approve, or reject store categories created by sellers.
+                    Xét duyệt, phê duyệt hoặc từ chối các danh mục gian hàng do người bán đề xuất.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg font-semibold">
-                    {pendingMappingCount} Pending Review
+                    {pendingMappingCount} Chờ duyệt
                   </span>
                 </div>
               </div>
@@ -801,100 +778,90 @@ export default function AdminCategoryManagementPage() {
           ) : (
             <>
           {/* Metric Summary Cards (4-column) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {/* Card 1: Root Categories */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.rootCategories.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.rootCategories.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">folder_special</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">folder_special</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-[11px] bg-surface-container-low px-2.5 py-1.5 rounded-lg border border-[#E5E5E0]/60">
-                <span className="truncate">{metrics.rootCategories.preview}</span>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-[#E46E2E]/10 text-[#E46E2E] font-semibold">
-                  {metrics.rootCategories.badge}
-                </span>
+              <div className="mt-3 pt-2 text-[#737373] text-[11px] border-t border-[#F0EFEA] truncate">
+                {metrics.rootCategories.preview}
               </div>
             </div>
 
             {/* Card 2: Subcategories */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.subCategories.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.subCategories.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">mediation</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">mediation</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
+              <div className="mt-3 pt-2 flex items-center justify-between text-[#737373] text-[11px] border-t border-[#F0EFEA]">
                 <span>{metrics.subCategories.l2Count}</span>
-                <span className="text-surface-tint">•</span>
+                <span>•</span>
                 <span>{metrics.subCategories.l3Count}</span>
               </div>
             </div>
 
             {/* Card 3: Mapped Catalog Products */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.mappedSkus.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.mappedSkus.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">inventory_2</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">inventory_2</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-emerald-600">
-                    verified
-                  </span>
-                  <span>{metrics.mappedSkus.accuracy}</span>
-                </div>
+              <div className="mt-3 pt-2 flex items-center gap-1.5 text-[#737373] text-[11px] border-t border-[#F0EFEA]">
+                <span className="material-symbols-outlined text-[15px] text-emerald-600">
+                  verified
+                </span>
+                <span>{metrics.mappedSkus.accuracy}</span>
               </div>
             </div>
 
             {/* Card 4: Integrity & Locks */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.integrityRules.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.integrityRules.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">lock</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">lock</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#434343]">
-                <span className="text-[11px] truncate">
-                  Rule:{' '}
-                  <code className="font-mono bg-surface-container px-1 py-0.5 rounded text-[#222222]">
-                    {metrics.integrityRules.rule}
-                  </code>
-                </span>
-                <span className="text-[10px] text-[#222222] font-semibold bg-surface-container px-1.5 py-0.5 rounded border border-[#E5E5E0]">
+              <div className="mt-3 pt-2 flex items-center justify-between text-[11px] text-[#737373] border-t border-[#F0EFEA]">
+                <span>{metrics.integrityRules.rule}</span>
+                <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                   {metrics.integrityRules.badge}
                 </span>
               </div>
@@ -914,7 +881,7 @@ export default function AdminCategoryManagementPage() {
                   ref={searchInputRef}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search taxonomy..."
+                  placeholder="Tìm kiếm danh mục..."
                   className="w-full pl-8 pr-11 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#222222] placeholder-[#767777] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#222222] border border-[#E5E5E0] transition-all"
                   type="text"
                 />
@@ -925,30 +892,30 @@ export default function AdminCategoryManagementPage() {
 
               {/* Hierarchy Depth Filter */}
               <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Level:</span>
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Cấp độ:</span>
                 <select
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
                 >
-                  <option value="all">All Levels</option>
-                  <option value="1">Level 1 - Root</option>
-                  <option value="2">Level 2 - Section</option>
-                  <option value="3">Level 3 - Terminal</option>
+                  <option value="all">Tất cả cấp độ</option>
+                  <option value="1">Cấp 1 - Danh mục gốc</option>
+                  <option value="2">Cấp 2 - Nhóm danh mục</option>
+                  <option value="3">Cấp 3 - Nhánh chi tiết</option>
                 </select>
               </div>
 
               {/* Status / Rules Filter */}
               <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Status:</span>
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Trạng thái:</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
                 >
-                  <option value="all">All Rules</option>
-                  <option value="locked">Locked (Has SKUs)</option>
-                  <option value="deletable">Deletable (Zero SKUs)</option>
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="locked">Đã khóa (Đang bảo vệ)</option>
+                  <option value="deletable">Có thể xóa (Trống)</option>
                 </select>
               </div>
 
@@ -964,7 +931,7 @@ export default function AdminCategoryManagementPage() {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">account_tree</span>
-                  <span>Tree</span>
+                  <span>Dạng cây</span>
                 </button>
                 <button
                   type="button"
@@ -976,7 +943,7 @@ export default function AdminCategoryManagementPage() {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">format_list_bulleted</span>
-                  <span>Flat</span>
+                  <span>Danh sách</span>
                 </button>
               </div>
             </div>
@@ -987,13 +954,13 @@ export default function AdminCategoryManagementPage() {
                 type="button"
                 onClick={handleRefreshFromApi}
                 disabled={isLoadingApi}
-                title="Sync live categories from Catalog Service API (/api/v1/categories)"
+                title="Đồng bộ danh mục trực tiếp từ Catalog Service API (/api/v1/categories)"
                 className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
               >
                 <span className={`material-symbols-outlined text-[16px] ${isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''}`}>
                   sync
                 </span>
-                <span>{isLoadingApi ? 'Syncing...' : 'Sync API'}</span>
+                <span>{isLoadingApi ? 'Đang đồng bộ...' : 'Đồng bộ API'}</span>
               </button>
 
               {viewMode === 'tree' && (
@@ -1005,7 +972,7 @@ export default function AdminCategoryManagementPage() {
                   <span className="material-symbols-outlined text-[16px]">
                     {isAllExpanded ? 'unfold_less' : 'unfold_more'}
                   </span>
-                  <span>{isAllExpanded ? 'Collapse All' : 'Expand All'}</span>
+                  <span>{isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
                 </button>
               )}
 
@@ -1015,7 +982,7 @@ export default function AdminCategoryManagementPage() {
                 className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">file_download</span>
-                <span>Export CSV</span>
+                <span>Xuất CSV</span>
               </button>
 
               <button
@@ -1028,7 +995,7 @@ export default function AdminCategoryManagementPage() {
                 className="px-3.5 py-1.5 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-[#FFFFFF] rounded-lg transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>New Category</span>
+                <span>Thêm danh mục</span>
               </button>
             </div>
           </div>

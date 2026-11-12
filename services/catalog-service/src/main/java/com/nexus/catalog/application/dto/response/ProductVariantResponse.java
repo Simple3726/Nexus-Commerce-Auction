@@ -30,6 +30,7 @@ public record ProductVariantResponse(
             List<VariantAttributeResponse> attributes,
             Integer initialStock
     ) {
+        Integer resolvedStock = initialStock != null ? initialStock : entity.getStockQuantity();
         return new ProductVariantResponse(
                 entity.getId(),
                 entity.getProductId(),
@@ -37,7 +38,7 @@ public record ProductVariantResponse(
                 entity.getVariantName(),
                 entity.getPrice(),
                 entity.getStatus(),
-                initialStock,
+                resolvedStock,
                 attributes != null ? List.copyOf(attributes) : List.of(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()

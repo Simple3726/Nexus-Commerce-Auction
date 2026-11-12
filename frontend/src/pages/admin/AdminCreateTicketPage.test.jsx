@@ -95,12 +95,10 @@ describe('AdminCreateTicketPage', () => {
   it('renders the header, title, badges, and primary form sections', () => {
     renderComponent()
 
-    // Title and Breadcrumbs
+    // Title
     expect(
       screen.getByRole('heading', { name: /Create New Support Ticket/i, level: 1 })
     ).toBeInTheDocument()
-    expect(screen.getByText('Admin Portal')).toBeInTheDocument()
-    expect(screen.getByText('Support Operations')).toBeInTheDocument()
 
     // Compliance Badges
     expect(screen.getByText(/Audit Logging: Active/i)).toBeInTheDocument()

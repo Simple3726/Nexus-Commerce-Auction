@@ -202,19 +202,9 @@ function resolveActiveUserId(token) {
       window.localStorage?.getItem('nexus_user')
     if (!rawUser) return null
     const parsed = JSON.parse(rawUser)
-    if (parsed?.id && UUID_PATTERN.test(String(parsed.id))) {
-      return String(parsed.id)
-    }
-    const role = String(parsed?.role || '').toUpperCase()
-    const email = String(parsed?.email || '').toLowerCase()
-    if (role === 'SELLER' || email.includes('seller')) {
-      return 'f6937ab2-3675-4239-aee8-03a19bd4b439'
-    }
-    if (role === 'ADMIN' || email.includes('admin')) {
-      return '0c11b6db-53ea-4646-9034-5d327b77553c'
-    }
-    if (role === 'BUYER' || email) {
-      return 'f5f30d34-57fc-4561-822b-0162836da677'
+    const candidateId = parsed?.id || parsed?.userId || parsed?.user_id
+    if (candidateId && UUID_PATTERN.test(String(candidateId))) {
+      return String(candidateId)
     }
   } catch {
     // ignore

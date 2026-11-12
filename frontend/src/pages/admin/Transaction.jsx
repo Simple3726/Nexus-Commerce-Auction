@@ -136,7 +136,7 @@ export default function Transaction() {
       <AdminHeader activeNav="transactions" />
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
         {/* Toast Alert */}
         {toastMessage && (
           <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-medium border border-gray-700 animate-in fade-in duration-150">
@@ -148,13 +148,6 @@ export default function Transaction() {
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#737373] mb-1">
-              <span>Quản Trị Sàn</span>
-              <span>/</span>
-              <span>Tài Chính &amp; Ký Quỹ</span>
-              <span>/</span>
-              <span className="text-[#222222] font-semibold">Sổ Cái Giao Dịch</span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
               <span>Sổ Cái Giao Dịch &amp; Quản Lý Ký Quỹ</span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">

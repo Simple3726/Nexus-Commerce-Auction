@@ -22,7 +22,6 @@ const NAV_GROUPS = [
           title: 'Ngành Hàng',
           links: [
             { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories' },
-            { label: 'Bản Đồ Danh Mục Toàn Sàn', path: '/admin/categories', id: 'categories_map' },
           ],
         },
       },
@@ -157,9 +156,42 @@ export default function AdminHeader({ activeNav = 'users' }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState(null)
+  const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
   const menuRef = useRef(null)
   const navContainerRef = useRef(null)
+  const tabsRef = useRef({})
+
+  const activeTabId = (() => {
+    if (openDropdown) return openDropdown
+    if (activeNav === 'dashboard') return 'dashboard'
+    const matchedGroup = NAV_GROUPS.find((group) =>
+      group.columns.some(
+        (col) =>
+          col.links.some((l) => l.id === activeNav) ||
+          col.subSection?.links.some((l) => l.id === activeNav)
+      )
+    )
+    return matchedGroup ? matchedGroup.id : 'dashboard'
+  })()
+
+  useEffect(() => {
+    const updateGlider = () => {
+      const activeEl = tabsRef.current[activeTabId]
+      if (activeEl) {
+        setGliderStyle({
+          left: activeEl.offsetLeft,
+          width: activeEl.offsetWidth,
+          opacity: 1,
+        })
+      }
+    }
+    updateGlider()
+    window.addEventListener('resize', updateGlider)
+    return () => {
+      window.removeEventListener('resize', updateGlider)
+    }
+  }, [activeTabId])
 
   useEffect(() => {
     const handleAuth = () => setCurrentUser(getAuthUser())
@@ -225,99 +257,206 @@ export default function AdminHeader({ activeNav = 'users' }) {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 bg-[#ffffff] border-b border-[#efeeea] shadow-xs">
-        <div className="h-14 w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-          {/* Left: Brand Identity & Mobile Menu Toggle */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Mobile / Tablet Hamburger Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              className="lg:hidden p-1.5 -ml-1 text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                {isMobileMenuOpen ? 'close' : 'menu'}
-              </span>
-            </button>
-
-            <a
-              href="/admin"
-              onClick={(e) => handleNavClick(e, '/admin')}
-              className="flex items-center gap-2 focus:outline-none group"
-            >
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#000000] flex items-center justify-center text-white shadow-xs transition-transform group-hover:scale-105 shrink-0">
-                <span className="material-symbols-outlined text-[17px] sm:text-[19px]">
-                  shield
+      <header className="sticky top-0 z-50 bg-[#FAF9F5] border-b border-[#E5E2DA] shadow-sm backdrop-blur-md bg-opacity-95">
+        <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Row 1: Top Header Bar (Brand Identity & Right Controls) */}
+          <div className="flex items-center justify-between h-16 gap-4">
+            {/* Left: Brand Identity & Mobile Menu Toggle */}
+            <div className="flex items-center gap-3 shrink-0">
+              {/* Mobile / Tablet Hamburger Toggle */}
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle navigation menu"
+                className="lg:hidden p-1.5 -ml-1 text-[#574239] hover:text-[#1b1c1a] hover:bg-white rounded-lg transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">
+                  {isMobileMenuOpen ? 'close' : 'menu'}
                 </span>
-              </div>
-              <span className="text-[16px] sm:text-[18px] font-bold tracking-tight text-[#1b1c1a] whitespace-nowrap">
-                NEXUS ADMIN
-              </span>
-            </a>
-          </div>
+              </button>
 
-          {/* Center: Desktop Horizontal Navigation Bar with Categorized Action Groups */}
-          <nav
-            ref={navContainerRef}
-            className="hidden lg:flex items-center relative"
-            aria-label="Admin Navigation"
-          >
-            <div className="flex items-center gap-1.5 p-1.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl shadow-2xs">
-              {/* 1. Dashboard Direct Link */}
               <a
                 href="/admin"
                 onClick={(e) => handleNavClick(e, '/admin')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all duration-150 border ${
-                  activeNav === 'dashboard'
-                    ? 'bg-white text-[#E46E2E] font-bold shadow-xs border-[#E5E5E0]'
-                    : 'text-[#574239] border-transparent hover:text-[#1b1c1a] hover:bg-white/70'
-                }`}
+                className="flex items-center gap-2.5 focus:outline-none group cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                <span className="w-8 h-8 rounded-lg bg-[#18181B] flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105 shrink-0">
+                  <span className="material-symbols-outlined text-[19px]">
+                    shield
+                  </span>
+                </span>
+                <div className="flex flex-col">
+                  <span className="text-lg font-bold tracking-tight text-[#222222] flex items-center leading-none whitespace-nowrap">
+                    NEXUS
+                    <span className="ml-1.5 px-1.5 py-0.5 text-[10px] uppercase font-semibold bg-[#18181B] text-white rounded">
+                      ADMIN
+                    </span>
+                  </span>
+                  <span className="text-[10px] text-[#737373] font-medium uppercase tracking-wider mt-0.5 whitespace-nowrap">
+                    Trung tâm Quản trị
+                  </span>
+                </div>
+              </a>
+            </div>
+
+            {/* Right: Operational Status, Alerts, Admin Profile */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* System Pulse Status */}
+              <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 border border-[#E5E2DA]">
+                <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                <span className="text-xs font-semibold text-[#1b1c1a] whitespace-nowrap">
+                  Hệ thống hoạt động bình thường
+                </span>
+              </div>
+
+              {/* Notifications Button */}
+              <NotificationBell />
+
+              <div className="h-6 w-[1px] bg-[#E5E2DA] mx-0.5 hidden sm:block"></div>
+
+              {/* Admin Identity Badge & Account Menu */}
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsAdminMenuOpen((prev) => !prev)}
+                  className="flex items-center gap-2 sm:gap-2.5 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
+                  title="Admin Account Menu"
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#18181B] flex items-center justify-center text-white shrink-0 ring-1 ring-[#E5E2DA]">
+                    <span className="material-symbols-outlined text-[17px]">person</span>
+                  </div>
+                  <div className="hidden lg:flex flex-col text-left">
+                    <span className="text-xs font-semibold text-[#222222] leading-tight truncate max-w-[140px]">
+                      {currentUser?.name || 'System Admin'}
+                    </span>
+                    <span className="text-[11px] text-purple-700 font-bold uppercase tracking-wider font-mono leading-tight">
+                      ADMIN
+                    </span>
+                  </div>
+                  <span className="material-symbols-outlined text-[16px] text-[#737373] group-hover:text-[#222222] hidden lg:inline transition-transform duration-150">
+                    {isAdminMenuOpen ? 'expand_less' : 'expand_more'}
+                  </span>
+                </button>
+
+                {isAdminMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-[#E5E2DA] py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="px-4 py-2.5 border-b border-[#F0ECE1]">
+                      <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.name || 'System Admin'}</p>
+                      <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
+                        Quản Trị Viên
+                      </span>
+                    </div>
+                    <a
+                      href="/marketplace"
+                      onClick={(e) => handleNavClick(e, '/marketplace')}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-slate-500">storefront</span>
+                      <span>Xem Sàn Giao Dịch</span>
+                    </a>
+                    <a
+                      href="/profile"
+                      onClick={(e) => handleNavClick(e, '/profile')}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-slate-500">account_circle</span>
+                      <span>Hồ Sơ Quản Trị</span>
+                    </a>
+                    <div className="h-px bg-[#F0ECE1] my-1"></div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-rose-500">logout</span>
+                      <span>Đăng Xuất</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Row 2: Centered Pill Navigation Bar with Sliding Glider (SellerHeader Style) */}
+          <div className="hidden lg:flex py-2.5 border-t border-[#E5E2DA] justify-center items-center w-full relative">
+            <nav
+              ref={navContainerRef}
+              aria-label="Admin Navigation"
+              className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0 w-max max-w-full"
+            >
+              {/* Sliding Glider Element */}
+              <span
+                className="absolute top-1 bottom-1 left-0 bg-white border border-[#FDBA74] rounded-full transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.3),0_2px_6px_-1px_rgba(0,0,0,0.06)]"
+                style={{
+                  transform: `translateX(${gliderStyle.left}px)`,
+                  width: `${gliderStyle.width}px`,
+                  opacity: gliderStyle.opacity,
+                  zIndex: 1,
+                }}
+              />
+
+              {/* 1. Dashboard Direct Link */}
+              <a
+                href="/admin"
+                ref={(el) => (tabsRef.current['dashboard'] = el)}
+                onClick={(e) => handleNavClick(e, '/admin')}
+                className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                  activeTabId === 'dashboard'
+                    ? 'text-[#E46E2E]'
+                    : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                }`}
+                style={{ zIndex: 2 }}
+              >
+                <span
+                  className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
+                    activeTabId === 'dashboard' ? 'text-[#E46E2E]' : 'text-[#737373]'
+                  }`}
+                >
+                  dashboard
+                </span>
                 <span>Bảng Điều Khiển</span>
               </a>
 
-              {/* Vertical Divider */}
-              <div className="h-5 w-px bg-[#E5E5E0] mx-0.5" />
-
               {/* 2. Categorized Dropdown Groups */}
               {NAV_GROUPS.map((group) => {
-                const isGroupActive = group.columns.some((col) =>
-                  col.links.some((l) => l.id === activeNav) ||
-                  col.subSection?.links.some((l) => l.id === activeNav)
-                )
                 const isOpen = openDropdown === group.id
+                const isActive = activeTabId === group.id
 
                 return (
-                  <div key={group.id} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setOpenDropdown(isOpen ? null : group.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all duration-150 border cursor-pointer ${
-                        isOpen || isGroupActive
-                          ? 'bg-white text-[#E46E2E] border-[#E46E2E] shadow-xs font-bold'
-                          : 'text-[#574239] border-transparent hover:text-[#1b1c1a] hover:bg-white/70'
+                  <button
+                    key={group.id}
+                    ref={(el) => (tabsRef.current[group.id] = el)}
+                    type="button"
+                    onClick={() => setOpenDropdown(isOpen ? null : group.id)}
+                    className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                      isActive
+                        ? 'text-[#E46E2E]'
+                        : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                    }`}
+                    style={{ zIndex: 2 }}
+                    aria-expanded={isOpen}
+                    aria-label={`Toggle ${group.label} menu`}
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
+                        isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
                       }`}
-                      aria-expanded={isOpen}
-                      aria-label={`Toggle ${group.label} menu`}
                     >
-                      <span className="material-symbols-outlined text-[18px]">
-                        {group.icon}
-                      </span>
-                      <span>{group.label}</span>
-                      <span
-                        className={`material-symbols-outlined text-[16px] transition-transform duration-150 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      >
-                        expand_more
-                      </span>
-                    </button>
-                  </div>
+                      {group.icon}
+                    </span>
+                    <span>{group.label}</span>
+                    <span
+                      className={`material-symbols-outlined text-[15px] transition-transform duration-150 ${
+                        isOpen ? 'rotate-180' : ''
+                      } ${isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}`}
+                    >
+                      expand_more
+                    </span>
+                  </button>
                 )
               })}
-            </div>
+            </nav>
 
             {/* Horizontal Mega-Menu Panel (Centered under the navigation bar) */}
             {openDropdown && (() => {
@@ -329,7 +468,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                   data-admin-submenu
                   role="menu"
                   aria-label={`${activeGroup.label} submenu`}
-                  className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+14px)] z-50 w-[860px] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150"
+                  className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+6px)] z-50 w-[860px] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150"
                 >
                   {/* Top Header Row with Category Name and 'Xem tất cả >' in Red */}
                   <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
@@ -394,7 +533,6 @@ export default function AdminHeader({ activeNav = 'users' }) {
                           </ul>
                         </div>
 
-                        {/* Sub Section in the same column (like 'Linh phụ kiện Laptop > Ram Laptop' in screenshot) */}
                         {col.subSection && (
                           <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
                             <a
@@ -434,88 +572,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 </div>
               )
             })()}
-          </nav>
-
-          {/* Right: Operational Status, Alerts, Admin Profile */}
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-            {/* System Pulse Status */}
-            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-[#f4f4f0] border border-[#e3e2df]">
-              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-              <span className="text-sm font-semibold text-[#1b1c1a]">
-                Hệ thống hoạt động bình thường
-              </span>
-            </div>
-
-            {/* Notifications Button */}
-            <NotificationBell />
-
-            {/* Admin Identity Badge & Account Menu */}
-            <div className="relative" ref={menuRef}>
-              <button
-                type="button"
-                onClick={() => setIsAdminMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 sm:gap-2.5 pl-1.5 sm:pl-2 border-l border-[#dec0b4] cursor-pointer hover:opacity-85 transition-opacity"
-                title="Admin Account Menu"
-              >
-                <div className="w-7 h-7 rounded-full bg-[#000000] flex items-center justify-center text-white shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[17px]">person</span>
-                </div>
-                <div className="hidden lg:flex flex-col text-left">
-                  <span className="text-sm font-semibold text-[#1b1c1a] leading-tight truncate max-w-[140px]">
-                    {currentUser?.name || 'System Admin'}
-                  </span>
-                  <span className="text-xs text-purple-700 font-bold uppercase tracking-wider font-mono">
-                    ADMIN
-                  </span>
-                </div>
-                <span className="material-symbols-outlined text-[17px] text-slate-500 hidden lg:inline">
-                  {isAdminMenuOpen ? 'expand_less' : 'expand_more'}
-                </span>
-              </button>
-
-              {isAdminMenuOpen && (
-                <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                  <div className="px-4 py-2.5 border-b border-slate-100">
-                    <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.name || 'System Admin'}</p>
-                    <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
-                    <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
-                      Quản Trị Viên
-                    </span>
-                  </div>
-                  <a
-                    href="/marketplace"
-                    onClick={(e) => handleNavClick(e, '/marketplace')}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px] text-slate-500">storefront</span>
-                    <span>Xem Sàn Giao Dịch</span>
-                  </a>
-                  <a
-                    href="/profile"
-                    onClick={(e) => handleNavClick(e, '/profile')}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px] text-slate-500">account_circle</span>
-                    <span>Hồ Sơ Quản Trị</span>
-                  </a>
-                  <div className="h-px bg-slate-100 my-1"></div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold"
-                  >
-                    <span className="material-symbols-outlined text-[18px] text-rose-500">logout</span>
-                    <span>Đăng Xuất</span>
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
         {/* Mobile Slide-Down Navigation Menu */}
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-[#efeeea] shadow-lg animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-56px)] overflow-y-auto">
+          <div className="lg:hidden bg-white border-t border-[#E5E2DA] shadow-lg animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-64px)] overflow-y-auto">
             <div className="px-4 py-3 space-y-4">
               {/* System status pill for mobile */}
               <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#f4f4f0] border border-[#e3e2df] text-sm font-medium">

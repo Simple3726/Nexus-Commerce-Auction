@@ -26,13 +26,6 @@ export default function AdminCreateTicketPage({
     }, 4000)
   }
 
-  const handleNavClick = (e, path) => {
-    if (window.nexusNavigate) {
-      e.preventDefault()
-      window.nexusNavigate(path)
-    }
-  }
-
   const handleAddAttachment = (attachment) => {
     setFormData((prev) => ({
       ...prev,
@@ -124,39 +117,10 @@ export default function AdminCreateTicketPage({
       <AdminHeader activeNav="tickets" />
 
       {/* Main Support Ticket Creation Workspace */}
-      <main className="w-full pt-20 pb-12 bg-[#FAF9F5] flex-1">
+      <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* Breadcrumb & Top Context Header */}
+          {/* Top Context Header */}
           <div className="flex flex-col gap-1.5">
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-1.5 text-[#574239] text-xs font-medium flex-wrap"
-            >
-              <a
-                href="/admin"
-                onClick={(e) => handleNavClick(e, '/admin')}
-                className="hover:text-[#1b1c1a] transition-colors"
-              >
-                Admin Portal
-              </a>
-              <span className="material-symbols-outlined text-[14px]">
-                chevron_right
-              </span>
-              <a
-                href="/admin/tickets"
-                onClick={(e) => handleNavClick(e, '/admin/tickets')}
-                className="hover:text-[#1b1c1a] transition-colors"
-              >
-                Support Operations
-              </a>
-              <span className="material-symbols-outlined text-[14px]">
-                chevron_right
-              </span>
-              <span className="text-[#1b1c1a] font-semibold">
-                Create Support Ticket
-              </span>
-            </nav>
-
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#222222]">

@@ -107,36 +107,6 @@ export function saveVariantImagesCache(productId, variants) {
   }
 }
 
-export function getVariantStockCache(productId) {
-  if (!productId || typeof window === 'undefined') return {}
-  try {
-    const raw = window.localStorage?.getItem(`nexus_variant_stock_${productId}`)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-export function saveVariantStockCache(productId, variants) {
-  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
-  try {
-    const existing = getVariantStockCache(productId)
-    const updated = { ...existing }
-    for (const v of variants) {
-      if (!v) continue
-      const rawStock = v.initialStock ?? v.stock ?? v.quantity
-      if (rawStock !== undefined && rawStock !== null && rawStock !== '') {
-        const numStock = Math.max(0, parseInt(rawStock, 10) || 0)
-        if (v.id) updated[String(v.id)] = numStock
-        if (v.sku) updated[String(v.sku).trim().toUpperCase()] = numStock
-      }
-    }
-    window.localStorage?.setItem(`nexus_variant_stock_${productId}`, JSON.stringify(updated))
-  } catch {
-    // ignore
-  }
-}
-
 export function getVariantAttributesCache(productId) {
   if (!productId || typeof window === 'undefined') return {}
   try {
@@ -1159,7 +1129,6 @@ export async function createSellerProduct(product) {
 
   if (backendResponse?.id) {
     saveVariantImagesCache(backendResponse.id, rawVariants);
-    saveVariantStockCache(backendResponse.id, rawVariants);
     saveVariantAttributesCache(backendResponse.id, rawVariants);
     saveProductPricingCache(backendResponse.id, {
       display_price: price,
@@ -1251,7 +1220,6 @@ export async function updateSellerProduct(id, updates) {
 
   if (Array.isArray(updates.variants) && updates.variants.length > 0) {
     saveVariantImagesCache(id, updates.variants);
-    saveVariantStockCache(id, updates.variants);
     saveVariantAttributesCache(id, updates.variants);
     await syncProductVariants(id, updates.variants);
   }
@@ -1431,16 +1399,14 @@ export async function getProductVariants(productId, params = {}) {
 
     let productImages = Array.isArray(params?.productImages) ? params.productImages : null;
     if (!productImages && isUuid(productId) && list.length > 0) {
-      const stockCacheCheck = getVariantStockCache(productId);
       const anyMissingCache = list.some((it) => {
         const s = (it.sku || '').trim().toUpperCase();
         const missingImg = !imageCache[it.id] && !(s && imageCache[s]);
-        const missingStock = stockCacheCheck[it.id] === undefined && !(s && stockCacheCheck[s] !== undefined);
         const missingAttrs =
           (!Array.isArray(it.attributes) || it.attributes.length === 0) &&
           !attrsCache[it.id] &&
           !(s && attrsCache[s]);
-        return missingImg || missingStock || missingAttrs;
+        return missingImg || missingAttrs;
       });
       if (anyMissingCache) {
         try {
@@ -1461,7 +1427,6 @@ export async function getProductVariants(productId, params = {}) {
       stockMap: dbStockMap,
       variantAttrsMap: dbVariantAttrsMap,
     } = extractVariantImagesFromProductImages(productImages || []);
-    const stockCache = getVariantStockCache(productId);
 
     return list.map((item, idx) => {
       const skuUpper = (item.sku || '').trim().toUpperCase();
@@ -1490,13 +1455,13 @@ export async function getProductVariants(productId, params = {}) {
         if (candUrl) resolvedImages = [candUrl.split('#')[0]];
       }
 
-      const cachedStock =
-        stockCache[item.id] ??
-        (skuUpper && stockCache[skuUpper]) ??
+      const resolvedStock =
         (skuUpper && dbStockMap?.[skuUpper]) ??
+        item.quantityAvailable ??
+        item.quantity_available ??
         item.initialStock ??
         item.stock ??
-        10;
+        0;
 
       const fallbackAttrs =
         attrsCache[item.id] ||
@@ -1530,8 +1495,8 @@ export async function getProductVariants(productId, params = {}) {
         variantName: item.variantName || item.variant_name || '',
         images: resolvedImages,
         image_url: resolvedImages[0] || item.image_url || '',
-        stock: cachedStock,
-        initialStock: cachedStock,
+        stock: resolvedStock,
+        initialStock: resolvedStock,
         attributes: resolvedAttrs,
       };
     });
@@ -1543,7 +1508,6 @@ export async function getProductVariants(productId, params = {}) {
 
 /**
  * API 4: Cập nhật thông tin Variant (PATCH /api/v1/products/{productId}/variants/{variantId}).
- * Lưu ý: Không nhận stock/initialStock ở API này.
  */
 export async function updateProductVariant(productId, variantId, updates) {
   if (!productId) throw new Error('Product ID is required');
@@ -1555,6 +1519,13 @@ export async function updateProductVariant(productId, variantId, updates) {
   }
   if (updates.price !== undefined && updates.price !== '') {
     payload.price = parseFloat(updates.price) || 0;
+  }
+  if (updates.initialStock !== undefined && updates.initialStock !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.initialStock, 10) || 0);
+  } else if (updates.stock !== undefined && updates.stock !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.stock, 10) || 0);
+  } else if (updates.stock_quantity !== undefined && updates.stock_quantity !== '') {
+    payload.initialStock = Math.max(0, parseInt(updates.stock_quantity, 10) || 0);
   }
   if (updates.status !== undefined) {
     payload.status = updates.status;
@@ -1625,9 +1596,8 @@ export async function deleteProductVariant(productId, variantId) {
 export async function syncProductVariants(productId, incomingVariants) {
   if (!productId || !Array.isArray(incomingVariants) || incomingVariants.length === 0) return [];
 
-  // Persist variant images, stock, and attributes immediately to localStorage cache
+  // Persist variant images and attributes cache
   saveVariantImagesCache(productId, incomingVariants);
-  saveVariantStockCache(productId, incomingVariants);
   saveVariantAttributesCache(productId, incomingVariants);
 
   try {
@@ -1687,17 +1657,21 @@ export async function syncProductVariants(productId, incomingVariants) {
         } else {
           processedExistingIds.add(targetId);
           try {
+            const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
             await updateProductVariant(productId, targetId, {
               variantName: variant.variant_name || variant.variantName,
               price: variant.price,
+              initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
               status: variant.status || 'ACTIVE',
               attributes: variant.attributes || [],
             });
           } catch {
             try {
+              const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
               await updateProductVariant(productId, targetId, {
                 variantName: variant.variant_name || variant.variantName,
                 price: variant.price,
+                initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
                 status: variant.status || 'ACTIVE',
               });
             } catch (patchErr2) {
@@ -1788,34 +1762,8 @@ export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10
     return { quantity_available: 0, status: 'OUT_OF_STOCK' }
   }
 
-  let cachedVal = null
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const keyNorm = String(variantIdOrSku).trim()
-      const keyUpper = keyNorm.toUpperCase()
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i)
-        if (k && k.startsWith('nexus_variant_stock_')) {
-          const parsed = JSON.parse(window.localStorage.getItem(k) || '{}')
-          if (parsed[keyNorm] !== undefined) {
-            cachedVal = Number(parsed[keyNorm])
-            break
-          }
-          if (parsed[keyUpper] !== undefined) {
-            cachedVal = Number(parsed[keyUpper])
-            break
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
   const safeStock =
-    cachedVal !== null && !isNaN(cachedVal)
-      ? cachedVal
-      : fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
+    fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
       ? Number(fallbackStock)
       : 10;
 

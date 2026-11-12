@@ -4,42 +4,42 @@ import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 
 export function InventoryTable({
-  products,
-  selectedIds,
+  products = [],
+  selectedIds = [],
   onToggleSelect,
   onSelectAll,
   onInlineStockChange,
   onOpenAdjustModal,
   onClearFilters,
+  isLoading = false,
+  error = null,
+  onRetry,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
   const totalPages = Math.ceil(products.length / itemsPerPage) || 1
+  const safePage = Math.min(currentPage, totalPages)
   const paginatedProducts = products.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage
   )
 
   const isAllSelected =
     paginatedProducts.length > 0 &&
-    paginatedProducts.every((p) => selectedIds.includes(p.id))
+    paginatedProducts.every((p) => selectedIds.includes(p.skuId || p.id))
 
   const handleSelectAllOnPage = () => {
+    const pageIds = paginatedProducts.map((p) => p.skuId || p.id)
     if (isAllSelected) {
-      onSelectAll(
-        selectedIds.filter((id) => !paginatedProducts.some((p) => p.id === id))
-      )
+      onSelectAll(selectedIds.filter((id) => !pageIds.includes(id)))
     } else {
-      const merged = Array.from(
-        new Set([...selectedIds, ...paginatedProducts.map((p) => p.id)])
-      )
-      onSelectAll(merged)
+      onSelectAll(Array.from(new Set([...selectedIds, ...pageIds])))
     }
   }
 
-  const renderStockBadge = (stock, threshold) => {
-    if (stock === 0) {
+  const renderStockBadge = (onHand, threshold) => {
+    if (onHand === 0) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
@@ -47,7 +47,7 @@ export function InventoryTable({
         </span>
       )
     }
-    if (stock <= threshold) {
+    if (onHand <= threshold) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
@@ -58,19 +58,19 @@ export function InventoryTable({
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-        Ổn định ({stock})
+        Ổn định ({onHand})
       </span>
     )
   }
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
       {/* Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[800px]">
+        <table className="w-full text-left border-collapse min-w-[880px] text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
-              <th className="py-3 pl-4 pr-2 w-10">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+              <th className="py-3.5 pl-4 pr-2 w-10">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -79,24 +79,50 @@ export function InventoryTable({
                   className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3 px-3">Sản phẩm / Mã SKU</th>
-              <th className="py-3 px-3">Đơn giá</th>
-              <th className="py-3 px-3">Trạng thái kho</th>
-              <th className="py-3 px-3 text-center">Tồn kho khả dụng</th>
-              <th className="py-3 px-3 text-center">Ngưỡng đặt lại</th>
-              <th className="py-3 px-3 text-right">Giá trị tồn kho</th>
-              <th className="py-3 pr-4 pl-3 text-right">Thao tác</th>
+              <th className="py-3.5 px-3">Sản phẩm / Mã SKU</th>
+              <th className="py-3.5 px-3">Đơn giá</th>
+              <th className="py-3.5 px-3">Trạng thái kho</th>
+              <th className="py-3.5 px-3 text-center">Tồn thực tế</th>
+              <th className="py-3.5 px-3 text-center">Đang giữ</th>
+              <th className="py-3.5 px-3 text-center">Ngưỡng cảnh báo</th>
+              <th className="py-3.5 px-3 text-right">Giá trị tồn kho</th>
+              <th className="py-3.5 pr-4 pl-3 text-right">Thao tác</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#F0ECE1] text-xs">
-            {paginatedProducts.length === 0 ? (
+          <tbody className="divide-y divide-[#F0ECE1]">
+            {isLoading && paginatedProducts.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-[#737373]">
-                  <Icon
-                    name="inventory"
-                    className="size-10 text-[#CCCCCC] mx-auto mb-2"
-                  />
+                <td colSpan={9} className="py-12 text-center text-[#737373]">
+                  <div className="w-7 h-7 border-2 border-[#E46E2E] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                  <div className="text-xs font-medium text-[#666666]">
+                    Đang tải dữ liệu tồn kho từ máy chủ...
+                  </div>
+                </td>
+              </tr>
+            ) : error && paginatedProducts.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="py-12 text-center text-[#737373]">
+                  <Icon name="cloud_off" className="size-10 text-rose-400 mx-auto mb-2" />
+                  <div className="text-sm font-semibold text-[#1A1A1A]">
+                    Không thể tải dữ liệu tồn kho
+                  </div>
+                  <p className="text-xs text-[#888888] mt-1 max-w-md mx-auto">{error}</p>
+                  {onRetry && (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="mt-3 px-3.5 py-1.5 text-xs font-medium text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer"
+                    >
+                      Thử tải lại
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ) : paginatedProducts.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="py-12 text-center text-[#737373]">
+                  <Icon name="inventory" className="size-10 text-[#CCCCCC] mx-auto mb-2" />
                   <div className="text-sm font-semibold text-[#1A1A1A]">
                     Không tìm thấy dữ liệu tồn kho
                   </div>
@@ -116,15 +142,18 @@ export function InventoryTable({
               </tr>
             ) : (
               paginatedProducts.map((product) => {
-                const isSelected = selectedIds.includes(product.id)
-                const stock = Number(product.stock) || 0
+                const rowId = product.skuId || product.id
+                const isSelected = selectedIds.includes(rowId)
+                const onHand = Number(product.quantityOnHand ?? product.stock) || 0
+                const reserved = Number(product.quantityReserved) || 0
                 const threshold = Number(product.lowStockThreshold) || 5
                 const price = Number(product.displayPrice || product.price) || 0
-                const valuation = stock * price
+                const valuation = onHand * price
+                const editTargetId = product.productId || rowId
 
                 return (
                   <tr
-                    key={product.id}
+                    key={rowId}
                     className={`hover:bg-[#FFFBF7]/60 transition-colors ${
                       isSelected ? 'bg-orange-50/40' : ''
                     }`}
@@ -134,7 +163,7 @@ export function InventoryTable({
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        onChange={() => onToggleSelect(product.id)}
+                        onChange={() => onToggleSelect(rowId)}
                         aria-label={`Chọn ${product.name}`}
                         className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                       />
@@ -157,7 +186,7 @@ export function InventoryTable({
                         <div className="min-w-0 max-w-[240px]">
                           <div
                             className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer truncate transition-colors"
-                            onClick={() => navigate(`/seller/product/edit/${product.id}`)}
+                            onClick={() => navigate(`/seller/product/edit/${editTargetId}`)}
                             title={product.name}
                           >
                             {product.name}
@@ -166,6 +195,11 @@ export function InventoryTable({
                             <span className="font-mono text-[11px] text-[#737373] bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
                               {product.sku || 'CHƯA-CÓ-SKU'}
                             </span>
+                            {product.variantName && (
+                              <span className="text-[11px] text-[#666666] truncate">
+                                • {product.variantName}
+                              </span>
+                            )}
                             <span className="text-[11px] text-[#888888] truncate">
                               • {product.category || 'Chung'}
                             </span>
@@ -175,22 +209,20 @@ export function InventoryTable({
                     </td>
 
                     {/* Unit Price */}
-                    <td className="py-3 px-3 font-medium text-[#1A1A1A]">
+                    <td className="py-3 px-3 font-medium text-[#1A1A1A] tabular-nums">
                       {formatVND(price)}
                     </td>
 
                     {/* Stock Status Badge */}
-                    <td className="py-3 px-3">
-                      {renderStockBadge(stock, threshold)}
-                    </td>
+                    <td className="py-3 px-3">{renderStockBadge(onHand, threshold)}</td>
 
-                    {/* Available Stock Inline Stepper */}
+                    {/* Quantity On Hand Inline Stepper */}
                     <td className="py-3 px-3 text-center">
                       <div className="inline-flex items-center border border-[#DDD8CE] rounded-lg bg-[#FAF9F5] overflow-hidden shadow-2xs">
                         <button
                           type="button"
-                          onClick={() => onInlineStockChange(product.id, Math.max(0, stock - 1))}
-                          disabled={stock <= 0}
+                          onClick={() => onInlineStockChange(rowId, Math.max(0, onHand - 1))}
+                          disabled={onHand <= 0}
                           aria-label={`Giảm tồn kho cho ${product.name}`}
                           className="px-2 py-1 text-[#666666] hover:bg-white hover:text-[#1A1A1A] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           title="Giảm 1 đơn vị"
@@ -201,11 +233,11 @@ export function InventoryTable({
                         <input
                           type="number"
                           min="0"
-                          value={stock}
+                          value={onHand}
                           onChange={(e) => {
                             const val = parseInt(e.target.value, 10)
                             if (!isNaN(val) && val >= 0) {
-                              onInlineStockChange(product.id, val)
+                              onInlineStockChange(rowId, val)
                             }
                           }}
                           aria-label={`Tồn kho hiện tại của ${product.name}`}
@@ -214,7 +246,7 @@ export function InventoryTable({
 
                         <button
                           type="button"
-                          onClick={() => onInlineStockChange(product.id, stock + 1)}
+                          onClick={() => onInlineStockChange(rowId, onHand + 1)}
                           aria-label={`Tăng tồn kho cho ${product.name}`}
                           className="px-2 py-1 text-[#666666] hover:bg-white hover:text-[#1A1A1A] transition-colors cursor-pointer"
                           title="Tăng 1 đơn vị"
@@ -224,16 +256,30 @@ export function InventoryTable({
                       </div>
                     </td>
 
-                    {/* Low Stock Threshold (Reorder point) */}
+                    {/* Quantity Reserved */}
                     <td className="py-3 px-3 text-center">
-                      <span className="inline-flex items-center gap-1 text-xs text-[#666666] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA]">
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums border ${
+                          reserved > 0
+                            ? 'bg-sky-50 text-sky-800 border-sky-200'
+                            : 'bg-[#FAF9F5] text-[#737373] border-[#E5E2DA]'
+                        }`}
+                        title="Số lượng đang giữ cho đơn hàng / phiên đấu giá"
+                      >
+                        {reserved}
+                      </span>
+                    </td>
+
+                    {/* Low Stock Threshold */}
+                    <td className="py-3 px-3 text-center">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#666666] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA] tabular-nums">
                         <Icon name="notifications_active" className="size-3 text-amber-600" />
                         <span>≤ {threshold}</span>
                       </span>
                     </td>
 
                     {/* Inventory Value */}
-                    <td className="py-3 px-3 text-right font-medium text-[#1A1A1A]">
+                    <td className="py-3 px-3 text-right font-medium text-[#1A1A1A] tabular-nums">
                       {formatVND(valuation)}
                     </td>
 
@@ -252,7 +298,7 @@ export function InventoryTable({
 
                         <button
                           type="button"
-                          onClick={() => navigate(`/seller/product/edit/${product.id}`)}
+                          onClick={() => navigate(`/seller/product/edit/${editTargetId}`)}
                           className="p-1 text-[#737373] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
                           title="Chỉnh sửa thông tin sản phẩm"
                         >
@@ -274,11 +320,11 @@ export function InventoryTable({
           <div className="text-xs text-[#737373]">
             Hiển thị{' '}
             <span className="font-semibold text-[#1A1A1A]">
-              {products.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}
+              {(safePage - 1) * itemsPerPage + 1}
             </span>{' '}
             đến{' '}
             <span className="font-semibold text-[#1A1A1A]">
-              {Math.min(currentPage * itemsPerPage, products.length)}
+              {Math.min(safePage * itemsPerPage, products.length)}
             </span>{' '}
             trong tổng số <span className="font-semibold text-[#1A1A1A]">{products.length}</span> mã SKU
           </div>
@@ -286,7 +332,7 @@ export function InventoryTable({
           <div className="flex items-center gap-1.5 self-end sm:self-auto">
             <button
               type="button"
-              disabled={currentPage <= 1}
+              disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               className="p-1.5 text-xs text-[#444444] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Trang trước"
@@ -295,12 +341,12 @@ export function InventoryTable({
             </button>
 
             <span className="text-xs font-medium text-[#333333] px-2">
-              Trang {currentPage} / {totalPages}
+              Trang {safePage} / {totalPages}
             </span>
 
             <button
               type="button"
-              disabled={currentPage >= totalPages}
+              disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               className="p-1.5 text-xs text-[#444444] bg-white hover:bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Trang tiếp"

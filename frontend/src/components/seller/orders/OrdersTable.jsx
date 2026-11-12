@@ -83,7 +83,7 @@ export function OrdersTable({
     selectedOrderIds.length > 0 && selectedOrderIds.length < orders.length;
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-xl shadow-xs overflow-hidden flex flex-col">
+    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden flex flex-col">
       {/* Batch Floating Action Bar */}
       {selectedOrderIds.length > 0 && (
         <div className="bg-[#1A1A1A] text-white px-5 py-2.5 flex items-center justify-between gap-4 transition-all">
@@ -124,10 +124,10 @@ export function OrdersTable({
 
       {/* Main Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className="w-full text-left border-collapse text-xs sm:text-sm">
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3 px-4 w-10 text-center">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+              <th className="py-3.5 px-4 w-10 text-center">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -138,15 +138,15 @@ export function OrdersTable({
                   className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-3.5"
                 />
               </th>
-              <th className="py-3 px-4 min-w-[140px]">Mã đơn hàng</th>
-              <th className="py-3 px-4 min-w-[190px]">Khách hàng</th>
-              <th className="py-3 px-4 min-w-[270px]">Sản phẩm</th>
-              <th className="py-3 px-4 min-w-[140px]">Tổng thanh toán</th>
-              <th className="py-3 px-4 min-w-[160px]">Trạng thái</th>
-              <th className="py-3 px-4 min-w-[130px] text-right">Thao tác</th>
+              <th className="py-3.5 px-4 min-w-[140px]">Mã đơn hàng</th>
+              <th className="py-3.5 px-4 min-w-[190px]">Khách hàng</th>
+              <th className="py-3.5 px-4 min-w-[270px]">Sản phẩm</th>
+              <th className="py-3.5 px-4 min-w-[140px]">Tổng thanh toán</th>
+              <th className="py-3.5 px-4 min-w-[160px]">Trạng thái</th>
+              <th className="py-3.5 px-4 min-w-[130px] text-right">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#EBE8DF] text-xs">
+          <tbody className="divide-y divide-[#EBE8DF]">
             {orders.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-12 text-center text-[#737373]">

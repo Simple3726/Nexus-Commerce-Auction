@@ -289,28 +289,10 @@ export default function AdminAuctionManagementPage() {
 
       <AdminHeader activeNav="auctions" />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex flex-col gap-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col gap-6">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#434343] mb-1.5 font-medium">
-                <a
-                  href="/admin"
-                  onClick={(e) => {
-                    if (window.nexusNavigate) {
-                      e.preventDefault()
-                      window.nexusNavigate('/admin')
-                    }
-                  }}
-                  className="hover:text-[#222222] transition-colors"
-                >
-                  Cổng Quản Trị
-                </a>
-                <span>/</span>
-                <span className="text-[#434343]">Điều Hành Sàn</span>
-                <span>/</span>
-                <span className="text-[#222222] font-semibold">Đấu Giá Trực Tuyến</span>
-              </div>
               <h1 className="font-display text-2xl md:text-[28px] font-bold text-[#222222] tracking-tight">
                 Quản Lý Đấu Giá &amp; Giám Sát Trả Giá
               </h1>

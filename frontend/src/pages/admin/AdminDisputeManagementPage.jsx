@@ -340,7 +340,7 @@ export default function AdminDisputeManagementPage() {
       <AdminHeader activeNav="disputes" />
 
       {/* Main Content Area */}
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-20 flex-1 bg-[#FAF9F5] space-y-6">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-6">
         {/* Section 1: Page Header & Quick Overview Metric Cards */}
         <DisputeMetricsOverview metrics={metrics} />
 
