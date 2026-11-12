@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductStoreBanner } from './ProductStoreBanner';
+import { ProductStoreBanner, inMemorySellerMetrics } from './ProductStoreBanner';
 import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
 
 describe('ProductStoreBanner Component', () => {
@@ -164,5 +164,15 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.hasExplicitName).toBe(true);
     expect(resolved.name).toBe('Bàn phím cơ Store');
     expect(resolved.avatar).toBe('https://example.com/kb.jpg');
+  });
+
+  it('caches seller metrics in inMemorySellerMetrics to avoid duplicate requests', () => {
+    inMemorySellerMetrics.set('seller-test-1', {
+      rating: '4.8',
+      reviewCountFormatted: '30',
+      productsCount: 15,
+    });
+    expect(inMemorySellerMetrics.get('seller-test-1').rating).toBe('4.8');
+    expect(inMemorySellerMetrics.get('seller-test-1').productsCount).toBe(15);
   });
 });

@@ -73,7 +73,9 @@ export function RelatedProductsSection({ currentProduct }) {
   }, [
     currentProduct?.id,
     currentProduct?.categoryId,
-    currentProduct?.category,
+    typeof currentProduct?.category === 'string'
+      ? currentProduct.category
+      : currentProduct?.category?.id || currentProduct?.category?.name,
   ]);
 
   // If loading finished and no related products returned, hide section cleanly

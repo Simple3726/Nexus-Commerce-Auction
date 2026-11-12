@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { getPublicUserProfile, getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
@@ -8,6 +8,8 @@ const isTestEnv =
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
 
+export const inMemorySellerMetrics = new Map();
+
 /**
  * ProductStoreBanner Component
  * Structured, highly legible seller profile with:
@@ -16,12 +18,23 @@ const isTestEnv =
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product }) => {
-  const baseSeller = resolveSellerInfo(product);
+  const baseSeller = useMemo(() => resolveSellerInfo(product), [
+    product?.id,
+    product?.seller_id,
+    product?.sellerId,
+    product?.seller?.store_name,
+    product?.seller?.storeName,
+    product?.store_name,
+    product?.storeName,
+    product?.brand,
+  ]);
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
   const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !isTestEnv;
+  const baseSellerRef = useRef(baseSeller);
+  baseSellerRef.current = baseSeller;
 
   useEffect(() => {
     let isCancelled = false;
@@ -39,9 +52,9 @@ export const ProductStoreBanner = ({ product }) => {
           profile.alias ||
           profile.full_name ||
           profile.fullName ||
-          baseSeller.name;
+          baseSellerRef.current.name;
 
-        const avatar = profile.avatar_url || profile.avatarUrl || baseSeller.avatar;
+        const avatar = profile.avatar_url || profile.avatarUrl || baseSellerRef.current.avatar;
         const initials =
           realName
             .split(' ')
@@ -51,7 +64,7 @@ export const ProductStoreBanner = ({ product }) => {
             .join('') || 'NX';
 
         setLiveSeller((prev) => ({
-          ...(prev || baseSeller),
+          ...(prev || baseSellerRef.current),
           name: realName,
           avatar,
           initials,
@@ -64,35 +77,48 @@ export const ProductStoreBanner = ({ product }) => {
       });
 
     // 2. Fetch reputation and product count concurrently in the background for stats grid
-    Promise.all([
-      getUserReputation(sellerId).catch(() => null),
-      searchProducts({ sellerId, limit: 1 }).catch(() => null),
-    ])
-      .then(([reputation, productResults]) => {
-        if (isCancelled) return;
-        const totalReviews = reputation?.total_reviews ?? 0;
-        const totalProducts =
-          productResults?.pagination?.total ??
-          productResults?.total ??
-          baseSeller.productsCount;
+    const cachedMetrics = inMemorySellerMetrics.get(sellerId);
+    if (cachedMetrics) {
+      setLiveSeller((prev) => ({
+        ...(prev || baseSellerRef.current),
+        ...cachedMetrics,
+      }));
+    } else {
+      Promise.all([
+        getUserReputation(sellerId).catch(() => null),
+        searchProducts({ sellerId, limit: 1 }).catch(() => null),
+      ])
+        .then(([reputation, productResults]) => {
+          if (isCancelled) return;
+          const totalReviews = reputation?.total_reviews ?? 0;
+          const totalProducts =
+            productResults?.pagination?.total ??
+            productResults?.total ??
+            baseSellerRef.current.productsCount;
 
-        setLiveSeller((prev) => ({
-          ...(prev || baseSeller),
-          rating: reputation?.trust_score
-            ? (reputation.trust_score / 20).toFixed(1)
-            : (prev?.rating || baseSeller.rating),
-          reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
-          productsCount: totalProducts,
-        }));
-      })
-      .catch((err) => {
-        console.warn('Failed to load seller background metrics:', err);
-      });
+          const metrics = {
+            rating: reputation?.trust_score
+              ? (reputation.trust_score / 20).toFixed(1)
+              : baseSellerRef.current.rating,
+            reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
+            productsCount: totalProducts,
+          };
+          inMemorySellerMetrics.set(sellerId, metrics);
+
+          setLiveSeller((prev) => ({
+            ...(prev || baseSellerRef.current),
+            ...metrics,
+          }));
+        })
+        .catch((err) => {
+          console.warn('Failed to load seller background metrics:', err);
+        });
+    }
 
     return () => {
       isCancelled = true;
     };
-  }, [sellerId, baseSeller]);
+  }, [sellerId]);
 
   const seller = liveSeller || baseSeller;
 
