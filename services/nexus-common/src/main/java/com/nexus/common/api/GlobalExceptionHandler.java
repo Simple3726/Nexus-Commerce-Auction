@@ -79,15 +79,15 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail("COMMON_INTERNAL", "Internal server error", null, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
-    private boolean isClientAbort(Throwable ex) {
+    boolean isClientAbort(Throwable ex) {
         Throwable curr = ex;
         while (curr != null) {
             String name = curr.getClass().getName();
-            String msg = curr.getMessage() != null ? curr.getMessage().toLowerCase() : "";
-            if (name.contains("ClientAbortException") ||
-                name.contains("AsyncRequestNotUsableException") ||
-                msg.contains("connection reset by peer") ||
-                msg.contains("broken pipe")) {
+            if (curr instanceof java.net.SocketException ||
+                name.equals("org.apache.catalina.connector.ClientAbortException") ||
+                name.equals("org.springframework.web.context.request.async.AsyncRequestNotUsableException") ||
+                name.endsWith("ClientAbortException") ||
+                name.endsWith("AsyncRequestNotUsableException")) {
                 return true;
             }
             curr = curr.getCause();
