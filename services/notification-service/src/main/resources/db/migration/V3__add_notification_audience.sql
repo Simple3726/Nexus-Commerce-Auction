@@ -7,10 +7,17 @@ SET search_path TO notification_svc;
 -- =====================================================================
 
 ALTER TABLE notification 
-ADD COLUMN audience VARCHAR(20) NOT NULL DEFAULT 'BUYER';
+ADD COLUMN IF NOT EXISTS audience VARCHAR(20) NOT NULL DEFAULT 'BUYER';
 
-ALTER TABLE notification 
-ADD CONSTRAINT ck_notification_audience CHECK (audience IN ('BUYER', 'SELLER', 'ADMIN', 'SYSTEM'));
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'ck_notification_audience'
+    ) THEN
+        ALTER TABLE notification 
+        ADD CONSTRAINT ck_notification_audience CHECK (audience IN ('BUYER', 'SELLER', 'ADMIN', 'SYSTEM'));
+    END IF;
+END $$;
 
 -- Backfill dữ liệu thông báo cũ theo type
 UPDATE notification 
