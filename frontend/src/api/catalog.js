@@ -1930,7 +1930,36 @@ export const getProducts = async (params = {}) => {
  * Public Category Navigation API
  * Connects directly to Backend catalog-service: GET /api/v1/categories?scope=GLOBAL
  */
+let inMemoryGlobalCategories = null;
+
 export const getCategories = async (params = {}) => {
+  const isDefaultGlobal =
+    (!params.scope || params.scope === 'GLOBAL') &&
+    !params.sellerId &&
+    !params.parentId &&
+    !params.page;
+
+  // Instant response from memory or sessionStorage cache if available
+  if (isDefaultGlobal && !isTestEnv) {
+    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0) {
+      return { success: true, data: inMemoryGlobalCategories };
+    }
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const cached = sessionStorage.getItem('nexus_global_categories');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            inMemoryGlobalCategories = parsed;
+            return { success: true, data: parsed };
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
   try {
     const queryParams = new URLSearchParams();
     if (params.page) queryParams.append('page', params.page);
@@ -1945,15 +1974,28 @@ export const getCategories = async (params = {}) => {
 
     const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
     if (Array.isArray(items) && items.length > 0) {
+      const mapped = items.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        parentId: cat.parentId || null,
+        level: cat.level || 1,
+        count: cat.productCount ?? cat.count ?? null,
+      }));
+
+      if (isDefaultGlobal && !isTestEnv) {
+        inMemoryGlobalCategories = mapped;
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          try {
+            sessionStorage.setItem('nexus_global_categories', JSON.stringify(mapped));
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
+
       return {
         success: true,
-        data: items.map((cat) => ({
-          id: cat.id,
-          name: cat.name,
-          parentId: cat.parentId || null,
-          level: cat.level || 1,
-          count: cat.productCount ?? cat.count ?? null,
-        })),
+        data: mapped,
       };
     }
   } catch (err) {

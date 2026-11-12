@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
+import { extractProductId } from './utils/productSlug'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -96,6 +97,7 @@ function App() {
     const currentFull = window.location.pathname + window.location.search + window.location.hash
     if (path !== currentFull) {
       window.history.pushState({}, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
     }
     setRoutePath(targetPath)
     setCurrentUser(getAuthUser())
@@ -614,7 +616,8 @@ function App() {
 
   // Product Detail Route
   if (currentPath.startsWith('/products/') && currentPath !== '/products') {
-    const productId = currentPath.replace('/products/', '')
+    const rawParam = currentPath.replace('/products/', '')
+    const productId = extractProductId(rawParam)
     return <ProductDetailPage productId={productId} />
   }
 

@@ -350,7 +350,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       />
 
       {/* Main Content Workspace Canvas */}
-      <main className="flex-1 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
         {/* 1. Orders Summary & KPI Hero Module */}
         <OrdersSummaryHero
           stats={stats}

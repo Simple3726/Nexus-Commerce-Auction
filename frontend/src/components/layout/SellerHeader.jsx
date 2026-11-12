@@ -298,7 +298,7 @@ const handleLogout = async () => {
 
                 {/* Dropdown Menu */}
                 {isDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="absolute right-0 mt-2 w-64 min-w-[250px] bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
                       <p className="text-xs font-semibold text-[#222222] truncate">
                         {currentUser.storeName || currentUser.alias || currentUser.name}
@@ -317,7 +317,7 @@ const handleLogout = async () => {
                         setIsDropdownOpen(false)
                         navigate('/profile')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left whitespace-nowrap"
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
                       <span>Hồ sơ của tôi</span>
@@ -328,7 +328,7 @@ const handleLogout = async () => {
                         setIsDropdownOpen(false)
                         navigate('/seller/wallet')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left whitespace-nowrap"
                     >
                       <Icon name="account_balance_wallet" className="size-4 text-[#737373]" />
                       <span>Ví doanh thu</span>
@@ -340,7 +340,7 @@ const handleLogout = async () => {
                         setWorkspaceMode(ROLES.BUYER)
                         navigate('/products')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left whitespace-nowrap"
                     >
                       <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
                       <span>Chuyển sang Kênh Mua Sắm</span>
@@ -349,7 +349,7 @@ const handleLogout = async () => {
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium whitespace-nowrap"
                     >
                       <Icon name="logout" className="size-4 text-rose-500" />
                       <span>Đăng xuất</span>

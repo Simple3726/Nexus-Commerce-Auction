@@ -53,11 +53,11 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
       />
     )
 
-    expect(screen.getByText('Create New Category')).toBeInTheDocument()
-    expect(screen.getByText(/Category Name \*/i)).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)).toBeInTheDocument()
-    expect(screen.getByText('Auto-generate')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Create Category/i })).toBeInTheDocument()
+    expect(screen.getByText('Tạo Danh Mục Mới')).toBeInTheDocument()
+    expect(screen.getByText(/Tên danh mục \*/i)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/VD: Bàn phím cơ/i)).toBeInTheDocument()
+    expect(screen.getByText('Tự động tạo')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tạo danh mục/i })).toBeInTheDocument()
   })
 
   it('auto-generates clean kebab slug for Vietnamese category names with diacritics', () => {
@@ -70,7 +70,7 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
       />
     )
 
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)
+    const nameInput = screen.getByPlaceholderText(/VD: Bàn phím cơ/i)
     fireEvent.change(nameInput, { target: { value: 'Thiết bị Điện tử & Công nghệ' } })
 
     const slugInput = screen.getByPlaceholderText('/electronics/computing/keyboards')
@@ -78,7 +78,7 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
 
     const parentSelect = screen.getByRole('combobox')
     expect(parentSelect.value).toBe('')
-    expect(screen.getByRole('option', { name: /None \(Root Category - Level 1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Không có \(Danh mục gốc - Cấp 1\)/i })).toBeInTheDocument()
   })
 
   it('auto-generates slug when typing category name', () => {
@@ -91,7 +91,7 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
       />
     )
 
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)
+    const nameInput = screen.getByPlaceholderText(/VD: Bàn phím cơ/i)
     fireEvent.change(nameInput, { target: { value: 'Mechanical Keyboards & Switches' } })
 
     const slugInput = screen.getByPlaceholderText('/electronics/computing/keyboards')
@@ -111,10 +111,10 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
       />
     )
 
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)
+    const nameInput = screen.getByPlaceholderText(/VD: Bàn phím cơ/i)
     fireEvent.change(nameInput, { target: { value: 'Vintage Mechanical Keyboards' } })
 
-    const submitBtn = screen.getByRole('button', { name: /Create Category/i })
+    const submitBtn = screen.getByRole('button', { name: /Tạo danh mục/i })
     fireEvent.click(submitBtn)
 
     expect(handleSave).toHaveBeenCalledTimes(1)
@@ -142,15 +142,15 @@ describe('CreateCategoryModal Component (+ New Category Button Flow)', () => {
       />
     )
 
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Mechanical Keyboards/i)
+    const nameInput = screen.getByPlaceholderText(/VD: Bàn phím cơ/i)
     fireEvent.change(nameInput, { target: { value: 'Studio Reference Cables' } })
 
     const parentSelect = screen.getByRole('combobox')
     fireEvent.change(parentSelect, { target: { value: '00000000-0000-0000-0000-000000000002' } })
 
-    expect(screen.getByText('Depth: Level 2')).toBeInTheDocument()
+    expect(screen.getByText('Độ sâu: Cấp 2')).toBeInTheDocument()
 
-    const submitBtn = screen.getByRole('button', { name: /Create Category/i })
+    const submitBtn = screen.getByRole('button', { name: /Tạo danh mục/i })
     fireEvent.click(submitBtn)
 
     const savedCategory = handleSave.mock.calls[0][0]

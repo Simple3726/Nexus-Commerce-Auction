@@ -136,25 +136,6 @@ export default function WalletTopUpResultPage() {
             {displayMessage}
           </p>
 
-          {/* Status Badge */}
-          <div className="mt-4 flex justify-center">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                isSuccess
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-rose-50 text-rose-700 border border-rose-200'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  isSuccess ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
-                }`}
-              />
-              <span>
-                {isSuccess ? 'Giao dịch thành công' : 'Thất bại'} • Mã phản hồi: {responseCode}
-              </span>
-            </span>
-          </div>
 
           {/* Transaction Metadata Card */}
           <div className="mt-8 bg-[#FAF8F5] rounded-2xl border border-neutral-200 p-5 sm:p-6 text-left space-y-4">

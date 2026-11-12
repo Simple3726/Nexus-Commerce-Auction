@@ -151,9 +151,6 @@ export const OrdersBidsHistoryPage = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
               Đơn hàng của tôi
             </h1>
-            <p className="text-xs text-[#71717A] mt-1">
-              Theo dõi vòng đời xử lý đơn hàng, mã vận đơn Giao Hàng Nhanh (GHN) và bảo chứng ký quỹ NEXUS Escrow.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">

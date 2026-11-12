@@ -6,22 +6,6 @@ export default function EventMetricsOverview({ metrics }) {
   return (
     <section className="flex flex-col gap-5 w-full mb-6">
       <div className="flex flex-col gap-4">
-        <nav className="flex items-center gap-2 text-xs text-[#434343]">
-          <span className="hover:text-[#222222] cursor-pointer transition-colors">
-            Cổng Quản Trị
-          </span>
-          <span className="material-symbols-outlined text-[14px] text-gray-400">
-            chevron_right
-          </span>
-          <span className="hover:text-[#222222] cursor-pointer transition-colors">
-            Giám Sát Hệ Thống
-          </span>
-          <span className="material-symbols-outlined text-[14px] text-gray-400">
-            chevron_right
-          </span>
-          <span className="text-[#E46E2E] font-semibold">Nhật Ký Sự Kiện</span>
-        </nav>
-
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-[#222222]">

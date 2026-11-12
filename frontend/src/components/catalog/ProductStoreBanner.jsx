@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { resolveSellerInfo } from '../../utils/seller';
+import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { getPublicUserProfile, getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
 
@@ -21,65 +21,78 @@ export const ProductStoreBanner = ({ product }) => {
   const [chatToast, setChatToast] = useState(null);
 
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
+  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !isTestEnv;
 
   useEffect(() => {
     let isCancelled = false;
     if (!sellerId || isTestEnv) return;
 
-    const loadLiveSellerData = async () => {
-      try {
-        const [profile, reputation, productResults] = await Promise.all([
-          getPublicUserProfile(sellerId),
-          getUserReputation(sellerId),
-          searchProducts({ sellerId, limit: 1 }).catch(() => null),
-        ]);
+    // 1. Fetch public profile immediately to update store name & avatar ASAP (eliminates 2s delay)
+    getPublicUserProfile(sellerId)
+      .then((profile) => {
+        if (isCancelled || !profile) return;
+        cacheSellerProfile(sellerId, profile);
 
-        if (!isCancelled) {
-          const totalReviews = reputation?.total_reviews ?? 0;
-          const totalProducts =
-            productResults?.pagination?.total ??
-            productResults?.total ??
-            baseSeller.productsCount;
+        const realName =
+          profile.store_name ||
+          profile.storeName ||
+          profile.alias ||
+          profile.full_name ||
+          profile.fullName ||
+          baseSeller.name;
 
-          const realName =
-            profile?.store_name ||
-            profile?.storeName ||
-            profile?.alias ||
-            profile?.full_name ||
-            profile?.fullName ||
-            baseSeller.name;
+        const avatar = profile.avatar_url || profile.avatarUrl || baseSeller.avatar;
+        const initials =
+          realName
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase())
+            .join('') || 'NX';
 
-          setLiveSeller({
-            name: realName,
-            avatar: profile?.avatar_url || profile?.avatarUrl || baseSeller.avatar,
-            sellerId,
-            initials:
-              realName
-                .split(' ')
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((w) => w[0]?.toUpperCase())
-                .join('') || 'NX',
-            rating: reputation?.trust_score
-              ? (reputation.trust_score / 20).toFixed(1)
-              : baseSeller.rating,
-            reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
-            productsCount: totalProducts,
-            responseRate: '100%',
-            responseTime: 'Trong 24h',
-          });
-        }
-      } catch (err) {
-        console.warn('Failed to load live seller data:', err);
-      }
-    };
+        setLiveSeller((prev) => ({
+          ...(prev || baseSeller),
+          name: realName,
+          avatar,
+          initials,
+          sellerId,
+          hasExplicitName: true,
+        }));
+      })
+      .catch((err) => {
+        console.warn('Failed to load seller public profile:', err);
+      });
 
-    loadLiveSellerData();
+    // 2. Fetch reputation and product count concurrently in the background for stats grid
+    Promise.all([
+      getUserReputation(sellerId).catch(() => null),
+      searchProducts({ sellerId, limit: 1 }).catch(() => null),
+    ])
+      .then(([reputation, productResults]) => {
+        if (isCancelled) return;
+        const totalReviews = reputation?.total_reviews ?? 0;
+        const totalProducts =
+          productResults?.pagination?.total ??
+          productResults?.total ??
+          baseSeller.productsCount;
+
+        setLiveSeller((prev) => ({
+          ...(prev || baseSeller),
+          rating: reputation?.trust_score
+            ? (reputation.trust_score / 20).toFixed(1)
+            : (prev?.rating || baseSeller.rating),
+          reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
+          productsCount: totalProducts,
+        }));
+      })
+      .catch((err) => {
+        console.warn('Failed to load seller background metrics:', err);
+      });
 
     return () => {
       isCancelled = true;
     };
-  }, [sellerId, baseSeller.name, baseSeller.avatar, baseSeller.rating, baseSeller.productsCount]);
+  }, [sellerId, baseSeller]);
 
   const seller = liveSeller || baseSeller;
 
@@ -113,40 +126,59 @@ export const ProductStoreBanner = ({ product }) => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
         {/* Left Section: Avatar + Seller Name */}
         <div className="flex items-center gap-3.5 sm:gap-4 shrink-0">
-          {/* Store Avatar Logo */}
-          <div
-            onClick={handleVisitStore}
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-line/70 bg-neutral-900 text-white font-bold flex items-center justify-center text-sm shadow-2xs overflow-hidden shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0.5 bg-white"
-            title={`Xem gian hàng ${seller.name}`}
-          >
-            {seller.avatar ? (
-              <img
-                src={seller.avatar}
-                alt={seller.name}
-                className="w-full h-full object-cover rounded-full"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                  e.currentTarget.nextSibling.style.display = 'flex';
-                }}
+          {isNameLoading ? (
+            <div className="flex items-center gap-3.5 sm:gap-4" aria-label="Đang tải thông tin gian hàng">
+              {/* Avatar Skeleton */}
+              <div
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-neutral-200 animate-pulse shrink-0 border border-neutral-100"
+                aria-hidden="true"
               />
-            ) : null}
-            <span
-              className={`${seller.avatar ? 'hidden' : 'flex'} items-center justify-center w-full h-full rounded-full text-xs sm:text-sm tracking-wider font-extrabold uppercase bg-[#E46E2E] text-white`}
-            >
-              {seller.initials}
-            </span>
-          </div>
+              {/* Name Skeleton */}
+              <div className="min-w-0 space-y-2">
+                <div className="h-5 w-40 sm:w-48 bg-neutral-200 rounded-md animate-pulse" />
+                <div className="h-3.5 w-24 bg-neutral-100 rounded-md animate-pulse" />
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Store Avatar Logo */}
+              <div
+                onClick={handleVisitStore}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-line/70 bg-white text-white font-bold flex items-center justify-center text-sm shadow-2xs overflow-hidden shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0.5"
+                title={`Xem gian hàng ${seller.name}`}
+              >
+                {seller.avatar ? (
+                  <img
+                    src={seller.avatar}
+                    alt={seller.name}
+                    className="w-full h-full object-cover rounded-full"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      if (e.currentTarget.nextSibling) {
+                        e.currentTarget.nextSibling.style.display = 'flex';
+                      }
+                    }}
+                  />
+                ) : null}
+                <span
+                  className={`${seller.avatar ? 'hidden' : 'flex'} items-center justify-center w-full h-full rounded-full text-xs sm:text-sm tracking-wider font-extrabold uppercase bg-[#E46E2E] text-white`}
+                >
+                  {seller.initials}
+                </span>
+              </div>
 
-          {/* Seller Name */}
-          <div className="min-w-0">
-            <h3
-              onClick={handleVisitStore}
-              className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
-              title={seller.name}
-            >
-              {seller.name}
-            </h3>
-          </div>
+              {/* Seller Name */}
+              <div className="min-w-0">
+                <h3
+                  onClick={handleVisitStore}
+                  className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
+                  title={seller.name}
+                >
+                  {seller.name}
+                </h3>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Middle Section: Clear, easy-to-read 2x2 Metrics Table/Grid */}

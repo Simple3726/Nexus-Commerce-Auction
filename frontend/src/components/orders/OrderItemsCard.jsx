@@ -1,4 +1,5 @@
 import { formatVND } from '../../utils/currency';
+import { toProductPath } from '../../utils/productSlug';
 import {
   Card,
   CardHeader,
@@ -11,9 +12,9 @@ import {
 export const OrderItemsCard = ({ items = [] }) => {
   const safeItems = Array.isArray(items) ? items : [];
 
-  const handleNavigateProduct = (productId) => {
+  const handleNavigateProduct = (productId, productName) => {
     if (!productId) return;
-    const url = `/products/${productId}`;
+    const url = toProductPath(productName, productId);
     if (window.nexusNavigate) {
       window.nexusNavigate(url);
     } else {
@@ -49,7 +50,7 @@ export const OrderItemsCard = ({ items = [] }) => {
               <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
                 {/* Thumbnail */}
                 <div
-                  onClick={() => item.productId && handleNavigateProduct(item.productId)}
+                  onClick={() => item.productId && handleNavigateProduct(item.productId, title)}
                   className={`w-full sm:w-28 sm:h-28 bg-surface-container-low border border-line rounded-xl overflow-hidden shrink-0 flex items-center justify-center p-2 group ${
                     item.productId ? 'cursor-pointer hover:border-primary' : ''
                   }`}
@@ -76,7 +77,7 @@ export const OrderItemsCard = ({ items = [] }) => {
                         </Badge>
                       )}
                       <h3
-                        onClick={() => item.productId && handleNavigateProduct(item.productId)}
+                        onClick={() => item.productId && handleNavigateProduct(item.productId, title)}
                         className={`text-sm sm:text-base font-bold text-on-surface leading-snug ${
                           item.productId ? 'cursor-pointer hover:text-primary hover:underline' : ''
                         }`}

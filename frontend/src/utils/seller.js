@@ -1,12 +1,33 @@
 import { getStoredAuthUser } from '../api/user';
 
 /**
+ * In-memory cache for resolved seller profiles to enable 0ms instant display
+ */
+export const inMemorySellerProfiles = new Map();
+
+/**
+ * Saves seller profile to both memory and sessionStorage
+ */
+export function cacheSellerProfile(sellerId, profile) {
+  if (!sellerId || !profile) return;
+  inMemorySellerProfiles.set(sellerId, profile);
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.setItem(`nexus_seller_profile_${sellerId}`, JSON.stringify(profile));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
  * Phân giải thông tin cửa hàng & người bán cho sản phẩm trên sàn.
  */
 export function resolveSellerInfo(product) {
   if (!product) {
     return {
       name: 'Gian hàng Chính hãng Nexus',
+      hasExplicitName: true,
       avatar: null,
       initials: 'NX',
       sellerId: null,
@@ -38,17 +59,36 @@ export function resolveSellerInfo(product) {
   const sellerId = product?.seller_id || product?.sellerId;
 
   let cachedSeller = null;
-  if (sellerId && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const saved = window.localStorage.getItem('nexus_admin_users');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          cachedSeller = parsed.find((u) => u.id === sellerId) || null;
+  if (sellerId && typeof window !== 'undefined') {
+    // 1. Check in-memory seller cache
+    if (inMemorySellerProfiles.has(sellerId)) {
+      cachedSeller = inMemorySellerProfiles.get(sellerId);
+    }
+    // 2. Check sessionStorage
+    if (!cachedSeller && window.sessionStorage) {
+      try {
+        const sess = window.sessionStorage.getItem(`nexus_seller_profile_${sellerId}`);
+        if (sess) {
+          cachedSeller = JSON.parse(sess);
+          inMemorySellerProfiles.set(sellerId, cachedSeller);
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
+    }
+    // 3. Check localStorage nexus_admin_users
+    if (!cachedSeller && window.localStorage) {
+      try {
+        const saved = window.localStorage.getItem('nexus_admin_users');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            cachedSeller = parsed.find((u) => u.id === sellerId) || null;
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -64,9 +104,22 @@ export function resolveSellerInfo(product) {
     (authUser.id === sellerId ||
       (!sellerId && (authUser.role === 'SELLER' || authUser.role === 'ROLE_SELLER')));
 
+  const hasExplicitName = Boolean(
+    explicitName ||
+      cachedSeller ||
+      (isCurrentAuthSeller && (authUser?.storeName || authUser?.alias || authUser?.name)) ||
+      product?.brand
+  );
+
   let name = explicitName;
   if (!name && cachedSeller) {
-    name = cachedSeller.storeName || cachedSeller.alias || cachedSeller.name || cachedSeller.fullName;
+    name =
+      cachedSeller.store_name ||
+      cachedSeller.storeName ||
+      cachedSeller.alias ||
+      cachedSeller.name ||
+      cachedSeller.full_name ||
+      cachedSeller.fullName;
   }
   if (!name && isCurrentAuthSeller) {
     name = authUser.storeName || authUser.alias || authUser.name;
@@ -83,8 +136,9 @@ export function resolveSellerInfo(product) {
     product?.seller?.avatarUrl ||
     product?.seller_info?.avatar ||
     product?.seller_avatar ||
-    cachedSeller?.avatar ||
+    cachedSeller?.avatar_url ||
     cachedSeller?.avatarUrl ||
+    cachedSeller?.avatar ||
     (isCurrentAuthSeller ? authUser.avatar : null) ||
     null;
 
@@ -116,6 +170,7 @@ export function resolveSellerInfo(product) {
   return {
     sellerId,
     name,
+    hasExplicitName,
     avatar,
     initials,
     rating,

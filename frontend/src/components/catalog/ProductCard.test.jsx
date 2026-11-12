@@ -45,10 +45,12 @@ describe('ProductCard - Layout & Action Controls', () => {
     expect(screen.getByText(/4,500,000 VNĐ|4,500,000 VND/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add to Cart|Thêm vào giỏ/i })).not.toBeInTheDocument();
 
-    // Clicking title navigates
+    // Clicking title navigates to clean pure SEO-friendly product detail URL
     const titleLink = screen.getByRole('heading', { name: /Bàn phím cơ Custom Keychron Q1 Pro Wireless/i });
     fireEvent.click(titleLink);
-    expect(window.location.pathname).toBe('/products/prod-keyboard');
+    expect(window.location.pathname).toBe(
+      '/products/ban-phim-co-custom-keychron-q1-pro-wireless'
+    );
   });
 
   it('renders Live Auction product with CURRENT BID and Place Bid button', () => {

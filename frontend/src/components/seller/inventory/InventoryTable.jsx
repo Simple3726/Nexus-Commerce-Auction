@@ -64,13 +64,13 @@ export function InventoryTable({
   }
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
       {/* Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[880px]">
+        <table className="w-full text-left border-collapse min-w-[880px] text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
-              <th className="py-3 pl-4 pr-2 w-10">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
+              <th className="py-3.5 pl-4 pr-2 w-10">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -79,18 +79,18 @@ export function InventoryTable({
                   className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3 px-3">Sản phẩm / Mã SKU</th>
-              <th className="py-3 px-3">Đơn giá</th>
-              <th className="py-3 px-3">Trạng thái kho</th>
-              <th className="py-3 px-3 text-center">Tồn thực tế</th>
-              <th className="py-3 px-3 text-center">Đang giữ</th>
-              <th className="py-3 px-3 text-center">Ngưỡng cảnh báo</th>
-              <th className="py-3 px-3 text-right">Giá trị tồn kho</th>
-              <th className="py-3 pr-4 pl-3 text-right">Thao tác</th>
+              <th className="py-3.5 px-3">Sản phẩm / Mã SKU</th>
+              <th className="py-3.5 px-3">Đơn giá</th>
+              <th className="py-3.5 px-3">Trạng thái kho</th>
+              <th className="py-3.5 px-3 text-center">Tồn thực tế</th>
+              <th className="py-3.5 px-3 text-center">Đang giữ</th>
+              <th className="py-3.5 px-3 text-center">Ngưỡng cảnh báo</th>
+              <th className="py-3.5 px-3 text-right">Giá trị tồn kho</th>
+              <th className="py-3.5 pr-4 pl-3 text-right">Thao tác</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#F0ECE1] text-xs">
+          <tbody className="divide-y divide-[#F0ECE1]">
             {isLoading && paginatedProducts.length === 0 ? (
               <tr>
                 <td colSpan={9} className="py-12 text-center text-[#737373]">
