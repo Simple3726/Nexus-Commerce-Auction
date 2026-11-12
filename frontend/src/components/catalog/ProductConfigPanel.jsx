@@ -178,6 +178,8 @@ export const ProductConfigPanel = ({
     return false;
   }, [currentUser, product]);
 
+  const isSellerMode = isSeller || isProductOwner;
+
   const handleEditProduct = () => {
     if (typeof window !== 'undefined' && product?.id) {
       try {
@@ -627,14 +629,14 @@ export const ProductConfigPanel = ({
 
   const handleAddToCart = (e) => {
     e?.preventDefault();
-    if (isProductOwner || isOutOfStock) return;
+    if (isSellerMode || isOutOfStock) return;
     const { productPayload, optionsPayload } = buildCartPayload();
     addToCart(productPayload, clampedQuantity, optionsPayload);
   };
 
   const handleBuyNow = async (e) => {
     e?.preventDefault();
-    if (isProductOwner || isOutOfStock) return;
+    if (isSellerMode || isOutOfStock) return;
     const { productPayload, optionsPayload } = buildCartPayload();
     await buyNowSingleProduct(productPayload, clampedQuantity, optionsPayload);
     if (window.nexusNavigate) {

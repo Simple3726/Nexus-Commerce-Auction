@@ -104,9 +104,29 @@ export function getCartItemKey(item) {
  * @returns {Array} Updated cart items
  */
 export function addToCart(product, quantity = 1, options = {}) {
+  if (isSellerWorkspace()) {
+    return getCartItems();
+  }
   if (!product) return getCartItems();
 
   const currentItems = getCartItems();
+
+  // Prevent seller from purchasing their own products
+  try {
+    const userRaw =
+      typeof window !== 'undefined'
+        ? window.localStorage?.getItem('nexus_user') || window.sessionStorage?.getItem('nexus_user')
+        : null;
+    if (userRaw) {
+      const u = JSON.parse(userRaw);
+      const sellerId = product?.seller_id || product?.sellerId;
+      if (sellerId && (String(sellerId) === String(u.id) || String(sellerId) === String(u.userId))) {
+        return currentItems;
+      }
+    }
+  } catch {
+    // ignore parse errors
+  }
   const targetId = String(product.id || `item_${Date.now()}`);
   const variantDescription =
     options.variantDescription ||
