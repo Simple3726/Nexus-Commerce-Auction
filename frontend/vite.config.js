@@ -1076,6 +1076,10 @@ export default defineConfig({
         target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
         changeOrigin: true,
       },
+      '/api/v1/seller/inventory': {
+        target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
+        changeOrigin: true,
+      },
       '/api/v1/notifications': {
         target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
         changeOrigin: true,
