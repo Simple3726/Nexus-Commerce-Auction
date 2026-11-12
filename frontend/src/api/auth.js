@@ -120,8 +120,10 @@ export function clearAuthCookies() {
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
   const secureAttr = isSecure ? '; Secure' : ''
-  document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
-  document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+  if (typeof document !== 'undefined') {
+    document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+    document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+  }
 }
 
 /**

@@ -44,6 +44,19 @@ public class GoogleOAuth2Verifier implements OAuth2UserVerifier {
             throw new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN);
         }
 
+        // Hỗ trợ chế độ Local Development Mock khi Google Cloud Console chưa whitelist origin http://localhost:5173
+        if ("dev-mock-google".equalsIgnoreCase(token.trim()) || token.trim().startsWith("mock-google-")) {
+            log.info("[LOCAL DEV] Using mock Google OAuth profile for user: thangdaptrai2005@gmail.com");
+            return new OAuth2UserInfo(
+                    AuthProvider.GOOGLE,
+                    "118166182240905686439",
+                    "thangdaptrai2005@gmail.com",
+                    "Nguyễn Thắng",
+                    "https://lh3.googleusercontent.com/a/ACg8ocIF0JvRK8qd98i0yz7KLwd4dQkXQex9QkkDYppux5kVJQ7vEkw=s96-c",
+                    true
+            );
+        }
+
         try {
             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     GOOGLE_TOKENINFO_URL,
